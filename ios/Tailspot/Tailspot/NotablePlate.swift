@@ -4,9 +4,9 @@
 //
 //  The gold "notable plate" shown on a caught notable plane (the reveal,
 //  the settled card, the share cards). It is a caption on the BOTTOM EDGE
-//  OF THE PHOTO: a star, the name in normal ink, and the category in
-//  ledger gold. Sitting on the photo, it adds no height to the card, so a
-//  notable card is exactly as tall as an ordinary one (Noah, 2026-11-22:
+//  OF THE PHOTO: a star, the name and the category, all in ledger gold
+//  (Noah, 2026-11-28: the name in gold too). Sitting on the photo, it
+//  adds no height to the card, so a notable card is exactly as tall as an ordinary one (Noah, 2026-11-22:
 //  the boxed plate under the identity line made the card crowded and
 //  pushed it past one screen).
 //
@@ -58,13 +58,15 @@ struct NotablePlate: View {
     private func nameText(_ name: String, compact: Bool = false) -> some View {
         Text(name)
             .font(.system(size: (compact ? 13 : 13.5) * scale, weight: .semibold))
-            .foregroundColor(RP.ink)
+            .foregroundColor(RP.gold)
             .lineLimit(1)
     }
 
     /// Star, name, category on one line. With no name, the category alone.
+    /// Centered, not baseline-aligned: the small caps label sat visibly
+    /// low beside the larger name on a baseline.
     private var oneLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5 * scale) {
+        HStack(alignment: .center, spacing: 5 * scale) {
             star
             if let name = notable.name {
                 nameText(name, compact: true)

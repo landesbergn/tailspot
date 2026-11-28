@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-28 — Notable plate: gold name, centered line (branch `claude/notable-plate-gold-name`)
+
+- Noah, from a celebrity catch (N810KJ): the name on the photo's notable plate is now gold, like the star and the category, instead of white.
+- The one-line plate centers the star, name and category instead of aligning their baselines, which left the small caps category ("CELEBRITY") sitting low beside the larger name. The two-line layout for long names is unchanged.
+- Checked by Noah on his iPhone. The notable row on the card back still shows the name in white.
+
 ## 2026-11-26 — CI skips the iOS suite on web-only PRs, with a full run on main (branch `ci/skip-ios-tests-web-only`)
 
 - Noah asked for faster CI on website PRs. A PR whose every changed file is under `web/` or is a top-level Markdown doc no longer runs the simulator suite; anything else, including backend-only PRs, runs it as before.
