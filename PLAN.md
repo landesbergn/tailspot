@@ -359,7 +359,7 @@ historical plans/specs/reviews. Still only planned:
 
 ## 9. Immediate next steps (post-POC)
 
-**Bonus-round chips lighter and tighter — PR open 2026-11-28 (branch `claude/guessing-round-font-styling-dbd0a4`) (Collection & progression; polish).** Question 16pt medium, chips 14pt regular with a 44pt floor, 6pt gaps; both follow Bold Text and Dynamic Type (capped at xxxLarge). Approved on Noah's iPhone. Rides the 1.2.7 train.
+**Bonus-round chips lighter and tighter — PR open 2026-11-28 ([PR #446](https://github.com/landesbergn/tailspot/pull/446)) (Collection & progression; polish).** Question 16pt medium, chips 14pt regular with a 44pt floor, 6pt gaps; both follow Bold Text and Dynamic Type (capped at xxxLarge). Approved on Noah's iPhone. Rides the 1.2.7 train.
 
 **CI: iOS suite skipped on web-only PRs — PR open 2026-11-26 (branch `ci/skip-ios-tests-web-only`) (infra).** Noah's ask. Allowlist (`web/**` and top-level `*.md`), loud notice and summary on a skip, and a full run on every push to `main` as the backstop. Revisits the 2026-08-15 revert (#191); reasoning in the comment atop `tests.yml`.
 

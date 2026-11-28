@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-11-28 — Bonus round: lighter, tighter chips that follow Bold Text and Dynamic Type (branch `claude/guessing-round-font-styling-dbd0a4`)
+## 2026-11-28 — Bonus round: lighter, tighter chips that follow Bold Text and Dynamic Type ([PR #446](https://github.com/landesbergn/tailspot/pull/446))
 
 - Noah noticed the "Where's it headed?" round looked heavier and bigger on 1.2.7. Cause: [PR #438](https://github.com/landesbergn/tailspot/pull/438) removed the height squeeze that had been shrinking it, so the text showed at its full designed size.
 - Noah's spec, picked from mocks A–F: question 16pt medium (was 17 semibold), chips 14pt regular mono (was semibold), 10pt vertical padding, 6pt between chips, 10pt from the question to the first chip. A 44pt minimum chip height keeps the HIG tap target on the iPhone SE, where the spec alone measured 42.5pt.
