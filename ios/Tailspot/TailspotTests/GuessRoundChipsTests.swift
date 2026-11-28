@@ -2,10 +2,11 @@
 //  GuessRoundChipsTests.swift
 //  TailspotTests
 //
-//  Bonus-round chips: the HIG 44 pt tap floor holds on every card width and
-//  type setting, Bold Text steps weights up, and a visual pass renders the
-//  chips-up and just-answered beats on three phone sizes plus Bold Text and
-//  large Dynamic Type to /private/tmp/tailspot_snaps/guess_style.
+//  Bonus-round chips: Bold Text steps weights up, and a visual pass renders
+//  the chips-up and just-answered beats on three phone sizes plus Bold Text
+//  and large Dynamic Type to /private/tmp/tailspot_snaps/guess_style. Every
+//  render must produce an image. The 44 pt chip floor was measured with
+//  sizeThatFits when it was set (SE 44.0, 16 44.7, Pro Max 50.5).
 //
 
 #if DEBUG
@@ -28,6 +29,7 @@ struct GuessRoundChipsTests {
         #expect(GuessRoundFont.bolder(.regular) == .semibold)
         #expect(GuessRoundFont.bolder(.medium) == .bold)
         #expect(GuessRoundFont.bolder(.bold) == .heavy)
+        #expect(GuessRoundFont.bolder(.heavy) == .black)
     }
 
     private func question() -> GuessRoundQuestion? {
@@ -83,7 +85,10 @@ struct GuessRoundChipsTests {
     private func write(_ view: some View, name: String, to dir: URL) {
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
-        guard let img = renderer.uiImage, let data = img.pngData() else { return }
+        guard let img = renderer.uiImage, let data = img.pngData() else {
+            Issue.record("\(name) rendered no image")
+            return
+        }
         try? data.write(to: dir.appendingPathComponent("\(name).png"))
     }
 }

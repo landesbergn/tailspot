@@ -760,7 +760,8 @@ struct GuessRoundFont: ViewModifier {
         case .ultraLight, .thin, .light: return .medium
         case .regular: return .semibold
         case .medium, .semibold: return .bold
-        default: return .heavy
+        case .bold: return .heavy
+        default: return .black
         }
     }
 }
