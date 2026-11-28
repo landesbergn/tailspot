@@ -70,6 +70,13 @@ jobs:
             exit 1
           fi
 
+      # Static SEO and routing checks (canonicals, JSON-LD vs the visible FAQ,
+      # robots/sitemap, the www redirect sparing universal links). Stdlib
+      # Python, under a second. Runs BEFORE the robots.txt overwrite below,
+      # so it checks the production robots.txt, not the preview's.
+      - name: Site checks
+        run: python3 -m unittest discover -s web/tests -v
+
       # Keep the preview out of search results. It serves the same copy as the
       # real site, and an indexed duplicate would compete with tailspot.app.
       # Written at deploy time only, so production is never affected.
