@@ -9,7 +9,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - Noah, from a celebrity catch (N810KJ): the name on the photo's notable plate is now gold, like the star and the category, instead of white.
 - The one-line plate centers the star, name and category instead of aligning their baselines, which left the small caps category ("CELEBRITY") sitting low beside the larger name. The two-line layout for long names is unchanged.
-- Checked by Noah on his iPhone. The notable row on the card back still shows the name in white.
+- The card back's notable line now mirrors the plate: star and name on the left, category on the right, all in gold (before: "★ NOTABLE" in gold on the left, the name in white on the right). With no name it shows "NOTABLE · CATEGORY".
+- Noah checked the front plate on his iPhone; the card-back change compiles but was not yet seen on the device.
 
 ## 2026-11-26 — CI skips the iOS suite on web-only PRs, with a full run on main (branch `ci/skip-ios-tests-web-only`)
 
