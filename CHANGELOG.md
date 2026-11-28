@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-28 — Bonus round: lighter, tighter chips that follow Bold Text and Dynamic Type ([PR #446](https://github.com/landesbergn/tailspot/pull/446))
+
+- Noah noticed the "Where's it headed?" round looked heavier and bigger on 1.2.7. Cause: [PR #438](https://github.com/landesbergn/tailspot/pull/438) removed the height squeeze that had been shrinking it, so the text showed at its full designed size.
+- Noah's spec, picked from mocks A–F: question 16pt medium (was 17 semibold), chips 14pt regular mono (was semibold), 10pt vertical padding, 6pt between chips, 10pt from the question to the first chip. A 44pt minimum chip height keeps the HIG tap target on the iPhone SE, where the spec alone measured 42.5pt.
+- The question and chips now follow Bold Text (one weight step heavier) and Dynamic Type (scaled with the body style, capped at xxxLarge so the card still fits) through a new `GuessRoundFont` modifier.
+- New `GuessRoundChipsTests` checks the Bold Text weight mapping and renders SE, iPhone 16 and Pro Max in default, Bold Text, large text and answered states. Full TailspotTests suite passed; deployed to Noah's iPhone and approved.
+
 ## 2026-11-26 — CI skips the iOS suite on web-only PRs, with a full run on main (branch `ci/skip-ios-tests-web-only`)
 
 - Noah asked for faster CI on website PRs. A PR whose every changed file is under `web/` or is a top-level Markdown doc no longer runs the simulator suite; anything else, including backend-only PRs, runs it as before.

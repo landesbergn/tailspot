@@ -359,6 +359,8 @@ historical plans/specs/reviews. Still only planned:
 
 ## 9. Immediate next steps (post-POC)
 
+**Bonus-round chips lighter and tighter — PR open 2026-11-28 ([PR #446](https://github.com/landesbergn/tailspot/pull/446)) (Collection & progression; polish).** Question 16pt medium, chips 14pt regular with a 44pt floor, 6pt gaps; both follow Bold Text and Dynamic Type (capped at xxxLarge). Approved on Noah's iPhone. Rides the 1.2.7 train.
+
 **CI: iOS suite skipped on web-only PRs — PR open 2026-11-26 (branch `ci/skip-ios-tests-web-only`) (infra).** Noah's ask. Allowlist (`web/**` and top-level `*.md`), loud notice and summary on a skip, and a full run on every push to `main` as the backstop. Revisits the 2026-08-15 revert (#191); reasoning in the comment atop `tests.yml`.
 
 **Challenge invites inside Instagram — DEPLOYED 2026-11-26 ([PR #442](https://github.com/landesbergn/tailspot/pull/442), 05d0c7e; tailspot-www v31) (Social; web only).** In-app browsers (Instagram and friends) get a real invite page at `/c/CODE` instead of the App Store 302 they silently drop: an Open in Tailspot button on the other associated host, the code with Copy, and the App Store link. Noah's first Instagram test (2026-11-26): the page appears. Follow-up [PR #444](https://github.com/landesbergn/tailspot/pull/444) (merged, tailspot-www v32): the challenge's name and status in the title, less copy, fits one screen. Still to learn: does Open in Tailspot open the app, and does the fallback note appear when it doesn't.
