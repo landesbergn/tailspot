@@ -733,6 +733,38 @@ func ledgerRow(_ label: String, _ amount: String, _ color: Color, _ opacity: Dou
     .opacity(opacity)
 }
 
+/// Bonus-round question and chip labels. The card is a fixed artboard, but
+/// these are things the player reads and taps, so they follow the reader's
+/// type settings: Dynamic Type scales them (anchored to `.body`; callers cap
+/// it at `largestSize` so a city name still fits its chip), and Bold Text
+/// steps the weight up one notch, which a custom-size system font doesn't
+/// do on its own (see `BrandDisplayFontModifier`).
+struct GuessRoundFont: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    var design: Font.Design = .default
+
+    static let largestSize = DynamicTypeSize.xxxLarge
+
+    @ScaledMetric(relativeTo: .body) private var typeScale: CGFloat = 1
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * typeScale,
+                             weight: legibilityWeight == .bold ? Self.bolder(weight) : weight,
+                             design: design))
+    }
+
+    static func bolder(_ weight: Font.Weight) -> Font.Weight {
+        switch weight {
+        case .ultraLight, .thin, .light: return .medium
+        case .regular: return .semibold
+        case .medium, .semibold: return .bold
+        default: return .heavy
+        }
+    }
+}
+
 // MARK: - CatchRevealView
 
 /// Offers its single child `height`, whatever the parent offers, and takes
@@ -1866,7 +1898,9 @@ struct CatchRevealView: View {
                     // once the reveal settles, and collapse away after the answer.
                     if let render, render.chipsInLayout {
                         routeBonusChips(render: render, scale: scale)
-                            .padding(.top, 2 * scale)
+                            // Card spacing 11 + this -3 + the chips' own 2
+                            // = 10 from the question to the first chip.
+                            .padding(.top, -3 * scale)
                             .transition(.opacity)
                     }
 
@@ -1990,12 +2024,18 @@ struct CatchRevealView: View {
             }
             Group {
                 if let render {
-                    // ZStack crossfade: both layers reserve the slot so its
-                    // height is stable across the masked→real flip (no jump).
+                    // ZStack crossfade: the question and the real route
+                    // share one slot and fade across on the answer.
                     ZStack(alignment: .leading) {
                         maskedRoutePrompt(question: render.question, scale: scale)
                             .opacity(render.resolution == nil ? 1 : 0)
                         realRouteOrDist(hasRoute: hasRoute, scale: scale, accent: accent)
+                            // While the question is up the hidden route
+                            // doesn't hold the slot open (it's taller), so
+                            // the chips sit 10 pt under the question. The
+                            // slot grows to the route as it fades in on the
+                            // answer (Noah, 2026-11-28).
+                            .frame(maxHeight: render.resolution == nil ? 0 : nil, alignment: .top)
                             .opacity(render.resolution == nil ? 0 : 1)
                     }
                 } else {
@@ -2031,7 +2071,8 @@ struct CatchRevealView: View {
                 .font(.system(size: 9.5 * scale, weight: .bold, design: .monospaced))
                 .tracking(1.5).foregroundColor(RP.gold)
             Text(question.prompt)
-                .font(.system(size: 17 * scale, weight: .semibold))
+                .modifier(GuessRoundFont(size: 16 * scale, weight: .medium))
+                .dynamicTypeSize(...GuessRoundFont.largestSize)
                 .foregroundColor(RP.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .lineLimit(2).minimumScaleFactor(0.8)
@@ -2152,7 +2193,7 @@ struct CatchRevealView: View {
     /// chip, 2026-10-31); resolving flips the tapped chip green/red and
     /// highlights the right answer.
     private func routeBonusChips(render: GuessRender, scale: CGFloat) -> some View {
-        VStack(spacing: 8 * scale) {
+        VStack(spacing: 6 * scale) {
             ForEach(Array(render.question.options.enumerated()), id: \.element.value) { idx, option in
                 let pop = chipPop(idx: idx, gt: render.popClock)
                 answerChip(option, render: render, scale: scale)
@@ -2185,7 +2226,8 @@ struct CatchRevealView: View {
         } label: {
             HStack(spacing: 8 * scale) {
                 Text(option.display)
-                    .font(.system(size: 14 * scale, weight: .semibold, design: .monospaced))
+                    .modifier(GuessRoundFont(size: 14 * scale, weight: .regular, design: .monospaced))
+                    .dynamicTypeSize(...GuessRoundFont.largestSize)
                     .foregroundStyle(state.textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -2206,8 +2248,10 @@ struct CatchRevealView: View {
                 }
             }
             .padding(.horizontal, 14 * scale)
-            .padding(.vertical, 11 * scale)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10 * scale)
+            // HIG tap target: on the smallest cards (SE) the scaled label +
+            // padding comes to ~42.5 pt, so floor every chip at 44.
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(state.background, in: .rect(cornerRadius: 11 * scale))
             .overlay(
                 RoundedRectangle(cornerRadius: 11 * scale)
