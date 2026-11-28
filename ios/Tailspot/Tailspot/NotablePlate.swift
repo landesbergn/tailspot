@@ -6,9 +6,9 @@
 //  the settled card, the share cards). It is a caption on the BOTTOM EDGE
 //  OF THE PHOTO: a star, the name and the category, all in ledger gold
 //  (Noah, 2026-11-28: the name in gold too). Sitting on the photo, it
-//  adds no height to the card, so a notable card is exactly as tall as an ordinary one (Noah, 2026-11-22:
-//  the boxed plate under the identity line made the card crowded and
-//  pushed it past one screen).
+//  adds no height to the card, so a notable card is exactly as tall as
+//  an ordinary one (Noah, 2026-11-22: the boxed plate under the identity
+//  line made the card crowded and pushed it past one screen).
 //
 //  Post-catch only. The live AR label shows just a star (PlaneLabel).
 //
