@@ -574,27 +574,35 @@ struct CatchCardBack: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The notable line under the model name: a gold star and "NOTABLE" on
-    /// the left (the ledger line's label, in gold), who or what it is on
-    /// the right. Category when the server has no name.
+    /// The notable line under the model name, mirroring the front's photo
+    /// plate (NotablePlate): a star and the name on the left, the category
+    /// on the right, all in gold (Noah, 2026-11-28). With no name, the
+    /// plate's "NOTABLE · CATEGORY" title alone.
     private func notableLine(_ notable: NotablePlane, scale: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10 * scale) {
-            HStack(alignment: .firstTextBaseline, spacing: 4 * scale) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 8.5 * scale, weight: .bold))
-                Text("NOTABLE")
-                    .font(.system(size: 10 * scale, weight: .semibold, design: .monospaced))
+        HStack(alignment: .center, spacing: 5 * scale) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 8.5 * scale, weight: .bold))
+            if let name = notable.name {
+                Text(name)
+                    .font(.system(size: 11.5 * scale, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 6 * scale)
+                Text(notable.label.uppercased())
+                    .font(.system(size: 9 * scale, weight: .semibold, design: .monospaced))
+                    .tracking(1.2)
+                    .lineLimit(1)
+                    .fixedSize()
+            } else {
+                Text(notable.plateTitle)
+                    .font(.system(size: 9 * scale, weight: .semibold, design: .monospaced))
+                    .tracking(1.2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(RP.gold)
-            .fixedSize()
-            Spacer(minLength: 0)
-            Text(notable.shortText)
-                .font(.system(size: 11.5 * scale, weight: .semibold))
-                .foregroundStyle(RP.ink)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
         }
+        .foregroundStyle(RP.gold)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notable.accessibilityText)
     }
