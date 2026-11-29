@@ -27,7 +27,7 @@
         "name": "Is Tailspot free?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Tailspot is free on the App Store, with no in-app purchases and no ads."
+          "text": "Yes. No in-app purchases and no ads."
         }
       },
       {
@@ -35,7 +35,7 @@
         "name": "What do I need to play?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "An iPhone running iOS 26.2 or later. Tailspot uses the camera, location and compass to identify planes overhead, so it works outdoors with a view of the sky."
+          "text": "An iPhone with iOS 26.2 or later, and a view of the sky."
         }
       },
       {
@@ -43,7 +43,7 @@
         "name": "How does Tailspot identify planes overhead?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Aircraft broadcast their position over ADS-B, and community receivers collect those signals. Tailspot matches your iPhone’s GPS position, compass heading and camera angle against those live positions to work out which plane you are pointing at, then shows its type, airline and route."
+          "text": "It matches your iPhone’s location, heading and camera angle against the live ADS-B positions that aircraft broadcast."
         }
       },
       {
@@ -51,7 +51,7 @@
         "name": "Does Tailspot work where I live?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Tailspot is available worldwide. It can identify planes wherever community ADS-B receivers cover the sky, and coverage is strongest near cities and airports."
+          "text": "It works worldwide, wherever ADS-B receivers cover the sky. Coverage is best near cities and airports."
         }
       },
       {
@@ -59,7 +59,7 @@
         "name": "Do I need an account?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. There is no account and no email sign-up. You can claim a public handle if you want to appear on the leaderboards or join challenges."
+          "text": "No. Claim a public handle only if you want to join leaderboards or challenges."
         }
       },
       {
@@ -67,7 +67,7 @@
         "name": "Is there an Android version?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Tailspot is an iPhone app."
+          "text": "No. Tailspot is iPhone only."
         }
       },
       {
@@ -75,7 +75,7 @@
         "name": "Is Tailspot a flight tracker?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Tailspot is a game for catching and collecting the real planes you see. It is not a navigation tool or a replacement for a flight tracker."
+          "text": "No. It’s a game for catching and collecting the planes you see."
         }
       }
     ]
@@ -99,22 +99,22 @@
 
   <section class="about-intro" aria-labelledby="what-is-tailspot">
     <h2 id="what-is-tailspot">A plane spotting game for iPhone</h2>
-    <p class="about-lede">Tailspot is a free plane spotting game for iPhone that lets you catch real planes. Point your phone at the sky and it identifies the planes overhead from live ADS-B transponder data: the make and model, the airline and the route. Tap to catch one, and it joins your collection.</p>
+    <p class="about-lede">Tailspot is a free plane spotting game for iPhone. Point your phone at the sky and it identifies the planes overhead from live ADS-B data. Tap to catch real planes for your collection.</p>
   </section>
 
   <section aria-labelledby="how-catching-works">
     <h2 id="how-catching-works">How catching works</h2>
-    <ol class="about-steps">
-      <li><strong>Point your phone at a plane.</strong> Open Tailspot outdoors and aim the camera at an aircraft overhead.</li>
-      <li><strong>AR lock-on.</strong> Cyan brackets snap onto the plane in the camera view. When several planes are in view, each one gets its own label, and you pick the one you mean.</li>
-      <li><strong>Live ADS-B identification.</strong> Tailspot matches your iPhone’s GPS position, compass heading and camera angle against the live positions that aircraft broadcast over ADS-B, collected by the community receivers of adsb.lol. It works from that geometry, not image recognition, so the plane it names is the one in the sky.</li>
-      <li><strong>Tap to catch.</strong> Tap the plane to catch it. The catch keeps the photo you took, the aircraft, and when and where you saw it.</li>
+    <ol class="about-steps" role="list">
+      <li><strong>Point your phone at a plane.</strong> Aim the camera at an aircraft overhead.</li>
+      <li><strong>AR lock-on.</strong> Brackets snap onto the plane.</li>
+      <li><strong>Live ADS-B identification.</strong> Tailspot matches your location, heading and camera angle against live aircraft positions to name the plane.</li>
+      <li><strong>Tap to catch.</strong> The plane joins your collection with your photo.</li>
     </ol>
   </section>
 
   <section aria-labelledby="rarity-tiers">
     <h2 id="rarity-tiers">Rarity tiers</h2>
-    <p>Every aircraft type has a rarity, and rarer planes score more. There are five tiers:</p>
+    <p>Rarer planes score more.</p>
     <!-- Example types come from AircraftTypes.json (the app's rarity per type). -->
     <table class="tier-table">
       <thead><tr><th scope="col">Tier</th><th scope="col">Points</th><th scope="col">Example aircraft</th></tr></thead>
@@ -126,26 +126,26 @@
         <tr><th scope="row"><span class="tier-name tier-legendary">Legendary</span></th><td class="tier-points">500</td><td><span class="nowrap">E-6 Mercury</span>, <span class="nowrap">U-2</span>, <span class="nowrap">B-2 Spirit</span></td></tr>
       </tbody>
     </table>
-    <p>Bonuses add to the base points: the first catch of a new type earns 50% more, and guessing the plane’s route correctly before the reveal earns 25% more.</p>
+    <p>Bonuses: +50% for your first catch of a type, +25% for guessing its route.</p>
   </section>
 
   <section aria-labelledby="your-collection">
     <h2 id="your-collection">Build your collection</h2>
-    <p>Every plane you catch goes into your Hangar. Complete sets of related aircraft, unlock trophies for the hard catches, and turn over any catch card for facts and photos of that aircraft type. Catches count toward the weekly, monthly and all-time leaderboards once you claim a public handle.</p>
+    <p>Every catch goes into your Hangar. Complete sets, unlock trophies and climb the weekly, monthly and all-time leaderboards.</p>
   </section>
 
   <section aria-labelledby="challenges">
     <h2 id="challenges">Challenges with friends</h2>
-    <p>Start a challenge with up to 10 players and pick how long it runs: an hour, a day, three days or a week. Send your friends the invite link or code. Every plane caught while the challenge is live scores points, the standings update as you go, and Tailspot lets you know when someone passes you.</p>
+    <p>Challenge up to 10 players for an hour, a day, three days or a week. Every plane caught while it’s live scores points.</p>
   </section>
 
   <section aria-labelledby="price-requirements">
     <h2 id="price-requirements">Price and requirements</h2>
     <ul class="about-facts">
-      <li><strong>Price:</strong> free, with no in-app purchases and no ads.</li>
+      <li><strong>Price:</strong> free, with no in-app purchases or ads.</li>
       <li><strong>Device:</strong> iPhone with iOS 26.2 or later.</li>
-      <li><strong>Uses:</strong> the camera, location and compass, so play outdoors with a view of the sky.</li>
-      <li><strong>Coverage:</strong> worldwide, wherever adsb.lol’s community receivers pick up aircraft. It is strongest near cities and airports.</li>
+      <li><strong>Where:</strong> outdoors, with a view of the sky.</li>
+      <li><strong>Coverage:</strong> worldwide, strongest near cities and airports.</li>
     </ul>
   </section>
 
@@ -153,31 +153,31 @@
     <h2 id="faq">FAQ</h2>
     <div class="faq-item">
       <h3>Is Tailspot free?</h3>
-      <p>Yes. Tailspot is free on the App Store, with no in-app purchases and no ads.</p>
+      <p>Yes. No in-app purchases and no ads.</p>
     </div>
     <div class="faq-item">
       <h3>What do I need to play?</h3>
-      <p>An iPhone running iOS 26.2 or later. Tailspot uses the camera, location and compass to identify planes overhead, so it works outdoors with a view of the sky.</p>
+      <p>An iPhone with iOS 26.2 or later, and a view of the sky.</p>
     </div>
     <div class="faq-item">
       <h3>How does Tailspot identify planes overhead?</h3>
-      <p>Aircraft broadcast their position over ADS-B, and community receivers collect those signals. Tailspot matches your iPhone’s GPS position, compass heading and camera angle against those live positions to work out which plane you are pointing at, then shows its type, airline and route.</p>
+      <p>It matches your iPhone’s location, heading and camera angle against the live ADS-B positions that aircraft broadcast.</p>
     </div>
     <div class="faq-item">
       <h3>Does Tailspot work where I live?</h3>
-      <p>Tailspot is available worldwide. It can identify planes wherever community ADS-B receivers cover the sky, and coverage is strongest near cities and airports.</p>
+      <p>It works worldwide, wherever ADS-B receivers cover the sky. Coverage is best near cities and airports.</p>
     </div>
     <div class="faq-item">
       <h3>Do I need an account?</h3>
-      <p>No. There is no account and no email sign-up. You can claim a public handle if you want to appear on the leaderboards or join challenges.</p>
+      <p>No. Claim a public handle only if you want to join leaderboards or challenges.</p>
     </div>
     <div class="faq-item">
       <h3>Is there an Android version?</h3>
-      <p>No. Tailspot is an iPhone app.</p>
+      <p>No. Tailspot is iPhone only.</p>
     </div>
     <div class="faq-item">
       <h3>Is Tailspot a flight tracker?</h3>
-      <p>No. Tailspot is a game for catching and collecting the real planes you see. It is not a navigation tool or a replacement for a flight tracker.</p>
+      <p>No. It’s a game for catching and collecting the planes you see.</p>
     </div>
   </section>
 

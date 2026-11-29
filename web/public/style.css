@@ -640,9 +640,17 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 .about a { color: var(--cyan); text-decoration: none; }
 .about a:hover { text-decoration: underline; }
 .about-lede { font-size: 1.075rem; color: var(--text); }
-.about-steps { padding-left: 1.5rem; }
-.about-steps li { margin: 0.6rem 0; padding-left: 0.25rem; }
-.about-steps li::marker { font-family: var(--mono); color: var(--cyan); font-weight: 700; }
+/* Numbers inline, not in a hanging gutter, so every line of every step
+   starts on the same left edge as the paragraphs, headings and table. */
+.about-steps { list-style: none; padding-left: 0; counter-reset: step; }
+.about-steps li { margin: 0.6rem 0; counter-increment: step; }
+.about-steps li::before {
+  content: counter(step) ".";
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--cyan);
+  margin-right: 0.5em;
+}
 .about-facts { list-style: none; margin: 0.75rem 0; }
 .about-facts li { margin: 0.45rem 0; color: var(--text-dim); }
 .about-facts li strong { color: var(--text); }
@@ -686,12 +694,10 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
   font-family: var(--mono);
   font-weight: 700;
   color: var(--text);
-  text-align: right;
   padding-right: 1.5rem;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.tier-table thead th:nth-child(2) { text-align: right; padding-right: 1.5rem; }
 .faq-item {
   padding: 1rem 0;
   border-bottom: 1px solid var(--border);
@@ -708,7 +714,7 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 }
 @media (max-width: 560px) {
   .about { padding: 2.5rem 1.5rem 2rem; }
-  .tier-table .tier-points, .tier-table thead th:nth-child(2) { padding-right: 1rem; }
+  .tier-table .tier-points { padding-right: 1rem; }
   .tier-table th, .tier-table td { font-size: 0.9rem; }
 }
 
