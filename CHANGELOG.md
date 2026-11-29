@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-28 — 1.2.7 build 128 on TestFlight
+
+- Xcode Cloud run #128 (f160550, `main`) succeeded. It adds to build 127 (ad51d72, 2026-11-24): the lighter bonus-round chips ([PR #446](https://github.com/landesbergn/tailspot/pull/446)), the gold notable plate and matching card-back line ([PR #447](https://github.com/landesbergn/tailspot/pull/447)), and the SH33 categorization batch ([PR #440](https://github.com/landesbergn/tailspot/pull/440)).
+- Build 127 (the Hangar notable row, [PR #441](https://github.com/landesbergn/tailspot/pull/441)) was cut 2026-11-24 but not recorded here at the time.
+- Checked first: App Store Connect has no 1.2.7 version yet (1.2.6 is the newest, READY_FOR_SALE), so the train still takes builds.
+- Not checked yet: App Store Connect crashes for 127 and 128, and the card-back notable line on a device.
+
 ## 2026-11-28 — Notable plate: gold name, centered line ([PR #447](https://github.com/landesbergn/tailspot/pull/447))
 
 - Noah, from a celebrity catch (N810KJ): the name on the photo's notable plate is now gold, like the star and the category, instead of white.
