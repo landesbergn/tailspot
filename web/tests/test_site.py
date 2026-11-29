@@ -6,8 +6,10 @@ Stdlib only, no network. Runs in the Web preview workflow before every
 preview deploy. What it guards:
   - one h1, a unique title, description and canonical per indexable page
   - the catch counter never ships a number in the HTML
-  - the JSON-LD parses, uses real schema.org types, and the FAQPage matches
-    the visible FAQ word for word
+  - the JSON-LD parses, uses real schema.org types, and the FAQPage on
+    how-it-works.html matches its visible FAQ word for word
+  - the homepage stays one clean screen; the long copy lives on
+    how-it-works.html, which every footer links to
   - robots.txt, sitemap.xml and the IndexNow key are consistent
   - the www -> apex redirect spares /.well-known/ and /c/ (universal links)
   - the apple-itunes-app tag, Open Graph tags and the invite routes survive
@@ -131,13 +133,15 @@ class Homepage(unittest.TestCase):
         self.assertEqual(text, "", "the counter line must be empty in the served HTML")
         self.assertNotRegex(self.src, r'hero-stat-count">\s*\d')
 
-    def test_body_copy_is_in_the_html(self):
-        text = re.sub(r"<[^>]+>", " ", self.src)
-        for phrase in ("plane spotting game for iPhone", "catch real planes",
-                       "identifies the planes overhead", "ADS-B", "Legendary",
-                       "Challenges with friends", "iOS 26.2 or later"):
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, text)
+    def test_stays_one_screen(self):
+        # The long-form copy belongs on how-it-works.html, not here.
+        self.assertNotIn('class="about', self.src)
+        self.assertNotIn("faq-item", self.src)
+        self.assertEqual(self.src.count("<main"), 0)
+
+    def test_head_describes_the_app(self):
+        self.assertIn("plane spotting game for iPhone", self.page.title)
+        self.assertIn("ADS-B", self.page.meta["description"][0])
 
     def test_preserved_tags(self):
         self.assertEqual(self.page.meta.get("apple-itunes-app"), ["app-id=6773470079"])
@@ -168,11 +172,38 @@ SCHEMA_PROPERTIES = {
 }
 
 
+class HowItWorks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read("how-it-works.html")
+        cls.page = Page(cls.src)
+
+    def test_one_h1(self):
+        self.assertEqual(self.page.h1, 1)
+
+    def test_body_copy_is_in_the_html(self):
+        text = re.sub(r"<[^>]+>", " ", self.src)
+        for phrase in ("plane spotting game for iPhone", "catch real planes",
+                       "identifies the planes overhead", "ADS-B", "Legendary",
+                       "Challenges with friends", "iOS 26.2 or later"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_every_indexable_page_links_here(self):
+        for filename in sitemap.PAGES:
+            if filename == "how-it-works.html":
+                continue
+            with self.subTest(page=filename):
+                self.assertIn('href="how-it-works.html"', read(filename))
+
+
 class StructuredData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.src = read("index.html")
-        cls.blocks = [json.loads(b) for b in Page(cls.src).jsonld]
+        cls.home = [json.loads(b) for b in Page(read("index.html")).jsonld]
+        cls.src = read("how-it-works.html")
+        cls.hiw = [json.loads(b) for b in Page(cls.src).jsonld]
+        cls.blocks = cls.home + cls.hiw
         cls.by_type = {b["@type"]: b for b in cls.blocks}
 
     def walk(self, node):
@@ -188,7 +219,8 @@ class StructuredData(unittest.TestCase):
                 self.walk(v)
 
     def test_blocks_parse_and_use_known_schema_org_terms(self):
-        self.assertEqual(sorted(self.by_type), ["FAQPage", "MobileApplication"])
+        self.assertEqual([b["@type"] for b in self.home], ["MobileApplication"])
+        self.assertEqual([b["@type"] for b in self.hiw], ["FAQPage"])
         for b in self.blocks:
             self.assertEqual(b["@context"], "https://schema.org")
             self.walk(b)

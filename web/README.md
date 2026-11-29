@@ -198,10 +198,12 @@ makes the site describable; `tests/test_site.py` checks all of it
 (`python3 -m unittest discover -s web/tests -v`, also run by the Web preview
 workflow).
 
-- **About section and FAQ.** Plain server-rendered HTML below the review
-  band: what Tailspot is, how catching works, tiers, collection,
-  challenges, price and requirements, FAQ. The hero and band are still the
-  first screen; this is what you scroll to. **Every claim is sourced** from
+- **How it works page and FAQ** (`how-it-works.html`, linked from every
+  footer). Plain server-rendered HTML: what Tailspot is, how catching
+  works, tiers, collection, challenges, price and requirements, FAQ. It is
+  a separate page on purpose, so the homepage stays one clean screen; the
+  homepage's head (title, description, canonical, JSON-LD) still tells
+  crawlers what the app is. **Every claim is sourced** from
   the App Store listing (`itunes.apple.com/lookup?id=6773470079`), the app
   code (`Rarity` in `GameSystem.swift` for tiers and points,
   `scoring-bonuses.json`, `AircraftTypes.json` for the example types,
@@ -213,9 +215,10 @@ workflow).
 - **The counter** ships empty: the number and the "planes caught so far"
   label are both written by the script after `/v1/stats` answers, so no
   crawler ever reads a zero.
-- **JSON-LD** in the homepage head: `MobileApplication` (with the App
-  Store rating, copied by hand; `web/deploy` warns when it drifts) and
-  `FAQPage`, which must match the visible FAQ word for word. The test
+- **JSON-LD**: `MobileApplication` in the homepage head (with the App
+  Store rating, copied by hand; `web/deploy` warns when it drifts), and
+  `FAQPage` in `how-it-works.html`'s head, which must match that page's
+  visible FAQ word for word. The test
   enforces the match and allowlists the schema.org types and properties
   used; add to that list only after checking the term on schema.org.
 - **Canonical URLs.** The apex is canonical, with `.html` paths (what the

@@ -27,6 +27,7 @@ PUBLIC = pathlib.Path(__file__).resolve().parent.parent / "public"
 # file in web/public -> canonical path
 PAGES = {
     "index.html": "/",
+    "how-it-works.html": "/how-it-works.html",
     "support.html": "/support.html",
     "privacy.html": "/privacy.html",
     "terms.html": "/terms.html",

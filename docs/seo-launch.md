@@ -1,6 +1,6 @@
 # SEO launch: the steps only Noah can do
 
-Companion to the crawlability PR (homepage copy, JSON-LD, robots/sitemap,
+Companion to the crawlability PR (How it works page, JSON-LD, robots/sitemap,
 canonicals, IndexNow; see `web/README.md` → "Search engines and AI
 crawlers"). Everything below needs your accounts, so none of it is done.
 Drafted 2026-11-28.
@@ -117,7 +117,7 @@ Notes:
 - The current bullet says "Race up to 10 friends". The backend caps a
   challenge at 10 participants including you, so "up to 10 players" is
   the accurate version.
-- Every claim matches the homepage FAQ, so the site and the listing say the
+- Every claim matches the FAQ on tailspot.app/how-it-works.html, so the site and the listing say the
   same things.
 
 ## 3. Outreach targets
@@ -165,7 +165,7 @@ Nov 20 and Nov 28); IRC activity was not checked.
 
 ### Pitch drafts, by type
 
-Every claim below is on the homepage or the listing, so nothing needs
+Every claim below is on tailspot.app/how-it-works.html or the listing, so nothing needs
 fact-checking twice. Replace the bracketed parts.
 
 **AvGeek blogs and news (1–7)**, by email or tips form:

@@ -39,8 +39,7 @@
        are copied from the US App Store listing (itunes lookup API,
        2026-11-28: 4.78946 from 19 ratings). web/deploy warns when the live
        listing has drifted from these numbers; refresh them by hand then.
-       FAQPage must match the visible FAQ word for word (Google requires it);
-       web/tests/test_site.py enforces that. -->
+       The FAQPage block lives on how-it-works.html, next to its FAQ. -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -68,70 +67,6 @@
       "bestRating": "5",
       "worstRating": "1"
     }
-  }
-  </script>
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": "Is Tailspot free?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. Tailspot is free on the App Store, with no in-app purchases and no ads."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "What do I need to play?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "An iPhone running iOS 26.2 or later. Tailspot uses the camera, location and compass to identify planes overhead, so it works outdoors with a view of the sky."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How does Tailspot identify planes overhead?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Aircraft broadcast their position over ADS-B, and community receivers collect those signals. Tailspot matches your iPhone’s GPS position, compass heading and camera angle against those live positions to work out which plane you are pointing at, then shows its type, airline and route."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Does Tailspot work where I live?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Tailspot is available worldwide. It can identify planes wherever community ADS-B receivers cover the sky, and coverage is strongest near cities and airports."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Do I need an account?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "No. There is no account and no email sign-up. You can claim a public handle if you want to appear on the leaderboards or join challenges."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Is there an Android version?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "No. Tailspot is an iPhone app."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Is Tailspot a flight tracker?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "No. Tailspot is a game for catching and collecting the real planes you see. It is not a navigation tool or a replacement for a flight tracker."
-        }
-      }
-    ]
   }
   </script>
 </head>
@@ -290,101 +225,13 @@
   </div>
 </section>
 
-<!-- ───────────────── About (crawlable copy) ─────────────────
-     The hero and the review band still make up the first screen. This section
-     sits below them, in plain server-rendered HTML, so search engines and AI
-     assistants have something to read: the hero alone was a headline, a
-     photo and a badge. Every claim here is sourced (web/README.md, "About
-     section"): the App Store listing, the app code, or docs/. Don't add a
-     feature, number or price that isn't in one of those.
-     The FAQ is duplicated in the FAQPage JSON-LD at the bottom of the page.
-     web/tests/test_site.py fails if the two drift apart. -->
-<main class="about" id="about">
-
-  <section class="about-intro" aria-labelledby="what-is-tailspot">
-    <h2 id="what-is-tailspot">A plane spotting game for iPhone</h2>
-    <p class="about-lede">Tailspot is a free plane spotting game for iPhone that lets you catch real planes. Point your phone at the sky and it identifies the planes overhead from live ADS-B transponder data: the make and model, the airline and the route. Tap to catch one, and it joins your collection.</p>
-  </section>
-
-  <section aria-labelledby="how-catching-works">
-    <h2 id="how-catching-works">How catching works</h2>
-    <ol class="about-steps">
-      <li><strong>Point your phone at a plane.</strong> Open Tailspot outdoors and aim the camera at an aircraft overhead.</li>
-      <li><strong>AR lock-on.</strong> Cyan brackets snap onto the plane in the camera view. When several planes are in view, each one gets its own label, and you pick the one you mean.</li>
-      <li><strong>Live ADS-B identification.</strong> Tailspot matches your iPhone’s GPS position, compass heading and camera angle against the live positions that aircraft broadcast over ADS-B, collected by the community receivers of adsb.lol. It works from that geometry, not image recognition, so the plane it names is the one in the sky.</li>
-      <li><strong>Tap to catch.</strong> Tap the plane to catch it. The catch keeps the photo you took, the aircraft, and when and where you saw it.</li>
-    </ol>
-  </section>
-
-  <section aria-labelledby="rarity-tiers">
-    <h2 id="rarity-tiers">Rarity tiers</h2>
-    <p>Every aircraft type has a rarity, and rarer planes score more. There are five tiers:</p>
-    <ul class="about-tiers">
-      <li><span class="tier-name tier-common">Common</span> 10 points. Everyday airliners and light aircraft, like the Airbus A320, Boeing 737-800 or Cessna 172.</li>
-      <li><span class="tier-name tier-uncommon">Uncommon</span> 20 points.</li>
-      <li><span class="tier-name tier-rare">Rare</span> 50 points. Types such as the Boeing 747-400 and Airbus A380.</li>
-      <li><span class="tier-name tier-epic">Epic</span> 100 points.</li>
-      <li><span class="tier-name tier-legendary">Legendary</span> 500 points. Rare military and special aircraft, such as the E-6 Mercury and the U-2.</li>
-    </ul>
-    <p>Bonuses add to the base points: the first catch of a new type earns 50% more, and guessing the plane’s route correctly before the reveal earns 25% more.</p>
-  </section>
-
-  <section aria-labelledby="your-collection">
-    <h2 id="your-collection">Build your collection</h2>
-    <p>Every plane you catch goes into your Hangar. Complete sets of related aircraft, unlock trophies for the hard catches, and turn over any catch card for facts and photos of that aircraft type. Catches count toward the weekly, monthly and all-time leaderboards once you claim a public handle.</p>
-  </section>
-
-  <section aria-labelledby="challenges">
-    <h2 id="challenges">Challenges with friends</h2>
-    <p>Start a challenge with up to 10 players and pick how long it runs: an hour, a day, three days or a week. Send your friends the invite link or code. Every plane caught while the challenge is live scores points, the standings update as you go, and Tailspot lets you know when someone passes you.</p>
-  </section>
-
-  <section aria-labelledby="price-requirements">
-    <h2 id="price-requirements">Price and requirements</h2>
-    <ul class="about-facts">
-      <li><strong>Price:</strong> free, with no in-app purchases and no ads.</li>
-      <li><strong>Device:</strong> iPhone with iOS 26.2 or later.</li>
-      <li><strong>Uses:</strong> the camera, location and compass, so play outdoors with a view of the sky.</li>
-      <li><strong>Coverage:</strong> worldwide, wherever adsb.lol’s community receivers pick up aircraft. It is strongest near cities and airports.</li>
-    </ul>
-  </section>
-
-  <section class="faq" aria-labelledby="faq">
-    <h2 id="faq">FAQ</h2>
-    <div class="faq-item">
-      <h3>Is Tailspot free?</h3>
-      <p>Yes. Tailspot is free on the App Store, with no in-app purchases and no ads.</p>
-    </div>
-    <div class="faq-item">
-      <h3>What do I need to play?</h3>
-      <p>An iPhone running iOS 26.2 or later. Tailspot uses the camera, location and compass to identify planes overhead, so it works outdoors with a view of the sky.</p>
-    </div>
-    <div class="faq-item">
-      <h3>How does Tailspot identify planes overhead?</h3>
-      <p>Aircraft broadcast their position over ADS-B, and community receivers collect those signals. Tailspot matches your iPhone’s GPS position, compass heading and camera angle against those live positions to work out which plane you are pointing at, then shows its type, airline and route.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Does Tailspot work where I live?</h3>
-      <p>Tailspot is available worldwide. It can identify planes wherever community ADS-B receivers cover the sky, and coverage is strongest near cities and airports.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Do I need an account?</h3>
-      <p>No. There is no account and no email sign-up. You can claim a public handle if you want to appear on the leaderboards or join challenges.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Is there an Android version?</h3>
-      <p>No. Tailspot is an iPhone app.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Is Tailspot a flight tracker?</h3>
-      <p>No. Tailspot is a game for catching and collecting the real planes you see. It is not a navigation tool or a replacement for a flight tracker.</p>
-    </div>
-  </section>
-
-  <!-- A text link, not a third badge: the page already departs from Apple's
-       one-badge-per-layout guideline once (see the hero CTA comment). -->
-  <p class="about-cta"><a href="https://apps.apple.com/app/apple-store/id6773470079?pt=119286625&amp;ct=Tailspot%20Website&amp;mt=8">Get Tailspot free on the App Store →</a></p>
-</main>
+<!-- No other sections below the hero, on purpose: the page is sized to one
+     viewport (nav + hero + review band + footer, no scroll on desktop), so
+     the "How it works" steps and the closing "Get Tailspot" CTA were removed
+     rather than shrunk. The headline and the real catch photos carry the
+     pitch; the badge is the only call to action. The long-form copy for
+     search engines and AI assistants lives on /how-it-works.html, linked
+     from the footer. -->
 
 <footer class="site-footer">
   <div class="footer-brand-group">
@@ -393,6 +240,7 @@
   </div>
   <ul class="footer-links">
     <li><a href="https://apps.apple.com/app/apple-store/id6773470079?pt=119286625&amp;ct=Tailspot%20Website&amp;mt=8">App Store</a></li>
+    <li><a href="how-it-works.html">How it works</a></li>
     <li><a href="support.html">Support</a></li>
     <li><a href="privacy.html">Privacy Policy</a></li>
     <li><a href="terms.html">Terms of Service</a></li>
