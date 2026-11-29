@@ -189,12 +189,15 @@ class HowItWorks(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
-    def test_every_indexable_page_links_here(self):
-        for filename in sitemap.PAGES:
-            if filename == "how-it-works.html":
+    def test_every_footer_links_here(self):
+        # Every page with a site footer, this one and 404 included.
+        for f in PUBLIC.glob("*.html"):
+            src = f.read_text(encoding="utf-8")
+            if '<footer class="site-footer">' not in src:
                 continue
-            with self.subTest(page=filename):
-                self.assertIn('href="how-it-works.html"', read(filename))
+            footer = src.split('<footer class="site-footer">', 1)[1]
+            with self.subTest(page=f.name):
+                self.assertRegex(footer, r'href="/?how-it-works\.html"')
 
 
 class StructuredData(unittest.TestCase):
