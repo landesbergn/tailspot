@@ -1,0 +1,17 @@
+# tailspot.app — every crawler welcome, search and AI alike (Bingbot,
+# Googlebot, ClaudeBot, Claude-SearchBot, OAI-SearchBot, GPTBot,
+# PerplexityBot and the rest): nothing on this site is off limits.
+#
+# /c/CODE invite links are deliberately NOT disallowed. Some link-preview
+# fetchers (Twitterbot) honor robots.txt, and a Disallow would break the
+# preview card of every invite pasted into X. They stay out of the index
+# anyway: invite.html carries noindex, everyone else gets a 302 to the App
+# Store, and the sitemap leaves them out.
+#
+# The PR preview app (tailspot-www-preview.fly.dev) overwrites this file at
+# deploy time with "Disallow: /" (.github/workflows/web-preview.yml).
+
+User-agent: *
+Allow: /
+
+Sitemap: https://tailspot.app/sitemap.xml

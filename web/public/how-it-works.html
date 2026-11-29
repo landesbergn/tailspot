@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Tailspot works: catching planes, rarity tiers and FAQ</title>
+  <meta name="description" content="How Tailspot, the plane spotting game for iPhone, identifies planes overhead from live ADS-B data, how catching and rarity tiers work, challenges with friends, requirements and FAQ.">
+  <link rel="canonical" href="https://tailspot.app/how-it-works.html">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:ital,wght@0,400;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="/analytics.js" defer></script>
+
+  <!-- Must match the visible FAQ below word for word (Google requires it);
+       web/tests/test_site.py enforces that. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Is Tailspot free?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. No in-app purchases and no ads."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What do I need to play?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "An iPhone with iOS 26.2 or later, and a view of the sky."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does Tailspot identify planes overhead?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It matches your iPhone’s location, heading and camera angle against the live ADS-B positions that aircraft broadcast."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Tailspot work where I live?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It works worldwide, wherever ADS-B receivers cover the sky. Coverage is best near cities and airports."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need an account?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Claim a public handle only if you want to join leaderboards or challenges."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is there an Android version?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Tailspot is iPhone only."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Tailspot a flight tracker?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. It’s a game for catching and collecting the planes you see."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+
+<nav class="site-nav">
+  <a class="wordmark" href="/"><img class="wordmark-icon" src="/img/app-icon.png" alt="" width="28" height="28">Tailspot</a>
+</nav>
+
+<!-- Long-form copy for search engines and AI assistants, kept off the
+     homepage so that stays one clean screen. Every claim here is sourced
+     (web/README.md, "How it works page"): the App Store listing, the app
+     code, or docs/. Don't add a feature, number or price that isn't in one
+     of those. The FAQ is duplicated in the FAQPage JSON-LD in <head>. -->
+<main class="about about-page">
+
+  <h1>How Tailspot works</h1>
+
+  <section class="about-intro" aria-labelledby="what-is-tailspot">
+    <h2 id="what-is-tailspot">A plane spotting game for iPhone</h2>
+    <p class="about-lede">Tailspot is a free plane spotting game for iPhone. Point your phone at the sky and it identifies the planes overhead from live ADS-B data. Tap to catch real planes for your collection.</p>
+  </section>
+
+  <section aria-labelledby="how-catching-works">
+    <h2 id="how-catching-works">How catching works</h2>
+    <ol class="about-steps" role="list">
+      <li><strong>Point your phone at a plane.</strong> Aim the camera at an aircraft overhead.</li>
+      <li><strong>AR lock-on.</strong> Brackets snap onto the plane.</li>
+      <li><strong>Live ADS-B identification.</strong> Tailspot matches your location, heading and camera angle against live aircraft positions to name the plane.</li>
+      <li><strong>Tap to catch.</strong> The plane joins your collection with your photo.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="rarity-tiers">
+    <h2 id="rarity-tiers">Rarity tiers</h2>
+    <p>Rarer planes score more.</p>
+    <!-- Example types come from AircraftTypes.json (the app's rarity per type). -->
+    <table class="tier-table">
+      <thead><tr><th scope="col">Tier</th><th scope="col">Points</th><th scope="col">Example aircraft</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><span class="tier-name tier-common">Common</span></th><td class="tier-points">10</td><td><span class="nowrap">Airbus A320</span>, <span class="nowrap">Boeing 737-800</span>, <span class="nowrap">Cessna 172</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-uncommon">Uncommon</span></th><td class="tier-points">20</td><td><span class="nowrap">Boeing 757-200</span>, <span class="nowrap">Pilatus PC-12</span>, <span class="nowrap">Robinson R44</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-rare">Rare</span></th><td class="tier-points">50</td><td><span class="nowrap">Boeing 747-400</span>, <span class="nowrap">Airbus A380</span>, <span class="nowrap">Gulfstream G650</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-epic">Epic</span></th><td class="tier-points">100</td><td><span class="nowrap">Boeing 747-8</span>, <span class="nowrap">MD-11</span>, <span class="nowrap">C-17 Globemaster III</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-legendary">Legendary</span></th><td class="tier-points">500</td><td><span class="nowrap">E-6 Mercury</span>, <span class="nowrap">U-2</span>, <span class="nowrap">B-2 Spirit</span></td></tr>
+      </tbody>
+    </table>
+    <p>Bonuses: +50% for your first catch of a type, +25% for guessing its route.</p>
+  </section>
+
+  <section aria-labelledby="your-collection">
+    <h2 id="your-collection">Build your collection</h2>
+    <p>Every catch goes into your Hangar. Complete sets, unlock trophies and climb the weekly, monthly and all-time leaderboards.</p>
+  </section>
+
+  <section aria-labelledby="challenges">
+    <h2 id="challenges">Challenges with friends</h2>
+    <p>Challenge up to 10 players for an hour, a day, three days or a week. Every plane caught while it’s live scores points.</p>
+  </section>
+
+  <section aria-labelledby="price-requirements">
+    <h2 id="price-requirements">Price and requirements</h2>
+    <ul class="about-facts">
+      <li><strong>Price:</strong> free, with no in-app purchases or ads.</li>
+      <li><strong>Device:</strong> iPhone with iOS 26.2 or later.</li>
+      <li><strong>Where:</strong> outdoors, with a view of the sky.</li>
+      <li><strong>Coverage:</strong> worldwide, strongest near cities and airports.</li>
+    </ul>
+  </section>
+
+  <section class="faq" aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq-item">
+      <h3>Is Tailspot free?</h3>
+      <p>Yes. No in-app purchases and no ads.</p>
+    </div>
+    <div class="faq-item">
+      <h3>What do I need to play?</h3>
+      <p>An iPhone with iOS 26.2 or later, and a view of the sky.</p>
+    </div>
+    <div class="faq-item">
+      <h3>How does Tailspot identify planes overhead?</h3>
+      <p>It matches your iPhone’s location, heading and camera angle against the live ADS-B positions that aircraft broadcast.</p>
+    </div>
+    <div class="faq-item">
+      <h3>Does Tailspot work where I live?</h3>
+      <p>It works worldwide, wherever ADS-B receivers cover the sky. Coverage is best near cities and airports.</p>
+    </div>
+    <div class="faq-item">
+      <h3>Do I need an account?</h3>
+      <p>No. Claim a public handle only if you want to join leaderboards or challenges.</p>
+    </div>
+    <div class="faq-item">
+      <h3>Is there an Android version?</h3>
+      <p>No. Tailspot is iPhone only.</p>
+    </div>
+    <div class="faq-item">
+      <h3>Is Tailspot a flight tracker?</h3>
+      <p>No. It’s a game for catching and collecting the planes you see.</p>
+    </div>
+  </section>
+
+  <!-- A text link, not a third badge: the page already departs from Apple's
+       one-badge-per-layout guideline once (see the hero CTA comment). -->
+  <p class="about-cta"><a href="https://apps.apple.com/app/apple-store/id6773470079?pt=119286625&amp;ct=Tailspot%20Website&amp;mt=8">Get Tailspot free on the App Store →</a></p>
+</main>
+
+<footer class="site-footer">
+  <span class="footer-brand">Tailspot</span>
+  <ul class="footer-links">
+    <li><a href="https://apps.apple.com/app/apple-store/id6773470079?pt=119286625&amp;ct=Tailspot%20Website&amp;mt=8">App Store</a></li>
+    <li><a href="how-it-works.html" aria-current="page">How it works</a></li>
+    <li><a href="support.html">Support</a></li>
+    <li><a href="privacy.html">Privacy Policy</a></li>
+    <li><a href="terms.html">Terms of Service</a></li>
+    <li><a href="attributions.html">Attributions</a></li>
+  </ul>
+</footer>
+
+</body>
+</html>
