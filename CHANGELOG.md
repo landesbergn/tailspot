@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-29 — Release renumbered to 1.3.0; build 129
+
+- Noah created the 1.3.0 App Store version in App Store Connect, so the 1.2.7 train ships as 1.3.0: `MARKETING_VERSION` 1.2.7 → 1.3.0 in both app-target config blocks. Build 129 has the same code as build 128.
+- Readiness checked on 2026-11-29: builds 125–128 are VALID with no TestFlight crash submissions; PostHog shows 7 testers and 176 catches on build 127 and 3 testers and 7 catches on build 128 overnight; real notable catches happened on 126 (working) and 127 (celebrity).
+- What's New draft is in `docs/ga/appstore-listing.md`. Submission, phased release and manual release are Noah's.
+
 ## 2026-11-28 — 1.2.7 build 128 on TestFlight
 
 - Xcode Cloud run #128 (f160550, `main`) succeeded. It adds to build 127 (ad51d72, 2026-11-24): the lighter bonus-round chips ([PR #446](https://github.com/landesbergn/tailspot/pull/446)), the gold notable plate and matching card-back line ([PR #447](https://github.com/landesbergn/tailspot/pull/447)), and the SH33 categorization batch ([PR #440](https://github.com/landesbergn/tailspot/pull/440)).

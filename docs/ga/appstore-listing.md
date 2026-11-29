@@ -123,6 +123,24 @@ Nothing is used for **Tracking** (Apple's cross-app/ad sense) — `NSPrivacyTrac
   (Bali field data). Mitigation is expectation-setting: the description's
   coverage paragraph + the in-app empty-sky messaging.
 
+## What's New — v1.3.0 — DRAFT 2026-11-29 (build 129)
+
+Covers everything on `main` after **ce31085**, the last commit in the shipped
+1.2.6 build 124: the multi-catch bonus (#428), notable planes (#438, #441,
+#447), the bonus-round chips (#446) and the SH33 set slot (#440). The 1.2.7
+TestFlight builds 125–128 carried the same code; the release was renumbered to
+1.3.0 on 2026-11-29. Server halves are live (API v66 multi-catch, v67 notable).
+
+App Store "What's New" (draft for Noah; paste into ASC):
+
+> Notable planes are here.
+>
+> - Government jets, famous private planes, team charters and other special airframes get a gold star before you catch them, and 50% more points when you do
+> - Catch two or three planes in one shot for a Double or Triple Catch bonus
+> - New trophy: Star Sighting, for your first notable plane
+> - The catch card now fills the screen, and the bonus-round question is easier to read
+> - A new set slot for the Short 330
+
 ## v1.2.2 — ✅ SHIPPED 2026-10-12 (build 107, released all at once)
 
 Promotional text (swapped in on release day, 2026-10-13):
