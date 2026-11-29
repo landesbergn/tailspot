@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-28 — Notable plate: gold name, centered line ([PR #447](https://github.com/landesbergn/tailspot/pull/447))
+
+- Noah, from a celebrity catch (N810KJ): the name on the photo's notable plate is now gold, like the star and the category, instead of white.
+- The one-line plate centers the star, name and category instead of aligning their baselines, which left the small caps category ("CELEBRITY") sitting low beside the larger name. The two-line layout for long names is unchanged.
+- The card back's notable line now mirrors the plate: star and name on the left, category on the right, all in gold (before: "★ NOTABLE" in gold on the left, the name in white on the right). With no name it shows "NOTABLE · CATEGORY".
+- Noah checked the front plate on his iPhone; the card-back change compiles but was not yet seen on the device.
+
 ## 2026-11-28 — Bonus round: lighter, tighter chips that follow Bold Text and Dynamic Type ([PR #446](https://github.com/landesbergn/tailspot/pull/446))
 
 - Noah noticed the "Where's it headed?" round looked heavier and bigger on 1.2.7. Cause: [PR #438](https://github.com/landesbergn/tailspot/pull/438) removed the height squeeze that had been shrinking it, so the text showed at its full designed size.
