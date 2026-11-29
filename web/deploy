@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# web/deploy — deploy tailspot.app to production, then tell IndexNow what changed.
+#
+#   web/deploy              # regenerate sitemap, flyctl deploy, ping IndexNow
+#   web/deploy --dry-run    # show what would be deployed and pinged; change nothing
+#   web/deploy --ping-only  # skip the deploy; send every URL in the live sitemap
+#                           # (a retry, after a failed ping)
+#
+# Which URLs "changed" comes from comparing sitemaps, so the script keeps no
+# state: it fetches the LIVE sitemap.xml before deploying, regenerates the
+# local one (web/tools/sitemap.py, lastmod from git), and after the deploy
+# sends IndexNow every URL that is new or whose lastmod moved. The first
+# deploy, with no live sitemap yet, sends them all.
+#
+# IndexNow (indexnow.org) is one POST that Bing, Yandex, Seznam, Naver and
+# Yep share. It carries only our own public URLs and the public key; nothing
+# about visitors. The key is web/public/<key>.txt, served at the site root,
+# which is how IndexNow checks the ping came from the site's owner.
+#
+# Deploy from an up-to-date main: lastmod comes from git, so a stale checkout
+# would publish stale dates.
+set -euo pipefail
+
+ORIGIN="https://tailspot.app"
+HOST="tailspot.app"
+WEB_DIR="$(cd "$(dirname "$0")" && pwd)"
+PUBLIC="$WEB_DIR/public"
+APP_ID="6773470079"
+
+DRY_RUN=0
+PING_ONLY=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --ping-only) PING_ONLY=1 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+# Exactly one key file: 32 hex characters + .txt, whose content is the name.
+shopt -s nullglob
+keys=("$PUBLIC"/[0-9a-f]*.txt)
+shopt -u nullglob
+key_files=()
+for f in "${keys[@]}"; do
+  n="$(basename "$f" .txt)"
+  [[ "$n" =~ ^[0-9a-f]{32}$ ]] && key_files+=("$f")
+done
+if [ "${#key_files[@]}" -ne 1 ]; then
+  echo "error: expected one IndexNow key file in $PUBLIC, found ${#key_files[@]}" >&2
+  exit 1
+fi
+KEY="$(basename "${key_files[0]}" .txt)"
+[ "$(cat "${key_files[0]}")" = "$KEY" ] || { echo "error: $KEY.txt must contain exactly its own name" >&2; exit 1; }
+
+branch="$(git -C "$WEB_DIR" rev-parse --abbrev-ref HEAD)"
+[ "$branch" = "main" ] || echo "warning: deploying from '$branch', not main" >&2
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# 1. The live sitemap, before anything changes (404 on the first deploy).
+if ! curl -fsS --max-time 20 "$ORIGIN/sitemap.xml" -o "$tmp/before.xml" 2>/dev/null; then
+  echo "no live sitemap yet; every page will be sent to IndexNow"
+  : > "$tmp/before.xml"
+fi
+
+# 2. Regenerate the local sitemap from git (skipped for --ping-only, which
+#    compares against what is already live).
+if [ "$PING_ONLY" -eq 0 ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    python3 "$WEB_DIR/tools/sitemap.py" --stdout > "$tmp/after.xml"
+  else
+    python3 "$WEB_DIR/tools/sitemap.py"
+    cp "$PUBLIC/sitemap.xml" "$tmp/after.xml"
+    if ! git -C "$WEB_DIR" diff --quiet -- public/sitemap.xml; then
+      echo "note: sitemap.xml changed; commit the refresh after this deploy"
+    fi
+  fi
+fi
+
+# 3. Warn when the JSON-LD rating no longer matches the App Store listing.
+#    Never blocks: the listing API being down is not a reason not to deploy.
+python3 - "$PUBLIC/index.html" "$APP_ID" <<'PY' || true
+import json, re, sys, urllib.request
+page = open(sys.argv[1], encoding="utf-8").read()
+blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+app = next((json.loads(b) for b in blocks if json.loads(b).get("@type") == "MobileApplication"), None)
+rating = (app or {}).get("aggregateRating")
+if not rating:
+    sys.exit(0)
+try:
+    url = f"https://itunes.apple.com/lookup?id={sys.argv[2]}&country=us"
+    live = json.load(urllib.request.urlopen(url, timeout=15))["results"][0]
+except Exception as e:
+    print(f"note: couldn't read the App Store rating ({e}); JSON-LD not checked")
+    sys.exit(0)
+have = (float(rating["ratingValue"]), int(rating["ratingCount"]))
+now = (round(live["averageUserRating"], 2), int(live["userRatingCount"]))
+if have != now:
+    print(f"warning: JSON-LD aggregateRating is {have[0]} from {have[1]}; the App Store "
+          f"now says {now[0]} from {now[1]}. Update index.html and redeploy.")
+PY
+
+# 4. Deploy.
+if [ "$PING_ONLY" -eq 0 ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] would run: (cd web && flyctl deploy --remote-only)"
+  else
+    (cd "$WEB_DIR" && flyctl deploy --remote-only)
+  fi
+fi
+
+# --ping-only: "after" is whatever is live now.
+if [ "$PING_ONLY" -eq 1 ]; then
+  cp "$tmp/before.xml" "$tmp/after.xml"
+  : > "$tmp/before.xml"
+fi
+
+# 5. URLs that are new or whose lastmod changed.
+changed="$(python3 - "$tmp/before.xml" "$tmp/after.xml" <<'PY'
+import re, sys
+def read(path):
+    xml = open(path, encoding="utf-8").read()
+    return dict(re.findall(r"<loc>(.*?)</loc>\s*<lastmod>(.*?)</lastmod>", xml))
+before, after = read(sys.argv[1]), read(sys.argv[2])
+for loc, mod in after.items():
+    if before.get(loc) != mod:
+        print(loc)
+PY
+)"
+if [ -z "$changed" ]; then
+  echo "IndexNow: nothing changed, no ping"
+  exit 0
+fi
+echo "IndexNow: changed URLs:"
+printf '  %s\n' $changed
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] would POST them to https://api.indexnow.org/indexnow"
+  exit 0
+fi
+
+# IndexNow fetches the key file to verify the ping, so it must be live first.
+for _ in 1 2 3 4 5 6; do
+  [ "$(curl -fsS --max-time 10 "$ORIGIN/$KEY.txt" 2>/dev/null)" = "$KEY" ] && break
+  sleep 5
+done
+
+payload="$(python3 - "$HOST" "$KEY" "$ORIGIN/$KEY.txt" $changed <<'PY'
+import json, sys
+host, key, loc, *urls = sys.argv[1:]
+print(json.dumps({"host": host, "key": key, "keyLocation": loc, "urlList": urls}))
+PY
+)"
+status="$(curl -sS -o "$tmp/indexnow.out" -w '%{http_code}' --max-time 30 \
+  -H 'Content-Type: application/json; charset=utf-8' \
+  --data "$payload" https://api.indexnow.org/indexnow || echo 000)"
+case "$status" in
+  200|202) echo "IndexNow: accepted ($status)" ;;
+  *) echo "warning: IndexNow answered $status: $(cat "$tmp/indexnow.out" 2>/dev/null)" >&2
+     echo "retry later with: web/deploy --ping-only" >&2 ;;
+esac

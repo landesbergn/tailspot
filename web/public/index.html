@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tailspot — point your phone at a plane, collect them all</title>
-  <meta name="description" content="Tailspot is a plane-spotting collection game for iOS. Point your phone at any aircraft overhead and it’s identified in real time from live ADS-B. Tap to catch it.">
+  <title>Tailspot — the plane spotting game for iPhone. Catch real planes.</title>
+  <meta name="description" content="Tailspot is a free plane spotting game for iPhone. Point your phone at a plane overhead, identify it from live ADS-B data, and tap to catch it for your collection.">
+  <link rel="canonical" href="https://tailspot.app/">
   <meta name="theme-color" content="#0A0E1A">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
@@ -18,7 +19,7 @@
   <meta property="og:title" content="Tailspot">
   <meta property="og:description" content="Point your phone at a plane. Collect them all.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://tailspot.app">
+  <meta property="og:url" content="https://tailspot.app/">
   <meta property="og:image" content="https://tailspot.app/img/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -33,6 +34,41 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:ital,wght@0,400;0,700;1,400&display=swap">
   <link rel="stylesheet" href="style.css">
   <script src="/analytics.js" defer></script>
+
+  <!-- Structured data (schema.org). MobileApplication: the rating and count
+       are copied from the US App Store listing (itunes lookup API,
+       2026-11-28: 4.78946 from 19 ratings). web/deploy warns when the live
+       listing has drifted from these numbers; refresh them by hand then.
+       The FAQPage block lives on how-it-works.html, next to its FAQ. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "MobileApplication",
+    "name": "Tailspot",
+    "alternateName": "Tailspot: Catch Real Planes",
+    "description": "Tailspot is a free plane spotting game for iPhone. Point your phone at a plane overhead, identify it from live ADS-B data, and tap to catch it. Collect aircraft across five rarity tiers, climb the leaderboards, and race friends in challenges.",
+    "url": "https://tailspot.app/",
+    "image": "https://tailspot.app/img/og-image.jpg",
+    "screenshot": "https://tailspot.app/img/catch-b737.jpg",
+    "operatingSystem": "iOS 26.2 or later",
+    "applicationCategory": "GameApplication",
+    "applicationSubCategory": "Casual",
+    "downloadUrl": "https://apps.apple.com/app/id6773470079",
+    "installUrl": "https://apps.apple.com/app/id6773470079",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "4.79",
+      "ratingCount": "19",
+      "bestRating": "5",
+      "worstRating": "1"
+    }
+  }
+  </script>
 </head>
 <body>
 
@@ -59,11 +95,15 @@
            claim above it. Space is reserved from first paint and the line
            fades in once the number arrives, so the badge never jumps; if the
            fetch fails it stays invisible — a zero would be a lie, not a
-           fallback. -->
+           fallback.
+           The number AND its label are written by the script below, only
+           once the fetch succeeds. The served HTML holds no count at all, so
+           a crawler or a no-JS visitor never reads "0 planes caught", and
+           this line can't turn up as a search snippet. -->
       <p class="hero-stat" aria-live="polite">
         <span class="hero-stat-dot" aria-hidden="true"></span>
-        <span class="hero-stat-count">0</span>
-        <span class="hero-stat-label">planes caught so far</span>
+        <span class="hero-stat-count"></span>
+        <span class="hero-stat-label"></span>
       </p>
       <div class="cta-row">
         <!-- Apple's badge artwork, used verbatim (app-store-badge.svg is
@@ -189,7 +229,9 @@
      viewport (nav + hero + review band + footer, no scroll on desktop), so
      the "How it works" steps and the closing "Get Tailspot" CTA were removed
      rather than shrunk. The headline and the real catch photos carry the
-     pitch; the badge is the only call to action. -->
+     pitch; the badge is the only call to action. The long-form copy for
+     search engines and AI assistants lives on /how-it-works.html, linked
+     from the footer. -->
 
 <footer class="site-footer">
   <div class="footer-brand-group">
@@ -198,6 +240,7 @@
   </div>
   <ul class="footer-links">
     <li><a href="https://apps.apple.com/app/apple-store/id6773470079?pt=119286625&amp;ct=Tailspot%20Website&amp;mt=8">App Store</a></li>
+    <li><a href="how-it-works.html">How it works</a></li>
     <li><a href="support.html">Support</a></li>
     <li><a href="privacy.html">Privacy Policy</a></li>
     <li><a href="terms.html">Terms of Service</a></li>
@@ -305,7 +348,11 @@
   (function () {
     var el  = document.querySelector('.hero-stat');
     var num = document.querySelector('.hero-stat-count');
-    if (!el || !num || !window.fetch || !window.requestAnimationFrame) return;
+    var lbl = document.querySelector('.hero-stat-label');
+    if (!el || !num || !lbl || !window.fetch || !window.requestAnimationFrame) return;
+    // The label is written here, not in the HTML, so the page never serves
+    // a half-sentence (or a zero) to anything that doesn't run this script.
+    function label() { lbl.textContent = 'planes caught so far'; }
 
     fetch('https://api.tailspot.app/v1/stats')
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
@@ -315,6 +362,7 @@
 
         var reduce = window.matchMedia &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        label();
         if (reduce) {
           num.textContent = target.toLocaleString();
           el.classList.add('is-live');
