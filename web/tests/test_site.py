@@ -148,9 +148,11 @@ class Homepage(unittest.TestCase):
 
     def test_no_render_blocking_scripts_in_head(self):
         head = self.src.split("</head>")[0]
-        for tag in re.findall(r"<script\b[^>]*>", head):
+        # Case-insensitive: HTML tag names are, so <SCRIPT> must not slip past.
+        for tag in re.findall(r"<script\b[^>]*>", head, re.I):
+            t = tag.lower()
             with self.subTest(tag=tag):
-                self.assertTrue("defer" in tag or "async" in tag or "application/ld+json" in tag)
+                self.assertTrue("defer" in t or "async" in t or "application/ld+json" in t)
 
 
 # Every schema.org type and property the JSON-LD may use. Checked against the
