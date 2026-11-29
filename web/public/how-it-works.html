@@ -115,13 +115,17 @@
   <section aria-labelledby="rarity-tiers">
     <h2 id="rarity-tiers">Rarity tiers</h2>
     <p>Every aircraft type has a rarity, and rarer planes score more. There are five tiers:</p>
-    <ul class="about-tiers">
-      <li><span class="tier-name tier-common">Common</span> 10 points. Everyday airliners and light aircraft, like the Airbus A320, Boeing 737-800 or Cessna 172.</li>
-      <li><span class="tier-name tier-uncommon">Uncommon</span> 20 points.</li>
-      <li><span class="tier-name tier-rare">Rare</span> 50 points. Types such as the Boeing 747-400 and Airbus A380.</li>
-      <li><span class="tier-name tier-epic">Epic</span> 100 points.</li>
-      <li><span class="tier-name tier-legendary">Legendary</span> 500 points. Rare military and special aircraft, such as the E-6 Mercury and the U-2.</li>
-    </ul>
+    <!-- Example types come from AircraftTypes.json (the app's rarity per type). -->
+    <table class="tier-table">
+      <thead><tr><th scope="col">Tier</th><th scope="col">Points</th><th scope="col">Example aircraft</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><span class="tier-name tier-common">Common</span></th><td class="tier-points">10</td><td><span class="nowrap">Airbus A320</span>, <span class="nowrap">Boeing 737-800</span>, <span class="nowrap">Cessna 172</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-uncommon">Uncommon</span></th><td class="tier-points">20</td><td><span class="nowrap">Boeing 757-200</span>, <span class="nowrap">Pilatus PC-12</span>, <span class="nowrap">Robinson R44</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-rare">Rare</span></th><td class="tier-points">50</td><td><span class="nowrap">Boeing 747-400</span>, <span class="nowrap">Airbus A380</span>, <span class="nowrap">Gulfstream G650</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-epic">Epic</span></th><td class="tier-points">100</td><td><span class="nowrap">Boeing 747-8</span>, <span class="nowrap">MD-11</span>, <span class="nowrap">C-17 Globemaster III</span></td></tr>
+        <tr><th scope="row"><span class="tier-name tier-legendary">Legendary</span></th><td class="tier-points">500</td><td><span class="nowrap">E-6 Mercury</span>, <span class="nowrap">U-2</span>, <span class="nowrap">B-2 Spirit</span></td></tr>
+      </tbody>
+    </table>
     <p>Bonuses add to the base points: the first catch of a new type earns 50% more, and guessing the plane’s route correctly before the reveal earns 25% more.</p>
   </section>
 

@@ -643,14 +643,12 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 .about-steps { padding-left: 1.5rem; }
 .about-steps li { margin: 0.6rem 0; padding-left: 0.25rem; }
 .about-steps li::marker { font-family: var(--mono); color: var(--cyan); font-weight: 700; }
-.about-tiers, .about-facts { list-style: none; margin: 0.75rem 0; }
-.about-tiers li, .about-facts li { margin: 0.45rem 0; color: var(--text-dim); }
+.about-facts { list-style: none; margin: 0.75rem 0; }
+.about-facts li { margin: 0.45rem 0; color: var(--text-dim); }
 .about-facts li strong { color: var(--text); }
 /* Tier names in the same colors the hero's catch card uses. Common is the
    app's slate (0x8595A5); legendary is collector gold (Rarity.tint). */
 .tier-name {
-  display: inline-block;
-  min-width: 7.5em;
   font-family: var(--mono);
   font-size: 0.8rem;
   font-weight: 700;
@@ -662,6 +660,38 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 .tier-name.tier-rare      { color: var(--cyan); }
 .tier-name.tier-epic      { color: var(--magenta); }
 .tier-name.tier-legendary { color: var(--gold); }
+/* Rarity table: tier | points | examples. Wrapped example text stays in its
+   own column instead of running back under the tier name. */
+.tier-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.tier-table th, .tier-table td {
+  text-align: left;
+  vertical-align: baseline;
+  padding: 0.65rem 1rem 0.65rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.tier-table thead th {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding-top: 0;
+}
+.tier-table tbody tr:last-child th, .tier-table tbody tr:last-child td { border-bottom: none; }
+.tier-table td { color: var(--text-dim); }
+.tier-table td:last-child { padding-right: 0; }
+.tier-table .nowrap { white-space: nowrap; }
+.tier-table .tier-points {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--text);
+  text-align: right;
+  padding-right: 1.5rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tier-table thead th:nth-child(2) { text-align: right; padding-right: 1.5rem; }
 .faq-item {
   padding: 1rem 0;
   border-bottom: 1px solid var(--border);
@@ -678,7 +708,8 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 }
 @media (max-width: 560px) {
   .about { padding: 2.5rem 1.5rem 2rem; }
-  .tier-name { display: block; min-width: 0; }
+  .tier-table .tier-points, .tier-table thead th:nth-child(2) { padding-right: 1rem; }
+  .tier-table th, .tier-table td { font-size: 0.9rem; }
 }
 
 /* ───────────────── Responsive ───────────────── */
