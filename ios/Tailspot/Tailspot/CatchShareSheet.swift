@@ -97,8 +97,9 @@ struct CatchShareSheet: View {
     /// Opens on Photo when the catch has its own photo, else Post; tests
     /// start elsewhere to snapshot each page.
     @State private var page: SharePage
-    /// The shapes on offer for this catch (`SharePage.available`).
-    private let pages: [SharePage]
+    /// The shapes on offer for this catch (`SharePage.available`). Photo
+    /// is dropped if the file turns out not to decode.
+    @State private var pages: [SharePage]
 
     init(plane: CardPlane, shareText: String, shareMessage: String,
          hasCatchPhoto: Bool, source: CatchShareAnalytics.Source,
@@ -110,7 +111,7 @@ struct CatchShareSheet: View {
         self.source = source
         self.analyticsMuted = analyticsMuted
         let pages = SharePage.available(hasLocalPhoto: CatchSharePhoto.isAvailable(for: plane))
-        self.pages = pages
+        _pages = State(initialValue: pages)
         let start = startPage.flatMap { pages.contains($0) ? $0 : nil } ?? pages[0]
         _page = State(initialValue: start)
     }
@@ -262,7 +263,14 @@ struct CatchShareSheet: View {
         backdrops = StoryBackdrop.available(for: plane)
         backdrop = StoryBackdrop.default(for: plane)
         if pages.contains(.photo), images[.photo] == nil {
-            images[.photo] = CatchSharePhoto.uiImage(for: plane)
+            if let photo = CatchSharePhoto.uiImage(for: plane) {
+                images[.photo] = photo
+            } else {
+                // The file exists but won't decode: don't strand the user
+                // on a blank page.
+                pages.removeAll { $0 == .photo }
+                if page == .photo { page = pages[0] }
+            }
             await Task.yield()
         }
         if images[.post] == nil { images[.post] = CatchShare.uiImage(for: plane, format: .post) }
