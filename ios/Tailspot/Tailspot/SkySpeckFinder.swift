@@ -199,19 +199,32 @@ nonisolated enum SkySpeckFinder {
         // Scoped: this table is ~8 bytes a pixel and only this pass reads it.
         do {
             let lumaSums = Integral(luma, width: w, height: h)
+            // Column bounds are the same for every row: compute them once
+            // so the inner loop has no generic min/max calls.
+            let left = (0..<w).map { max(0, $0 - half) }
+            let right = (0..<w).map { min(w, $0 + half + 1) }
             luma.withUnsafeBufferPointer { src in
                 lumaSums.table.withUnsafeBufferPointer { t in
                     diff.withUnsafeMutableBufferPointer { out in
                         histogram.withUnsafeMutableBufferPointer { hist in
-                            for y in 0..<h {
-                                let y0 = max(0, y - half), y1 = min(h, y + half + 1)
-                                let top = y0 * stride, bottom = y1 * stride
-                                for x in 0..<w {
-                                    let x0 = max(0, x - half), x1 = min(w, x + half + 1)
-                                    let sum = t[bottom + x1] - t[top + x1] - t[bottom + x0] + t[top + x0]
-                                    let d = src[y * w + x] - Float(sum) / Float((x1 - x0) * (y1 - y0))
-                                    out[y * w + x] = d
-                                    hist[min(1023, Int(abs(d) * 4))] += 1
+                            left.withUnsafeBufferPointer { lo in
+                                right.withUnsafeBufferPointer { hi in
+                                    for y in 0..<h {
+                                        let y0 = max(0, y - half), y1 = min(h, y + half + 1)
+                                        let top = y0 * stride, bottom = y1 * stride
+                                        let rows = Float(y1 - y0)
+                                        let rowStart = y * w
+                                        for x in 0..<w {
+                                            let x0 = lo[x], x1 = hi[x]
+                                            let sum = t[bottom + x1] - t[top + x1]
+                                                - t[bottom + x0] + t[top + x0]
+                                            let d = src[rowStart + x]
+                                                - Float(sum) / (Float(x1 - x0) * rows)
+                                            out[rowStart + x] = d
+                                            let bin = Int((d < 0 ? -d : d) * 4)
+                                            hist[bin > 1023 ? 1023 : bin] += 1
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -238,9 +251,10 @@ nonisolated enum SkySpeckFinder {
             mask.withUnsafeMutableBufferPointer { m in
                 clipped.withUnsafeMutableBufferPointer { c in
                     for i in 0..<n {
-                        let a = abs(d[i])
+                        let v = d[i]
+                        let a = v < 0 ? -v : v
                         if a >= threshold { m[i] = 1 }
-                        c[i] = min(a, threshold)
+                        c[i] = a < threshold ? a : threshold
                     }
                 }
             }
