@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-29 — Photo-focus backfill fills, never overwrites ([PR #453](https://github.com/landesbergn/tailspot/pull/453))
+
+- Found while building the share sheet's Photo page. The one-time `photoFocus` backfill, run by every new install on its first Hangar open, replaced a stored focus whenever its colour scan of the photo was more than 0.03 away.
+- A replay of the shipped Swift recovery over Noah's August photo pull: on 207 photos taken since the field existed, it would move 53. Contact sheets show about 13 of those landing clearly off the bracket, on blue sky that passes the cyan gate, a cyan sign, or a tinted windshield. The stored point (the composer's, where the bracket was drawn) was right.
+- Now the pass only fills a catch with no focus, and skips the file read and scan otherwise. Tests in `CatchPhotoFocusRecoveryTests`; the full TailspotTests suite passed.
+- Not repaired: crops a past run already moved, since the original points weren't kept. On Noah's pre-July catches the stored points are stale and the scan is right, but nothing rewrites them now.
+
 ## 2026-11-29 — Share sheet: Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452))
 
 - New first page in the catch share sheet, shown when the catch has its own photo: the photo full-bleed at 1080×1350 (Instagram portrait), a dark tag with the type, OPERATOR · RARITY in the tier colour and ALT / SPD / DIST, and a small "Caught on Tailspot" mark. Modelled on the hand-made "Caught at Fleet Week" slides.

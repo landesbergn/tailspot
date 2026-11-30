@@ -77,7 +77,7 @@ struct HangarView: View {
                     await CatchBackfill.backfillAll(catches, in: modelContext)
                     // One-time photo-focus recovery: derive the crop focus
                     // from the baked bracket for catches that predate the
-                    // focus field (or whose bracket was re-healed), so the
+                    // focus field (it never replaces a stored focus), so the
                     // Hangar centers the plane instead of center-cropping.
                     // Version-gated, so it scans once (bytes + pixels off
                     // the main actor). Runs after airframe backfill so the
