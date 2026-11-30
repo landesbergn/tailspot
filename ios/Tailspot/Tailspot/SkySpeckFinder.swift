@@ -1,0 +1,402 @@
+//
+//  SkySpeckFinder.swift
+//  Tailspot
+//
+//  Second stage of the catch-photo bracket snap, for planes too small for
+//  the YOLOX detector. Most catches are a distant plane: a speck a few
+//  pixels wide on clean sky, well under the detector's ~15–20 px floor, so
+//  the detector finds nothing and the bracket stays on the geometric
+//  prediction (often visibly off the plane). A person finds those planes
+//  instantly because nothing else is there. This does the same thing with
+//  classic image processing: look near the prediction for ONE small,
+//  isolated, high-contrast blob on a smooth background.
+//
+//  It is deliberately picky. It answers only when
+//    - the blob stands far above the local noise (`minLocalSNR`),
+//    - its surroundings are smooth, i.e. sky and not foliage, buildings
+//      or textured cloud (`maxLocalNoise`, `maxClutter`),
+//    - it is isolated, not the tip of a pole or wire (`maxNearRatio`),
+//      and stays small when the threshold is halved (`maxGrowArea`),
+//    - it is small (`maxSideRef`), and
+//    - it clearly beats every other surviving blob (`dominance`).
+//  Otherwise it returns nil and the bracket stays on the prediction, as
+//  before. It never runs when the detector found a plane.
+//
+//  Tuned and validated offline on Noah's labeled catch photos (2026-11
+//  eval; see tools/visual-confirmation/EVAL-2026-11.md). The eval ran on
+//  SAVED photos (long side capped at 3072), so `find(in:)` works at that
+//  same resolution: the constants transfer directly, and the full 12 MP
+//  window never has to be scanned.
+//
+//  All lengths are in 1080-px reference space, like CatchPhotoSnapper,
+//  and scale by workingWidth / 1080.
+//
+//  Pure CPU work on immutable inputs: `nonisolated`, called from the
+//  snapper's detached task.
+//
+
+import CoreGraphics
+import Foundation
+
+nonisolated enum SkySpeckFinder {
+
+    struct Params: Sendable, Equatable {
+        /// Window radius around the prediction (reference px). Also the
+        /// area the noise estimate is taken over.
+        var windowRadiusRef: CGFloat = 300
+        /// A speck farther than this from the prediction is never picked.
+        /// Smaller than the detector's 300: with no shape evidence, a far
+        /// blob is more likely a different object.
+        var pickRadiusRef: CGFloat = 240
+        /// Half-size of the box the local background is averaged over.
+        var backgroundHalfRef: CGFloat = 24
+        /// Threshold = max(kSigma · window noise, minContrast) luma levels.
+        var kSigma: Float = 6
+        var minContrast: Float = 10
+        /// Blob bounding-box side cap and area floor.
+        var maxSideRef: CGFloat = 40
+        var minAreaRef: CGFloat = 2
+        /// Half-size of the surroundings box (smoothness + clutter).
+        var clutterHalfRef: CGFloat = 40
+        /// Max share of OTHER above-threshold pixels in that box.
+        var maxClutter: Float = 0.02
+        /// Half-size of the isolation box.
+        var nearHalfRef: CGFloat = 20
+        /// Other above-threshold pixels in the isolation box, as a share
+        /// of the blob's own area.
+        var maxNearRatio: Float = 0.5
+        /// Long-side / short-side cap: a thin streak is a wire or a
+        /// contrail fragment, not a plane (planes measured ≤ 4.5).
+        var maxAspect: Float = 5
+        /// Growth test: re-grow the blob at `growFraction` of the
+        /// threshold. A plane on sky barely grows (≤ 4.3× in the eval);
+        /// a fragment of a wire, twig or pole joins the structure it
+        /// belongs to and blows past these caps.
+        var growFraction: Float = 0.5
+        var maxGrowSideRef: CGFloat = 60
+        var maxGrowArea: Float = 6
+        /// Peak contrast over local noise.
+        var minLocalSNR: Float = 14
+        /// Local noise ceiling (luma levels): above this it isn't sky.
+        var maxLocalNoise: Float = 8
+        /// The best blob must beat the runner-up's score by this factor.
+        var dominance: Float = 2
+        /// More surviving blobs than this means a busy scene: abstain.
+        var maxCandidates: Int = 6
+
+        static let `default` = Params()
+    }
+
+    struct Speck: Sendable, Equatable {
+        /// Centroid in window pixels (top-left origin).
+        var center: CGPoint
+        var width: Int
+        var height: Int
+        var area: Int
+        var peak: Float
+        var localNoise: Float
+        var localSNR: Float
+        var clutter: Float
+        var nearRatio: Float
+        var distance: CGFloat
+        var score: Float
+    }
+
+    /// Photos are searched at the resolution they are saved at (see header).
+    static func workingRatio(photoSize: CGSize) -> CGFloat {
+        let saved = CatchPhotoComposer.savedPhotoSize(for: photoSize)
+        return photoSize.width > 0 ? saved.width / photoSize.width : 1
+    }
+
+    /// Full pipeline on an upright photo: returns the speck's center in
+    /// native photo pixels, or nil when nothing qualifies.
+    static func find(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        params: Params = .default
+    ) -> CGPoint? {
+        let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
+        guard photoSize.width > 0, photoSize.height > 0 else { return nil }
+        let ratio = workingRatio(photoSize: photoSize)
+        let workW = (photoSize.width * ratio).rounded()
+        let workH = (photoSize.height * ratio).rounded()
+        let scale = max(1, workW / CatchPhotoSnapper.referenceWidthPixels)
+
+        // Window in working pixels: search radius plus a margin so the
+        // surroundings box of a speck at the radius is fully inside.
+        let reach = (params.windowRadiusRef * scale).rounded()
+            + (params.clutterHalfRef * scale).rounded()
+        let px = (predicted.x * ratio).rounded(.towardZero)
+        let py = (predicted.y * ratio).rounded(.towardZero)
+        let x0 = max(0, px - reach), x1 = min(workW, px + reach)
+        let y0 = max(0, py - reach), y1 = min(workH, py + reach)
+        let w = Int(x1 - x0), h = Int(y1 - y0)
+        guard w >= 16, h >= 16 else { return nil }
+
+        guard let luma = lumaWindow(
+            of: cgImage,
+            nativeRect: CGRect(x: x0 / ratio, y: y0 / ratio,
+                               width: CGFloat(w) / ratio, height: CGFloat(h) / ratio),
+            width: w, height: h
+        ) else { return nil }
+
+        let inWindow = CGPoint(x: predicted.x * ratio - x0, y: predicted.y * ratio - y0)
+        let found = candidates(luma: luma, width: w, height: h,
+                               predicted: inWindow, scale: scale, params: params)
+        guard let best = pick(from: found, scale: scale, params: params) else { return nil }
+        return CGPoint(x: (best.center.x + x0) / ratio, y: (best.center.y + y0) / ratio)
+    }
+
+    /// Rec. 601 luma (0…255) of `nativeRect`, resampled to width × height.
+    static func lumaWindow(of cgImage: CGImage, nativeRect: CGRect,
+                           width: Int, height: Int) -> [Float]? {
+        guard let cropped = cgImage.cropping(to: nativeRect.integral),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = ctx.data else { return nil }
+        let bytes = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
+        var luma = [Float](repeating: 0, count: width * height)
+        luma.withUnsafeMutableBufferPointer { out in
+            for i in 0..<(width * height) {
+                let p = i * 4
+                out[i] = 0.299 * Float(bytes[p]) + 0.587 * Float(bytes[p + 1])
+                    + 0.114 * Float(bytes[p + 2])
+            }
+        }
+        return luma
+    }
+
+    // MARK: - Core (pure, buffer in → specks out)
+
+    /// Every small blob that passes the per-blob gates, best score first.
+    /// `predicted` is in window pixels and may lie outside the window.
+    static func candidates(
+        luma: [Float], width w: Int, height h: Int,
+        predicted: CGPoint, scale: CGFloat, params p: Params = .default
+    ) -> [Speck] {
+        guard w >= 16, h >= 16, luma.count == w * h else { return [] }
+        let n = w * h
+        let half = max(2, roundInt(p.backgroundHalfRef * scale))
+        let clutterHalf = max(4, roundInt(p.clutterHalfRef * scale))
+        let nearHalf = max(3, roundInt(p.nearHalfRef * scale))
+
+        // The per-pixel passes below run on raw pointers: this is ~1–2 M
+        // pixels on the catch path, and checked array access makes a
+        // Debug build (every `bin/deploy`) take seconds.
+
+        // 1. Contrast against the local background (box mean, box
+        //    clamped to the window), and its histogram.
+        let lumaSums = Integral(luma, width: w, height: h)
+        var diff = [Float](repeating: 0, count: n)
+        var histogram = [Int](repeating: 0, count: 1024)
+        let stride = w + 1
+        luma.withUnsafeBufferPointer { src in
+            lumaSums.table.withUnsafeBufferPointer { t in
+                diff.withUnsafeMutableBufferPointer { out in
+                    histogram.withUnsafeMutableBufferPointer { hist in
+                        for y in 0..<h {
+                            let y0 = max(0, y - half), y1 = min(h, y + half + 1)
+                            let top = y0 * stride, bottom = y1 * stride
+                            for x in 0..<w {
+                                let x0 = max(0, x - half), x1 = min(w, x + half + 1)
+                                let sum = t[bottom + x1] - t[top + x1] - t[bottom + x0] + t[top + x0]
+                                let d = src[y * w + x] - Float(sum) / Float((x1 - x0) * (y1 - y0))
+                                out[y * w + x] = d
+                                hist[min(1023, Int(abs(d) * 4))] += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Robust noise level of the window (median |contrast|, in
+        //    quarter-level bins) → threshold.
+        var seen = 0
+        var medianBin = 0
+        for bin in 0..<1024 {
+            seen += histogram[bin]
+            if seen * 2 >= n { medianBin = bin; break }
+        }
+        let sigma = 1.4826 * (Float(medianBin) + 0.5) / 4 + 0.5
+        let threshold = max(p.kSigma * sigma, p.minContrast)
+
+        // 3. Mask + the two box statistics the gates read.
+        var mask = [Float](repeating: 0, count: n)
+        var clipped = [Float](repeating: 0, count: n)
+        diff.withUnsafeBufferPointer { d in
+            mask.withUnsafeMutableBufferPointer { m in
+                clipped.withUnsafeMutableBufferPointer { c in
+                    for i in 0..<n {
+                        let a = abs(d[i])
+                        if a >= threshold { m[i] = 1 }
+                        c[i] = min(a, threshold)
+                    }
+                }
+            }
+        }
+        let maskSums = Integral(mask, width: w, height: h)
+        let noiseSums = Integral(clipped, width: w, height: h)
+
+        // 4. Connected components (8-neighbour), gated one by one.
+        let pickRadius = p.windowRadiusRef * scale
+        let maxSide = p.maxSideRef * scale
+        let minArea = p.minAreaRef * scale * scale
+        // `mask` doubles as the visited map: a pixel is set to 2 once
+        // claimed. (Its box sums were taken above, before this pass.)
+        var stack: [Int] = []
+        var out: [Speck] = []
+        let lowThreshold = p.growFraction * threshold
+        let maxGrowSide = Int((p.maxGrowSideRef * scale).rounded(.down))
+        var grownStamp = [Int32](repeating: 0, count: n)
+        var stamp: Int32 = 0
+        for start in 0..<n where mask[start] == 1 {
+            mask[start] = 2
+            stack.append(start)
+            var area = 0
+            var minX = w, maxX = 0, minY = h, maxY = 0
+            var sumX = 0.0, sumY = 0.0
+            var peak: Float = 0
+            mask.withUnsafeMutableBufferPointer { m in
+                diff.withUnsafeBufferPointer { d in
+                    while let i = stack.popLast() {
+                        let x = i % w, y = i / w
+                        area += 1
+                        sumX += Double(x); sumY += Double(y)
+                        minX = min(minX, x); maxX = max(maxX, x)
+                        minY = min(minY, y); maxY = max(maxY, y)
+                        peak = max(peak, abs(d[i]))
+                        for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                            for nx in max(0, x - 1)...min(w - 1, x + 1) {
+                                let j = ny * w + nx
+                                if m[j] == 1 {
+                                    m[j] = 2
+                                    stack.append(j)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let bw = maxX - minX + 1, bh = maxY - minY + 1
+            guard CGFloat(area) >= minArea, CGFloat(max(bw, bh)) <= maxSide,
+                  Float(max(bw, bh)) <= p.maxAspect * Float(min(bw, bh)) else { continue }
+            let cx = sumX / Double(area), cy = sumY / Double(area)
+            let distance = hypot(CGFloat(cx) - predicted.x, CGFloat(cy) - predicted.y)
+            guard distance <= pickRadius else { continue }
+            let ix = min(w - 1, max(0, roundInt(CGFloat(cx))))
+            let iy = min(h - 1, max(0, roundInt(CGFloat(cy))))
+
+            let box = maskSums.sum(x: ix, y: iy, half: clutterHalf)
+            let clutter = max(0, box.sum - Float(area)) / Float(box.count)
+            guard clutter <= p.maxClutter else { continue }
+            let nearBox = maskSums.sum(x: ix, y: iy, half: nearHalf)
+            let nearRatio = max(0, nearBox.sum - Float(area)) / Float(area)
+            let localNoise = 1.2533 * noiseSums.mean(x: ix, y: iy, half: clutterHalf) + 0.5
+            let localSNR = peak / localNoise
+            // Growth test (see Params): flood from this blob over the
+            // low-threshold mask, bailing out the moment it is too big.
+            stamp += 1
+            let areaCap = Int(p.maxGrowArea * Float(area))
+            var grown = 0
+            var gMinX = w, gMaxX = 0, gMinY = h, gMaxY = 0
+            var staysSmall = true
+            stack.removeAll(keepingCapacity: true)
+            stack.append(start)
+            grownStamp[start] = stamp
+            grownStamp.withUnsafeMutableBufferPointer { g in
+                diff.withUnsafeBufferPointer { d in
+                    while let i = stack.popLast() {
+                        let x = i % w, y = i / w
+                        grown += 1
+                        gMinX = min(gMinX, x); gMaxX = max(gMaxX, x)
+                        gMinY = min(gMinY, y); gMaxY = max(gMaxY, y)
+                        if grown > areaCap
+                            || max(gMaxX - gMinX, gMaxY - gMinY) + 1 > maxGrowSide {
+                            staysSmall = false
+                            break
+                        }
+                        for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                            for nx in max(0, x - 1)...min(w - 1, x + 1) {
+                                let j = ny * w + nx
+                                if g[j] != stamp && abs(d[j]) >= lowThreshold {
+                                    g[j] = stamp
+                                    stack.append(j)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            stack.removeAll(keepingCapacity: true)
+            guard staysSmall else { continue }
+            let score = peak / sigma * Float(area).squareRoot() / Float(scale)
+            out.append(Speck(
+                center: CGPoint(x: cx, y: cy), width: bw, height: bh, area: area,
+                peak: peak, localNoise: localNoise, localSNR: localSNR,
+                clutter: clutter, nearRatio: nearRatio, distance: distance, score: score
+            ))
+        }
+        return out.sorted { $0.score > $1.score }
+    }
+
+    /// The scene-level decision: gate, then demand one clear winner.
+    static func pick(from candidates: [Speck], scale: CGFloat,
+                     params p: Params = .default) -> Speck? {
+        let gated = candidates.filter {
+            $0.localSNR >= p.minLocalSNR && $0.localNoise <= p.maxLocalNoise
+                && $0.nearRatio <= p.maxNearRatio
+                && $0.distance <= p.pickRadiusRef * scale
+        }
+        guard let best = gated.first, gated.count <= p.maxCandidates else { return nil }
+        if gated.count >= 2, best.score < p.dominance * gated[1].score { return nil }
+        return best
+    }
+
+    private static func roundInt(_ v: CGFloat) -> Int { Int((v + 0.5).rounded(.down)) }
+
+    /// Summed-area table: box sums in O(1), boxes clamped to the buffer.
+    private struct Integral {
+        let w: Int
+        let h: Int
+        var table: [Double]
+
+        init(_ values: [Float], width: Int, height: Int) {
+            w = width; h = height
+            table = [Double](repeating: 0, count: (width + 1) * (height + 1))
+            let stride = width + 1
+            values.withUnsafeBufferPointer { src in
+                table.withUnsafeMutableBufferPointer { t in
+                    for y in 0..<height {
+                        var row = 0.0
+                        let above = y * stride + 1, here = (y + 1) * stride + 1
+                        for x in 0..<width {
+                            row += Double(src[y * width + x])
+                            t[here + x] = t[above + x] + row
+                        }
+                    }
+                }
+            }
+        }
+
+        func sum(x: Int, y: Int, half: Int) -> (sum: Float, count: Int) {
+            let x0 = max(0, x - half), x1 = min(w, x + half + 1)
+            let y0 = max(0, y - half), y1 = min(h, y + half + 1)
+            let stride = w + 1
+            let s = table[y1 * stride + x1] - table[y0 * stride + x1]
+                - table[y1 * stride + x0] + table[y0 * stride + x0]
+            return (Float(s), (x1 - x0) * (y1 - y0))
+        }
+
+        func mean(x: Int, y: Int, half: Int) -> Float {
+            let box = sum(x: x, y: y, half: half)
+            return box.sum / Float(max(1, box.count))
+        }
+    }
+}

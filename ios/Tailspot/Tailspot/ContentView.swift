@@ -2665,6 +2665,9 @@ struct ContentView: View {
             var authenticitySignals = authenticitySignals
             var detectorVerdicts: [String: DetectorGateVerdict] = [:]
             var snapEvidence: [(icao: String, snap: CatchPhotoSnapper.Snap, snapped: CGPoint?)] = []
+            // The still search has two stages: the detector, then a
+            // sky-speck finder for planes too small for it. Either one
+            // moves the bracket; only the detector counts as L4 evidence.
             // The legacy rule snaps single catches only, as shipped: a
             // multi-catch there is a zone cluster, and per-target searches
             // (each up to ~19 CoreML passes, sequential) would slow the
@@ -2697,7 +2700,8 @@ struct ContentView: View {
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
-                               snapped: $0.snap.screenPoint)
+                               snapped: $0.snap.screenPoint,
+                               fromDetector: $0.snap.source != .speck)
                 })
                 for snap in resolved {
                     let outcome: String
@@ -2716,15 +2720,20 @@ struct ContentView: View {
                         bracketPositions.removeValue(forKey: snap.icao24)
                         outcome = "offframe"
                     }
+                    // "detector" / "speck" when this target kept its snap.
+                    let source = snap.snapped == nil ? nil
+                        : outcomes.first { $0.icao == snap.icao24 }?.snap.source
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
                     }
-                    Log.adsb.notice("Catch photo snap: \(outcome, privacy: .public) correction=\(correction ?? 0, privacy: .public)pt")
-                    Analytics.capture("catch_photo_snap", [
+                    Log.adsb.notice("Catch photo snap: \(outcome, privacy: .public) source=\(source?.rawValue ?? "none", privacy: .public) correction=\(correction ?? 0, privacy: .public)pt")
+                    var snapProps: [String: AnalyticsValue] = [
                         "outcome": .string(outcome),
                         "correction_pt": .int(correction ?? 0),
                         "targets": .int(icaos.count),
-                    ])
+                    ]
+                    if let source { snapProps["source"] = .string(source.rawValue) }
+                    Analytics.capture("catch_photo_snap", snapProps)
                 }
                 // `resolveSnapConflicts` returns the input's order, so the
                 // two arrays line up target for target.
@@ -2745,7 +2754,10 @@ struct ContentView: View {
             for evidence in snapEvidence {
                 let icao = evidence.icao
                 let snap = evidence.snap
-                let snapHit = evidence.snapped != nil
+                // Detector hits only: a speck snap fixes the bracket but
+                // isn't the model seeing a plane, so the gate reads it as
+                // "the detector saw nothing", exactly as before.
+                let snapHit = evidence.snapped != nil && evidence.snap.detectorSawPlane
                 // A live preview fix also corroborates (fresh by construction
                 // — it expires after ~1 s of detector misses). Only the
                 // legacy mode tracks pre-press, so in the frame mode this is
@@ -2778,7 +2790,7 @@ struct ContentView: View {
                     targets: pressTargetCount,
                     // The search found a plane but a nearer target claimed
                     // it, so this miss is weaker evidence than a clean one.
-                    snapConflict: snap.screenPoint != nil && !snapHit
+                    snapConflict: snap.detectorSawPlane && evidence.snapped == nil
                 )
                 if DetectorGate.raisesSuspicion(
                     verdict, enforcing: enforcing, targetCount: pressTargetCount

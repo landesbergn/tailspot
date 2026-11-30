@@ -46,6 +46,13 @@
 //      2026-08-27 eval — see `maxSnapRadiusPixels`).
 //    - Choose the detection NEAREST the prediction, not the most
 //      confident — at airports several real planes can be in frame.
+//    - SPECK pass (only when both detector passes found nothing): most
+//      catches are a distant plane a few px wide, under the detector's
+//      floor. `SkySpeckFinder` looks near the prediction for one small,
+//      isolated, high-contrast blob on smooth sky and abstains otherwise
+//      (2026-11 eval). A speck snap moves the bracket but is NOT detector
+//      evidence: `Snap.source` keeps the two apart so the L4 gate still
+//      reads only what the model saw.
 //
 //  Known limitation (verified in the eval, accepted): at an airport with
 //  background aircraft in view, the nearest detection can be a parked
@@ -133,8 +140,21 @@ nonisolated enum CatchPhotoSnapper {
         let screenPoint: CGPoint?
         let searched: Bool
         let photoWidthPx: Double?
+        /// Which stage produced `screenPoint`; nil when there is none.
+        var source: Source? = nil
+
+        /// True only when the YOLOX detector itself saw a plane. A speck
+        /// snap corrects the bracket but doesn't count as model evidence.
+        var detectorSawPlane: Bool { screenPoint != nil && source == .detector }
 
         static let notSearched = Snap(screenPoint: nil, searched: false, photoWidthPx: nil)
+    }
+
+    /// The stage that found the snap point. Raw values are the
+    /// `catch_photo_snap.source` telemetry strings.
+    enum Source: String, Sendable {
+        case detector
+        case speck
     }
 
     /// Full pipeline for the catch path: decode the captured JPEG,
@@ -153,12 +173,28 @@ nonisolated enum CatchPhotoSnapper {
               screenSize.width > 0, screenSize.height > 0 else { return .notSearched }
         let transform = AspectFillTransform(screenSize: screenSize, photoSize: photoSize)
         let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
-        let snappedPhoto = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
+        let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
         return Snap(
-            screenPoint: snappedPhoto.map(transform.screenPoint(fromPhotoPoint:)),
+            screenPoint: (found?.point).map(transform.screenPoint(fromPhotoPoint:)),
             searched: true,
-            photoWidthPx: Double(photoSize.width)
+            photoWidthPx: Double(photoSize.width),
+            source: found?.source
         )
+    }
+
+    /// Both stages in order: the detector search, then — only when it
+    /// found nothing — the sky-speck finder. Photo-pixel space, upright.
+    static func snapPoint(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint
+    ) -> (point: CGPoint, source: Source)? {
+        if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted) {
+            return (hit, .detector)
+        }
+        if let speck = SkySpeckFinder.find(in: cgImage, predictedPhotoPoint: predicted) {
+            return (speck, .speck)
+        }
+        return nil
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers

@@ -148,6 +148,10 @@ nonisolated struct TargetSnap: Equatable, Sendable {
     let icao24: String
     let predicted: CGPoint
     let snapped: CGPoint?
+    /// False for a snap from the sky-speck fallback stage. Detector snaps
+    /// are assigned first, so a speck snap can never take a detection
+    /// away from the target the detector found it for.
+    var fromDetector: Bool = true
 }
 
 /// Two accepted snap points closer than this (screen points) are treated
@@ -160,8 +164,9 @@ nonisolated let snapConflictSeparation: CGFloat = 60
 /// Enforce unique assignment across per-target snaps (D4·2): no
 /// detection may serve two brackets. Snaps are accepted best-correction-
 /// first (smallest predicted→snapped distance = the most trustworthy
-/// lock); a later snap landing within `minSeparation` of an accepted
-/// point loses its detection and falls back to geometry (snapped → nil).
+/// lock), detector snaps before speck-stage snaps; a later snap landing
+/// within `minSeparation` of an accepted point loses its detection and
+/// falls back to geometry (snapped → nil).
 /// Returns the resolved snaps in the input's order.
 nonisolated func resolveSnapConflicts(
     _ snaps: [TargetSnap],
@@ -175,6 +180,7 @@ nonisolated func resolveSnapConflicts(
             return (snap, hypot(s.x - snap.predicted.x, s.y - snap.predicted.y))
         }
         .sorted { a, b in
+            if a.0.fromDetector != b.0.fromDetector { return a.0.fromDetector }
             if a.1 != b.1 { return a.1 < b.1 }
             return a.0.icao24 < b.0.icao24
         }
@@ -192,7 +198,8 @@ nonisolated func resolveSnapConflicts(
     }
     return snaps.map { snap in
         demoted.contains(snap.icao24)
-            ? TargetSnap(icao24: snap.icao24, predicted: snap.predicted, snapped: nil)
+            ? TargetSnap(icao24: snap.icao24, predicted: snap.predicted, snapped: nil,
+                         fromDetector: snap.fromDetector)
             : snap
     }
 }
