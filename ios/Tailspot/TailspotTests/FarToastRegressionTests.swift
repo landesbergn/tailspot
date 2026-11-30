@@ -40,8 +40,6 @@ struct FarToastRegressionTests {
 
     /// iPhone 16 portrait defaults, matching `ReplayAnalyzer`'s.
     private static let screenSize = CGSize(width: 393, height: 852)
-    private static let baseHfovDeg = 56.0
-    private static let baseVfovDeg = 72.0
 
     /// Rebuild the empty-sky-tap candidate set for one recorded tap through
     /// the shared harness (`EmptySkyTapReplayHarness.swift`), which mirrors
@@ -50,8 +48,7 @@ struct FarToastRegressionTests {
         tap: ReplayEvent.EmptyTap, tick: ReplayEvent.Tick
     ) throws -> (candidates: [EmptySkyTapCandidate], observed: [ObservedAircraft]) {
         try emptySkyTapCandidates(
-            tap: tap, tick: tick, screenSize: Self.screenSize,
-            baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            tap: tap, tick: tick, screenSize: Self.screenSize
         )
     }
 

@@ -16,14 +16,33 @@ import StoreKit       // \.requestReview environment action (the review ask)
 import os
 
 struct ContentView: View {
-    /// Camera FOV at 1× zoom (approximate for iPhone 16 main wide camera
-    /// in portrait). The effective FOV passed to projection math is
-    /// these divided by the current `zoom` factor — at 2× the visible
-    /// world halves horizontally and vertically. Refine when we query
-    /// `AVCaptureDevice.activeFormat.videoFieldOfView` (which gives
-    /// only horizontal); for v0 the approximation is good enough.
-    private static let baseHfovDeg: Double = 56
-    private static let baseVfovDeg: Double = 72
+    /// The field of view the projection math uses at a zoom factor, for a
+    /// view of `viewSize` (see `CameraFOV`). Sites outside the
+    /// GeometryReader pass `arScreenSize`.
+    private func cameraFOV(in viewSize: CGSize, zoom: CGFloat) -> CameraFOV {
+        CameraFOV.effective(model: fovModel, viewSize: viewSize, zoom: zoom)
+    }
+
+    /// The camera heading every projection uses: the compass carried by
+    /// the gyro (`HeadingFusion`), falling back to the raw compass until
+    /// the fusion has both of its inputs. One accessor so the labels, the
+    /// tap, the press snapshot and the 1 Hz ticks can never disagree.
+    private var aimHeadingDeg: Double? {
+        #if DEBUG
+        if debugRawCompass { return location.heading }
+        #endif
+        return motion.fusedHeadingDeg ?? location.heading
+    }
+
+    /// `.shipped` unless the Debug wrench row asks for the true lens
+    /// width; Release never reads the override.
+    private var fovModel: CameraFOV.Model {
+        #if DEBUG
+        debugLensFOV ? .lens : .shipped
+        #else
+        .shipped
+        #endif
+    }
 
     /// Compass accuracy must exceed this (degrees) for the caution
     /// badge to be considered. Bumped from 10° to 25° because typical
@@ -349,6 +368,10 @@ struct ContentView: View {
     @AppStorage(SteeringPill.debugForceKey) private var steeringDebugForce = false
     /// Wrench override: treat every plane as notable (NotableDebug).
     @AppStorage(NotableDebug.forceKey) private var notableDebugForce = false
+    /// Wrench override: draw with the true lens width (`CameraFOV.lens`).
+    @AppStorage("tailspot.debug.lensFOV") private var debugLensFOV = false
+    /// Wrench override: use the raw compass heading, without the gyro.
+    @AppStorage("tailspot.debug.rawCompass") private var debugRawCompass = false
     #endif
     /// The plane the pill points at, carried across ticks for hysteresis.
     /// Written only by the 1 Hz `steeringPillTick`, never from `body`.
@@ -416,8 +439,9 @@ struct ContentView: View {
                 // update() calls with the same target are idempotent —
                 // so calling it from inside the TimelineView body is safe.
                 GeometryReader { geo in
-                    let effectiveHfov = Self.baseHfovDeg / zoom
-                    let effectiveVfov = Self.baseVfovDeg / zoom
+                    let fov = cameraFOV(in: geo.size, zoom: zoom)
+                    let effectiveHfov = fov.hfovDeg
+                    let effectiveVfov = fov.vfovDeg
 
                     // `paused: arOccluded` freezes this 30 Hz render loop
                     // while an opaque sheet covers the AR view — no point
@@ -436,7 +460,7 @@ struct ContentView: View {
                         // the asserted clause (the tap path never asserts one —
                         // this guard is belt-and-suspenders).
                         let visible = interactiveVisible(adsb.observed)
-                        let heading = location.heading ?? 0
+                        let heading = aimHeadingDeg ?? 0
                         let camEl = motion.cameraElevationDeg
                         // Camera roll from the gravity vector (robust at the
                         // portrait hold where Euler roll is unreliable). The
@@ -460,7 +484,8 @@ struct ContentView: View {
                                 basis: basis,
                                 in: geo.size,
                                 hfovDeg: effectiveHfov,
-                                vfovDeg: effectiveVfov
+                                vfovDeg: effectiveVfov,
+                                at: now
                             ) else { return nil }
                             return (obs.aircraft.icao24, pos)
                         }
@@ -858,6 +883,8 @@ struct ContentView: View {
         }
         .task {
             await requestCameraPermission()
+            // Compass readings feed the gyro fusion (`aimHeadingDeg`).
+            location.onHeading = { [motion] in motion.noteCompass(headingDeg: $0) }
             location.requestPermissionAndStart()
             motion.start()
             adsb.start { location.cllocation }
@@ -1188,7 +1215,7 @@ struct ContentView: View {
             adsb.observed.map { ($0.aircraft.icao24, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let heading = location.heading ?? 0
+        let heading = aimHeadingDeg ?? 0
         let roll = Geo.rollDeg(
             gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
         )
@@ -1197,6 +1224,7 @@ struct ContentView: View {
             cameraElevationDeg: motion.cameraElevationDeg,
             rollDeg: roll
         )
+        let fov = cameraFOV(in: arScreenSize, zoom: zoom)
         var next = assertedPlanes
         for (icao, lastOnFrame) in assertedPlanes {
             guard let obs = observedByIcao[icao], !obs.grounded else {
@@ -1205,7 +1233,7 @@ struct ContentView: View {
             }
             let onFrame = arScreenSize != .zero && obs.screenPosition(
                 basis: basis, in: arScreenSize,
-                hfovDeg: Self.baseHfovDeg / zoom, vfovDeg: Self.baseVfovDeg / zoom
+                hfovDeg: fov.hfovDeg, vfovDeg: fov.vfovDeg, at: now
             ) != nil
             if onFrame {
                 next[icao] = now
@@ -1329,7 +1357,8 @@ struct ContentView: View {
                 rollDeg: rollDeg,
                 screenSize: screenSize,
                 hfovDeg: hfovDeg,
-                vfovDeg: vfovDeg
+                vfovDeg: vfovDeg,
+                now: now
             )
             let pinStillVisible = pinnedIcao.map { id in
                 visible.contains { $0.aircraft.icao24 == id }
@@ -1370,7 +1399,7 @@ struct ContentView: View {
                 visible: visible, onScreenPositions: onScreenPositions,
                 pinned: pinned, screenSize: screenSize,
                 headingDeg: headingDeg, cameraElevationDeg: cameraElevationDeg,
-                rollDeg: rollDeg, hfovDeg: hfovDeg, vfovDeg: vfovDeg
+                rollDeg: rollDeg, hfovDeg: hfovDeg, vfovDeg: vfovDeg, now: now
             )
             // Same steadying as frame mode, for a multi-catch only: a pin is
             // the user's explicit choice and takes effect at once, and a
@@ -1417,7 +1446,8 @@ struct ContentView: View {
         cameraElevationDeg: Double,
         rollDeg: Double,
         hfovDeg: Double,
-        vfovDeg: Double
+        vfovDeg: Double,
+        now: Date
     ) -> CaptureMode {
         if let pin = pinned, onScreenPositions[pin] != nil {
             return .single(pin)
@@ -1430,7 +1460,8 @@ struct ContentView: View {
             screenSize: screenSize,
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg,
-            zoneRadius: Self.catchZoneRadius
+            zoneRadius: Self.catchZoneRadius,
+            now: now
         )
         if candidates.isEmpty {
             // Central catch zone empty, but a LONE plane anywhere on frame
@@ -1510,13 +1541,13 @@ struct ContentView: View {
     private func onScreenLabelCount(_ planes: [ObservedAircraft]) -> Int? {
         ActivationTelemetry.onScreenCount(
             targets: planes.map { (bearingDeg: $0.bearingDeg, elevationDeg: $0.elevationDeg) },
-            headingDeg: location.heading,
+            headingDeg: aimHeadingDeg,
             cameraElevationDeg: motion.cameraElevationDeg,
             rollDeg: Geo.rollDeg(
                 gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
             ),
-            hfovDeg: Self.baseHfovDeg / zoom,
-            vfovDeg: Self.baseVfovDeg / zoom
+            hfovDeg: cameraFOV(in: arScreenSize, zoom: zoom).hfovDeg,
+            vfovDeg: cameraFOV(in: arScreenSize, zoom: zoom).vfovDeg
         )
     }
 
@@ -2396,7 +2427,7 @@ struct ContentView: View {
         signals: inout [String: CatchSuspicion]
     ) {
         guard let acc = location.headingAccuracy, acc >= Self.compassGoodThreshold,
-              let heading = location.heading else { return }
+              let heading = aimHeadingDeg else { return }
         let roll = Geo.rollDeg(
             gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
         )
@@ -2439,7 +2470,9 @@ struct ContentView: View {
         headingDeg: Double?,
         cameraElevationDeg: Double,
         rollDeg: Double,
-        zoom: CGFloat
+        zoom: CGFloat,
+        at date: Date,
+        clampToFrame: Bool = true
     ) -> CGPoint? {
         guard let obs = observed.first(where: { $0.aircraft.icao24 == icao }),
               let heading = headingDeg else { return nil }
@@ -2448,13 +2481,43 @@ struct ContentView: View {
             cameraElevationDeg: cameraElevationDeg,
             rollDeg: rollDeg
         )
+        let fov = cameraFOV(in: screenSize, zoom: zoom)
         return obs.screenPosition(
             basis: basis,
             in: screenSize,
-            hfovDeg: Self.baseHfovDeg / zoom,
-            vfovDeg: Self.baseVfovDeg / zoom
+            hfovDeg: fov.hfovDeg,
+            vfovDeg: fov.vfovDeg,
+            at: date,
+            clampToFrame: clampToFrame
         )
     }
+
+    /// Stand-in prediction for a plane that is behind the camera at the
+    /// exposure: far outside any screen, so the still search finds nothing
+    /// near it and the photo is saved without a bracket.
+    private static let offFramePoint = CGPoint(x: -100_000, y: -100_000)
+
+    /// The camera pose at a photo's exposure and how long after the press
+    /// that was, or nil when the press pose should stand: no exposure time
+    /// from the camera, a time that isn't shortly after the press (a clock
+    /// that can't be trusted), no motion history for it, or the wrench's
+    /// raw-compass override.
+    private func exposurePose(
+        exposureUptime: TimeInterval?, pressUptime: TimeInterval
+    ) -> (pose: HeadingFusion.Pose, lagSeconds: TimeInterval)? {
+        #if DEBUG
+        if debugRawCompass { return nil }
+        #endif
+        guard let exposureUptime else { return nil }
+        let lag = exposureUptime - pressUptime
+        guard lag >= -0.1, lag <= Self.maxExposureLagSeconds,
+              let pose = motion.pose(atUptime: exposureUptime) else { return nil }
+        return (pose, max(0, lag))
+    }
+
+    /// An exposure later than this after the press is not this press's
+    /// photo as far as the pose goes (and is past the motion history).
+    private static let maxExposureLagSeconds: TimeInterval = 3
 
     /// The actual catch — capture the JPEG, build + save the rows, fire
     /// `catch_performed`, present the reveal. Authenticity decisions live in
@@ -2489,7 +2552,7 @@ struct ContentView: View {
         // drop an assertion during a slow shutter. One catch, one rule.
         let pressCatchMode = catchMode
         let pressTapped = Set(assertedPlanes.keys).union(lockOn.state.targetIcao24.map { [$0] } ?? [])
-        let pressHeading = location.heading
+        let pressHeading = aimHeadingDeg
         let pressHeadingAccuracy = location.headingAccuracy
         let pressElevationDeg = motion.cameraElevationDeg
         let pressRollDeg = Geo.rollDeg(
@@ -2508,6 +2571,10 @@ struct ContentView: View {
         // Pipeline stage clock (fed to `catch_pipeline_timing` at the end —
         // the storyboard's numbers were estimates; this measures the field).
         let tapAt = Date()
+        // The same instant on the boot clock, which CoreMotion and the
+        // camera stamp with: lets the photo's exposure time be placed
+        // relative to the press.
+        let pressUptime = ProcessInfo.processInfo.systemUptime
 
         // EARLY REVEAL SHELL (capture-lag work, 2026-08-13). Single-target
         // catches present the reveal NOW — before the shutter — as a loading
@@ -2626,7 +2693,8 @@ struct ContentView: View {
             // without a photo. Capture first so a slow shutter doesn't
             // double-fire the dedup gate when the user re-taps.
             let shutterStart = Date()
-            let photoData = await captureBridge.captureJPEG()
+            let captured = await captureBridge.capturePhoto()
+            let photoData = captured?.data
             let shutterMs = Int(Date().timeIntervalSince(shutterStart) * 1000)
             if photoData == nil {
                 Log.adsb.notice("Catch: camera capture returned no data")
@@ -2671,14 +2739,51 @@ struct ContentView: View {
             // reveal for every flag-off user.
             let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
-                let predictions: [(icao: String, predicted: CGPoint)] = icaos.compactMap { icao in
-                    let predicted = pressScreenPosition(
+                // EXPOSURE POSE (2026-11-29). The hand moves between the
+                // press and the exposure (the tap itself nudges the phone;
+                // the labeled photos show about 3° to 4° of it on both
+                // axes), and the photo shows what the camera saw at the
+                // exposure, not at the press. The camera reports when it
+                // exposed, and the motion history knows where the camera
+                // pointed then, so the bracket is predicted for that
+                // instant, with each plane moved along its path to it.
+                // This is not the old "read the live pose after the
+                // shutter returned" (ASA1374): that read the sensors
+                // seconds after the exposure. Unknown exposure time, no
+                // history for it, or a time that isn't shortly after the
+                // press → the press pose, as before. Membership and the
+                // capture diagnostics stay on the press snapshot.
+                let exposure = exposurePose(
+                    exposureUptime: captured?.exposureUptime, pressUptime: pressUptime)
+                let bracketAt = tapAt.addingTimeInterval(exposure?.lagSeconds ?? 0)
+                let predictions: [(icao: String, predicted: CGPoint, pressPredicted: CGPoint?)] = icaos.compactMap { icao in
+                    let atPress = pressScreenPosition(
                         for: icao, in: pressObserved, screenSize: screenSize,
                         headingDeg: pressHeading, cameraElevationDeg: pressElevationDeg,
-                        rollDeg: pressRollDeg, zoom: pressZoom
-                    ) ?? positions[icao]
-                    return predicted.map { (icao, $0) }
+                        rollDeg: pressRollDeg, zoom: pressZoom, at: tapAt
+                    )
+                    let predicted: CGPoint?
+                    if let pose = exposure?.pose, visibleByIcao[icao] != nil {
+                        // Unclamped: a plane that slid just past the screen
+                        // edge can still be in the (wider) photo, where the
+                        // still search may find it; if it doesn't, the
+                        // off-frame branch below saves the photo
+                        // bracket-free. Behind the camera → far off frame.
+                        predicted = pressScreenPosition(
+                            for: icao, in: pressObserved, screenSize: screenSize,
+                            headingDeg: pose.headingDeg,
+                            cameraElevationDeg: pose.cameraElevationDeg,
+                            rollDeg: pose.rollDeg, zoom: pressZoom, at: bracketAt,
+                            clampToFrame: false
+                        ) ?? Self.offFramePoint
+                    } else {
+                        predicted = atPress
+                    }
+                    return (predicted ?? positions[icao]).map { (icao, $0, atPress) }
                 }
+                let pressPredictedByIcao = Dictionary(
+                    predictions.compactMap { p in p.pressPredicted.map { (p.icao, $0) } },
+                    uniquingKeysWith: { first, _ in first })
                 // Detached: each search is up to ~19 CoreML passes (fine
                 // ring + coarse ring + refine) plus a 12 MP resample; never
                 // on the MainActor. Sequential inside the one task — CoreML
@@ -2686,13 +2791,13 @@ struct ContentView: View {
                 let snapStart = Date()
                 let outcomes = await Task.detached(priority: .userInitiated) {
                     () -> [(icao: String, predicted: CGPoint, snap: CatchPhotoSnapper.Snap)] in
-                    predictions.map { p in
-                        (p.icao, p.predicted, CatchPhotoSnapper.snapOutcome(
-                            jpegData: data,
-                            predictedScreen: p.predicted,
-                            screenSize: screenSize
-                        ))
-                    }
+                    // One decode of the still for the whole press.
+                    let snaps = CatchPhotoSnapper.snapOutcomes(
+                        jpegData: data,
+                        predictedScreens: predictions.map(\.predicted),
+                        screenSize: screenSize
+                    )
+                    return zip(predictions, snaps).map { ($0.icao, $0.predicted, $1) }
                 }.value
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
                 let resolved = resolveSnapConflicts(outcomes.map {
@@ -2720,11 +2825,25 @@ struct ContentView: View {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
                     }
                     Log.adsb.notice("Catch photo snap: \(outcome, privacy: .public) correction=\(correction ?? 0, privacy: .public)pt")
-                    Analytics.capture("catch_photo_snap", [
+                    var snapProps: [String: AnalyticsValue] = [
                         "outcome": .string(outcome),
                         "correction_pt": .int(correction ?? 0),
                         "targets": .int(icaos.count),
-                    ])
+                        // Which pose placed the prediction, and how far the
+                        // exposure pose moved it from the press pose's: the
+                        // field check on the exposure-pose change is
+                        // `correction_pt` falling for pose = exposure.
+                        "pose": .string(exposure != nil ? "exposure" : "press"),
+                    ]
+                    if let exposure {
+                        snapProps["exposure_lag_ms"] = .int(Int(exposure.lagSeconds * 1000))
+                        if let atPress = pressPredictedByIcao[snap.icao24] {
+                            let shift = hypot(snap.predicted.x - atPress.x,
+                                              snap.predicted.y - atPress.y)
+                            snapProps["pose_shift_pt"] = .int(Int(min(shift, 5000).rounded()))
+                        }
+                    }
+                    Analytics.capture("catch_photo_snap", snapProps)
                 }
                 // `resolveSnapConflicts` returns the input's order, so the
                 // two arrays line up target for target.
@@ -2759,7 +2878,12 @@ struct ContentView: View {
                             DetectorGate.expectedFootprintPx(
                                 wingspanMeters: obs.aircraft.estimatedWingspanMeters,
                                 slantMeters: obs.slantDistanceMeters,
-                                effectiveHfovDeg: Self.baseHfovDeg / pressZoom,
+                                // Kept exactly as shipped (56° / zoom) so
+                                // the stored verdicts and their series
+                                // stay comparable. The still really spans
+                                // `CameraFOV.captureHfovDeg` (44.5° at
+                                // 1x); moving to it re-bases the gate.
+                                effectiveHfovDeg: CameraFOV.shippedHfovDeg / Double(pressZoom),
                                 photoWidthPx: photoWidth
                             )
                         }
@@ -2809,19 +2933,20 @@ struct ContentView: View {
             )
             // Frame mode: every on-frame plane (the frame is the zone).
             // Legacy mode: the 100 pt central catch zone, as shipped.
+            let pressFOV = cameraFOV(in: screenSize, zoom: pressZoom)
             let diagCandidates: [CatchCandidate] = pressCatchMode == .legacy
                 ? catchCandidates(
                     in: pressObserved, phoneHeadingDeg: pressHeading ?? 0,
                     cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
                     screenSize: screenSize,
-                    hfovDeg: Self.baseHfovDeg / pressZoom, vfovDeg: Self.baseVfovDeg / pressZoom,
+                    hfovDeg: pressFOV.hfovDeg, vfovDeg: pressFOV.vfovDeg,
                     zoneRadius: Self.catchZoneRadius
                 )
                 : frameDiagCandidates(
                     in: pressObserved, phoneHeadingDeg: pressHeading ?? 0,
                     cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
                     screenSize: screenSize,
-                    hfovDeg: Self.baseHfovDeg / pressZoom, vfovDeg: Self.baseVfovDeg / pressZoom
+                    hfovDeg: pressFOV.hfovDeg, vfovDeg: pressFOV.vfovDeg
                 )
 
             var newCatches: [Catch] = []
@@ -3270,7 +3395,8 @@ struct ContentView: View {
                 composeMs: composeMs,
                 presentMs: presentMs,
                 totalMs: Int(Date().timeIntervalSince(tapAt) * 1000),
-                catchMode: pressCatchMode
+                catchMode: pressCatchMode,
+                cameraFovDeg: captureBridge.reportedLongSideFovDeg
             )
         }
     }
@@ -4170,7 +4296,7 @@ struct ContentView: View {
     /// `steering_pill_shown` (once per session) and the hysteresis target,
     /// from the 1 Hz `.task` loop in `body` (never from the render pass).
     private func steeringPillTick() {
-        guard steeringEligible, let heading = location.heading else {
+        guard steeringEligible, let heading = aimHeadingDeg else {
             if steeringTargetIcao != nil { steeringTargetIcao = nil }
             return
         }
@@ -4181,8 +4307,8 @@ struct ContentView: View {
             rollDeg: Geo.rollDeg(
                 gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
             ),
-            hfovDeg: Self.baseHfovDeg / zoom,
-            vfovDeg: Self.baseVfovDeg / zoom
+            hfovDeg: cameraFOV(in: arScreenSize, zoom: zoom).hfovDeg,
+            vfovDeg: cameraFOV(in: arScreenSize, zoom: zoom).vfovDeg
         )
         if steeringTargetIcao != hint?.icao24 { steeringTargetIcao = hint?.icao24 }
         // A wrench-forced pill is a debug lie, so it never reaches telemetry
@@ -4357,6 +4483,8 @@ struct ContentView: View {
                         catchModeRow
                         steeringDebugRow
                         notableDebugRow
+                        smoothCompassRow
+                        lensWidthRow
                         #endif
                     }
                     .font(Brand.Font.mono(size: 12))
@@ -4635,6 +4763,29 @@ struct ContentView: View {
         )
     }
 
+    /// Wrench row: the gyro-carried heading (`HeadingFusion`) against the
+    /// raw compass, for a side-by-side in the field. Off also returns the
+    /// photo bracket to the press pose.
+    private var smoothCompassRow: some View {
+        debugFlagRow(
+            title: "Smooth compass",
+            detail: "On: labels follow the phone's turn sensor between compass readings, and the photo bracket uses where the camera pointed when the picture was taken. Off: App Store behavior before this build, where labels move sideways in one-degree steps and the bracket uses the moment of the press.",
+            isOn: Binding(
+                get: { !debugRawCompass },
+                set: { debugRawCompass = !$0 }
+            )
+        )
+    }
+
+    /// Wrench row: draw with the camera's real width (`CameraFOV.lens`).
+    private var lensWidthRow: some View {
+        debugFlagRow(
+            title: "True lens width",
+            detail: "On: labels sit where the lens really puts a plane, so they stay glued to it as you pan, but a compass error moves them farther and planes near the side edges drop off sooner. Off: App Store behavior, where labels are pulled toward the middle of the screen.",
+            isOn: $debugLensFOV
+        )
+    }
+
     /// Wrench row: see notable planes without waiting for a real one.
     /// Turning it off removes the test star from every catch made with it.
     private var notableDebugRow: some View {
@@ -4798,7 +4949,8 @@ struct ContentView: View {
                 longitude: location.longitude,
                 altitudeMeters: location.altitude,
                 horizontalAccuracyMeters: location.horizontalAccuracy,
-                headingDeg: location.heading,
+                // What the overlay drew with, so a replay reproduces it.
+                headingDeg: aimHeadingDeg,
                 headingAccuracyDeg: location.headingAccuracy,
                 pitchRad: motion.pitch,
                 rollRad: motion.roll,
@@ -5015,7 +5167,8 @@ struct ContentView: View {
             screenSize: screenSize,
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg,
-            lockZoneRadius: hitRadius
+            lockZoneRadius: hitRadius,
+            now: now
         ) {
             switch catchMode {
             case .frame:
@@ -5052,7 +5205,8 @@ struct ContentView: View {
                 screenSize: screenSize,
                 hfovDeg: hfovDeg,
                 vfovDeg: vfovDeg,
-                lockZoneRadius: wideRadius
+                lockZoneRadius: wideRadius,
+                now: now
             ) {
                 legacyPin(icao, at: now, tapPoint: nil, via: "widened")
                 return
@@ -5146,8 +5300,10 @@ struct ContentView: View {
             rollDeg: rollDeg
         )
         // Tap direction as angular offsets from the view axis.
-        let tapAzDeg = (Double(point.x) / Double(screenSize.width) - 0.5) * hfovDeg
-        let tapElDeg = (0.5 - Double(point.y) / Double(screenSize.height)) * vfovDeg
+        let tapOffset = CameraFOV(hfovDeg: hfovDeg, vfovDeg: vfovDeg)
+            .angularOffsetDeg(of: point, in: screenSize)
+        let tapAzDeg = tapOffset.az
+        let tapElDeg = tapOffset.el
 
         var candidates: [EmptySkyTapCandidate] = []
         candidates.reserveCapacity(adsb.observed.count)

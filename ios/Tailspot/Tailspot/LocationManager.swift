@@ -26,6 +26,12 @@ final class LocationManager: NSObject, ObservableObject {
 
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
+    /// Called with every compass reading (degrees, same value as
+    /// `heading`), on the main thread. ContentView points it at
+    /// `MotionManager.noteCompass` so the gyro can carry the heading
+    /// between readings.
+    var onHeading: ((Double) -> Void)?
+
     override init() {
         super.init()
         manager.delegate = self
@@ -34,6 +40,12 @@ final class LocationManager: NSObject, ObservableObject {
         // current UI orientation, so a brief device rotation gives back
         // heading values relative to a different axis — rare but baffling.
         manager.headingOrientation = .portrait
+        // Every reading, not only whole-degree changes: `onHeading` feeds
+        // the gyro fusion, which needs the compass while the phone is
+        // still (to correct gyro drift) as much as while it turns. What
+        // the rest of the app sees through `heading` keeps the old
+        // whole-degree cadence (see `didUpdateHeading`).
+        manager.headingFilter = kCLHeadingFilterNone
         authorizationStatus = manager.authorizationStatus
     }
 
@@ -83,8 +95,27 @@ extension LocationManager: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         // trueHeading is -1 until we get a GPS fix; fall back to magnetic until then.
-        heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        headingAccuracy = newHeading.headingAccuracy
+        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        onHeading?(value)
+        // Publish as before the filter was lifted: a change of a degree
+        // or more, or a change in accuracy. Every publish re-evaluates the
+        // views observing this object, so the finer readings stay out.
+        if Self.shouldPublish(heading: value, published: heading) {
+            heading = value
+        }
+        if headingAccuracy != newHeading.headingAccuracy {
+            headingAccuracy = newHeading.headingAccuracy
+        }
+    }
+
+    /// Whether a compass reading differs enough from the published one to
+    /// publish: the first reading, or a degree or more (the cadence iOS's
+    /// default heading filter gave).
+    nonisolated static func shouldPublish(heading: Double, published: Double?) -> Bool {
+        guard let published else { return true }
+        var d = abs(heading - published).truncatingRemainder(dividingBy: 360)
+        if d > 180 { d = 360 - d }
+        return d >= 1
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

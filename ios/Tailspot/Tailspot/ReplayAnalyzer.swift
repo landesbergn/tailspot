@@ -194,8 +194,9 @@ nonisolated extension ReplayReport {
 @MainActor
 struct ReplayAnalyzer {
     var screenSize: CGSize = CGSize(width: 393, height: 852)
-    var hfovDeg: Double = 56
-    var vfovDeg: Double = 72
+    /// The projection model, shared with the live overlay (`CameraFOV`)
+    /// so the bench and the app can't drift.
+    var fovModel: CameraFOV.Model = .shipped
 
     /// Analyze a sequence of events. `session-start` events update the
     /// report header; `tick` events become one TickReport each;
@@ -252,13 +253,12 @@ struct ReplayAnalyzer {
     private func report(for tick: ReplayEvent.Tick, pinnedIcao: String? = nil, shownIcaos: inout Set<String>) -> ReplayTickReport {
         let observer = reconstructObserver(from: tick)
 
-        // Camera zoom changes the effective FOV: at 2× the same screen
-        // shows half the world horizontally. Divide the configured FOV
-        // by the tick's zoom (default 1.0 for back-compat with files
-        // recorded before the zoom field shipped).
+        // Camera zoom narrows the view (default 1.0 for files recorded
+        // before the zoom field shipped).
         let zoom = tick.sensor.zoomFactor ?? 1.0
-        let effectiveHfov = hfovDeg / zoom
-        let effectiveVfov = vfovDeg / zoom
+        let fov = CameraFOV.effective(model: fovModel, viewSize: screenSize, zoom: zoom)
+        let effectiveHfov = fov.hfovDeg
+        let effectiveVfov = fov.vfovDeg
 
         // Camera roll for the pinhole projection. Prefer the gravity vector
         // (exact, robust at the portrait hold); recordings made before the

@@ -82,7 +82,30 @@ legacy mentions above. -->
   `runCatch` snapshots pose + observations (`press*`) before its first await, and
   everything downstream uses the snapshot. The shutter can lag the press by
   seconds, and a live sensor read then captures the phone being lowered.
-  Press→exposure hand drift is the detector snap's job.
+  One exception, and it is not a live read: the photo bracket and the still
+  search are predicted from the pose at the photo's EXPOSURE instant
+  (`exposurePose`: the camera's exposure time looked up in `HeadingFusion`'s
+  motion history), because the hand moves between the press and the exposure.
+  No usable exposure time → the press pose. Membership and the capture
+  diagnostics never leave the press snapshot.
+- **One heading: `aimHeadingDeg`.** The overlay, the tap, the press snapshot
+  and the 1 Hz ticks all read the compass carried by the gyro
+  (`HeadingFusion`, fed by `MotionManager`; raw compass until it has both
+  inputs). Don't read `location.heading` for projection: the raw value moves
+  in 1° steps and trails a pan, and mixing the two makes a label and its tap
+  target disagree. `location.heading` stays for compass-quality checks.
+- **One field of view: `CameraFOV`.** Every projection takes its angles from
+  `cameraFOV(in:zoom:)`. The default `.shipped` model is 56° × 72°; its width
+  is wrong for the lens (the screen shows about 37°), and that is deliberate
+  for now: measured on labeled photos, the true width (`.lens`, wrench row
+  "True lens width") puts brackets farther from planes because the compass
+  error is the bigger term and the shipped width pulls predictions toward the
+  centre. Read the header of `CameraFOV.swift` before changing either. Zoom
+  divides the tangent of the half-angle, never the angle.
+- **Planes move between annotations.** Annotation is 1 Hz; the 30 Hz overlay
+  carries each plane along its path with `screenPosition(…, at:)`
+  (`ObservedAircraft.direction(at:)`). That is projection only: tiers,
+  hysteresis and membership rules keep reading the annotated values.
 - **Sensor concurrency.** Sensor wrappers are `ObservableObject` classes owned via
   `@StateObject`. All `@Published` mutations happen on the main thread:
   background callbacks (CMMotion/AVCapture queues, URLSession) hop

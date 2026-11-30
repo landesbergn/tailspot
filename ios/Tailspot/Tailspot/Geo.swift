@@ -241,7 +241,8 @@ nonisolated enum Geo {
         basis: CameraBasis,
         screenSize: CGSize,
         hfovDeg: Double,
-        vfovDeg: Double
+        vfovDeg: Double,
+        clampToFrame: Bool = true
     ) -> CGPoint? {
         let v = cameraFrameVector(
             targetBearingDeg: targetBearingDeg,
@@ -253,7 +254,10 @@ nonisolated enum Geo {
         // Perspective divide, then normalize against the half-FOV tangents.
         let xRel = (v.x / v.z) / tan((hfovDeg / 2).radians)
         let yRel = (v.y / v.z) / tan((vfovDeg / 2).radians)
-        guard abs(xRel) <= 1, abs(yRel) <= 1 else { return nil }
+        // `clampToFrame: false` keeps a point that falls outside the
+        // view (the captured still is wider than the screen shows, so a
+        // plane just past the edge can still be in the photo).
+        guard !clampToFrame || (abs(xRel) <= 1 && abs(yRel) <= 1) else { return nil }
 
         return CGPoint(
             x: screenSize.width  / 2 + xRel * screenSize.width  / 2,

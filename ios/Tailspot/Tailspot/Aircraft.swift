@@ -185,6 +185,10 @@ nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
 }
 
 extension Aircraft {
+    /// Positions older than this are not extrapolated (see
+    /// `extrapolatedPosition(at:)`).
+    static let maxExtrapolationAgeSeconds: TimeInterval = 120
+
     /// Project this aircraft's position forward to `now` using its reported
     /// velocity and track. Returns the raw lat/lon if any required field is
     /// missing, or if the extrapolation age is implausible.
@@ -204,7 +208,7 @@ extension Aircraft {
         let age = now.timeIntervalSince(t)
         // Sanity-cap to avoid extrapolating from corrupt data; a "fresh"
         // feed position should never be more than a couple of minutes old.
-        guard age > 0, age < 120 else {
+        guard age > 0, age < Self.maxExtrapolationAgeSeconds else {
             return (latitude, longitude)
         }
         return Geo.project(

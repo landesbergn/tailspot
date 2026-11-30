@@ -273,7 +273,8 @@ func closestTargetIcao24(
     screenSize: CGSize,
     hfovDeg: Double = 56,
     vfovDeg: Double = 72,
-    lockZoneRadius: CGFloat = 80
+    lockZoneRadius: CGFloat = 80,
+    now: Date? = nil
 ) -> String? {
     let anchor = point ?? CGPoint(x: screenSize.width / 2, y: screenSize.height / 2)
     // Build the camera basis once and reuse — keeps hit-test geometry
@@ -286,11 +287,13 @@ func closestTargetIcao24(
     var bestDist: CGFloat = .infinity
 
     for obs in observed where obs.isLikelyVisibleToObserver {
+        // `now` carries each plane to where its label is drawn this frame.
         guard let pos = obs.screenPosition(
             basis: basis,
             in: screenSize,
             hfovDeg: hfovDeg,
-            vfovDeg: vfovDeg
+            vfovDeg: vfovDeg,
+            at: now
         ) else { continue }
 
         let dx = pos.x - anchor.x

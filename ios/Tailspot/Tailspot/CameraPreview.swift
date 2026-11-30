@@ -34,16 +34,58 @@ import os
 /// makeUIView) and the caller (ContentView's auto-catch) never race.
 @MainActor
 final class CameraCaptureBridge {
-    var captureFunction: ((@escaping (Data?) -> Void) -> Void)?
+    var captureFunction: ((@escaping (CapturedPhoto?) -> Void) -> Void)?
 
-    /// Awaits the next captured JPEG. Returns nil if no PreviewView has
+    /// The camera's own field of view for the active format (degrees
+    /// across the frame's long side), once the session is configured.
+    /// Telemetry only for now: see `CameraFOV.longSideFovDeg`.
+    var reportedLongSideFovDeg: Double?
+
+    /// Awaits the next captured still. Returns nil if no PreviewView has
     /// installed a capture function (i.e., camera wasn't authorized or
     /// session never started) or if the capture itself failed.
-    func captureJPEG() async -> Data? {
+    func capturePhoto() async -> CapturedPhoto? {
         guard let fn = captureFunction else { return nil }
         return await withCheckedContinuation { continuation in
-            fn { data in continuation.resume(returning: data) }
+            fn { photo in continuation.resume(returning: photo) }
         }
+    }
+
+    /// The still's JPEG bytes alone.
+    func captureJPEG() async -> Data? {
+        await capturePhoto()?.data
+    }
+}
+
+/// One captured still and when it was exposed.
+nonisolated struct CapturedPhoto: Sendable {
+    let data: Data
+    /// When the sensor took the picture, in seconds since boot: the clock
+    /// CoreMotion stamps its samples with, so the pose at the exposure can
+    /// be looked up (`MotionManager.pose(atUptime:)`). nil when the camera
+    /// gave no usable time.
+    let exposureUptime: TimeInterval?
+
+    /// Pick the exposure time from what the capture reported.
+    /// `photoTimestamp` is `AVCapturePhoto.timestamp` in seconds (host
+    /// clock); `willCapture` is the uptime at the "about to capture"
+    /// callback, which fires at the shutter instant; `finished` is the
+    /// uptime when the photo was delivered. The photo's own stamp is the
+    /// exact one, but it is only trusted when it agrees with the callback
+    /// (same clock, same moment) or, without a callback, when it falls in
+    /// the few seconds before delivery.
+    static func exposureUptime(
+        photoTimestamp: TimeInterval?,
+        willCapture: TimeInterval?,
+        finished: TimeInterval
+    ) -> TimeInterval? {
+        let stamp = photoTimestamp.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        if let stamp, let willCapture {
+            return abs(stamp - willCapture) <= 1 ? stamp : willCapture
+        }
+        if let willCapture { return willCapture }
+        if let stamp, stamp <= finished, finished - stamp <= 5 { return stamp }
+        return nil
     }
 }
 
@@ -114,6 +156,10 @@ final class PreviewView: UIView {
     private let photoOutput = AVCapturePhotoOutput()
     /// Held so we can adjust `videoZoomFactor` after the session is up.
     private var device: AVCaptureDevice?
+    /// The active format's field of view, read once the session is
+    /// configured; forwarded to the capture bridge for telemetry.
+    private var reportedLongSideFovDeg: Double?
+    private var onReportedFov: ((Double) -> Void)?
     /// Last zoom factor we actually pushed to the device. updateUIView
     /// runs on every SwiftUI body eval (~30 Hz here because of the
     /// TimelineView); without this guard we'd re-lock the device every
@@ -189,7 +235,12 @@ final class PreviewView: UIView {
 
             // Capture the device for later zoom updates. Read once on
             // the session queue; writes also go through that queue.
-            DispatchQueue.main.async { self.device = device }
+            let fovDeg = Double(device.activeFormat.videoFieldOfView)
+            DispatchQueue.main.async {
+                self.device = device
+                self.reportedLongSideFovDeg = fovDeg
+                self.onReportedFov?(fovDeg)
+            }
             session.startRunning()
         }
     }
@@ -240,6 +291,9 @@ final class PreviewView: UIView {
         bridge.captureFunction = { [weak self] completion in
             self?.capturePhoto(completion: completion)
         }
+        // The session may or may not be configured yet.
+        if let fov = reportedLongSideFovDeg { bridge.reportedLongSideFovDeg = fov }
+        onReportedFov = { [weak bridge] fov in bridge?.reportedLongSideFovDeg = fov }
     }
 
     /// Wire the visual-confirmation frame tap. MUST be called before
@@ -290,7 +344,7 @@ final class PreviewView: UIView {
     /// at most (you have to tap-pin + hold 3s for each), and each
     /// delegate is bytes — not worth the closure-capture ceremony of
     /// scrubbing them on completion.
-    private func capturePhoto(completion: @escaping (Data?) -> Void) {
+    private func capturePhoto(completion: @escaping (CapturedPhoto?) -> Void) {
         let delegate = PhotoCaptureDelegate(completion: completion)
         pendingCaptureDelegates.append(delegate)
         sessionQueue.async { [photoOutput] in
@@ -322,8 +376,17 @@ final class PreviewView: UIView {
     /// closure runs on that background queue; existing callers hop to
     /// MainActor before touching UI state.
     private final nonisolated class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
-        let completion: (Data?) -> Void
-        init(completion: @escaping (Data?) -> Void) { self.completion = completion }
+        let completion: (CapturedPhoto?) -> Void
+        init(completion: @escaping (CapturedPhoto?) -> Void) { self.completion = completion }
+
+        /// Uptime at the shutter instant. AVFoundation calls every method
+        /// of one capture on the same serial queue, so a plain var is safe.
+        nonisolated(unsafe) private var willCaptureUptime: TimeInterval?
+
+        func photoOutput(_ output: AVCapturePhotoOutput,
+                         willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+            willCaptureUptime = ProcessInfo.processInfo.systemUptime
+        }
 
         func photoOutput(_ output: AVCapturePhotoOutput,
                          didFinishProcessingPhoto photo: AVCapturePhoto,
@@ -333,7 +396,19 @@ final class PreviewView: UIView {
                 completion(nil)
                 return
             }
-            completion(photo.fileDataRepresentation())
+            guard let data = photo.fileDataRepresentation() else {
+                completion(nil)
+                return
+            }
+            let stamp = photo.timestamp
+            completion(CapturedPhoto(
+                data: data,
+                exposureUptime: CapturedPhoto.exposureUptime(
+                    photoTimestamp: stamp.isNumeric ? CMTimeGetSeconds(stamp) : nil,
+                    willCapture: willCaptureUptime,
+                    finished: ProcessInfo.processInfo.systemUptime
+                )
+            ))
         }
     }
 
