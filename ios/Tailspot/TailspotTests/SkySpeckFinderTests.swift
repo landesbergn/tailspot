@@ -173,6 +173,10 @@ struct SkySpeckFinderTests {
         _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: -50, y: -80))
         _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: 1079, y: 1919))
         _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: 5000, y: 5000))
+        #expect(SkySpeckFinder.find(
+            in: image, predictedPhotoPoint: CGPoint(x: CGFloat.nan, y: 100)) == nil)
+        #expect(SkySpeckFinder.find(
+            in: image, predictedPhotoPoint: CGPoint(x: 100, y: CGFloat.infinity)) == nil)
     }
 }
 

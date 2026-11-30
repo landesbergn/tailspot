@@ -116,7 +116,8 @@ nonisolated enum SkySpeckFinder {
         params: Params = .default
     ) -> CGPoint? {
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
-        guard photoSize.width > 0, photoSize.height > 0 else { return nil }
+        guard photoSize.width > 0, photoSize.height > 0,
+              predicted.x.isFinite, predicted.y.isFinite else { return nil }
         let ratio = workingRatio(photoSize: photoSize)
         let workW = (photoSize.width * ratio).rounded()
         let workH = (photoSize.height * ratio).rounded()
@@ -192,23 +193,26 @@ nonisolated enum SkySpeckFinder {
 
         // 1. Contrast against the local background (box mean, box
         //    clamped to the window), and its histogram.
-        let lumaSums = Integral(luma, width: w, height: h)
         var diff = [Float](repeating: 0, count: n)
         var histogram = [Int](repeating: 0, count: 1024)
         let stride = w + 1
-        luma.withUnsafeBufferPointer { src in
-            lumaSums.table.withUnsafeBufferPointer { t in
-                diff.withUnsafeMutableBufferPointer { out in
-                    histogram.withUnsafeMutableBufferPointer { hist in
-                        for y in 0..<h {
-                            let y0 = max(0, y - half), y1 = min(h, y + half + 1)
-                            let top = y0 * stride, bottom = y1 * stride
-                            for x in 0..<w {
-                                let x0 = max(0, x - half), x1 = min(w, x + half + 1)
-                                let sum = t[bottom + x1] - t[top + x1] - t[bottom + x0] + t[top + x0]
-                                let d = src[y * w + x] - Float(sum) / Float((x1 - x0) * (y1 - y0))
-                                out[y * w + x] = d
-                                hist[min(1023, Int(abs(d) * 4))] += 1
+        // Scoped: this table is ~8 bytes a pixel and only this pass reads it.
+        do {
+            let lumaSums = Integral(luma, width: w, height: h)
+            luma.withUnsafeBufferPointer { src in
+                lumaSums.table.withUnsafeBufferPointer { t in
+                    diff.withUnsafeMutableBufferPointer { out in
+                        histogram.withUnsafeMutableBufferPointer { hist in
+                            for y in 0..<h {
+                                let y0 = max(0, y - half), y1 = min(h, y + half + 1)
+                                let top = y0 * stride, bottom = y1 * stride
+                                for x in 0..<w {
+                                    let x0 = max(0, x - half), x1 = min(w, x + half + 1)
+                                    let sum = t[bottom + x1] - t[top + x1] - t[bottom + x0] + t[top + x0]
+                                    let d = src[y * w + x] - Float(sum) / Float((x1 - x0) * (y1 - y0))
+                                    out[y * w + x] = d
+                                    hist[min(1023, Int(abs(d) * 4))] += 1
+                                }
                             }
                         }
                     }
