@@ -7,18 +7,21 @@
 //  what you send. Save, Copy, Messages and More act on the shape on screen,
 //  so a square or a 4:5 post saves as easily as the full card.
 //
-//  Shapes (`SharePage`): Post 4:5 (Instagram feed), Square 1:1 (X, Threads,
-//  WhatsApp, a square grid), Story 9:16, and the full-height card. Story
-//  has a background picker (the Spotify move): blurred catch photo, rarity
-//  glow, or plain dark.
+//  Shapes (`SharePage`): Photo 4:5 (the catch photo full-bleed with the
+//  tag over it, `CatchSharePhotoCard`; only when the catch has its own
+//  photo, and then the sheet opens on it), Post 4:5 (the framed compact
+//  card), Square 1:1 (X, Threads, WhatsApp, a square grid), Story 9:16, and
+//  the full-height card. Story has a background picker (the Spotify move):
+//  blurred catch photo, rarity glow, or plain dark.
 //
 //  Destinations:
 //   - Instagram Story: flips the preview to Story, then goes straight into
 //     Instagram's story editor with the card as a movable sticker
 //     (`InstagramStories`). Without a Meta app ID, or without Instagram,
 //     the flattened 9:16 image goes through the system share sheet.
-//   - Instagram Post: flips to Post and opens the system share sheet with
-//     the 4:5 image (Instagram offers no direct feed API to any app).
+//   - Instagram Post: sends the 4:5 feed shape on screen (Photo or Post;
+//     from another page, the first of them on offer) through the system
+//     share sheet (Instagram offers no direct feed API to any app).
 //   - Messages: Apple's composer with the image and App Store link attached
 //     (hidden where Messages isn't set up).
 //   - Copy: the image onto the clipboard, for pasting into any chat.
@@ -42,12 +45,21 @@ import SwiftUI
 
 /// One page of the share preview: a shape the catch can be sent as.
 enum SharePage: String, CaseIterable, Identifiable {
+    /// The catch photo full-bleed with the tag over it (4:5). Only offered
+    /// when the catch has its own photo on disk (`CatchSharePhoto`).
+    case photo
     case post, square, story, card
 
     var id: String { rawValue }
 
+    /// The pages this catch can be sent as: Photo needs a local photo.
+    static func available(hasLocalPhoto: Bool) -> [SharePage] {
+        hasLocalPhoto ? allCases : allCases.filter { $0 != .photo }
+    }
+
     var title: String {
         switch self {
+        case .photo: "Photo"
         case .post: "Post"
         case .square: "Square"
         case .story: "Story"
@@ -58,6 +70,7 @@ enum SharePage: String, CaseIterable, Identifiable {
     /// Spoken with the title so VoiceOver users hear the shape.
     var accessibilityShape: String {
         switch self {
+        case .photo: "4 by 5 photo"
         case .post: "4 by 5"
         case .square: "square"
         case .story: "9 by 16"
@@ -81,19 +94,31 @@ struct CatchShareSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    /// Opens on Post; tests start elsewhere to snapshot each page.
+    /// Opens on Photo when the catch has its own photo, else Post; tests
+    /// start elsewhere to snapshot each page.
     @State private var page: SharePage
+    /// The shapes on offer for this catch (`SharePage.available`).
+    private let pages: [SharePage]
 
     init(plane: CardPlane, shareText: String, shareMessage: String,
          hasCatchPhoto: Bool, source: CatchShareAnalytics.Source,
-         analyticsMuted: Bool = false, startPage: SharePage = .post) {
+         analyticsMuted: Bool = false, startPage: SharePage? = nil) {
         self.plane = plane
         self.shareText = shareText
         self.shareMessage = shareMessage
         self.hasCatchPhoto = hasCatchPhoto
         self.source = source
         self.analyticsMuted = analyticsMuted
-        _page = State(initialValue: startPage)
+        let pages = SharePage.available(hasLocalPhoto: CatchSharePhoto.isAvailable(for: plane))
+        self.pages = pages
+        let start = startPage.flatMap { pages.contains($0) ? $0 : nil } ?? pages[0]
+        _page = State(initialValue: start)
+    }
+
+    /// What the Instagram Post tile sends: the feed shape on screen when
+    /// it's one (Photo or Post), else the first feed shape on offer.
+    private var feedPage: SharePage {
+        page == .photo || page == .post ? page : pages[0]
     }
     @State private var images: [SharePage: UIImage] = [:]
     @State private var sticker: UIImage?
@@ -236,6 +261,10 @@ struct CatchShareSheet: View {
         directStories = InstagramStories.canShare()
         backdrops = StoryBackdrop.available(for: plane)
         backdrop = StoryBackdrop.default(for: plane)
+        if pages.contains(.photo), images[.photo] == nil {
+            images[.photo] = CatchSharePhoto.uiImage(for: plane)
+            await Task.yield()
+        }
         if images[.post] == nil { images[.post] = CatchShare.uiImage(for: plane, format: .post) }
         await Task.yield()
         if images[.square] == nil { images[.square] = CatchShare.uiImage(for: plane, format: .square) }
@@ -273,7 +302,7 @@ struct CatchShareSheet: View {
     /// proportions so the user sees exactly what will be sent.
     private var carousel: some View {
         TabView(selection: $page) {
-            ForEach(SharePage.allCases) { p in
+            ForEach(pages) { p in
                 ZStack {
                     if let ui = images[p] {
                         Image(uiImage: ui)
@@ -302,7 +331,7 @@ struct CatchShareSheet: View {
     /// name and tappable as well as swipeable.
     private var pagePicker: some View {
         HStack(spacing: 6) {
-            ForEach(SharePage.allCases) { p in
+            ForEach(pages) { p in
                 chip(p.title, selected: page == p) {
                     show(p, via: "chip")
                 }
@@ -369,12 +398,13 @@ struct CatchShareSheet: View {
                                       destination: "instagram_story", format: .story)
             }
         }
-        tileButton(.instagram, "Post", ready: images[.post] != nil) {
-            show(.post, via: "destination")
-            analytics.destinationTapped("instagram_post", format: .post)
-            guard let post = images[.post] else { return }
+        tileButton(.instagram, "Post", ready: images[feedPage] != nil) {
+            let feed = feedPage
+            show(feed, via: "destination")
+            analytics.destinationTapped("instagram_post", format: feed)
+            guard let post = images[feed] else { return }
             presented = Presented(kind: .activity([post]),
-                                  destination: "instagram_post", format: .post)
+                                  destination: "instagram_post", format: feed)
         }
         if MessageComposeSheet.isAvailable {
             tileButton(.messages, "Messages", ready: current != nil) {
