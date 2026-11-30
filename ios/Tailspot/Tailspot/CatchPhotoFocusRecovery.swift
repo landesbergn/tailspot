@@ -7,14 +7,14 @@
 //  bracket already baked into the saved JPEG by `CatchPhotoComposer`.
 //
 //  Why this exists: `photoFocus` is only written at catch time when a
-//  bracket is composed, so the ~80 catches taken before that field
-//  existed (and any whose bracket was later re-drawn onto the real plane
-//  by the offline heal) have a nil or stale focus — the Hangar then
-//  center-crops the tall photo and the plane lands at the frame edge.
-//  The bracket IS the focus: its centroid is exactly where the crop
-//  should center. So we re-derive focus from the pixels that are already
-//  on disk — no network, works for any user's back-catalog, and stays
-//  correct-by-construction (heal moved the bracket → this follows it).
+//  bracket is composed, so catches taken before that field existed have
+//  no focus, and the Hangar center-crops the tall photo with the plane at
+//  the frame edge. For those, the bracket's centroid is a good stand-in,
+//  re-derived from the pixels already on disk with no network.
+//
+//  It is a colour scan, so blue sky, a cyan sign or a tinted windshield
+//  can pull it off the bracket. `CatchBackfill.focusToFill` therefore uses
+//  it only where no focus is stored; a stored point is never replaced.
 //
 //  Pure + `nonisolated`: decodes bytes and scans a downsampled copy, no
 //  main-actor state. `CatchBackfill.backfillPhotoFocus` calls it off the
