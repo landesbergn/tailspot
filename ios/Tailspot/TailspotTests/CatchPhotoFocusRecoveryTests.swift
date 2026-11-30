@@ -67,4 +67,42 @@ struct CatchPhotoFocusRecoveryTests {
     @Test func invalidDataReturnsNil() {
         #expect(CatchPhotoFocusRecovery.recoverFocus(fromJPEG: Data([0, 1, 2, 3])) == nil)
     }
+
+    // MARK: - What the one-time backfill writes
+
+    @Test func backfillFillsOnlyAMissingFocus() {
+        let recovered = CGPoint(x: 0.3, y: 0.6)
+        #expect(CatchBackfill.focusToFill(stored: nil, recovered: recovered) == recovered)
+        #expect(CatchBackfill.focusToFill(stored: nil, recovered: nil) == nil)
+    }
+
+    /// The composer's point is where the bracket was drawn. A recovery
+    /// that lands elsewhere (blue sky, a cyan sign) must not move it, however far.
+    @Test func backfillNeverReplacesAStoredFocus() {
+        let stored = CGPoint(x: 0.5, y: 0.45)
+        for recovered in [CGPoint(x: 0.51, y: 0.45), CGPoint(x: 0.69, y: 0.32), CGPoint(x: 0.1, y: 0.9)] {
+            #expect(CatchBackfill.focusToFill(stored: stored, recovered: recovered) == nil)
+        }
+        #expect(CatchBackfill.focusToFill(stored: stored, recovered: nil) == nil)
+    }
+
+    /// The real misfire: a correct bracket plus a second cyan patch (a
+    /// sign, a tinted windshield) pulls the colour centroid between them.
+    @Test func strayCyanPullsTheRecoveryOffTheBracket() throws {
+        let bracket = CGPoint(x: 0.45, y: 0.45)
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = true
+        let size = CGSize(width: 1080, height: 1920)
+        let data = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            UIColor(red: 0.42, green: 0.60, blue: 0.86, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0, green: 0xD4 / 255.0, blue: 1, alpha: 1).setFill()
+            let side = size.width * 0.14
+            ctx.fill(CGRect(x: bracket.x * size.width - side / 2, y: bracket.y * size.height - side / 2,
+                            width: side, height: side))
+            ctx.fill(CGRect(x: 0.8 * size.width, y: 0.25 * size.height, width: side * 0.8, height: side * 0.8))
+        }.jpegData(compressionQuality: 0.9)!
+        let recovered = try #require(CatchPhotoFocusRecovery.recoverFocus(fromJPEG: data))
+        #expect(abs(recovered.x - bracket.x) > 0.05)
+        #expect(CatchBackfill.focusToFill(stored: bracket, recovered: recovered) == nil)
+    }
 }
