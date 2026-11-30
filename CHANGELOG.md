@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-11-29 — Catch aim round: smooth compass, exposure pose, moving planes (PR_LINK)
+## 2026-11-29 — Catch aim round: smooth compass, exposure pose, moving planes ([PR #455](https://github.com/landesbergn/tailspot/pull/455))
 
 Goal from Noah: make the catch more accurate, easier and smoother without regressions. Evidence first, from three weeks of PostHog catch telemetry and the 153 hand-labeled August photos whose bracket was the geometric prediction.
 
