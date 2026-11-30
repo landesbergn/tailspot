@@ -27,6 +27,8 @@
 //  Story is 9:16: the artboard as a transparent "sticker" over a blurred
 //  catch photo — the same two layers `InstagramStories` hands to
 //  Instagram's own story editor when direct sharing is configured.
+//  The photo-forward 4:5 image (2026-11-29) lives in
+//  CatchSharePhotoCard.swift and renders on the same Post canvas.
 //
 
 import SwiftUI
