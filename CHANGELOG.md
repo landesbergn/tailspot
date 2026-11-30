@@ -13,6 +13,12 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Installed on Noah's iPhone with `bin/deploy`; the launch step hit a locked phone, so it has not been opened yet.
 - Found, not fixed: the one-time `photoFocus` backfill can replace a correct stored focus with a wrong recovered one.
 
+## 2026-11-29 — 1.3.0 submitted for App Review
+
+- Noah submitted 1.3.0 with build 129 (ad4707d), release type "after approval", no phased release. State: WAITING_FOR_REVIEW.
+- Noah wrote the final What's New himself (recorded in `docs/ga/appstore-listing.md`).
+- After release: tag `v1.3.0` at ad4707d; check App Store Connect Crashes, ratings and the PostHog funnel for 1.3.0.
+
 ## 2026-11-29 — Release renumbered to 1.3.0; build 129
 
 - Noah created the 1.3.0 App Store version in App Store Connect, so the 1.2.7 train ships as 1.3.0: `MARKETING_VERSION` 1.2.7 → 1.3.0 in both app-target config blocks. Build 129 has the same code as build 128.
