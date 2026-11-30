@@ -2816,6 +2816,16 @@ struct ContentView: View {
                     } else if CGRect(origin: .zero, size: screenSize).contains(snap.predicted) {
                         bracketPositions[snap.icao24] = snap.predicted
                         outcome = "fallback"
+                    } else if exposure != nil, let atPress = pressPredictedByIcao[snap.icao24],
+                              CGRect(origin: .zero, size: screenSize).contains(atPress) {
+                        // The exposure pose put the plane past the screen
+                        // edge and the search found nothing. The still is
+                        // wider than the screen, so the plane may well be
+                        // in it: keep the bracket the press pose gives, as
+                        // every build before the exposure pose did, rather
+                        // than save a photo with none.
+                        bracketPositions[snap.icao24] = atPress
+                        outcome = "fallback"
                     } else {
                         // The re-projected target was outside the frame at
                         // exposure and the detector found nothing — baking a
@@ -5304,10 +5314,12 @@ struct ContentView: View {
             rollDeg: rollDeg
         )
         // Tap direction as angular offsets from the view axis.
-        let tapOffset = CameraFOV(hfovDeg: hfovDeg, vfovDeg: vfovDeg)
-            .angularOffsetDeg(of: point, in: screenSize)
-        let tapAzDeg = tapOffset.az
-        let tapElDeg = tapOffset.el
+        // Linear, as shipped: the reveal thresholds were field-tuned
+        // against this mapping. `CameraFOV.angularOffsetDeg` is the exact
+        // inverse of the label projection (up to about 2° different away
+        // from the centre); switching to it means re-tuning them.
+        let tapAzDeg = (Double(point.x) / Double(screenSize.width) - 0.5) * hfovDeg
+        let tapElDeg = (0.5 - Double(point.y) / Double(screenSize.height)) * vfovDeg
 
         var candidates: [EmptySkyTapCandidate] = []
         candidates.reserveCapacity(adsb.observed.count)

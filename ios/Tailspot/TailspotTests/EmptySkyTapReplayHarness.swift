@@ -58,10 +58,8 @@ func emptySkyTapCandidates(
         cameraElevationDeg: s.cameraElevationDeg,
         rollDeg: rollDeg
     )
-    let tapOffset = fov.angularOffsetDeg(
-        of: CGPoint(x: tap.x, y: tap.y), in: screenSize)
-    let tapAzDeg = tapOffset.az
-    let tapElDeg = tapOffset.el
+    let tapAzDeg = (Double(tap.x) / Double(screenSize.width) - 0.5) * hfovDeg
+    let tapElDeg = (0.5 - Double(tap.y) / Double(screenSize.height)) * vfovDeg
 
     var out: [EmptySkyTapCandidate] = []
     for (i, obs) in observed.enumerated() {
