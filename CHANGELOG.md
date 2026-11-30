@@ -11,6 +11,11 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Tuning set (Noah's August labels, 153 detector-miss photos with a labeled plane): 92 on the plane, 2 wrong, 7 on photos he marked unsure. Holdout (451 photos pulled 2026-11-29, 313 detector-miss, judged by eye): 116 answers, about 106 on the plane, 4 wrong, 6 unclear. Where both stages answer they agree 93 of 93. Write-up: `tools/visual-confirmation/EVAL-2026-11.md`.
 - Unchanged: catches the detector snaps, the L4 detector gate (it reads detector hits only), and multi-plane presses (a detector snap wins any conflict with a speck snap). `catch_photo_snap` gains `source` (`detector` / `speck`).
 - Not done: Noah has not marked the holdout picks, so the holdout precision is approximate. Known misses are isolated sky objects (a gull, a towed banner, lens dust).
+## 2026-11-29 — 1.3.0 build 130 on TestFlight
+
+- Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
+- 1.3.0 stays submitted with build 129 (WAITING_FOR_REVIEW). 130 is for TestFlight testing; swapping it into the submission is Noah's call.
+- Not checked yet: the Photo page on a device, and App Store Connect crashes for 130.
 
 ## 2026-11-29 — Photo-focus backfill fills, never overwrites ([PR #453](https://github.com/landesbergn/tailspot/pull/453))
 
