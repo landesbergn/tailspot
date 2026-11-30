@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-29 — Bracket snap finds distant planes ([PR #456](https://github.com/landesbergn/tailspot/pull/456))
+
+- The photo bracket stayed on the geometric prediction in most catches because the plane is a speck below the YOLOX detector's size floor. A new second stage, `SkySpeckFinder`, runs only when the detector finds nothing: it looks near the prediction for one small, isolated, high-contrast blob on smooth sky and snaps the bracket and photo focus to it. It abstains on texture, pole tips, wire and twig fragments, big blobs and rival specks.
+- Tuning set (Noah's August labels, 153 detector-miss photos with a labeled plane): 92 on the plane, 2 wrong, 7 on photos he marked unsure. Holdout (451 photos pulled 2026-11-29, 313 detector-miss, judged by eye): 116 answers, about 106 on the plane, 4 wrong, 6 unclear. Where both stages answer they agree 93 of 93. Write-up: `tools/visual-confirmation/EVAL-2026-11.md`.
+- Unchanged: catches the detector snaps, the L4 detector gate (it reads detector hits only), and multi-plane presses (a detector snap wins any conflict with a speck snap). `catch_photo_snap` gains `source` (`detector` / `speck`).
+- Not done: Noah has not marked the holdout picks, so the holdout precision is approximate. Known misses are isolated sky objects (a gull, a towed banner, lens dust).
+
 ## 2026-11-29 — Photo-focus backfill fills, never overwrites ([PR #453](https://github.com/landesbergn/tailspot/pull/453))
 
 - Found while building the share sheet's Photo page. The one-time `photoFocus` backfill, run by every new install on its first Hangar open, replaced a stored focus whenever its colour scan of the photo was more than 0.03 away.
