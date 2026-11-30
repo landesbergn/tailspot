@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-29 — Share sheet: Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452))
+
+- New first page in the catch share sheet, shown when the catch has its own photo: the photo full-bleed at 1080×1350 (Instagram portrait), a dark tag with the type, OPERATOR · RARITY in the tier colour and ALT / SPD / DIST, and a small "Caught on Tailspot" mark. Modelled on the hand-made "Caught at Fleet Week" slides.
+- Noah's picks from Claude Design options: a new page in the existing sheet (opens first), automatic crop, no headline. Instagram Post now sends whichever feed shape is on screen (Photo or Post).
+- The crop moves the stored `photoFocus` (the bracket the camera baked into the photo) to 40% down, zooming at most 1.6× and always covering the canvas. Replayed over 252 real catches: whole bracket visible on 98%, plane on 100%. 15 new tests in `CatchSharePhotoTests`; full TailspotTests passed.
+- Installed on Noah's iPhone with `bin/deploy`; the launch step hit a locked phone, so it has not been opened yet.
+- Found, not fixed: the one-time `photoFocus` backfill can replace a correct stored focus with a wrong recovered one.
+
 ## 2026-11-29 — Release renumbered to 1.3.0; build 129
 
 - Noah created the 1.3.0 App Store version in App Store Connect, so the 1.2.7 train ships as 1.3.0: `MARKETING_VERSION` 1.2.7 → 1.3.0 in both app-target config blocks. Build 129 has the same code as build 128.
