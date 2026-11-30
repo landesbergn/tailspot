@@ -39,7 +39,7 @@ class Params:
     max_raw: int = 99            # raw candidates in radius above this -> busy scene
     min_snr_local: float = 14.0
     max_local: float = 8.0
-    pick_radius_ref: float = 240
+    pick_radius_ref: float = 180
     max_candidates: int = 6      # more surviving blobs than this -> busy scene, abstain
 
 

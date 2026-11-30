@@ -128,7 +128,7 @@ struct SkySpeckFinderTests {
 
     @Test func speckBeyondThePickRadiusAbstains() {
         var buf = sky()
-        stamp(&buf, x: 350 + 260, y: 350)   // 260 px away, radius is 240
+        stamp(&buf, x: 350 + 200, y: 350)   // 200 px away, radius is 180
         #expect(pick(buf) == nil)
     }
 

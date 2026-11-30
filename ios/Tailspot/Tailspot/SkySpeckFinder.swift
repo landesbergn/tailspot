@@ -47,7 +47,7 @@ nonisolated enum SkySpeckFinder {
         /// A speck farther than this from the prediction is never picked.
         /// Smaller than the detector's 300: with no shape evidence, a far
         /// blob is more likely a different object.
-        var pickRadiusRef: CGFloat = 240
+        var pickRadiusRef: CGFloat = 180
         /// Half-size of the box the local background is averaged over.
         var backgroundHalfRef: CGFloat = 24
         /// Threshold = max(kSigma · window noise, minContrast) luma levels.
