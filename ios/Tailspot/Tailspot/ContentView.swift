@@ -2510,10 +2510,14 @@ struct ContentView: View {
         #endif
         guard let exposureUptime else { return nil }
         let lag = exposureUptime - pressUptime
-        guard lag >= -0.1, lag <= Self.maxExposureLagSeconds,
+        guard lag >= Self.minExposureLagSeconds, lag <= Self.maxExposureLagSeconds,
               let pose = motion.pose(atUptime: exposureUptime) else { return nil }
-        return (pose, max(0, lag))
+        return (pose, lag)
     }
+
+    /// The camera may hand back a frame it took just BEFORE the press
+    /// (zero shutter lag), so a small negative lag is a real exposure.
+    private static let minExposureLagSeconds: TimeInterval = -0.5
 
     /// An exposure later than this after the press is not this press's
     /// photo as far as the pose goes (and is past the motion history).
@@ -2836,7 +2840,7 @@ struct ContentView: View {
                         "pose": .string(exposure != nil ? "exposure" : "press"),
                     ]
                     if let exposure {
-                        snapProps["exposure_lag_ms"] = .int(Int(exposure.lagSeconds * 1000))
+                        snapProps["exposure_lag_ms"] = .int(Int((exposure.lagSeconds * 1000).rounded()))
                         if let atPress = pressPredictedByIcao[snap.icao24] {
                             let shift = hypot(snap.predicted.x - atPress.x,
                                               snap.predicted.y - atPress.y)

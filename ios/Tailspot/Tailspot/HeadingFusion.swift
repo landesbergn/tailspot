@@ -12,9 +12,8 @@
 //  35 pt at 5x. The compass also trails a moving phone, so the press
 //  snapshot of a plane being followed was taken with a stale heading.
 //
-//  How. Each CoreMotion sample adds the rotation about the vertical
-//  (`rotationRate · unit gravity`, which is the rate the compass heading
-//  changes in any hold) to a running gyro yaw. Each compass reading pulls
+//  How. Each CoreMotion sample adds the turn of the camera's bore-sight
+//  about the vertical (`headingRateDegPerSec`) to a running gyro yaw. Each compass reading pulls
 //  the offset between that yaw and true north toward what the compass
 //  says, slowly (`correctionSeconds`), or at once when they disagree by
 //  more than `snapDeg` (first fix, a recalibration, a magnetic-to-true
@@ -104,13 +103,9 @@ nonisolated struct HeadingFusion: Sendable {
         rotationX: Double, rotationY: Double, rotationZ: Double,
         gravityX: Double, gravityY: Double, gravityZ: Double
     ) {
-        let mag = (gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ).squareRoot()
-        // Heading rises clockwise seen from above, which is a right-handed
-        // turn about the DOWN axis: the rate is the rotation's component
-        // along gravity.
-        let rate: Double = mag > 0
-            ? (rotationX * gravityX + rotationY * gravityY + rotationZ * gravityZ) / mag * 180 / .pi
-            : 0
+        let rate = Self.headingRateDegPerSec(
+            rotationX: rotationX, rotationY: rotationY, rotationZ: rotationZ,
+            gravityX: gravityX, gravityY: gravityY, gravityZ: gravityZ)
         var yaw = history.last?.yawDeg ?? 0
         if let last = history.last {
             let dt = t - last.t
@@ -129,6 +124,35 @@ nonisolated struct HeadingFusion: Sendable {
             history.removeAll { t - $0.t > Self.historySeconds }
         }
     }
+
+    /// How fast the camera's heading is changing, degrees a second.
+    ///
+    /// Heading rises clockwise seen from above, which is a right-handed
+    /// turn about the DOWN axis, so the plain answer is the rotation's
+    /// component along gravity (`w·d`). That is exact for a pan, but it
+    /// also counts part of a ROLL about the bore-sight when the camera
+    /// points up (sin(elevation) of it), and a roll does not move where
+    /// the camera points. The projection treats heading as the
+    /// bore-sight's azimuth, so that is what is integrated:
+    /// `[w·d + (w·b)·sin e] / cos² e`, with `b` the bore-sight (the
+    /// device's -z) and `e` the camera elevation. Near the zenith the
+    /// bore-sight has no azimuth (the divisor goes to zero), so past
+    /// `maxBoresightElevationSin` the plain form is used.
+    static func headingRateDegPerSec(
+        rotationX: Double, rotationY: Double, rotationZ: Double,
+        gravityX: Double, gravityY: Double, gravityZ: Double
+    ) -> Double {
+        let mag = (gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ).squareRoot()
+        guard mag > 0 else { return 0 }
+        let aboutDown = (rotationX * gravityX + rotationY * gravityY + rotationZ * gravityZ) / mag
+        let sinE = max(-1, min(1, gravityZ / mag))       // camera elevation
+        guard abs(sinE) <= maxBoresightElevationSin else { return aboutDown * 180 / .pi }
+        let aboutBoresight = -rotationZ
+        return (aboutDown + aboutBoresight * sinE) / (1 - sinE * sinE) * 180 / .pi
+    }
+
+    /// sin(70°): steeper than this the plain about-vertical rate is used.
+    static let maxBoresightElevationSin: Double = 0.9397
 
     /// One compass reading (true heading, degrees), at `t` seconds since
     /// boot.

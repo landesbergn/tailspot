@@ -77,15 +77,19 @@ final class MotionManager: ObservableObject {
     /// Hand a compass reading to the fusion. Main thread (CoreLocation
     /// delivers headings there).
     func noteCompass(headingDeg: Double) {
-        lastCompassDeg = headingDeg
-        fusion.addCompass(headingDeg: headingDeg, t: ProcessInfo.processInfo.systemUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        lastCompass = (headingDeg, now)
+        fusion.addCompass(headingDeg: headingDeg, t: now)
     }
 
-    /// The latest compass reading. iOS only sends a new one when the
-    /// heading moves a degree, so after the motion feed restarts (a sheet
-    /// closed, the app came back) a steady phone may wait seconds for the
-    /// next; the fusion is re-seeded from this instead.
-    private var lastCompassDeg: Double?
+    /// The latest compass reading and when it arrived (seconds since
+    /// boot). Readings keep arriving while the motion feed is stopped
+    /// behind a sheet, so when the feed restarts the fusion is seeded from
+    /// this at once. Only a fresh one counts: after a trip to the
+    /// background the last reading describes where the phone pointed
+    /// before, and the fusion waits for the next real reading instead.
+    private var lastCompass: (deg: Double, at: TimeInterval)?
+    static let compassSeedMaxAgeSeconds: TimeInterval = 1
 
     /// The camera pose at a past instant (seconds since boot, the clock
     /// CoreMotion and the camera both stamp with). nil when unknown.
@@ -141,8 +145,9 @@ final class MotionManager: ObservableObject {
                     gravityX: next.gravityX, gravityY: next.gravityY,
                     gravityZ: next.gravityZ
                 )
-                if self.fusion.headingDeg == nil, let compass = self.lastCompassDeg {
-                    self.fusion.addCompass(headingDeg: compass, t: next.timestamp)
+                if self.fusion.headingDeg == nil, let compass = self.lastCompass,
+                   abs(next.timestamp - compass.at) <= Self.compassSeedMaxAgeSeconds {
+                    self.fusion.addCompass(headingDeg: compass.deg, t: next.timestamp)
                 }
             }
         }

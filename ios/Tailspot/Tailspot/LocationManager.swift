@@ -97,13 +97,17 @@ extension LocationManager: CLLocationManagerDelegate {
         // trueHeading is -1 until we get a GPS fix; fall back to magnetic until then.
         let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         onHeading?(value)
-        // Publish as before the filter was lifted: a change of a degree
-        // or more, or a change in accuracy. Every publish re-evaluates the
-        // views observing this object, so the finer readings stay out.
+        // Publish as before the filter was lifted: heading and accuracy
+        // together, when the heading has moved a degree or more. Every
+        // publish re-evaluates the views observing this object (the whole
+        // camera screen), so the finer readings stay out. Accuracy alone
+        // publishes only when it moves a degree or changes validity: it
+        // jitters by fractions of a degree on every reading.
         if Self.shouldPublish(heading: value, published: heading) {
             heading = value
-        }
-        if headingAccuracy != newHeading.headingAccuracy {
+            headingAccuracy = newHeading.headingAccuracy
+        } else if Self.shouldPublish(
+            accuracy: newHeading.headingAccuracy, published: headingAccuracy) {
             headingAccuracy = newHeading.headingAccuracy
         }
     }
@@ -116,6 +120,15 @@ extension LocationManager: CLLocationManagerDelegate {
         var d = abs(heading - published).truncatingRemainder(dividingBy: 360)
         if d > 180 { d = 360 - d }
         return d >= 1
+    }
+
+    /// Whether a compass accuracy differs enough from the published one to
+    /// publish on its own: the first, a change of validity (negative means
+    /// invalid), or a degree or more.
+    nonisolated static func shouldPublish(accuracy: Double, published: Double?) -> Bool {
+        guard let published else { return true }
+        if (accuracy < 0) != (published < 0) { return true }
+        return abs(accuracy - published) >= 1
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

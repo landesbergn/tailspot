@@ -96,6 +96,44 @@ struct HeadingFusionTests {
         #expect(delta(f.headingDeg ?? -1, 30) < 0.34)
     }
 
+    @Test func rollingAboutTheBoresightDoesNotChangeTheHeading() {
+        // Camera 45° up, wrist rolling at 30°/s about the bore-sight (the
+        // device's -z). The camera keeps pointing the same way.
+        let g = (x: 0.0, y: -0.7071067811865476, z: 0.7071067811865476)
+        var f = HeadingFusion()
+        f.addMotion(t: 0, rotationX: 0, rotationY: 0, rotationZ: 0,
+                    gravityX: g.x, gravityY: g.y, gravityZ: g.z)
+        f.addCompass(headingDeg: 200, t: 0)
+        let w = 30.0 * .pi / 180
+        for i in 1...30 {
+            f.addMotion(t: Double(i) / 30, rotationX: 0, rotationY: 0, rotationZ: -w,
+                        gravityX: g.x, gravityY: g.y, gravityZ: g.z)
+        }
+        #expect(delta(f.headingDeg ?? -1, 200) < 1e-6)
+        // The plain about-vertical rate would have counted 21° of it.
+        let plain = (-w * g.z) * 180 / .pi
+        #expect(abs(plain) > 20)
+    }
+
+    @Test func nearTheZenithTheRateStaysFinite() {
+        // 80° up: past the bore-sight formula's range, the about-vertical
+        // rate is used and nothing blows up.
+        let e = 80.0 * .pi / 180
+        let rate = HeadingFusion.headingRateDegPerSec(
+            rotationX: 0.3, rotationY: -0.2, rotationZ: 0.4,
+            gravityX: 0, gravityY: -cos(e), gravityZ: sin(e))
+        #expect(rate.isFinite && abs(rate) < 60)
+        #expect(HeadingFusion.headingRateDegPerSec(
+            rotationX: 1, rotationY: 1, rotationZ: 1,
+            gravityX: 0, gravityY: 0, gravityZ: 0) == 0)
+    }
+
+    @Test(arguments: [(10.0, nil as Double?, true), (10.4, 10.0, false), (11.2, 10.0, true),
+                      (-1.0, 10.0, true), (10.0, -1.0, true), (-1.0, -1.0, false)])
+    func compassAccuracyPublishesOnlyRealChanges(reading: Double, published: Double?, expected: Bool) {
+        #expect(LocationManager.shouldPublish(accuracy: reading, published: published) == expected)
+    }
+
     @Test func tiltingUpAndDownDoesNotChangeTheHeading() {
         // Rotation about the device's x axis (horizontal in a portrait
         // hold) has no part along gravity.
