@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-11-30 — Share sheet: Photo page gets a story size (PR_LINK)
+## 2026-11-30 — Share sheet: Photo page gets a story size ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
 - Noah posted the 4:5 Photo image to his Instagram story and it was the wrong shape. The Photo page now has a SIZE row under the chips: Grid (4:5, 1080×1350, as before) and Story (9:16, 1080×1920).
 - Story size is its own render, not a stretch: same tag, lifted above the bottom 14% that Instagram's reply bar covers, with the plane landing 37% down, between the account row and the tag.
