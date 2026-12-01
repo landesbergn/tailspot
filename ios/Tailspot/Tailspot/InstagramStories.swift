@@ -62,6 +62,11 @@ enum InstagramStories {
         return item
     }
 
+    /// A finished 9:16 image as the whole story, no sticker layer.
+    nonisolated static func pasteboardItem(background: Data) -> [String: Any] {
+        [Key.background: background]
+    }
+
     /// True when the app ID is set and Instagram is installed.
     static func canShare() -> Bool {
         guard let id = appID, let url = shareURL(appID: id) else { return false }
@@ -77,6 +82,20 @@ enum InstagramStories {
         let item = pasteboardItem(sticker: stickerData, background: background?.jpegData(compressionQuality: 0.9))
         UIPasteboard.general.setItems(
             [item],
+            options: [.expirationDate: Date().addingTimeInterval(5 * 60)]
+        )
+        UIApplication.shared.open(url)
+        return true
+    }
+
+    /// Open Instagram's story editor on a finished 9:16 image (the photo
+    /// share's story size), with nothing layered over it.
+    @discardableResult
+    static func share(background: UIImage) -> Bool {
+        guard let id = appID, let url = shareURL(appID: id),
+              let data = background.jpegData(compressionQuality: 0.92) else { return false }
+        UIPasteboard.general.setItems(
+            [pasteboardItem(background: data)],
             options: [.expirationDate: Date().addingTimeInterval(5 * 60)]
         )
         UIApplication.shared.open(url)

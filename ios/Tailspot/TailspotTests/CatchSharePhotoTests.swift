@@ -244,6 +244,82 @@ struct CatchSharePhotoTests {
         return nil
     }
 
+    // MARK: - Story size (9:16)
+
+    private let storyCanvas = ShareFormat.story.canvas
+
+    /// `bracketBox` on the story canvas, with the story target.
+    private func storyBracketBox(focus: CGPoint) -> CGRect {
+        let screen = CGSize(width: 393, height: 852)
+        let l = CatchSharePhotoLayout.layout(imageSize: photo, focus: focus, format: .story)
+        let side = CatchPhotoComposer.bracketScreenBoxSize
+            / AspectFillTransform(screenSize: screen, photoSize: photo).scale
+            * (l.size.width / photo.width)
+        let c = landed(l, focus)
+        return CGRect(x: c.x - side / 2, y: c.y - side / 2, width: side, height: side)
+    }
+
+    /// What Instagram leaves uncovered above the tag: below the account
+    /// row (top 250 of 1920 px) and above `storyTagClearance`.
+    private var storySky: CGRect {
+        let top = storyCanvas.height * 250 / 1920
+        return CGRect(x: 0, y: top, width: storyCanvas.width,
+                      height: storyCanvas.height * CatchSharePhotoLayout.storyTagClearance - top)
+    }
+
+    @Test func storyCropCoversTheCanvasAndCentresThePlane() {
+        let focus = CGPoint(x: 0.5, y: 0.5)
+        let l = CatchSharePhotoLayout.layout(imageSize: photo, focus: focus, format: .story)
+        #expect(l.origin.x <= 0.0001 && l.origin.y <= 0.0001)
+        #expect(l.origin.x + l.size.width >= storyCanvas.width - 0.0001)
+        #expect(l.origin.y + l.size.height >= storyCanvas.height - 0.0001)
+        let p = landed(l, focus)
+        #expect(abs(p.x - storyCanvas.width * 0.5) < 0.5)
+        #expect(abs(p.y - storyCanvas.height * CatchSharePhotoLayout.storyTarget.y) < 0.5)
+    }
+
+    @Test func realCatchesKeepTheirBracketInTheStorySky() {
+        var whole = 0, planeShown = 0
+        for (x, y) in Self.realFocus {
+            let box = storyBracketBox(focus: CGPoint(x: x, y: y))
+            if storySky.contains(CGPoint(x: box.midX, y: box.midY)) { planeShown += 1 }
+            if storySky.contains(box) { whole += 1 }
+        }
+        // 251 of 252 when tuned: the one miss is a plane in the bottom
+        // fifth of the photo, which no crop lifts above the tag.
+        #expect(planeShown >= Self.realFocus.count - 1, "plane shown on \(planeShown)")
+        // The whole bracket, clear of Instagram's account row and the tag.
+        #expect(Double(whole) / Double(Self.realFocus.count) >= 0.93, "whole bracket on \(whole)")
+    }
+
+    /// The story tag starts below `storyTagClearance` and the whole tag and
+    /// footer end above the band Instagram's reply bar covers.
+    @Test @MainActor func storyTagSitsBetweenTheClearanceLineAndTheReplyBar() throws {
+        let white = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1920)).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 1080, height: 1920))
+        }
+        for model in ["E-6 Mercury", "Boeing 737 MAX 8"] {
+            let plane = CardPlane(callsign: nil, model: model, carrier: "US Navy", rarity: .legendary,
+                                  type: .mil, altText: "1,801 ft", speedText: "135 kt", distText: "1.3 km",
+                                  photoFocus: CGPoint(x: 0.5, y: 0.5))
+            let r = ImageRenderer(content: CatchSharePhotoCard(plane: plane, photo: white, format: .story)
+                .environment(\.replayMaskingDisabled, true))
+            r.scale = 1
+            let cg = try #require(r.cgImage)
+            #expect(cg.width == 360 && cg.height == 640)
+            let tagTop = try #require(firstDarkRow(cg, x: 40, from: 200))
+            #expect(CGFloat(tagTop) >= 640 * CatchSharePhotoLayout.storyTagClearance,
+                    "tag top \(tagTop) for \(model)")
+            #expect(CGFloat(tagTop) <= 640 * 0.66, "tag top \(tagTop) for \(model)")
+        }
+    }
+
+    @Test func storySizeIsNotAPageOfItsOwn() {
+        #expect(!SharePage.available(hasLocalPhoto: true).contains(.photoStory))
+        #expect(!SharePage.available(hasLocalPhoto: false).contains(.photoStory))
+        #expect(SharePage.photoStory.rawValue == "photo_story")
+    }
+
     // MARK: - Words
 
     @Test func titleIsTheModelInCaps() {
