@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
+
+- Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.
+- One SIZE row (Grid 4:5, Story 9:16) applies to both pages. Card at Story size keeps its BACKGROUND row (photo, glow, dark). A catch without its own photo gets the Card page alone, with no page chips.
+- Instagram Story switches to the story size and Instagram Post to the grid size, on whichever page is showing.
+- Funnel `format` values stay `photo`, `photo_story`, `post` and `story`; `square` and `card` stop arriving from this build on.
+
 ## 2026-11-30 — Share sheet: Photo page gets a story size ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
 - Noah posted the 4:5 Photo image to his Instagram story and it was the wrong shape. The Photo page now has a SIZE row under the chips: Grid (4:5, 1080×1350, as before) and Story (9:16, 1080×1920).

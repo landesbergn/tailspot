@@ -314,10 +314,17 @@ struct CatchSharePhotoTests {
         }
     }
 
-    @Test func storySizeIsNotAPageOfItsOwn() {
-        #expect(!SharePage.available(hasLocalPhoto: true).contains(.photoStory))
-        #expect(!SharePage.available(hasLocalPhoto: false).contains(.photoStory))
-        #expect(SharePage.photoStory.rawValue == "photo_story")
+    @Test func twoPagesEachInTwoSizes() {
+        #expect(SharePage.available(hasLocalPhoto: true) == [.photo, .post])
+        #expect(SharePage.available(hasLocalPhoto: false) == [.post])
+        #expect(SharePage.photo.shape(.post) == .photo)
+        #expect(SharePage.photo.shape(.story) == .photoStory)
+        #expect(SharePage.post.shape(.post) == .post)
+        #expect(SharePage.post.shape(.story) == .story)
+        #expect(SharePage.photo.title == "Photo")
+        #expect(SharePage.post.title == "Card")
+        // The funnel's format strings, kept from when each was a page.
+        #expect(SharePage.allCases.map(\.rawValue) == ["photo", "post", "story", "photo_story"])
     }
 
     // MARK: - Words

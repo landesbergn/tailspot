@@ -26,14 +26,15 @@ struct CatchShareSheetSnapshotTests {
         rarity: .common, type: .wide,
         altText: "5,250 ft", speedText: "305 mph", distText: "1.4 mi")
 
-    @Test(arguments: SharePage.available(hasLocalPhoto: true))
-    func sheetPage(_ page: SharePage) async throws {
+    /// A catch with no photo of its own: the Card page alone, at each size.
+    @Test(arguments: [ShareFormat.post, .story])
+    func cardOnlySheet(_ size: ShareFormat) async throws {
         try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
         let host = UIHostingController(rootView:
             CatchShareSheet(plane: plane, shareText: "Caught SWA3170",
                             shareMessage: "Caught on Tailspot", hasCatchPhoto: false,
-                            source: .detail, startPage: page)
+                            source: .detail, analyticsMuted: true, startSize: size)
                 .environment(\.replayMaskingDisabled, true))
         let window = UIWindow(frame: bounds)
         window.rootViewController = host
@@ -45,15 +46,16 @@ struct CatchShareSheetSnapshotTests {
         let png = UIGraphicsImageRenderer(bounds: bounds).pngData { _ in
             host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
         }
-        try png.write(to: Self.snapDir.appendingPathComponent("share_sheet_\(page.rawValue).png"))
+        try png.write(to: Self.snapDir.appendingPathComponent("share_sheet_cardonly_\(size.rawValue).png"))
         window.isHidden = true
         #expect(!png.isEmpty)
     }
 
-    /// The Photo page at both sizes, over a real catch photo when one is at
-    /// `input_photo.jpg` in the snap folder, else over a generated sky (so
-    /// CI still renders and checks the sizes). Writes the two share images
-    /// and the sheet showing each.
+    /// A catch with its own photo: the Photo and Card pages at both sizes,
+    /// over a real catch photo when one is at `input_photo.jpg` in the snap
+    /// folder, else over a generated sky (so CI still renders and checks
+    /// the sizes). Writes the two photo share images and the sheet on each
+    /// page at this size.
     @Test(arguments: [ShareFormat.post, .story])
     func photoPage(_ size: ShareFormat) async throws {
         try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
@@ -81,24 +83,28 @@ struct CatchShareSheetSnapshotTests {
         try #require(image.jpegData(compressionQuality: 0.9))
             .write(to: Self.snapDir.appendingPathComponent("share_photosize_\(size.rawValue).jpg"))
 
-        let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
-        let host = UIHostingController(rootView:
-            CatchShareSheet(plane: plane, shareText: "Caught IRON99",
-                            shareMessage: "Caught on Tailspot", hasCatchPhoto: true,
-                            source: .detail, analyticsMuted: true, startPhotoSize: size)
-                .environment(\.replayMaskingDisabled, true))
-        let window = UIWindow(frame: bounds)
-        window.rootViewController = host
-        window.overrideUserInterfaceStyle = .dark
-        window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(4))
-        host.view.layoutIfNeeded()
-        let png = UIGraphicsImageRenderer(bounds: bounds).pngData { _ in
-            host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+        for page in SharePage.available(hasLocalPhoto: true) {
+            let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
+            let host = UIHostingController(rootView:
+                CatchShareSheet(plane: plane, shareText: "Caught IRON99",
+                                shareMessage: "Caught on Tailspot", hasCatchPhoto: true,
+                                source: .detail, analyticsMuted: true,
+                                startPage: page, startSize: size)
+                    .environment(\.replayMaskingDisabled, true))
+            let window = UIWindow(frame: bounds)
+            window.rootViewController = host
+            window.overrideUserInterfaceStyle = .dark
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .seconds(4))
+            host.view.layoutIfNeeded()
+            let png = UIGraphicsImageRenderer(bounds: bounds).pngData { _ in
+                host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            }
+            try png.write(to: Self.snapDir.appendingPathComponent(
+                "share_sheet_\(page.shape(size).rawValue).png"))
+            window.isHidden = true
+            #expect(!png.isEmpty)
         }
-        try png.write(to: Self.snapDir.appendingPathComponent("share_sheet_photosize_\(size.rawValue).png"))
-        window.isHidden = true
-        #expect(!png.isEmpty)
     }
 }
 #endif
