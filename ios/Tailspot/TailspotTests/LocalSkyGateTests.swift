@@ -33,6 +33,19 @@ struct LocalSkyGateTests {
         #expect(gate.verdict(feat(tex: 0.005, warm: -0.30, lum: 0.08)) == .sky)
     }
 
+    @Test func cityGlowNightSkyIsNotAnOccluder() {
+        // Noah's 2026-11-30 field reading: UPS953 in its bracket, the press
+        // refused it. Smooth, just-warm, just above the colour-trust
+        // luminance, open sky all around.
+        #expect(gate.verdict(feat(tex: 0.0064, warm: 0.101, lum: 0.1224, sky: 0.84)) != .notSky)
+        // The guard ends at its luminance bar...
+        #expect(gate.verdict(feat(tex: 0.006, warm: 0.15, lum: 0.21, sky: 0.84)) == .notSky)
+        // ...needs open sky around the patch (a dim lit wall filling the view)...
+        #expect(gate.verdict(feat(tex: 0.006, warm: 0.15, lum: 0.15, sky: 0.15)) == .notSky)
+        // ...and a smooth patch (a dim warm-lit facade still blocks).
+        #expect(gate.verdict(feat(tex: 0.05, warm: 0.15, lum: 0.15, sky: 0.84)) == .notSky)
+    }
+
     @Test func clearlyClutteredPatchWithSkyAvailableIsOccluded() {
         // Tree / building clutter + clear sky elsewhere in frame → block.
         // 0.12 sits above the `texOccluder` bar (true occluders in the

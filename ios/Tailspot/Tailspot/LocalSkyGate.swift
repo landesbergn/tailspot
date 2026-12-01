@@ -91,6 +91,19 @@ nonisolated struct LocalSkyGate {
         /// Need at least this much clearly-sky frame before trusting that a
         /// textured patch is an occluder; below it, fail open.
         var minSkyFraction: Double = 0.20
+        /// Night-glow guard (2026-11-30, Noah's field session: UPS953 sat in
+        /// its bracket at 2.5 mi and the press would not take it). A night
+        /// sky lit by city glow reads smooth and WARM, and its luminance
+        /// hovers around `luminanceForColorTrust`, so the bracket flickered
+        /// between sky and occluder (his reading: lum 0.122, warmth 0.101,
+        /// texture 0.006, sky fraction 0.84). A smooth warm patch dimmer
+        /// than this, in a frame that is at least `glowMinSkyFraction` open
+        /// sky, is that glow and not a lit wall: a wall that fills the view
+        /// has almost no sky around it (90-day telemetry: smooth warm
+        /// patches at lum ≥ 0.20 sit in frames with a median sky fraction of
+        /// 0.15; the dark-night ones at 0.94).
+        var glowMaxLuminance: Double = 0.20
+        var glowMinSkyFraction: Double = 0.50
 
         static let `default` = Thresholds()
     }
@@ -106,6 +119,13 @@ nonisolated struct LocalSkyGate {
         // as warm.
         let colorTrustworthy = f.patchLum >= thresholds.luminanceForColorTrust
         if colorTrustworthy && f.patchWarmth >= thresholds.warmThreshold {
+            // City glow on a night sky: smooth, warm, dim, with open sky
+            // all around. Allow without calling it sky.
+            if f.patchTexture <= thresholds.texSmooth,
+               f.patchLum < thresholds.glowMaxLuminance,
+               f.skyFraction >= thresholds.glowMinSkyFraction {
+                return .uncertain
+            }
             return .notSky
         }
         // Smooth → open sky (day, night, overcast, cloud, contrail).
