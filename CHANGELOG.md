@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-11-29 — Bracket snap finds distant planes ([PR #456](https://github.com/landesbergn/tailspot/pull/456))
+
+- The photo bracket stayed on the geometric prediction in most catches because the plane is a speck below the YOLOX detector's size floor. A new second stage, `SkySpeckFinder`, runs only when the detector finds nothing: it looks near the prediction for one small, isolated, high-contrast blob on smooth sky and snaps the bracket and photo focus to it. It abstains on texture, pole tips, wire and twig fragments, big blobs and rival specks.
+- Tuning set (Noah's August labels, 153 detector-miss photos with a labeled plane): 90 on the plane, 1 wrong, 7 on photos he marked unsure. Holdout (451 photos pulled 2026-11-29, 313 detector-miss; Noah marked every pick on 2026-11-30): 107 answers, 63 on the plane, 5 wrong, 38 he couldn't tell (mostly night or blurred), 1 not reviewed. Where he could tell, 93% are right. His review also tightened the search radius from 240 to 180 reference px, since a third of the picks beyond 180 were wrong. Write-up: `tools/visual-confirmation/EVAL-2026-11.md`.
+- Unchanged: catches the detector snaps, the L4 detector gate (it reads detector hits only), and multi-plane presses (a detector snap wins any conflict with a speck snap). `catch_photo_snap` gains `source` (`detector` / `speck`).
+- Not done: a field check on the phone. Night picks can't be confirmed from the photo by a person; they sit as close to the prediction as confirmed daytime picks, which is the only evidence for them; Noah chose to keep night snaps on (2026-11-30). Known misses are isolated sky objects (birds, a towed banner, lens dust).
 ## 2026-11-29 — 1.3.0 build 130 on TestFlight
 
 - Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
