@@ -11,7 +11,6 @@
 //                                   the detail pill, or the reveal's Share
 //    catch_share_format_selected    preview moved to a shape: format + via
 //                                   (swipe / chip / destination)
-//    catch_share_backdrop_selected  story background changed
 //    catch_share_destination_tapped a destination button: destination + format
 //    catch_share_completed          the share really happened: + method
 //    catch_share_cancelled          system sheet / composer closed unsent
@@ -75,10 +74,6 @@ struct CatchShareAnalytics {
 
     func formatSelected(_ format: SharePage, via: String) {
         send("catch_share_format_selected", ["format": .string(format.rawValue), "via": .string(via)])
-    }
-
-    func backdropSelected(_ backdrop: StoryBackdrop) {
-        send("catch_share_backdrop_selected", ["backdrop": .string(backdrop.rawValue)])
     }
 
     func destinationTapped(_ destination: String, format: SharePage) {

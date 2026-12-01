@@ -12,10 +12,11 @@
 //     (`CatchSharePhotoCard`). Only when the catch has its own photo, and
 //     then the sheet opens on it.
 //   - Card: the framed card. Grid is the compact 4:5 card; Story is the
-//     full card as a sticker on a 9:16 backdrop, with a background picker
-//     (the Spotify move): blurred catch photo, rarity glow, or plain dark.
-//  A SIZE row under the chips switches both pages between Grid (4:5) and
-//  Story (9:16). `SharePage` names the page; `SharePage.shape` names the
+//     full card as a sticker on a 9:16 backdrop: the blurred catch photo
+//     when there is one, else the rarity glow. (The background picker was
+//     cut 2026-12-01 at Noah's ask.)
+//  One row of chips sits under the preview: Photo / Card, then Grid /
+//  Story, which switches both pages between 4:5 and 9:16. `SharePage` names the page; `SharePage.shape` names the
 //  page at a size, for the image cache and the funnel.
 //
 //  Destinations:
@@ -131,8 +132,6 @@ struct CatchShareSheet: View {
     @State private var images: [SharePage: UIImage] = [:]
     @State private var sticker: UIImage?
     @State private var storyBackground: UIImage?
-    @State private var backdrop: StoryBackdrop = .glow
-    @State private var backdrops: [StoryBackdrop] = []
     @State private var directStories = false
     @State private var presented: Presented?
     @State private var savedPages: Set<SharePage> = []
@@ -180,18 +179,7 @@ struct CatchShareSheet: View {
             VStack(spacing: 14) {
                 carousel
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The backdrop row shows only for the card at story size;
-                // elsewhere it is removed (not just hidden) so the size row
-                // sits one even gap above the actions. A hidden full-height
-                // copy reserves the space, so the preview above keeps one
-                // size and only the controls slide.
-                ZStack(alignment: .bottom) {
-                    controls(showBackdrop: backdrops.count > 1)
-                        .hidden()
-                        .accessibilityHidden(true)
-                    controls(showBackdrop: shape == .story && backdrops.count > 1)
-                }
-                .animation(.snappy, value: shape)
+                controls
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -245,7 +233,6 @@ struct CatchShareSheet: View {
         .sensoryFeedback(.success, trigger: savedPages.count)
         .sensoryFeedback(.success, trigger: copiedPage) { _, new in new != nil }
         .task { await renderAll() }
-        .onChange(of: backdrop) { _, _ in rerenderStory() }
         .onChange(of: page) { _, new in
             viewedPages.insert(new.shape(size))
             analytics.formatSelected(new.shape(size), via: pendingVia ?? "swipe")
@@ -276,8 +263,6 @@ struct CatchShareSheet: View {
     /// then the other shapes, then the story layers.
     private func renderAll() async {
         directStories = InstagramStories.canShare()
-        backdrops = StoryBackdrop.available(for: plane)
-        backdrop = StoryBackdrop.default(for: plane)
         if pages.contains(.photo), images[.photo] == nil {
             if let photo = CatchSharePhoto.uiImage(for: plane) {
                 images[.photo] = photo
@@ -298,26 +283,30 @@ struct CatchShareSheet: View {
         await Task.yield()
         if sticker == nil { sticker = CatchShare.stickerImage(for: plane) }
         await Task.yield()
-        rerenderStory()
+        renderStory()
     }
 
-    /// The story backdrop and flattened story for the chosen background.
-    private func rerenderStory() {
+    /// The card's story: its backdrop and the flattened 9:16 image.
+    private func renderStory() {
         guard let sticker else { return }
+        let backdrop = StoryBackdrop.default(for: plane)
         storyBackground = CatchShare.storyBackgroundImage(for: plane, backdrop: backdrop)
         images[.story] = CatchShare.storyImage(for: plane, sticker: sticker, backdrop: backdrop)
-        savedPages.remove(.story)
     }
 
-    /// Page chips (when there are two pages), the size row, the card
-    /// story's backdrop row when shown, and the actions.
-    private func controls(showBackdrop: Bool) -> some View {
+    /// One row of chips (Photo / Card, a hairline, Grid / Story) over the
+    /// actions. A catch with one page shows the size pair alone.
+    private var controls: some View {
         VStack(spacing: 14) {
-            if pages.count > 1 { pagePicker }
-            sizePicker
-            if showBackdrop {
-                backdropPicker
-                    .transition(.opacity)
+            HStack(spacing: 12) {
+                if pages.count > 1 {
+                    pagePicker
+                    Rectangle()
+                        .fill(.white.opacity(0.14))
+                        .frame(width: 1, height: 18)
+                        .accessibilityHidden(true)
+                }
+                sizePicker
             }
             actionRow
         }
@@ -376,32 +365,10 @@ struct CatchShareSheet: View {
 
     private var sizePicker: some View {
         HStack(spacing: 6) {
-            Text("SIZE")
-                .font(Brand.Font.mono(size: 10, weight: .semibold))
-                .tracking(1.5)
-                .foregroundStyle(Brand.Color.textTertiary)
-                .padding(.trailing, 4)
             chip("Grid", selected: size == .post) { setSize(.post, via: "size") }
-                .accessibilityLabel("Grid, 4 by 5")
+                .accessibilityLabel("Grid size, 4 by 5")
             chip("Story", selected: size == .story) { setSize(.story, via: "size") }
-                .accessibilityLabel("Story, 9 by 16")
-        }
-    }
-
-    private var backdropPicker: some View {
-        HStack(spacing: 6) {
-            Text("BACKGROUND")
-                .font(Brand.Font.mono(size: 10, weight: .semibold))
-                .tracking(1.5)
-                .foregroundStyle(Brand.Color.textTertiary)
-                .padding(.trailing, 4)
-            ForEach(backdrops, id: \.self) { b in
-                chip(b.label, selected: backdrop == b) {
-                    guard backdrop != b else { return }
-                    backdrop = b
-                    analytics.backdropSelected(b)
-                }
-            }
+                .accessibilityLabel("Story size, 9 by 16")
         }
     }
 

@@ -8,7 +8,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
 - Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.
-- One SIZE row (Grid 4:5, Story 9:16) applies to both pages. Card at Story size keeps its BACKGROUND row (photo, glow, dark). A catch without its own photo gets the Card page alone, with no page chips.
+- One row of chips under the preview: Photo / Card, a hairline, Grid / Story (4:5 / 9:16). The size applies to both pages. A catch without its own photo gets the Card page and the size pair alone.
+- The story BACKGROUND picker is cut (Noah's call): Card at Story size uses the blurred catch photo when there is one, else the rarity glow. `catch_share_backdrop_selected` is no longer sent.
 - Instagram Story switches to the story size and Instagram Post to the grid size, on whichever page is showing.
 - Funnel `format` values stay `photo`, `photo_story`, `post` and `story`; `square` and `card` stop arriving from this build on.
 
