@@ -14,7 +14,7 @@ import Testing
 @Suite("SteeringPill")
 struct SteeringPillTests {
 
-    private static let hfov: Double = 56   // ContentView.baseHfovDeg at 1x
+    private static let hfov: Double = 56   // any width works: the rule is |delta| <= hfov/2
 
     private func dir(_ heading: Double, _ bearing: Double, hfov: Double = hfov) -> SteeringDirection {
         SteeringPill.direction(headingDeg: heading, targetBearingDeg: bearing, hfovDeg: hfov)

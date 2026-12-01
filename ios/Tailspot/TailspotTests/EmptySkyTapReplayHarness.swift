@@ -20,15 +20,11 @@ import Testing
 
 /// iPhone 16 portrait defaults, matching `ReplayAnalyzer`'s.
 let replayHarnessScreenSize = CGSize(width: 393, height: 852)
-let replayHarnessBaseHfovDeg = 56.0
-let replayHarnessBaseVfovDeg = 72.0
 
 @MainActor
 func emptySkyTapCandidates(
     tap: ReplayEvent.EmptyTap, tick: ReplayEvent.Tick,
-    screenSize: CGSize = replayHarnessScreenSize,
-    baseHfovDeg: Double = replayHarnessBaseHfovDeg,
-    baseVfovDeg: Double = replayHarnessBaseVfovDeg
+    screenSize: CGSize = replayHarnessScreenSize
 ) throws -> (candidates: [EmptySkyTapCandidate], observed: [ObservedAircraft]) {
     let s = tick.sensor
     let lat = try #require(s.latitude)
@@ -45,8 +41,10 @@ func emptySkyTapCandidates(
         ObservedAircraft.annotate(Aircraft($0), observer: observer, now: tick.timestamp)
     }
     let zoom = s.zoomFactor ?? 1.0
-    let hfovDeg = baseHfovDeg / zoom
-    let vfovDeg = baseVfovDeg / zoom
+    // The live overlay's field of view (`CameraFOV`), not constants.
+    let fov = CameraFOV.effective(viewSize: screenSize, zoom: zoom)
+    let hfovDeg = fov.hfovDeg
+    let vfovDeg = fov.vfovDeg
     // Gravity-derived roll, matching ReplayAnalyzer (Euler rollRad is
     // unreliable at the portrait hold).
     let rollDeg: Double

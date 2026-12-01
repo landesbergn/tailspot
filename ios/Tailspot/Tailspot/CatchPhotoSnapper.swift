@@ -146,19 +146,55 @@ nonisolated enum CatchPhotoSnapper {
         predictedScreen: CGPoint,
         screenSize: CGSize
     ) -> Snap {
-        guard let image = UIImage(data: jpegData),
-              let cgImage = uprightCGImage(from: image) else { return .notSearched }
+        snapOutcomes(jpegData: jpegData, predictedScreens: [predictedScreen],
+                     screenSize: screenSize)[0]
+    }
+
+    /// `snapOutcome` for every plane of one press, in the given order.
+    /// The still is decoded and turned upright ONCE, and the coarse
+    /// downscale is made at most once, however many planes are searched:
+    /// a three-plane press used to decode the same photo three times
+    /// (multi-catch snap ran about twice a single catch's, 770 ms against
+    /// 360 ms at the median). Each plane's search itself is unchanged.
+    static func snapOutcomes(
+        jpegData: Data,
+        predictedScreens: [CGPoint],
+        screenSize: CGSize
+    ) -> [Snap] {
+        let none = [Snap](repeating: .notSearched, count: predictedScreens.count)
+        guard !predictedScreens.isEmpty,
+              let image = UIImage(data: jpegData),
+              let cgImage = uprightCGImage(from: image) else { return none }
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
         guard photoSize.width > 0, photoSize.height > 0,
-              screenSize.width > 0, screenSize.height > 0 else { return .notSearched }
+              screenSize.width > 0, screenSize.height > 0 else { return none }
         let transform = AspectFillTransform(screenSize: screenSize, photoSize: photoSize)
-        let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
-        let snappedPhoto = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
-        return Snap(
-            screenPoint: snappedPhoto.map(transform.screenPoint(fromPhotoPoint:)),
-            searched: true,
-            photoWidthPx: Double(photoSize.width)
-        )
+        var coarse = CoarseImage()
+        return predictedScreens.map { predictedScreen in
+            let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
+            let snappedPhoto = snappedPhotoPoint(
+                in: cgImage, predictedPhotoPoint: predictedPhoto, coarse: &coarse)
+            return Snap(
+                screenPoint: snappedPhoto.map(transform.screenPoint(fromPhotoPoint:)),
+                searched: true,
+                photoWidthPx: Double(photoSize.width)
+            )
+        }
+    }
+
+    /// The 1080-wide copy the coarse pass searches, made the first time a
+    /// search needs it and reused by the press's other searches.
+    struct CoarseImage {
+        fileprivate var made = false
+        fileprivate var image: CGImage?
+
+        fileprivate mutating func get(from cgImage: CGImage) -> CGImage? {
+            if !made {
+                image = CatchPhotoSnapper.downscaled(cgImage, toWidth: referenceWidthPixels)
+                made = true
+            }
+            return image
+        }
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers
@@ -195,6 +231,16 @@ nonisolated enum CatchPhotoSnapper {
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint
     ) -> CGPoint? {
+        var coarse = CoarseImage()
+        return snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted, coarse: &coarse)
+    }
+
+    /// The search, sharing one coarse copy across a press's planes.
+    static func snappedPhotoPoint(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        coarse coarseCache: inout CoarseImage
+    ) -> CGPoint? {
         guard let detector = Self.detector else { return nil }
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
         let scale = resolutionScale(photoWidth: photoSize.width)
@@ -209,7 +255,7 @@ nonisolated enum CatchPhotoSnapper {
         }
 
         guard scale >= coarsePassMinScale,
-              let coarse = downscaled(cgImage, toWidth: referenceWidthPixels)
+              let coarse = coarseCache.get(from: cgImage)
         else { return nil }
         let coarseScale = CGFloat(coarse.width) / photoSize.width
         let coarseSize = CGSize(width: coarse.width, height: coarse.height)

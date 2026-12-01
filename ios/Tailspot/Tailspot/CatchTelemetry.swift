@@ -590,7 +590,8 @@ nonisolated enum CatchTelemetry {
         composeMs: Int?,
         presentMs: Int,
         totalMs: Int,
-        catchMode: CatchMode? = nil
+        catchMode: CatchMode? = nil,
+        cameraFovDeg: Double? = nil
     ) {
         var props: [String: AnalyticsValue] = [
             "mode": .string(mode),
@@ -603,6 +604,12 @@ nonisolated enum CatchTelemetry {
         // Catch-mode A/B (2026-09-02) — the D1·2 condition is "timing
         // unchanged vs. the shipped model", so the two must be separable.
         if let catchMode { props["catch_mode"] = .string(catchMode.rawValue) }
+        // The camera's own field of view for the active format (long
+        // side, degrees): collected so `CameraFOV.longSideFovDeg` (72,
+        // fitted on one phone) can be checked against other lenses.
+        if let cameraFovDeg, cameraFovDeg > 0 {
+            props["camera_fov_deg"] = .double((cameraFovDeg * 10).rounded() / 10)
+        }
         Analytics.capture("catch_pipeline_timing", props)
     }
 

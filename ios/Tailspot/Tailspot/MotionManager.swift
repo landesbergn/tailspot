@@ -6,9 +6,10 @@
 //  Not published: ContentView's 30 Hz TimelineView samples it (see `sample`).
 //
 //  Reference frame: .xArbitraryZVertical — gravity-aligned vertical axis,
-//  arbitrary horizontal axis. We don't need true-north alignment from this
-//  manager; we get heading from CLLocationManager. We use this purely for
-//  pitch (how far up the user is tilting the phone).
+//  arbitrary horizontal axis. True north comes from CLLocationManager's
+//  compass; this manager supplies the tilt (gravity) and, through
+//  `HeadingFusion`, carries that compass heading between readings with
+//  the gyro.
 //
 
 import Foundation
@@ -34,6 +35,12 @@ nonisolated struct MotionSample: Sendable {
     var gravityX: Double = 0
     var gravityY: Double = 0
     var gravityZ: Double = 0
+    // Bias-corrected rotation rate (rad/s, device axes) and the sample's
+    // time (seconds since boot): what `HeadingFusion` integrates.
+    var rotationX: Double = 0
+    var rotationY: Double = 0
+    var rotationZ: Double = 0
+    var timestamp: TimeInterval = 0
 }
 
 final class MotionManager: ObservableObject {
@@ -57,6 +64,38 @@ final class MotionManager: ObservableObject {
     /// the AR render work for no visible gain. The class stays an
     /// `ObservableObject` only so it can keep living in a `@StateObject`.
     private(set) var sample = MotionSample()
+
+    /// Gyro-carried compass heading plus a few seconds of pose history
+    /// (see `HeadingFusion`). Fed from the same main-thread hop as
+    /// `sample`, and like it deliberately not published.
+    private var fusion = HeadingFusion()
+
+    /// The smoothed camera heading (0..<360, true north), or nil before
+    /// the first compass reading. Readers fall back to the raw compass.
+    var fusedHeadingDeg: Double? { fusion.headingDeg }
+
+    /// Hand a compass reading to the fusion. Main thread (CoreLocation
+    /// delivers headings there).
+    func noteCompass(headingDeg: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lastCompass = (headingDeg, now)
+        fusion.addCompass(headingDeg: headingDeg, t: now)
+    }
+
+    /// The latest compass reading and when it arrived (seconds since
+    /// boot). Readings keep arriving while the motion feed is stopped
+    /// behind a sheet, so when the feed restarts the fusion is seeded from
+    /// this at once. Only a fresh one counts: after a trip to the
+    /// background the last reading describes where the phone pointed
+    /// before, and the fusion waits for the next real reading instead.
+    private var lastCompass: (deg: Double, at: TimeInterval)?
+    static let compassSeedMaxAgeSeconds: TimeInterval = 1
+
+    /// The camera pose at a past instant (seconds since boot, the clock
+    /// CoreMotion and the camera both stamp with). nil when unknown.
+    func pose(atUptime t: TimeInterval) -> HeadingFusion.Pose? {
+        fusion.pose(at: t)
+    }
 
     // Forwarding accessors so every existing call site (`motion.pitch`,
     // `motion.gravityX`, …) keeps compiling unchanged — they now read the
@@ -91,16 +130,34 @@ final class MotionManager: ObservableObject {
                 yaw: motion.attitude.yaw,
                 gravityX: motion.gravity.x,
                 gravityY: motion.gravity.y,
-                gravityZ: motion.gravity.z
+                gravityZ: motion.gravity.z,
+                rotationX: motion.rotationRate.x,
+                rotationY: motion.rotationRate.y,
+                rotationZ: motion.rotationRate.z,
+                timestamp: motion.timestamp
             )
             DispatchQueue.main.async {
                 self.sample = next
+                self.fusion.addMotion(
+                    t: next.timestamp,
+                    rotationX: next.rotationX, rotationY: next.rotationY,
+                    rotationZ: next.rotationZ,
+                    gravityX: next.gravityX, gravityY: next.gravityY,
+                    gravityZ: next.gravityZ
+                )
+                if self.fusion.headingDeg == nil, let compass = self.lastCompass,
+                   abs(next.timestamp - compass.at) <= Self.compassSeedMaxAgeSeconds {
+                    self.fusion.addCompass(headingDeg: compass.deg, t: next.timestamp)
+                }
             }
         }
     }
 
     func stop() {
         manager.stopDeviceMotionUpdates()
+        // Queued samples may still land after this; the fusion's gap rule
+        // re-syncs on the next start either way.
+        fusion.reset()
     }
 
     /// Camera (rear-facing) bore-sight elevation above the horizon, in

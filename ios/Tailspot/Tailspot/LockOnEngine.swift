@@ -212,7 +212,8 @@ func catchCandidates(
     screenSize: CGSize,
     hfovDeg: Double = 56,
     vfovDeg: Double = 72,
-    zoneRadius: CGFloat = 100
+    zoneRadius: CGFloat = 100,
+    now: Date? = nil
 ) -> [CatchCandidate] {
     let anchor = point ?? CGPoint(x: screenSize.width / 2, y: screenSize.height / 2)
     let basis = Geo.cameraBasis(
@@ -220,8 +221,9 @@ func catchCandidates(
     )
     var out: [CatchCandidate] = []
     for obs in observed where obs.isLikelyVisibleToObserver {
+        // `now` carries each plane to where its label is drawn this frame.
         guard let pos = obs.screenPosition(
-            basis: basis, in: screenSize, hfovDeg: hfovDeg, vfovDeg: vfovDeg
+            basis: basis, in: screenSize, hfovDeg: hfovDeg, vfovDeg: vfovDeg, at: now
         ) else { continue }
         let dx = pos.x - anchor.x, dy = pos.y - anchor.y
         let px = (dx*dx + dy*dy).squareRoot()

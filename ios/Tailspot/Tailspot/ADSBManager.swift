@@ -50,7 +50,57 @@ struct ObservedAircraft: Identifiable, Sendable {
     /// untouched.
     var grounded: Bool = false
 
+    /// When this annotation was computed, and where the plane will be one
+    /// second later (same extrapolation, one second on). Annotation runs
+    /// once a second, so on its own a label steps once a second and the
+    /// press snapshot is up to a second stale; with these the 30 Hz
+    /// overlay moves each plane along its own path between annotations
+    /// (`direction(at:)`). Projection only: the visibility tier and every
+    /// rule keep reading the annotated values, so nothing flickers that
+    /// did not before. nil on paths that don't track it (tests, replays
+    /// built by hand), which then project the annotated direction as-is.
+    var annotatedAt: Date? = nil
+    var aheadBearingDeg: Double? = nil
+    var aheadElevationDeg: Double? = nil
+
     var id: String { aircraft.icao24 }
+}
+
+// MARK: - Motion between annotations
+
+extension ObservedAircraft {
+    /// How far past its annotation a plane is carried forward. Annotation
+    /// is 1 Hz; this covers a slow shutter after the press without letting
+    /// a stalled loop fling a label along a straight line forever.
+    static let maxAdvanceSeconds: TimeInterval = 3
+
+    /// The plane's direction at `date`: the annotated bearing/elevation
+    /// moved along the line to its one-second-ahead direction. Works on
+    /// unit vectors, so a pass straight overhead (where bearing swings
+    /// 180° in a moment) is carried smoothly.
+    func direction(at date: Date?) -> (bearingDeg: Double, elevationDeg: Double) {
+        guard let date, let annotatedAt,
+              let aheadBearingDeg, let aheadElevationDeg else {
+            return (bearingDeg, elevationDeg)
+        }
+        let dt = min(max(date.timeIntervalSince(annotatedAt), 0), Self.maxAdvanceSeconds)
+        guard dt > 0 else { return (bearingDeg, elevationDeg) }
+        func unit(_ bearing: Double, _ elevation: Double) -> (x: Double, y: Double, z: Double) {
+            let b = bearing * .pi / 180, e = elevation * .pi / 180
+            return (cos(e) * sin(b), cos(e) * cos(b), sin(e))
+        }
+        let a = unit(bearingDeg, elevationDeg)
+        let b = unit(aheadBearingDeg, aheadElevationDeg)
+        let x = a.x + (b.x - a.x) * dt
+        let y = a.y + (b.y - a.y) * dt
+        let z = a.z + (b.z - a.z) * dt
+        let length = (x * x + y * y + z * z).squareRoot()
+        guard length > 1e-9 else { return (bearingDeg, elevationDeg) }
+        var bearing = atan2(x, y) * 180 / .pi
+        if bearing < 0 { bearing += 360 }
+        let elevation = asin(max(-1, min(1, z / length))) * 180 / .pi
+        return (bearing, elevation)
+    }
 }
 
 // MARK: - Catch-time angular-size floor (Lever 3)
@@ -156,13 +206,43 @@ extension ObservedAircraft {
         )
         let dh = aircraft.altitudeMeters - observerAlt
         let slant = (ground * ground + dh * dh).squareRoot()
+        // Where it will be a second from now, for motion between
+        // annotations (`direction(at:)`). A parked plane isn't drawn.
+        var aheadBearing: Double? = nil
+        var aheadElevation: Double? = nil
+        // Only while the position is still being extrapolated a second
+        // from now: at the 120 s extrapolation limit the "ahead" point
+        // would be the raw, stale fix, and the label would slide back
+        // along the whole flown path.
+        let ahead = now.addingTimeInterval(1)
+        let aheadIsExtrapolated = aircraft.positionTimestamp.map {
+            let age = ahead.timeIntervalSince($0)
+            return age > 0 && age < Aircraft.maxExtrapolationAgeSeconds
+        } ?? false
+        if !aircraft.onGround, aheadIsExtrapolated {
+            let next = aircraft.extrapolatedPosition(at: ahead)
+            let nextGround = Geo.distance(
+                fromLat: observerLat, lon: observerLon, toLat: next.lat, lon: next.lon
+            )
+            aheadBearing = Geo.bearing(
+                fromLat: observerLat, lon: observerLon, toLat: next.lat, lon: next.lon
+            )
+            aheadElevation = Geo.elevation(
+                observerAltMeters: observerAlt,
+                targetAltMeters: aircraft.altitudeMeters,
+                groundDistanceMeters: nextGround
+            )
+        }
         return ObservedAircraft(
             aircraft: aircraft,
             bearingDeg: bearing,
             elevationDeg: elev,
             groundDistanceMeters: ground,
             slantDistanceMeters: slant,
-            grounded: aircraft.onGround
+            grounded: aircraft.onGround,
+            annotatedAt: now,
+            aheadBearingDeg: aheadBearing,
+            aheadElevationDeg: aheadElevation
         )
     }
 
@@ -454,19 +534,26 @@ extension ObservedAircraft {
     /// Project through a precomputed `CameraBasis`. Preferred in per-frame
     /// loops (label placement, lock-on, zone scans): build the basis once
     /// from the current pose, then each aircraft is three dot products.
+    ///
+    /// `at` moves the plane along its path to that instant (the frame's
+    /// time, or a photo's exposure); nil projects the annotated direction.
     func screenPosition(
         basis: Geo.CameraBasis,
         in screenSize: CGSize,
         hfovDeg: Double = 56,
-        vfovDeg: Double = 72
+        vfovDeg: Double = 72,
+        at date: Date? = nil,
+        clampToFrame: Bool = true
     ) -> CGPoint? {
-        Geo.screenPosition(
-            targetBearingDeg: bearingDeg,
-            targetElevationDeg: elevationDeg,
+        let dir = direction(at: date)
+        return Geo.screenPosition(
+            targetBearingDeg: dir.bearingDeg,
+            targetElevationDeg: dir.elevationDeg,
             basis: basis,
             screenSize: screenSize,
             hfovDeg: hfovDeg,
-            vfovDeg: vfovDeg
+            vfovDeg: vfovDeg,
+            clampToFrame: clampToFrame
         )
     }
 }
