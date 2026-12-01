@@ -134,6 +134,9 @@ struct CatchShareSheet: View {
     }
     /// The Photo page's size: `.post` (grid, 4:5) or `.story` (9:16).
     @State private var photoSize: ShareFormat = .post
+    /// Set once the story-size render has run, so a failed render is told
+    /// apart from one still on its way.
+    @State private var photoStoryTried = false
     /// The shape on screen, which is what Save, Copy, Messages and More
     /// send: the page, or Photo's story size when that's showing.
     private var shape: SharePage { shape(of: page) }
@@ -297,6 +300,7 @@ struct CatchShareSheet: View {
         }
         if pages.contains(.photo), images[.photoStory] == nil {
             images[.photoStory] = CatchSharePhoto.uiImage(for: plane, format: .story)
+            photoStoryTried = true
             await Task.yield()
         }
         if images[.post] == nil { images[.post] = CatchShare.uiImage(for: plane, format: .post) }
@@ -448,9 +452,12 @@ struct CatchShareSheet: View {
 
     @ViewBuilder
     private var tiles: some View {
+        // From the Photo page the photo itself is the story. If its story
+        // size failed to render, fall back to the Story page's card.
+        let photoStory = page == .photo && (images[.photoStory] != nil || !photoStoryTried)
         tileButton(.instagram, "Story",
-                   ready: images[page == .photo ? .photoStory : .story] != nil) {
-            if page == .photo {
+                   ready: images[photoStory ? .photoStory : .story] != nil) {
+            if photoStory {
                 // The photo itself is the story: no sticker, no backdrop.
                 setPhotoSize(.story, via: "destination")
                 analytics.destinationTapped("instagram_story", format: .photoStory)

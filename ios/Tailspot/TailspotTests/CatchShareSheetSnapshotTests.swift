@@ -26,7 +26,7 @@ struct CatchShareSheetSnapshotTests {
         rarity: .common, type: .wide,
         altText: "5,250 ft", speedText: "305 mph", distText: "1.4 mi")
 
-    @Test(arguments: SharePage.allCases)
+    @Test(arguments: SharePage.available(hasLocalPhoto: true))
     func sheetPage(_ page: SharePage) async throws {
         try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
@@ -51,12 +51,25 @@ struct CatchShareSheetSnapshotTests {
     }
 
     /// The Photo page at both sizes, over a real catch photo when one is at
-    /// `input_photo.jpg` in the snap folder (skipped otherwise). Writes the
-    /// two share images and the sheet showing each.
+    /// `input_photo.jpg` in the snap folder, else over a generated sky (so
+    /// CI still renders and checks the sizes). Writes the two share images
+    /// and the sheet showing each.
     @Test(arguments: [ShareFormat.post, .story])
     func photoPage(_ size: ShareFormat) async throws {
-        let input = Self.snapDir.appendingPathComponent("input_photo.jpg")
-        guard FileManager.default.fileExists(atPath: input.path) else { return }
+        try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
+        var input = Self.snapDir.appendingPathComponent("input_photo.jpg")
+        if !FileManager.default.fileExists(atPath: input.path) {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let sky = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1920), format: format)
+                .image { ctx in
+                    UIColor(red: 0.35, green: 0.55, blue: 0.85, alpha: 1).setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 1080, height: 1920))
+                }
+            input = FileManager.default.temporaryDirectory
+                .appendingPathComponent("share-photo-snap-\(UUID().uuidString).jpg")
+            try #require(sky.jpegData(compressionQuality: 0.9)).write(to: input)
+        }
         let plane = CardPlane(
             callsign: "IRON99", model: "E-6 Mercury", carrier: "US Navy",
             rarity: .legendary, type: .mil,
@@ -66,7 +79,7 @@ struct CatchShareSheetSnapshotTests {
         #expect(image.size.width * image.scale == size.pixelSize.width)
         #expect(image.size.height * image.scale == size.pixelSize.height)
         try #require(image.jpegData(compressionQuality: 0.9))
-            .write(to: Self.snapDir.appendingPathComponent("share_photo_\(size.rawValue).jpg"))
+            .write(to: Self.snapDir.appendingPathComponent("share_photosize_\(size.rawValue).jpg"))
 
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
         let host = UIHostingController(rootView:
@@ -83,7 +96,7 @@ struct CatchShareSheetSnapshotTests {
         let png = UIGraphicsImageRenderer(bounds: bounds).pngData { _ in
             host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
         }
-        try png.write(to: Self.snapDir.appendingPathComponent("share_sheet_photo_\(size.rawValue).png"))
+        try png.write(to: Self.snapDir.appendingPathComponent("share_sheet_photosize_\(size.rawValue).png"))
         window.isHidden = true
         #expect(!png.isEmpty)
     }
