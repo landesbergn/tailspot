@@ -12,6 +12,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The story BACKGROUND picker is cut (Noah's call): Card at Story size uses the blurred catch photo when there is one, else the rarity glow. `catch_share_backdrop_selected` is no longer sent.
 - Instagram Story switches to the story size and Instagram Post to the grid size, on whichever page is showing.
 - Funnel `format` values stay `photo`, `photo_story`, `post` and `story`; `square` and `card` stop arriving from this build on.
+- Noah checked the final build on his iPhone on 2026-12-03 and approved the merge. Not in a TestFlight build yet.
 
 ## 2026-11-30 — Share sheet: Photo page gets a story size ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
