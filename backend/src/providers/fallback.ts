@@ -37,9 +37,22 @@ export interface FallbackProviderOptions {
    * secondary then starts only after the primary has failed).
    */
   hedgeAfterMs?: number;
-  /** Called once per engaged fallback with the primary's error. Wire this to
-   *  the app logger; without visibility a dead primary looks like a healthy
-   *  system. */
+  /**
+   * Most hedged requests per UTC day; past it a slow primary is simply waited
+   * for, as if hedging were off. Hedging is an optimisation that spends the
+   * backup feed's quota (the keyed adsb.lol re-api allows 7,200 requests a day
+   * and repeated 429s can revoke the key), so it must leave room for a real
+   * failover. Undefined means no cap.
+   */
+  maxHedgesPerDay?: number;
+  /** Called once per UTC day, when `maxHedgesPerDay` is first reached. */
+  onHedgeCapReached?: (cap: number) => void;
+  /** Injectable clock (unix ms) for the daily hedge count. */
+  now?: () => number;
+  /** Called per engaged fallback with the primary's error: a failure, or a
+   *  SlowPrimaryError when a hedge starts (and then again with the real error
+   *  if that slow request goes on to fail). Wire this to the app logger;
+   *  without visibility a dead primary looks like a healthy system. */
   onFallback?: (primaryError: unknown) => void;
   /**
    * Called on the first primary success AFTER one or more fallbacks — the
@@ -67,11 +80,24 @@ export interface FallbackProviderOptions {
   onBothFailed?: (error: UpstreamError) => void;
 }
 
+/** The primary had not answered when the hedge started. It may still succeed. */
+export class SlowPrimaryError extends UpstreamError {
+  constructor(primary: string, secondary: string, afterMs: number) {
+    super(`${primary} slow: no answer in ${afterMs} ms, hedging with ${secondary}`);
+    this.name = "SlowPrimaryError";
+  }
+}
+
+const DAY_MS = 86_400_000;
+
 export class FallbackProvider implements PositionProvider {
   readonly name: string;
 
   /** True once a fallback has engaged, until the primary serves again. */
   private engaged = false;
+  /** UTC day (days since the epoch) the hedge count below belongs to. */
+  private hedgeDay = -1;
+  private hedgesToday = 0;
 
   constructor(
     private readonly primary: PositionProvider,
@@ -82,23 +108,32 @@ export class FallbackProvider implements PositionProvider {
   }
 
   async aircraftInBbox(bbox: Bbox): Promise<ProviderSnapshot> {
-    const primary = settle(this.primary.aircraftInBbox(bbox));
-    const first = await beforeDeadline(primary, this.options.hedgeAfterMs);
+    const primary = call(this.primary, bbox);
+    const hedgeAfterMs = this.hedgeDelayMs();
+    const first = await beforeDeadline(primary, hedgeAfterMs);
     if (first !== undefined) {
       if (first.ok) return this.servePrimary(first.snapshot);
       this.engage(first.error);
-      const second = await settle(this.secondary.aircraftInBbox(bbox));
+      const second = await call(this.secondary, bbox);
       if (second.ok) return this.serveSecondary(second.snapshot);
       throw this.bothFailed(first.error, second.error);
     }
 
     // The primary is slow. Ask the secondary too; the first good answer wins,
     // and a failure on one side waits for the other.
-    const slow = new UpstreamError(
-      `${this.primary.name} slow: no answer in ${this.options.hedgeAfterMs} ms, hedging with ${this.secondary.name}`,
-    );
-    this.engage(slow);
-    const secondary = settle(this.secondary.aircraftInBbox(bbox));
+    this.hedgesToday++;
+    this.engage(new SlowPrimaryError(this.primary.name, this.secondary.name, hedgeAfterMs ?? 0));
+    // The request usually returns before the slow primary settles. If it then
+    // fails, say why: "slow" alone hides a primary that is timing out.
+    void primary.then((result) => {
+      if (result.ok) return;
+      try {
+        this.options.onFallback?.(result.error);
+      } catch {
+        /* nobody awaits this: a broken listener must not become an unhandled rejection */
+      }
+    });
+    const secondary = call(this.secondary, bbox);
     const winner = await Promise.race([
       primary.then((result) => ({ from: "primary" as const, result })),
       secondary.then((result) => ({ from: "secondary" as const, result })),
@@ -113,6 +148,25 @@ export class FallbackProvider implements PositionProvider {
     const late = await primary;
     if (late.ok) return this.servePrimary(late.snapshot);
     throw this.bothFailed(late.error, winner.result.error);
+  }
+
+  /** The hedge delay for this request, or undefined when it must not hedge. */
+  private hedgeDelayMs(): number | undefined {
+    const { hedgeAfterMs, maxHedgesPerDay } = this.options;
+    if (hedgeAfterMs === undefined || hedgeAfterMs <= 0) return undefined;
+    if (maxHedgesPerDay === undefined) return hedgeAfterMs;
+    const day = Math.floor((this.options.now ?? Date.now)() / DAY_MS);
+    if (day !== this.hedgeDay) {
+      this.hedgeDay = day;
+      this.hedgesToday = 0;
+    }
+    if (this.hedgesToday < maxHedgesPerDay) return hedgeAfterMs;
+    // `hedgesToday` stops at the cap, so this fires once a day: bump past it.
+    if (this.hedgesToday === maxHedgesPerDay) {
+      this.hedgesToday++;
+      this.options.onHedgeCapReached?.(maxHedgesPerDay);
+    }
+    return undefined;
   }
 
   // Listeners run outside any try block around a feed call, so a throwing
@@ -152,12 +206,20 @@ export class FallbackProvider implements PositionProvider {
 
 type Settled = { ok: true; snapshot: ProviderSnapshot } | { ok: false; error: unknown };
 
-/** A feed call as a promise that never rejects, so a loser of a race is handled. */
-function settle(call: Promise<ProviderSnapshot>): Promise<Settled> {
-  return call.then(
-    (snapshot) => ({ ok: true, snapshot }),
-    (error: unknown) => ({ ok: false, error }),
-  );
+/**
+ * One feed call as a promise that never rejects, so the loser of a race is
+ * handled. A provider that throws before returning a promise counts as a
+ * failed feed too.
+ */
+function call(provider: PositionProvider, bbox: Bbox): Promise<Settled> {
+  try {
+    return provider.aircraftInBbox(bbox).then(
+      (snapshot) => ({ ok: true, snapshot }),
+      (error: unknown) => ({ ok: false, error }),
+    );
+  } catch (error) {
+    return Promise.resolve({ ok: false, error });
+  }
 }
 
 /**

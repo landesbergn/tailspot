@@ -11,7 +11,7 @@ export { AdsbLolProvider, normalizeAdsbLol } from "./adsblol.js";
 export { AdsbLolReApiProvider } from "./adsblolReapi.js";
 export { AirplanesLiveProvider } from "./airplaneslive.js";
 export { AdsbFiProvider } from "./adsbfi.js";
-export { FallbackProvider } from "./fallback.js";
+export { FallbackProvider, SlowPrimaryError } from "./fallback.js";
 export { CircuitBreakerProvider, CircuitOpenError } from "./circuitBreaker.js";
 export { UpstreamBudget } from "./upstreamBudget.js";
 export { countryForIcao24 } from "./icaoCountry.js";
@@ -58,7 +58,8 @@ export function chainIncludesAdsbLol(providerName: string): boolean {
  *
  * The pair hedges a slow primary: after FEED_HEDGE_AFTER_MS (default 2000,
  * `0` turns it off) without an answer from adsb.fi the fallback is asked too,
- * and the first good answer is served (fallback.ts).
+ * and the first good answer is served (fallback.ts), at most
+ * DEFAULT_MAX_HEDGES_PER_DAY times a UTC day.
  *
  * Any other value (e.g. the long-removed "opensky") throws at startup rather
  * than silently degrading to the fallback pair — a misconfigured deploy should
@@ -90,7 +91,11 @@ export function selectProvider(
           reApiKey ? new AdsbLolReApiProvider({ apiKey: reApiKey }) : new AdsbLolProvider(),
           breakerOptions,
         ),
-        { hedgeAfterMs: hedgeAfterMsFrom(env), ...fallbackOptions },
+        {
+          ...fallbackOptions,
+          hedgeAfterMs: fallbackOptions.hedgeAfterMs ?? hedgeAfterMsFrom(env),
+          maxHedgesPerDay: fallbackOptions.maxHedgesPerDay ?? DEFAULT_MAX_HEDGES_PER_DAY,
+        },
       );
     default:
       throw new Error(
@@ -103,15 +108,29 @@ export function selectProvider(
 export const DEFAULT_FEED_HEDGE_AFTER_MS = 2000;
 
 /**
+ * Hedged requests per UTC day. Each one is a request at the backup feed, and
+ * the keyed re-api allows 7,200 a day: this leaves more than half of that for
+ * a real failover, when the backup is the only feed.
+ */
+export const DEFAULT_MAX_HEDGES_PER_DAY = 3000;
+
+/** A hedge later than the feeds' own 8 s timeout would never fire. */
+const MAX_FEED_HEDGE_AFTER_MS = 8000;
+
+/**
  * FEED_HEDGE_AFTER_MS: unset or blank is the default, `0` disables hedging.
- * Anything that is not a whole number of milliseconds >= 0 fails the boot,
- * like a bad POSITION_PROVIDER.
+ * Anything that is not a whole number of milliseconds from 0 to 8000 fails
+ * the boot, like a bad POSITION_PROVIDER. (Node also runs a timer longer than
+ * 2^31 ms after 1 ms, so a huge value would hedge every request.)
  */
 function hedgeAfterMsFrom(env: NodeJS.ProcessEnv): number {
   const raw = env.FEED_HEDGE_AFTER_MS?.trim();
   if (raw === undefined || raw === "") return DEFAULT_FEED_HEDGE_AFTER_MS;
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`FEED_HEDGE_AFTER_MS must be a whole number of milliseconds, got "${raw}"`);
+  const ms = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : Number.NaN;
+  if (!(ms <= MAX_FEED_HEDGE_AFTER_MS)) {
+    throw new Error(
+      `FEED_HEDGE_AFTER_MS must be a whole number of milliseconds from 0 to ${MAX_FEED_HEDGE_AFTER_MS}, got "${raw}"`,
+    );
   }
-  return Number.parseInt(raw, 10);
+  return ms;
 }

@@ -301,6 +301,69 @@ describe("FallbackProvider hedging a slow primary", () => {
     expect(events.filter((e) => e === "bothFailed")).toHaveLength(1);
   });
 
+  it("reports a slow primary's real failure after the secondary has already served", async () => {
+    const primary = deferred("p");
+    const secondary = stub("s", snapshot(222));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    await fallback.aircraftInBbox(BBOX);
+    primary.reject(new UpstreamError("p timed out"));
+    await tick(1);
+
+    expect(events).toEqual([
+      `fallback:p slow: no answer in ${HEDGE_MS} ms, hedging with s`,
+      "secondary",
+      "fallback:p timed out",
+    ]);
+  });
+
+  it("stops hedging at the daily cap, says so once, and starts again the next UTC day", async () => {
+    let nowMs = Date.UTC(2026, 11, 3, 12);
+    const capReached: number[] = [];
+    const slow: PositionProvider = { name: "p", aircraftInBbox: () => new Promise(() => {}) };
+    const secondary = stub("s", snapshot(222));
+    const fallback = new FallbackProvider(slow, secondary.provider, {
+      hedgeAfterMs: HEDGE_MS,
+      maxHedgesPerDay: 2,
+      now: () => nowMs,
+      onHedgeCapReached: (cap) => capReached.push(cap),
+    });
+
+    await fallback.aircraftInBbox(BBOX);
+    await fallback.aircraftInBbox(BBOX);
+    expect(secondary.calls).toHaveLength(2);
+
+    // Over the cap: the slow primary is waited for, the backup is left alone.
+    for (let i = 0; i < 2; i++) {
+      void fallback.aircraftInBbox(BBOX);
+      await tick(HEDGE_MS * 2);
+    }
+    expect(secondary.calls).toHaveLength(2);
+    expect(capReached).toEqual([2]);
+
+    nowMs += 86_400_000;
+    await fallback.aircraftInBbox(BBOX);
+    expect(secondary.calls).toHaveLength(3);
+  });
+
+  it("treats a provider that throws synchronously as a failed feed", async () => {
+    const throws = (name: string): PositionProvider => ({
+      name,
+      aircraftInBbox() {
+        throw new Error(`${name} threw`);
+      },
+    });
+    const viaSecondary = new FallbackProvider(throws("p"), stub("s", snapshot(222)).provider, {
+      hedgeAfterMs: HEDGE_MS,
+    });
+    expect((await viaSecondary.aircraftInBbox(BBOX)).fetchedAt).toBe(222);
+
+    const neither = new FallbackProvider(throws("p"), throws("s"), { hedgeAfterMs: HEDGE_MS });
+    await expect(neither.aircraftInBbox(BBOX)).rejects.toThrow(
+      "both providers failed: p (p threw); s (s threw)",
+    );
+  });
+
   it("does not hedge when hedgeAfterMs is 0 or unset", async () => {
     for (const hedgeAfterMs of [0, undefined]) {
       const primary = deferred("p");
@@ -318,13 +381,15 @@ describe("FallbackProvider hedging a slow primary", () => {
 
 describe("selectProvider hedge setting", () => {
   it("accepts unset, blank, 0 and a whole number of milliseconds", () => {
-    for (const value of [undefined, "", " ", "0", "1500"]) {
+    for (const value of [undefined, "", " ", "0", "1500", "8000"]) {
       expect(() => selectProvider({ FEED_HEDGE_AFTER_MS: value })).not.toThrow();
     }
   });
 
   it("fails the boot on a malformed value instead of quietly not hedging", () => {
-    for (const value of ["2s", "-1", "1.5", "fast"]) {
+    // 8001 is past the feeds' own timeout; the last would overflow Node's
+    // timer and hedge every request after 1 ms.
+    for (const value of ["2s", "-1", "1.5", "fast", "8001", "99999999999"]) {
       expect(() => selectProvider({ FEED_HEDGE_AFTER_MS: value })).toThrow(/FEED_HEDGE_AFTER_MS/);
     }
   });

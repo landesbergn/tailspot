@@ -30,6 +30,7 @@ import {
   type RouteResolver,
 } from "./providers/adsblolRoutes.js";
 import { CircuitOpenError } from "./providers/circuitBreaker.js";
+import { SlowPrimaryError } from "./providers/fallback.js";
 import { SustainedFallbackAlerter } from "./providers/fallbackAlert.js";
 import {
   type Bbox,
@@ -338,8 +339,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         onFallback: (err) => {
           // While the primary's circuit is open every request "fails" instantly;
           // the opening itself was logged once, so don't repeat it per poll.
-          if (!(err instanceof CircuitOpenError)) {
-            app.log.warn({ err }, "primary position feed failed or slow; trying the fallback feed");
+          // A hedge on a slow primary is not logged per request either: the
+          // "position feed fetched" line names the feed that served and how
+          // long it took, and the alerter below reports a slow spell.
+          if (!(err instanceof CircuitOpenError) && !(err instanceof SlowPrimaryError)) {
+            app.log.warn({ err }, "primary position feed failed; serving the fallback feed");
           }
           fallbackAlerter.recordFallback(err);
         },
@@ -352,6 +356,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // has nothing to serve, and a log line per poll during an outage is
         // noise. The alerter turns the stream into one message per hour.
         onBothFailed: (err) => outageAlerter.recordFallback(err),
+        onHedgeCapReached: (cap) =>
+          app.log.warn(
+            { cap },
+            "hedged feed requests reached today's cap; a slow primary is now waited for until 00:00 UTC",
+          ),
         onSecondaryServed: () => outageAlerter.recordRecovery(),
       },
       {
