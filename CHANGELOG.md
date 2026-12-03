@@ -5,6 +5,22 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
+
+- Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.
+- One row of chips under the preview: Photo / Card, a hairline, Grid / Story (4:5 / 9:16). The size applies to both pages. A catch without its own photo gets the Card page and the size pair alone.
+- The story BACKGROUND picker is cut (Noah's call): Card at Story size uses the blurred catch photo when there is one, else the rarity glow. `catch_share_backdrop_selected` is no longer sent.
+- Instagram Story switches to the story size and Instagram Post to the grid size, on whichever page is showing.
+- Funnel `format` values stay `photo`, `photo_story`, `post` and `story`; `square` and `card` stop arriving from this build on.
+- Noah checked the final build on his iPhone on 2026-12-03 and approved the merge. Not in a TestFlight build yet.
+
+## 2026-11-30 — Share sheet: Photo page gets a story size ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
+
+- Noah posted the 4:5 Photo image to his Instagram story and it was the wrong shape. The Photo page now has a SIZE row under the chips: Grid (4:5, 1080×1350, as before) and Story (9:16, 1080×1920).
+- Story size is its own render, not a stretch: same tag, lifted above the bottom 14% that Instagram's reply bar covers, with the plane landing 37% down, between the account row and the tag.
+- Instagram Story, tapped from the Photo page, switches to the story size and opens Instagram's story editor on that image (no sticker layer). Instagram Post switches back to Grid. Save, Copy, Messages and More send the size on screen. The funnel reports the story size as format `photo_story`.
+- The story crop may zoom to 2.0× (the grid stays at 1.6×), because a portrait photo fills 9:16 exactly and a low plane can only rise above the tag by zooming. Replayed over 252 real catches: plane visible on 251, whole bracket in the clear on 96%. 5 new tests; full TailspotTests passed.
+
 ## 2026-11-29 — 1.3.0 build 130 on TestFlight
 
 - Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
