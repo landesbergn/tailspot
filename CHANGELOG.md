@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-03 — Feed failover hedges a slow primary (PR open)
+
+- adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
+- [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
+- Backend tests pass (779). Not merged, not deployed. The upstream errors were not read from the Fly logs.
+
 ## 2026-11-29 — 1.3.0 build 130 on TestFlight
 
 - Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
