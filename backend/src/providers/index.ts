@@ -56,6 +56,10 @@ export function chainIncludesAdsbLol(providerName: string): boolean {
  * (`breakerOptions` carries the alert hooks): a feed that 429s, 403s or keeps
  * failing is skipped for a cooldown instead of being retried on every poll.
  *
+ * The pair hedges a slow primary: after FEED_HEDGE_AFTER_MS (default 2000,
+ * `0` turns it off) without an answer from adsb.fi the fallback is asked too,
+ * and the first good answer is served (fallback.ts).
+ *
  * Any other value (e.g. the long-removed "opensky") throws at startup rather
  * than silently degrading to the fallback pair — a misconfigured deploy should
  * fail loudly, not quietly change providers.
@@ -86,11 +90,28 @@ export function selectProvider(
           reApiKey ? new AdsbLolReApiProvider({ apiKey: reApiKey }) : new AdsbLolProvider(),
           breakerOptions,
         ),
-        fallbackOptions,
+        { hedgeAfterMs: hedgeAfterMsFrom(env), ...fallbackOptions },
       );
     default:
       throw new Error(
         `Unknown POSITION_PROVIDER "${env.POSITION_PROVIDER}" — use "adsblol", "adsbfi", "adsblolreapi", "airplaneslive", or leave unset for the fallback pair.`,
       );
   }
+}
+
+/** adsb.fi answers in ~0.2 s when healthy; 2 s of silence means it is struggling. */
+export const DEFAULT_FEED_HEDGE_AFTER_MS = 2000;
+
+/**
+ * FEED_HEDGE_AFTER_MS: unset or blank is the default, `0` disables hedging.
+ * Anything that is not a whole number of milliseconds >= 0 fails the boot,
+ * like a bad POSITION_PROVIDER.
+ */
+function hedgeAfterMsFrom(env: NodeJS.ProcessEnv): number {
+  const raw = env.FEED_HEDGE_AFTER_MS?.trim();
+  if (raw === undefined || raw === "") return DEFAULT_FEED_HEDGE_AFTER_MS;
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`FEED_HEDGE_AFTER_MS must be a whole number of milliseconds, got "${raw}"`);
+  }
+  return Number.parseInt(raw, 10);
 }

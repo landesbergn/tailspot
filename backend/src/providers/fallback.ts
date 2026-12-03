@@ -15,12 +15,28 @@ import { type Bbox, type PositionProvider, type ProviderSnapshot, UpstreamError 
  *     dedupe semantics — merging two feeds' views of the same sky invites
  *     duplicate icao24s with conflicting positions.
  *
+ * A SLOW primary is hedged, not cut off (`hedgeAfterMs`): once the primary has
+ * been silent that long, the secondary starts as well and the first good
+ * answer wins. On 2026-12-02 adsb.fi answered in 2-8 s for a day; phones waited
+ * out the whole 8 s timeout before the backup even started, and /readyz (4 s
+ * feed budget) went red while both feeds were in fact answering. A cutoff
+ * would turn a slow-but-good primary answer into a failure whenever the
+ * backup is unavailable too; a hedge keeps it.
+ *
  * The client-side lesson still holds (a SILENT failover once hid backend
  * problems mid-session — see the 2026-06-21 cutover): every engagement is
  * reported through `onFallback` so it lands in the server logs, and the
  * served data is identical in shape either way.
  */
 export interface FallbackProviderOptions {
+  /**
+   * Start the secondary once the primary has gone this long (ms) without
+   * answering, and serve whichever succeeds first. The primary request is not
+   * cancelled: its own timeout still applies and its answer is used if it
+   * lands first or the secondary fails. Undefined or 0 turns hedging off (the
+   * secondary then starts only after the primary has failed).
+   */
+  hedgeAfterMs?: number;
   /** Called once per engaged fallback with the primary's error. Wire this to
    *  the app logger; without visibility a dead primary looks like a healthy
    *  system. */
@@ -66,46 +82,101 @@ export class FallbackProvider implements PositionProvider {
   }
 
   async aircraftInBbox(bbox: Bbox): Promise<ProviderSnapshot> {
-    let primaryError: unknown;
-    let snapshot: ProviderSnapshot | undefined;
-    try {
-      snapshot = await this.primary.aircraftInBbox(bbox);
-    } catch (err) {
-      primaryError = err;
+    const primary = settle(this.primary.aircraftInBbox(bbox));
+    const first = await beforeDeadline(primary, this.options.hedgeAfterMs);
+    if (first !== undefined) {
+      if (first.ok) return this.servePrimary(first.snapshot);
+      this.engage(first.error);
+      const second = await settle(this.secondary.aircraftInBbox(bbox));
+      if (second.ok) return this.serveSecondary(second.snapshot);
+      throw this.bothFailed(first.error, second.error);
     }
-    if (snapshot !== undefined) {
-      // The recovery notice runs OUTSIDE the try (same as onFallback below) so
-      // a broken listener can't masquerade as a failed primary and silently
-      // send every request to the secondary.
-      if (this.engaged) {
-        this.engaged = false;
-        this.options.onRecovered?.();
-      }
-      return stamp(snapshot, this.primary.name);
+
+    // The primary is slow. Ask the secondary too; the first good answer wins,
+    // and a failure on one side waits for the other.
+    const slow = new UpstreamError(
+      `${this.primary.name} slow: no answer in ${this.options.hedgeAfterMs} ms, hedging with ${this.secondary.name}`,
+    );
+    this.engage(slow);
+    const secondary = settle(this.secondary.aircraftInBbox(bbox));
+    const winner = await Promise.race([
+      primary.then((result) => ({ from: "primary" as const, result })),
+      secondary.then((result) => ({ from: "secondary" as const, result })),
+    ]);
+    if (winner.from === "primary") {
+      if (winner.result.ok) return this.servePrimary(winner.result.snapshot);
+      const second = await secondary;
+      if (second.ok) return this.serveSecondary(second.snapshot);
+      throw this.bothFailed(winner.result.error, second.error);
     }
+    if (winner.result.ok) return this.serveSecondary(winner.result.snapshot);
+    const late = await primary;
+    if (late.ok) return this.servePrimary(late.snapshot);
+    throw this.bothFailed(late.error, winner.result.error);
+  }
+
+  // Listeners run outside any try block around a feed call, so a throwing
+  // listener can never be mistaken for a failed feed (and silently send every
+  // request to the secondary), nor replace the composite error a caller is
+  // about to receive.
+
+  private servePrimary(snapshot: ProviderSnapshot): ProviderSnapshot {
+    if (this.engaged) {
+      this.engaged = false;
+      this.options.onRecovered?.();
+    }
+    return stamp(snapshot, this.primary.name);
+  }
+
+  private serveSecondary(snapshot: ProviderSnapshot): ProviderSnapshot {
+    this.options.onSecondaryServed?.();
+    return stamp(snapshot, this.secondary.name);
+  }
+
+  private engage(primaryError: unknown): void {
     this.engaged = true;
     this.options.onFallback?.(primaryError);
-    let secondaryError: unknown;
-    let fallbackSnapshot: ProviderSnapshot | undefined;
-    try {
-      fallbackSnapshot = await this.secondary.aircraftInBbox(bbox);
-    } catch (err) {
-      secondaryError = err;
-    }
-    // Listeners run outside the try blocks for the same reason as above: a
-    // throwing listener must never be mistaken for a failed feed, nor replace
-    // the composite error a caller is about to receive.
-    if (fallbackSnapshot !== undefined) {
-      this.options.onSecondaryServed?.();
-      return stamp(fallbackSnapshot, this.secondary.name);
-    }
-    const bothFailed = new UpstreamError(
+  }
+
+  /** Report and build the error for a request neither feed could serve. */
+  private bothFailed(primaryError: unknown, secondaryError: unknown): UpstreamError {
+    const error = new UpstreamError(
       `both providers failed: ${this.primary.name} (${describe(primaryError)}); ` +
         `${this.secondary.name} (${describe(secondaryError)})`,
       secondaryError,
     );
-    this.options.onBothFailed?.(bothFailed);
-    throw bothFailed;
+    this.options.onBothFailed?.(error);
+    return error;
+  }
+}
+
+type Settled = { ok: true; snapshot: ProviderSnapshot } | { ok: false; error: unknown };
+
+/** A feed call as a promise that never rejects, so a loser of a race is handled. */
+function settle(call: Promise<ProviderSnapshot>): Promise<Settled> {
+  return call.then(
+    (snapshot) => ({ ok: true, snapshot }),
+    (error: unknown) => ({ ok: false, error }),
+  );
+}
+
+/**
+ * The settled call if it lands within `deadlineMs`, else undefined (the call
+ * keeps running). No deadline (undefined or 0) simply awaits the call.
+ */
+async function beforeDeadline(
+  call: Promise<Settled>,
+  deadlineMs: number | undefined,
+): Promise<Settled | undefined> {
+  if (deadlineMs === undefined || deadlineMs <= 0) return call;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), deadlineMs);
+  });
+  try {
+    return await Promise.race([call, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

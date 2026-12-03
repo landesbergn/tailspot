@@ -339,7 +339,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           // While the primary's circuit is open every request "fails" instantly;
           // the opening itself was logged once, so don't repeat it per poll.
           if (!(err instanceof CircuitOpenError)) {
-            app.log.warn({ err }, "primary position feed failed; serving the fallback feed");
+            app.log.warn({ err }, "primary position feed failed or slow; trying the fallback feed");
           }
           fallbackAlerter.recordFallback(err);
         },

@@ -159,6 +159,177 @@ describe("FallbackProvider", () => {
   });
 });
 
+/** A provider whose single call is settled by hand, to script slow feeds. */
+function deferred(name: string) {
+  let calls = 0;
+  let resolve!: (snapshot: ProviderSnapshot) => void;
+  let reject!: (err: Error) => void;
+  const pending = new Promise<ProviderSnapshot>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  const provider: PositionProvider = {
+    name,
+    aircraftInBbox() {
+      calls++;
+      return pending;
+    },
+  };
+  return { provider, resolve, reject, calls: () => calls };
+}
+
+const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe("FallbackProvider hedging a slow primary", () => {
+  // Real timers with a short hedge: the cases are about ordering, and each
+  // waits for the hedge to fire before settling anything.
+  const HEDGE_MS = 15;
+
+  function hedged(primary: PositionProvider, secondary: PositionProvider) {
+    const events: string[] = [];
+    const fallback = new FallbackProvider(primary, secondary, {
+      hedgeAfterMs: HEDGE_MS,
+      onFallback: (err) => events.push(`fallback:${(err as Error).message}`),
+      onRecovered: () => events.push("recovered"),
+      onSecondaryServed: () => events.push("secondary"),
+      onBothFailed: () => events.push("bothFailed"),
+    });
+    return { fallback, events };
+  }
+
+  it("leaves the secondary alone when the primary answers before the hedge", async () => {
+    const primary = stub("p", snapshot(111));
+    const secondary = stub("s", snapshot(222));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const snap = await fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 2);
+
+    expect(snap.fetchedAt).toBe(111);
+    expect(secondary.calls).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it("goes straight to the secondary when the primary fails before the hedge", async () => {
+    const primary = stub("p", new UpstreamError("p exploded"));
+    const secondary = stub("s", snapshot(222));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const snap = await fallback.aircraftInBbox(BBOX);
+
+    expect(snap.fetchedAt).toBe(222);
+    expect(secondary.calls).toEqual([BBOX]);
+    expect(events).toEqual(["fallback:p exploded", "secondary"]);
+  });
+
+  it("serves the secondary without waiting for a slow primary", async () => {
+    const primary = deferred("p");
+    const secondary = stub("s", snapshot(222));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    // The primary never settles: before hedging this request hung until the
+    // primary's own 8 s timeout.
+    const snap = await fallback.aircraftInBbox(BBOX);
+
+    expect(snap).toMatchObject({ fetchedAt: 222, provider: "s" });
+    expect(primary.calls()).toBe(1);
+    expect(events).toEqual([
+      `fallback:p slow: no answer in ${HEDGE_MS} ms, hedging with s`,
+      "secondary",
+    ]);
+  });
+
+  it("serves a slow primary that still beats the secondary, and counts it as a recovery", async () => {
+    const primary = deferred("p");
+    const secondary = deferred("s");
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const served = fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 2);
+    expect(secondary.calls()).toBe(1);
+    primary.resolve(snapshot(111));
+
+    expect(await served).toMatchObject({ fetchedAt: 111, provider: "p" });
+    expect(events).toEqual([
+      `fallback:p slow: no answer in ${HEDGE_MS} ms, hedging with s`,
+      "recovered",
+    ]);
+  });
+
+  it("keeps a slow primary's answer when the hedged secondary fails", async () => {
+    // The case a plain cutoff gets wrong: the backup is unavailable (circuit
+    // open, quota spent) and the primary is slow but good.
+    const primary = deferred("p");
+    const secondary = stub("s", new UpstreamError("s circuit open"));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const served = fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 2);
+    primary.resolve(snapshot(111));
+
+    expect(await served).toMatchObject({ fetchedAt: 111, provider: "p" });
+    expect(events).not.toContain("bothFailed");
+  });
+
+  it("serves the secondary when the slow primary then fails", async () => {
+    const primary = deferred("p");
+    const secondary = deferred("s");
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const served = fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 2);
+    primary.reject(new UpstreamError("p timed out"));
+    secondary.resolve(snapshot(222));
+
+    expect(await served).toMatchObject({ fetchedAt: 222, provider: "s" });
+    expect(events.at(-1)).toBe("secondary");
+  });
+
+  it("reports both failed once, naming the primary's real error, when a hedged request finds no feed", async () => {
+    const primary = deferred("p");
+    const secondary = stub("s", new UpstreamError("s exploded"));
+    const { fallback, events } = hedged(primary.provider, secondary.provider);
+
+    const served = fallback.aircraftInBbox(BBOX);
+    const outcome = expect(served).rejects.toThrow(
+      "both providers failed: p (p timed out); s (s exploded)",
+    );
+    await tick(HEDGE_MS * 2);
+    primary.reject(new UpstreamError("p timed out"));
+
+    await outcome;
+    expect(events.filter((e) => e === "bothFailed")).toHaveLength(1);
+  });
+
+  it("does not hedge when hedgeAfterMs is 0 or unset", async () => {
+    for (const hedgeAfterMs of [0, undefined]) {
+      const primary = deferred("p");
+      const secondary = stub("s", snapshot(222));
+      const fallback = new FallbackProvider(primary.provider, secondary.provider, { hedgeAfterMs });
+
+      const served = fallback.aircraftInBbox(BBOX);
+      await tick(HEDGE_MS * 2);
+      expect(secondary.calls).toEqual([]);
+      primary.resolve(snapshot(111));
+      expect((await served).fetchedAt).toBe(111);
+    }
+  });
+});
+
+describe("selectProvider hedge setting", () => {
+  it("accepts unset, blank, 0 and a whole number of milliseconds", () => {
+    for (const value of [undefined, "", " ", "0", "1500"]) {
+      expect(() => selectProvider({ FEED_HEDGE_AFTER_MS: value })).not.toThrow();
+    }
+  });
+
+  it("fails the boot on a malformed value instead of quietly not hedging", () => {
+    for (const value of ["2s", "-1", "1.5", "fast"]) {
+      expect(() => selectProvider({ FEED_HEDGE_AFTER_MS: value })).toThrow(/FEED_HEDGE_AFTER_MS/);
+    }
+  });
+});
+
 describe("AirplanesLiveProvider", () => {
   it("hits api.airplanes.live with the same /v2/point shape as adsb.lol", async () => {
     const urls: string[] = [];

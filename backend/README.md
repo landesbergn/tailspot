@@ -129,6 +129,14 @@ Behind the route:
   feed is not called and the fallback is used immediately, instead of every
   poll waiting out an 8 s timeout. One trial request closes it; a failed trial
   doubles the cooldown. See `src/providers/circuitBreaker.ts`.
+- **Hedged failover** (2026-12-03) — when the primary feed has not answered
+  within `FEED_HEDGE_AFTER_MS` (default 2 s), the fallback feed is asked as
+  well and the first good answer is served. The primary request is not
+  cancelled, so a slow-but-good answer still counts when the fallback fails. A
+  primary that fails outright goes to the fallback at once, as before. Each
+  hedged request spends one fallback request (re-api: 7,200 a day), and is
+  reported like any other fallback, so a primary that stays slow raises the
+  "fallback sustained" alert. See `src/providers/fallback.ts`.
 
 Every JSON response over 1 KB is gzipped when the client sends
 `Accept-Encoding: gzip` (URLSession always does). The aircraft list shrinks
@@ -540,6 +548,7 @@ stub session.
 | `STALE_MAX_SECONDS` | `60` | Max age of a last-good snapshot served on upstream failure. |
 | `CACHE_TILE_SIZE_DEG` | `0.25` | Grid size for bbox→tile quantization. |
 | `UPSTREAM_RPS` | `0.8` | Position-feed requests per second this process may send (adsb.fi allows 1/s per IP). Per machine: two running machines share the egress IP. |
+| `FEED_HEDGE_AFTER_MS` | `2000` | In the default feed pair: how long the primary may stay silent before the fallback is asked too. `0` turns hedging off; a malformed value fails the boot. Read once at startup. |
 | `SITE_PROBE_URLS` | tailspot.app home + AASA file | Comma-separated URLs the API probes every 60 s for the website-down alert. `off` disables. |
 | `DATABASE_URL` | — | Postgres connection string. Required for `/v1/metadata` and the ingest jobs; read lazily (the position-only endpoints don't need it). |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
