@@ -1,4 +1,11 @@
-import { type Bbox, type PositionProvider, type ProviderSnapshot, UpstreamError } from "./types.js";
+import { CircuitOpenError } from "./circuitBreaker.js";
+import {
+  type Bbox,
+  type LastResortProvider,
+  type PositionProvider,
+  type ProviderSnapshot,
+  UpstreamError,
+} from "./types.js";
 
 /**
  * Composite provider: serve the primary; if it THROWS, serve the secondary.
@@ -22,6 +29,12 @@ import { type Bbox, type PositionProvider, type ProviderSnapshot, UpstreamError 
  * feed budget) went red while both feeds were in fact answering. A cutoff
  * would turn a slow-but-good primary answer into a failure whenever the
  * backup is unavailable too; a hedge keeps it.
+ *
+ * LAST RESORT: when neither feed served and one was only skipped because its
+ * circuit is open, that feed is asked anyway before the request fails (the
+ * breaker refuses if the upstream said stop: see circuitBreaker.ts). In the
+ * 2026-12-02 slow spell 77 of 101 503s went out with adsb.fi's circuit open
+ * while adsb.fi was still answering most requests.
  *
  * The client-side lesson still holds (a SILENT failover once hid backend
  * problems mid-session — see the 2026-06-21 cutover): every engagement is
@@ -116,7 +129,7 @@ export class FallbackProvider implements PositionProvider {
       this.engage(first.error);
       const second = await call(this.secondary, bbox);
       if (second.ok) return this.serveSecondary(second.snapshot);
-      throw this.bothFailed(first.error, second.error);
+      return this.lastResortOrThrow(bbox, first.error, second.error);
     }
 
     // The primary is slow. Ask the secondary too; the first good answer wins,
@@ -142,12 +155,28 @@ export class FallbackProvider implements PositionProvider {
       if (winner.result.ok) return this.servePrimary(winner.result.snapshot);
       const second = await secondary;
       if (second.ok) return this.serveSecondary(second.snapshot);
-      throw this.bothFailed(winner.result.error, second.error);
+      return this.lastResortOrThrow(bbox, winner.result.error, second.error);
     }
     if (winner.result.ok) return this.serveSecondary(winner.result.snapshot);
     const late = await primary;
     if (late.ok) return this.servePrimary(late.snapshot);
-    throw this.bothFailed(late.error, winner.result.error);
+    return this.lastResortOrThrow(bbox, late.error, winner.result.error);
+  }
+
+  /**
+   * Neither feed served. Before failing the request, ask any feed that was
+   * only skipped (its circuit is open), primary first.
+   */
+  private async lastResortOrThrow(
+    bbox: Bbox,
+    primaryError: unknown,
+    secondaryError: unknown,
+  ): Promise<ProviderSnapshot> {
+    const primary = await lastResort(this.primary, bbox, primaryError);
+    if (primary?.ok) return this.servePrimary(primary.snapshot);
+    const secondary = await lastResort(this.secondary, bbox, secondaryError);
+    if (secondary?.ok) return this.serveSecondary(secondary.snapshot);
+    throw this.bothFailed(primary?.error ?? primaryError, secondary?.error ?? secondaryError);
   }
 
   /** The hedge delay for this request, or undefined when it must not hedge. */
@@ -212,8 +241,28 @@ type Settled = { ok: true; snapshot: ProviderSnapshot } | { ok: false; error: un
  * failed feed too.
  */
 function call(provider: PositionProvider, bbox: Bbox): Promise<Settled> {
+  return settled(() => provider.aircraftInBbox(bbox));
+}
+
+/**
+ * The feed's last-resort call, when `error` says it was skipped for an open
+ * circuit and the provider offers one. Undefined otherwise: the feed was
+ * really asked and really failed, or it is not behind a breaker.
+ */
+function lastResort(
+  provider: PositionProvider,
+  bbox: Bbox,
+  error: unknown,
+): Promise<Settled> | undefined {
+  if (!(error instanceof CircuitOpenError)) return undefined;
+  const breaker = provider as Partial<LastResortProvider>;
+  if (typeof breaker.aircraftInBboxLastResort !== "function") return undefined;
+  return settled(() => (breaker as LastResortProvider).aircraftInBboxLastResort(bbox));
+}
+
+function settled(start: () => Promise<ProviderSnapshot>): Promise<Settled> {
   try {
-    return provider.aircraftInBbox(bbox).then(
+    return start().then(
       (snapshot) => ({ ok: true, snapshot }),
       (error: unknown) => ({ ok: false, error }),
     );

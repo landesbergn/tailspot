@@ -130,6 +130,13 @@ Behind the route:
   feed is not called and the fallback is used immediately, instead of every
   poll waiting out an 8 s timeout. One trial request closes it; a failed trial
   doubles the cooldown. See `src/providers/circuitBreaker.ts`.
+- **Last resort** (2026-12-04) — an open circuit never fails a request by
+  itself. When neither feed served and one was only skipped because its
+  circuit is open, that feed is asked anyway (primary first) before the
+  request 503s, and a success closes its circuit. A feed that answered 429,
+  403 or 401 is never asked this way. In the 2026-12-02 slow spell, 77 of the
+  101 `/v1/aircraft` 503s went out while adsb.fi's circuit was open (62 with
+  both open and no feed asked), though adsb.fi was answering most requests.
 - **Hedged failover** (2026-12-03) — when the primary feed has not answered
   within `FEED_HEDGE_AFTER_MS` (default 2 s), the fallback feed is asked as
   well and the first good answer is served. The primary request is not

@@ -145,6 +145,14 @@ export interface PositionProvider {
   aircraftInBbox(bbox: Bbox): Promise<ProviderSnapshot>;
 }
 
+/**
+ * A provider that can be asked once more when nothing else is left (the
+ * circuit breaker: see `aircraftInBboxLastResort` there).
+ */
+export interface LastResortProvider extends PositionProvider {
+  aircraftInBboxLastResort(bbox: Bbox): Promise<ProviderSnapshot>;
+}
+
 /** Thrown by adapters when the upstream is unreachable or returns a non-OK status. */
 export class UpstreamError extends Error {
   /** HTTP status when the upstream answered with an error (429, 403, 5xx). */

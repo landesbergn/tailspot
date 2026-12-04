@@ -5,12 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-03 — Feed failover hedges a slow primary (PR open)
+## 2026-12-04 — Feed failover: hedge and last resort (PR open)
 
 - adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
 - [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
 - Hedging stops after 3,000 requests in a UTC day, to keep the re-api key's 7,200 a day for a real failover.
-- Backend tests pass (782). Not merged, not deployed. The upstream errors were not read from the Fly logs.
+- Fly logs for the whole spell (read 2026-12-04): every failure was a timeout, on both feeds. Of 101 `/v1/aircraft` 503s, 62 went out with both circuit breakers open and no feed asked, 15 with adsb.fi's open and re-api failing, 23 with both feeds timing out.
+- Same PR, second change: a feed that was only skipped for an open circuit is asked anyway before a request fails, unless it had answered 429, 403 or 401.
+- The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). 6 users saw the error pill on 12-02 and 3 on 12-03, against 0–2 on a normal day.
+- Backend tests pass (790). Not merged, not deployed.
 
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 

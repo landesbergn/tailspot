@@ -233,6 +233,131 @@ describe("CircuitBreakerProvider", () => {
   });
 });
 
+describe("CircuitBreakerProvider last resort", () => {
+  const timeout = () => new UpstreamError("request failed");
+
+  it("calls a feed whose circuit is open for timeouts, and a success closes the circuit", async () => {
+    const inner = new ScriptedProvider("adsbfi", [timeout(), timeout(), timeout(), "ok"]);
+    const { breaker, closed } = harness(inner);
+    for (let i = 0; i < 3; i++) await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+    await expect(breaker.aircraftInBbox(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+    expect(inner.calls).toBe(3);
+
+    const snap = await breaker.aircraftInBboxLastResort(BBOX);
+
+    expect(snap.provider).toBe("adsbfi");
+    expect(inner.calls).toBe(4);
+    expect(breaker.currentState).toBe("closed");
+    expect(closed).toHaveLength(1);
+  });
+
+  it("leaves the cooldown alone when the last-resort call fails too", async () => {
+    const inner = new ScriptedProvider("adsbfi", [timeout()]);
+    const { breaker, opened, advance } = harness(inner);
+    for (let i = 0; i < 3; i++) await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+    advance(20_000);
+
+    await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toThrow("request failed");
+
+    expect(opened).toHaveLength(1);
+    advance(9_999);
+    expect(breaker.currentState).toBe("open");
+    advance(1);
+    expect(breaker.currentState).toBe("half-open");
+  });
+
+  it("refuses while the upstream has said stop (429, 403, 401)", async () => {
+    for (const status of [429, 403, 401]) {
+      const inner = new ScriptedProvider("adsblolreapi", [http(status, 600), "ok"]);
+      const { breaker } = harness(inner);
+      await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+
+      await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+      expect(inner.calls).toBe(1);
+    }
+  });
+
+  it("stops being a last resort once a last-resort call is itself rejected", async () => {
+    const inner = new ScriptedProvider("adsbfi", [
+      timeout(),
+      timeout(),
+      timeout(),
+      http(429, 300),
+      "ok",
+    ]);
+    const { breaker, advance } = harness(inner);
+    for (let i = 0; i < 3; i++) await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+
+    await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toThrow("HTTP 429");
+    await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+    expect(inner.calls).toBe(4);
+
+    // And the 429's Retry-After (300 s) now governs the cooldown, not the 30 s.
+    advance(299_000);
+    expect(breaker.currentState).toBe("open");
+  });
+
+  it("is an ordinary call while the circuit is closed", async () => {
+    const inner = new ScriptedProvider("adsbfi", ["ok"]);
+    const { breaker } = harness(inner);
+    expect((await breaker.aircraftInBboxLastResort(BBOX)).provider).toBe("adsbfi");
+    expect(inner.calls).toBe(1);
+  });
+
+  it("serves through the pair when both circuits are open: the 2026-12-02 failure", async () => {
+    // adsb.fi: three timeouts open it, then it answers. re-api: always times out.
+    const fi = new ScriptedProvider("adsbfi", [timeout(), timeout(), timeout(), "ok"]);
+    const reapi = new ScriptedProvider("adsblolreapi", [timeout()]);
+    const pair = new FallbackProvider(
+      new CircuitBreakerProvider(fi, { now: () => 0 }),
+      new CircuitBreakerProvider(reapi, { now: () => 0 }),
+    );
+    for (let i = 0; i < 3; i++) await expect(pair.aircraftInBbox(BBOX)).rejects.toThrow();
+    expect([fi.calls, reapi.calls]).toEqual([3, 3]);
+
+    // Both circuits are now open. This request used to 503 without asking anyone.
+    const snap = await pair.aircraftInBbox(BBOX);
+
+    expect(snap.provider).toBe("adsbfi");
+    expect([fi.calls, reapi.calls]).toEqual([4, 3]);
+  });
+
+  it("falls to the secondary's last resort, and names the real errors when that fails too", async () => {
+    const fi = new ScriptedProvider("adsbfi", [timeout()]);
+    const reapi = new ScriptedProvider("adsblolreapi", [timeout(), timeout(), timeout(), "ok"]);
+    const pair = new FallbackProvider(
+      new CircuitBreakerProvider(fi, { now: () => 0 }),
+      new CircuitBreakerProvider(reapi, { now: () => 0 }),
+    );
+    for (let i = 0; i < 3; i++) await expect(pair.aircraftInBbox(BBOX)).rejects.toThrow();
+
+    expect((await pair.aircraftInBbox(BBOX)).provider).toBe("adsblolreapi");
+
+    const dead = new FallbackProvider(
+      new CircuitBreakerProvider(new ScriptedProvider("adsbfi", [timeout()]), { now: () => 0 }),
+      new CircuitBreakerProvider(new ScriptedProvider("adsblolreapi", [timeout()]), {
+        now: () => 0,
+      }),
+    );
+    for (let i = 0; i < 3; i++) await expect(dead.aircraftInBbox(BBOX)).rejects.toThrow();
+    await expect(dead.aircraftInBbox(BBOX)).rejects.toThrow(
+      "both providers failed: adsbfi (request failed); adsblolreapi (request failed)",
+    );
+  });
+
+  it("does not ask a rejected feed even as a last resort", async () => {
+    const fi = new ScriptedProvider("adsbfi", [http(429, 600), "ok"]);
+    const reapi = new ScriptedProvider("adsblolreapi", [timeout()]);
+    const pair = new FallbackProvider(
+      new CircuitBreakerProvider(fi, { now: () => 0 }),
+      new CircuitBreakerProvider(reapi, { now: () => 0 }),
+    );
+    await expect(pair.aircraftInBbox(BBOX)).rejects.toThrow();
+    await expect(pair.aircraftInBbox(BBOX)).rejects.toThrow(/adsbfi circuit open/);
+    expect(fi.calls).toBe(1);
+  });
+});
+
 describe("retryAfterSeconds", () => {
   const h = (init: Record<string, string>) => new Headers(init);
   it("reads delta-seconds Retry-After", () => {
