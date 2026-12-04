@@ -3,25 +3,31 @@
 //  Tailspot
 //
 //  Share a catch the way Strava and Spotify do (2026-10-07): a swipeable
-//  preview of every shape on top, destinations underneath. What you see is
-//  what you send. Save, Copy, Messages and More act on the shape on screen,
-//  so a square or a 4:5 post saves as easily as the full card.
+//  preview on top, destinations underneath. What you see is what you send:
+//  Save, Copy, Messages and More act on the image on screen.
 //
-//  Shapes (`SharePage`): Photo 4:5 (the catch photo full-bleed with the
-//  tag over it, `CatchSharePhotoCard`; only when the catch has its own
-//  photo, and then the sheet opens on it), Post 4:5 (the framed compact
-//  card), Square 1:1 (X, Threads, WhatsApp, a square grid), Story 9:16, and
-//  the full-height card. Story has a background picker (the Spotify move):
-//  blurred catch photo, rarity glow, or plain dark.
+//  Two pages, each in two sizes (2026-12-01, cut down from five shapes at
+//  Noah's ask):
+//   - Photo: the catch photo full-bleed with the tag over it
+//     (`CatchSharePhotoCard`). Only when the catch has its own photo, and
+//     then the sheet opens on it.
+//   - Card: the framed card. Grid is the compact 4:5 card; Story is the
+//     full card as a sticker on a 9:16 backdrop: the blurred catch photo
+//     when there is one, else the rarity glow. (The background picker was
+//     cut 2026-12-01 at Noah's ask.)
+//  One row of chips sits under the preview: Photo / Card, then Grid /
+//  Story, which switches both pages between 4:5 and 9:16. `SharePage` names the page; `SharePage.shape` names the
+//  page at a size, for the image cache and the funnel.
 //
 //  Destinations:
-//   - Instagram Story: flips the preview to Story, then goes straight into
-//     Instagram's story editor with the card as a movable sticker
-//     (`InstagramStories`). Without a Meta app ID, or without Instagram,
-//     the flattened 9:16 image goes through the system share sheet.
-//   - Instagram Post: sends the 4:5 feed shape on screen (Photo or Post;
-//     from another page, the first of them on offer) through the system
-//     share sheet (Instagram offers no direct feed API to any app).
+//   - Instagram Story: switches to the story size and goes straight into
+//     Instagram's story editor (`InstagramStories`): Photo as the whole
+//     story, Card as a movable sticker over its backdrop. Without a Meta
+//     app ID, or without Instagram, the flattened 9:16 image goes through
+//     the system share sheet.
+//   - Instagram Post: switches to the grid size and sends that image
+//     through the system share sheet (Instagram offers no direct feed API
+//     to any app).
 //   - Messages: Apple's composer with the image and App Store link attached
 //     (hidden where Messages isn't set up).
 //   - Copy: the image onto the clipboard, for pasting into any chat.
@@ -43,38 +49,43 @@ import os
 import Photos
 import SwiftUI
 
-/// One page of the share preview: a shape the catch can be sent as.
+/// A share image: a page of the preview at one size. The two pages are
+/// `.photo` and `.post` (shown as "Card"); `.photoStory` and `.story` are
+/// those pages at the 9:16 story size. Raw values are the funnel's
+/// `format` strings, unchanged from when each was a page of its own.
 enum SharePage: String, CaseIterable, Identifiable {
-    /// The catch photo full-bleed with the tag over it (4:5). Only offered
+    /// The catch photo full-bleed with the tag over it, 4:5. Only offered
     /// when the catch has its own photo on disk (`CatchSharePhoto`).
     case photo
-    case post, square, story, card
+    /// The compact framed card, 4:5.
+    case post
+    /// The full card as a sticker on a 9:16 backdrop.
+    case story
+    /// The catch photo with the tag, 9:16.
+    case photoStory = "photo_story"
 
     var id: String { rawValue }
 
     /// The pages this catch can be sent as: Photo needs a local photo.
     static func available(hasLocalPhoto: Bool) -> [SharePage] {
-        hasLocalPhoto ? allCases : allCases.filter { $0 != .photo }
+        hasLocalPhoto ? [.photo, .post] : [.post]
     }
 
-    var title: String {
-        switch self {
-        case .photo: "Photo"
-        case .post: "Post"
-        case .square: "Square"
-        case .story: "Story"
-        case .card: "Card"
-        }
+    /// This page at a size: `.post` is the grid (4:5), `.story` is 9:16.
+    func shape(_ size: ShareFormat) -> SharePage {
+        guard size == .story else { return isPhoto ? .photo : .post }
+        return isPhoto ? .photoStory : .story
     }
+
+    var isPhoto: Bool { self == .photo || self == .photoStory }
+
+    var title: String { isPhoto ? "Photo" : "Card" }
 
     /// Spoken with the title so VoiceOver users hear the shape.
     var accessibilityShape: String {
         switch self {
-        case .photo: "4 by 5 photo"
-        case .post: "4 by 5"
-        case .square: "square"
-        case .story: "9 by 16"
-        case .card: "full card"
+        case .photo, .post: "4 by 5"
+        case .story, .photoStory: "9 by 16"
         }
     }
 }
@@ -94,16 +105,17 @@ struct CatchShareSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    /// Opens on Photo when the catch has its own photo, else Post; tests
+    /// Opens on Photo when the catch has its own photo, else Card; tests
     /// start elsewhere to snapshot each page.
     @State private var page: SharePage
-    /// The shapes on offer for this catch (`SharePage.available`). Photo
+    /// The pages on offer for this catch (`SharePage.available`). Photo
     /// is dropped if the file turns out not to decode.
     @State private var pages: [SharePage]
 
     init(plane: CardPlane, shareText: String, shareMessage: String,
          hasCatchPhoto: Bool, source: CatchShareAnalytics.Source,
-         analyticsMuted: Bool = false, startPage: SharePage? = nil) {
+         analyticsMuted: Bool = false, startPage: SharePage? = nil,
+         startSize: ShareFormat = .post) {
         self.plane = plane
         self.shareText = shareText
         self.shareMessage = shareMessage
@@ -114,18 +126,12 @@ struct CatchShareSheet: View {
         _pages = State(initialValue: pages)
         let start = startPage.flatMap { pages.contains($0) ? $0 : nil } ?? pages[0]
         _page = State(initialValue: start)
+        _size = State(initialValue: startSize == .story ? .story : .post)
     }
 
-    /// What the Instagram Post tile sends: the feed shape on screen when
-    /// it's one (Photo or Post), else the first feed shape on offer.
-    private var feedPage: SharePage {
-        page == .photo || page == .post ? page : pages[0]
-    }
     @State private var images: [SharePage: UIImage] = [:]
     @State private var sticker: UIImage?
     @State private var storyBackground: UIImage?
-    @State private var backdrop: StoryBackdrop = .glow
-    @State private var backdrops: [StoryBackdrop] = []
     @State private var directStories = false
     @State private var presented: Presented?
     @State private var savedPages: Set<SharePage> = []
@@ -152,7 +158,16 @@ struct CatchShareSheet: View {
         let format: SharePage
     }
 
-    private var current: UIImage? { images[page] }
+    /// The size both pages show: `.post` (grid, 4:5) or `.story` (9:16).
+    @State private var size: ShareFormat = .post
+    /// Set once the photo's story-size render has run, so a failed render
+    /// is told apart from one still on its way.
+    @State private var photoStoryTried = false
+    /// The image on screen, which is what Save, Copy, Messages and More
+    /// send: the page at the chosen size.
+    private var shape: SharePage { page.shape(size) }
+
+    private var current: UIImage? { images[shape] }
 
     private var analytics: CatchShareAnalytics {
         CatchShareAnalytics(plane: plane, hasCatchPhoto: hasCatchPhoto, source: source,
@@ -164,18 +179,7 @@ struct CatchShareSheet: View {
             VStack(spacing: 14) {
                 carousel
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Only the story page has a backdrop choice; on the other
-                // pages the row is removed (not just hidden) so the chips
-                // sit one even gap above the actions. A hidden story-height
-                // copy reserves the space, so the preview above keeps one
-                // size across swipes and only the controls slide.
-                ZStack(alignment: .bottom) {
-                    controls(showBackdrop: backdrops.count > 1)
-                        .hidden()
-                        .accessibilityHidden(true)
-                    controls(showBackdrop: page == .story && backdrops.count > 1)
-                }
-                .animation(.snappy, value: page)
+                controls
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -229,16 +233,15 @@ struct CatchShareSheet: View {
         .sensoryFeedback(.success, trigger: savedPages.count)
         .sensoryFeedback(.success, trigger: copiedPage) { _, new in new != nil }
         .task { await renderAll() }
-        .onChange(of: backdrop) { _, _ in rerenderStory() }
         .onChange(of: page) { _, new in
-            viewedPages.insert(new)
-            analytics.formatSelected(new, via: pendingVia ?? "swipe")
+            viewedPages.insert(new.shape(size))
+            analytics.formatSelected(new.shape(size), via: pendingVia ?? "swipe")
             pendingVia = nil
         }
-        .onAppear { viewedPages.insert(page) }
+        .onAppear { viewedPages.insert(shape) }
         .onDisappear {
             analytics.sheetClosed(shared: didShare, formatsViewed: viewedPages.count,
-                                  lastFormat: page)
+                                  lastFormat: shape)
         }
     }
 
@@ -260,8 +263,6 @@ struct CatchShareSheet: View {
     /// then the other shapes, then the story layers.
     private func renderAll() async {
         directStories = InstagramStories.canShare()
-        backdrops = StoryBackdrop.available(for: plane)
-        backdrop = StoryBackdrop.default(for: plane)
         if pages.contains(.photo), images[.photo] == nil {
             if let photo = CatchSharePhoto.uiImage(for: plane) {
                 images[.photo] = photo
@@ -273,35 +274,50 @@ struct CatchShareSheet: View {
             }
             await Task.yield()
         }
+        if pages.contains(.photo), images[.photoStory] == nil {
+            images[.photoStory] = CatchSharePhoto.uiImage(for: plane, format: .story)
+            photoStoryTried = true
+            await Task.yield()
+        }
         if images[.post] == nil { images[.post] = CatchShare.uiImage(for: plane, format: .post) }
-        await Task.yield()
-        if images[.square] == nil { images[.square] = CatchShare.uiImage(for: plane, format: .square) }
-        await Task.yield()
-        if images[.card] == nil { images[.card] = CatchShare.uiImage(for: plane) }
         await Task.yield()
         if sticker == nil { sticker = CatchShare.stickerImage(for: plane) }
         await Task.yield()
-        rerenderStory()
+        renderStory()
     }
 
-    /// The story backdrop and flattened story for the chosen background.
-    private func rerenderStory() {
+    /// The card's story: its backdrop and the flattened 9:16 image.
+    private func renderStory() {
         guard let sticker else { return }
+        let backdrop = StoryBackdrop.default(for: plane)
         storyBackground = CatchShare.storyBackgroundImage(for: plane, backdrop: backdrop)
         images[.story] = CatchShare.storyImage(for: plane, sticker: sticker, backdrop: backdrop)
-        savedPages.remove(.story)
     }
 
-    /// Format chips, the story's backdrop row when shown, and the actions.
-    private func controls(showBackdrop: Bool) -> some View {
+    /// One row of chips (Photo / Card, a hairline, Grid / Story) over the
+    /// actions. A catch with one page shows the size pair alone.
+    private var controls: some View {
         VStack(spacing: 14) {
-            pagePicker
-            if showBackdrop {
-                backdropPicker
-                    .transition(.opacity)
+            HStack(spacing: 12) {
+                if pages.count > 1 {
+                    pagePicker
+                    Rectangle()
+                        .fill(.white.opacity(0.14))
+                        .frame(width: 1, height: 18)
+                        .accessibilityHidden(true)
+                }
+                sizePicker
             }
             actionRow
         }
+    }
+
+    /// Switch both pages between the grid and story sizes.
+    private func setSize(_ new: ShareFormat, via: String) {
+        guard size != new else { return }
+        withAnimation(.snappy) { size = new }
+        viewedPages.insert(shape)
+        analytics.formatSelected(shape, via: via)
     }
 
     // MARK: - Preview
@@ -312,7 +328,7 @@ struct CatchShareSheet: View {
         TabView(selection: $page) {
             ForEach(pages) { p in
                 ZStack {
-                    if let ui = images[p] {
+                    if let ui = images[p.shape(size)] {
                         Image(uiImage: ui)
                             .resizable()
                             .scaledToFit()
@@ -329,7 +345,7 @@ struct CatchShareSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tag(p)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(p.title) preview, \(p.accessibilityShape)")
+                .accessibilityLabel("\(p.title) preview, \(p.shape(size).accessibilityShape)")
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -347,20 +363,12 @@ struct CatchShareSheet: View {
         }
     }
 
-    private var backdropPicker: some View {
+    private var sizePicker: some View {
         HStack(spacing: 6) {
-            Text("BACKGROUND")
-                .font(Brand.Font.mono(size: 10, weight: .semibold))
-                .tracking(1.5)
-                .foregroundStyle(Brand.Color.textTertiary)
-                .padding(.trailing, 4)
-            ForEach(backdrops, id: \.self) { b in
-                chip(b.label, selected: backdrop == b) {
-                    guard backdrop != b else { return }
-                    backdrop = b
-                    analytics.backdropSelected(b)
-                }
-            }
+            chip("Grid", selected: size == .post) { setSize(.post, via: "size") }
+                .accessibilityLabel("Grid size, 4 by 5")
+            chip("Story", selected: size == .story) { setSize(.story, via: "size") }
+                .accessibilityLabel("Story size, 9 by 16")
         }
     }
 
@@ -394,8 +402,26 @@ struct CatchShareSheet: View {
 
     @ViewBuilder
     private var tiles: some View {
-        tileButton(.instagram, "Story", ready: images[.story] != nil) {
-            show(.story, via: "destination")
+        // From the Photo page the photo itself is the story. If its story
+        // size failed to render, fall back to the card's story.
+        let photoStory = page == .photo && (images[.photoStory] != nil || !photoStoryTried)
+        tileButton(.instagram, "Story",
+                   ready: images[photoStory ? .photoStory : .story] != nil) {
+            if !photoStory { show(.post, via: "destination") }
+            setSize(.story, via: "destination")
+            if photoStory {
+                // No sticker, no backdrop: the image is the whole story.
+                analytics.destinationTapped("instagram_story", format: .photoStory)
+                guard let story = images[.photoStory] else { return }
+                if directStories, InstagramStories.share(background: story) {
+                    reportCompleted("instagram_story", format: .photoStory,
+                                    method: "instagram_handoff")
+                } else {
+                    presented = Presented(kind: .activity([story]),
+                                          destination: "instagram_story", format: .photoStory)
+                }
+                return
+            }
             analytics.destinationTapped("instagram_story", format: .story)
             if directStories, let sticker {
                 if InstagramStories.share(sticker: sticker, background: storyBackground) {
@@ -406,9 +432,9 @@ struct CatchShareSheet: View {
                                       destination: "instagram_story", format: .story)
             }
         }
-        tileButton(.instagram, "Post", ready: images[feedPage] != nil) {
-            let feed = feedPage
-            show(feed, via: "destination")
+        tileButton(.instagram, "Post", ready: images[page.shape(.post)] != nil) {
+            let feed = page.shape(.post)
+            setSize(.post, via: "destination")
             analytics.destinationTapped("instagram_post", format: feed)
             guard let post = images[feed] else { return }
             presented = Presented(kind: .activity([post]),
@@ -416,36 +442,36 @@ struct CatchShareSheet: View {
         }
         if MessageComposeSheet.isAvailable {
             tileButton(.messages, "Messages", ready: current != nil) {
-                analytics.destinationTapped("messages", format: page)
+                analytics.destinationTapped("messages", format: shape)
                 guard let current else { return }
                 presented = Presented(kind: .message(current),
-                                      destination: "messages", format: page)
+                                      destination: "messages", format: shape)
             }
         }
-        tileButton(.symbol(copiedPage == page ? "checkmark" : "doc.on.doc"),
-                   copiedPage == page ? "Copied" : "Copy", ready: current != nil) {
-            analytics.destinationTapped("copy", format: page)
+        tileButton(.symbol(copiedPage == shape ? "checkmark" : "doc.on.doc"),
+                   copiedPage == shape ? "Copied" : "Copy", ready: current != nil) {
+            analytics.destinationTapped("copy", format: shape)
             guard let current else { return }
             UIPasteboard.general.image = current
-            copiedPage = page
-            reportCompleted("copy", format: page, method: "copied")
-            let copied = page
+            copiedPage = shape
+            reportCompleted("copy", format: shape, method: "copied")
+            let copied = shape
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 if copiedPage == copied { copiedPage = nil }
             }
         }
-        tileButton(.symbol(savedPages.contains(page) ? "checkmark" : "square.and.arrow.down"),
-                   savedPages.contains(page) ? "Saved" : "Save", ready: current != nil) {
-            analytics.destinationTapped("save_photos", format: page)
-            guard let current, !savedPages.contains(page) else { return }
-            save(current, format: page)
+        tileButton(.symbol(savedPages.contains(shape) ? "checkmark" : "square.and.arrow.down"),
+                   savedPages.contains(shape) ? "Saved" : "Save", ready: current != nil) {
+            analytics.destinationTapped("save_photos", format: shape)
+            guard let current, !savedPages.contains(shape) else { return }
+            save(current, format: shape)
         }
         tileButton(.symbol("ellipsis"), "More", ready: current != nil) {
-            analytics.destinationTapped("more", format: page)
+            analytics.destinationTapped("more", format: shape)
             guard let current else { return }
             presented = Presented(kind: .activity([current, shareMessage]),
-                                  destination: "more", format: page)
+                                  destination: "more", format: shape)
         }
     }
 

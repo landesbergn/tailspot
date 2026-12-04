@@ -32,4 +32,10 @@ import Testing
         #expect(item["com.instagram.sharedSticker.backgroundTopColor"] as? String == "#0A0E1A")
         #expect(item["com.instagram.sharedSticker.backgroundBottomColor"] as? String == "#050810")
     }
+
+    @Test func pasteboardItemForAFinishedStoryIsTheBackgroundAlone() {
+        let item = InstagramStories.pasteboardItem(background: Data([2]))
+        #expect(item[InstagramStories.Key.background] as? Data == Data([2]))
+        #expect(item.count == 1)
+    }
 }
