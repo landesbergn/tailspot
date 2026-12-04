@@ -34,7 +34,7 @@ import {
  * circuit is open, that feed is asked anyway before the request fails (the
  * breaker refuses if the upstream said stop: see circuitBreaker.ts). In the
  * 2026-12-02 slow spell 77 of 101 503s went out with adsb.fi's circuit open
- * while adsb.fi was still answering most requests.
+ * while adsb.fi was answering about half of the requests it was sent.
  *
  * The client-side lesson still holds (a SILENT failover once hid backend
  * problems mid-session — see the 2026-06-21 cutover): every engagement is

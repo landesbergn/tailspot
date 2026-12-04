@@ -26,12 +26,15 @@ import {
  *     the cooldown doubled (capped at `maxCooldownMs`).
  *
  * LAST RESORT: an open circuit protects a feed from being hammered, but it
- * must not be what takes the product down. From 2026-12-02 to 12-04 both
- * feeds were slow, not dead: adsb.fi answered most requests in 0.3-4 s and
- * timed out on some, which opened its circuit 92 times for up to 10 minutes,
- * and re-api's 16 times. 77 of the 101 `/v1/aircraft` 503s in that spell were
- * sent while adsb.fi's circuit was open, 62 of them with BOTH circuits open
- * and neither feed even asked. `aircraftInBboxLastResort` is for that moment:
+ * must not be what takes the product down. From 2026-12-02 to 12-04 adsb.fi
+ * was degraded, not dead: 70% of live attempts were answered (about half in
+ * the worst hours) and the rest timed out, which opened its circuit 92 times
+ * for up to 10 minutes, and re-api's 16 times. 77 of the 101 `/v1/aircraft`
+ * 503s in that spell were sent while adsb.fi's circuit was open, 62 of them
+ * with BOTH circuits open and neither feed even asked. A replay of that spell
+ * through this code put the gain at about a quarter fewer 503s: most of them
+ * fell in minutes when both feeds really were failing.
+ * `aircraftInBboxLastResort` is for that moment:
  * it calls a feed whose circuit is open for failures or timeouts, and never
  * one that answered 429, 403 or 401.
  *

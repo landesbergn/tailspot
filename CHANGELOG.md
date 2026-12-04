@@ -10,9 +10,10 @@ Git history + PLAN.md §9 remain the authoritative record.
 - adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
 - [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
 - Hedging stops after 3,000 requests in a UTC day, to keep the re-api key's 7,200 a day for a real failover.
-- Fly logs for the whole spell (read 2026-12-04): every failure was a timeout, on both feeds. Of 101 `/v1/aircraft` 503s, 62 went out with both circuit breakers open and no feed asked, 15 with adsb.fi's open and re-api failing, 23 with both feeds timing out.
+- Investigated from the Fly logs and metrics on 2026-12-04. adsb.fi was degraded (29% of requests hit the 8 s timeout); our machine was healthy. The 503s came when the backup failed too: adsb.lol's status tracker has its API down 12-02 18:01 → 12-03 00:21 UTC. Of 101 `/v1/aircraft` 503s, 62 went out with both circuit breakers open and no feed asked, 15 with adsb.fi's open and re-api failing, 23 with both feeds timing out.
+- A replay of the logged requests through the real code: the hedge cuts responses over 5 s from 294 to 48 and leaves 503s unchanged; the last resort cuts 503s by about a quarter (95 → 72 with both). The minutes when both feeds are down are not fixed by either.
 - Same PR, second change: a feed that was only skipped for an open circuit is asked anyway before a request fails, unless it had answered 429, 403 or 401.
-- The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). 6 users saw the error pill on 12-02 and 3 on 12-03, against 0–2 on a normal day.
+- The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). About 6 users saw the error pill on 12-02, all `http_503`; the pills on 12-03 were phone-side network errors, not this.
 - Backend tests pass (790). Not merged, not deployed.
 
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
