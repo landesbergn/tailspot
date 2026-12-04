@@ -319,7 +319,100 @@ describe("CircuitBreakerProvider last resort", () => {
     const snap = await pair.aircraftInBbox(BBOX);
 
     expect(snap.provider).toBe("adsbfi");
-    expect([fi.calls, reapi.calls]).toEqual([4, 3]);
+    // Both feeds are asked at once, so the request waits one timeout, not two.
+    expect([fi.calls, reapi.calls]).toEqual([4, 4]);
+  });
+
+  /** An inner feed whose calls are settled by hand, in order. */
+  function manual(name: string) {
+    const pending: Array<{ ok: () => void; fail: (err: Error) => void }> = [];
+    const provider: PositionProvider = {
+      name,
+      aircraftInBbox: () =>
+        new Promise<ProviderSnapshot>((resolve, reject) => {
+          pending.push({
+            ok: () => resolve({ fetchedAt: 1, aircraft: [], provider: name }),
+            fail: reject,
+          });
+        }),
+    };
+    return { provider, pending };
+  }
+
+  async function openByTimeouts(breaker: CircuitBreakerProvider, feed: ReturnType<typeof manual>) {
+    for (let i = 0; i < 3; i++) {
+      const call = breaker.aircraftInBbox(BBOX);
+      feed.pending[i].fail(timeout());
+      await expect(call).rejects.toThrow();
+    }
+  }
+
+  it("allows one last-resort call at a time", async () => {
+    const feed = manual("adsbfi");
+    const breaker = new CircuitBreakerProvider(feed.provider, { now: () => 0 });
+    await openByTimeouts(breaker, feed);
+
+    const first = breaker.aircraftInBboxLastResort(BBOX);
+    await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+    expect(feed.pending).toHaveLength(4);
+
+    feed.pending[3].fail(timeout());
+    await expect(first).rejects.toThrow("request failed");
+    // The slot is free again.
+    const next = breaker.aircraftInBboxLastResort(BBOX);
+    feed.pending[4].ok();
+    expect((await next).provider).toBe("adsbfi");
+  });
+
+  it("does not reopen on one failure when a last resort closed the circuit under a trial", async () => {
+    let t = 0;
+    const opened: CircuitOpenEvent[] = [];
+    const feed = manual("adsbfi");
+    const breaker = new CircuitBreakerProvider(feed.provider, {
+      now: () => t,
+      onOpen: (e) => opened.push(e),
+    });
+    await openByTimeouts(breaker, feed);
+    t = 30_000;
+    const trial = breaker.aircraftInBbox(BBOX); // half-open, trial out
+    const lastResort = breaker.aircraftInBboxLastResort(BBOX);
+    feed.pending[4].ok();
+    await lastResort;
+    expect(breaker.currentState).toBe("closed");
+
+    feed.pending[3].fail(timeout());
+    await expect(trial).rejects.toThrow();
+
+    expect(breaker.currentState).toBe("closed");
+    expect(opened).toHaveLength(1);
+  });
+
+  it("a trial's success does not close a circuit a last resort just had rejected", async () => {
+    let t = 0;
+    const feed = manual("adsbfi");
+    const breaker = new CircuitBreakerProvider(feed.provider, { now: () => t });
+    await openByTimeouts(breaker, feed);
+    t = 30_000;
+    const trial = breaker.aircraftInBbox(BBOX);
+    const lastResort = breaker.aircraftInBboxLastResort(BBOX);
+    feed.pending[4].fail(http(429, 300));
+    await expect(lastResort).rejects.toThrow("HTTP 429");
+
+    feed.pending[3].ok();
+    await trial;
+
+    expect(breaker.currentState).toBe("open");
+    await expect(breaker.aircraftInBboxLastResort(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+  });
+
+  it("follows the ordinary trial rules once the cooldown has run out", async () => {
+    const inner = new ScriptedProvider("adsblolreapi", [http(429, 20), "ok"]);
+    const { breaker, advance } = harness(inner);
+    await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+    advance(20_000);
+
+    expect((await breaker.aircraftInBboxLastResort(BBOX)).provider).toBe("adsblolreapi");
+    expect(breaker.currentState).toBe("closed");
   });
 
   it("falls to the secondary's last resort, and names the real errors when that fails too", async () => {

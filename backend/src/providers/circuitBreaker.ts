@@ -103,6 +103,8 @@ export class CircuitBreakerProvider implements LastResortProvider {
   private lastError: unknown;
   /** True while the circuit is open because the upstream said stop (429/403/401). */
   private openedByRejection = false;
+  /** True while a last-resort call is out; at most one at a time. */
+  private lastResortInFlight = false;
 
   constructor(
     private readonly inner: PositionProvider,
@@ -140,11 +142,21 @@ export class CircuitBreakerProvider implements LastResortProvider {
     try {
       snapshot = await this.inner.aircraftInBbox(bbox);
     } catch (err) {
-      this.recordFailure(err, trial);
+      this.recordFailure(err, this.stillTrial(trial));
       throw err;
     }
-    this.recordSuccess(trial);
+    this.recordSuccess(this.stillTrial(trial));
     return snapshot;
+  }
+
+  /**
+   * A last-resort call can settle the circuit while the trial is out (close it
+   * on a success, reopen it on a 429). The trial's own result then counts as
+   * an ordinary one: it must not reopen a circuit on one failure, nor close
+   * one the upstream has just asked us to leave alone.
+   */
+  private stillTrial(trial: boolean): boolean {
+    return trial && this.state === "half-open";
   }
 
   /**
@@ -156,20 +168,31 @@ export class CircuitBreakerProvider implements LastResortProvider {
    * 4xx answers toward an IP ban and repeated 429s can revoke the re-api key.
    * A success closes the circuit. A failure leaves the cooldown as it was,
    * unless it is a rejection, which is recorded like any other.
+   *
+   * One at a time: while a last-resort call is out, others are refused. The
+   * open circuit still has to keep a failing feed from being asked on every
+   * request.
    */
   async aircraftInBboxLastResort(bbox: Bbox): Promise<ProviderSnapshot> {
-    if (this.state === "closed") return this.aircraftInBbox(bbox);
-    if (this.openedByRejection) {
-      const retryInMs = Math.max(0, this.openUntil - this.now());
+    // Closed, or the cooldown has run out: the ordinary rules apply.
+    if (this.state === "closed" || (this.state === "open" && this.now() >= this.openUntil)) {
+      return this.aircraftInBbox(bbox);
+    }
+    if (this.openedByRejection || this.lastResortInFlight) {
+      const retryInMs =
+        this.state === "open" ? Math.max(0, this.openUntil - this.now()) : undefined;
       throw new CircuitOpenError(this.name, retryInMs, this.lastError);
     }
     let snapshot: ProviderSnapshot;
+    this.lastResortInFlight = true;
     try {
       snapshot = await this.inner.aircraftInBbox(bbox);
     } catch (err) {
       if (isRejection(err)) this.recordFailure(err, false);
       else this.lastError = err;
       throw err;
+    } finally {
+      this.lastResortInFlight = false;
     }
     // An ordinary request may have closed the circuit while this one was out.
     this.recordSuccess((this.state as State) !== "closed");

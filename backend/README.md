@@ -132,9 +132,10 @@ Behind the route:
   doubles the cooldown. See `src/providers/circuitBreaker.ts`.
 - **Last resort** (2026-12-04) — an open circuit never fails a request by
   itself. When neither feed served and one was only skipped because its
-  circuit is open, that feed is asked anyway (primary first) before the
-  request 503s, and a success closes its circuit. A feed that answered 429,
-  403 or 401 is never asked this way. In the 2026-12-02 slow spell, 77 of the
+  circuit is open, that feed is asked anyway before the request 503s, and a
+  success closes its circuit. Two skipped feeds are asked at the same time
+  (the primary's answer is preferred), and each feed takes one such call at a
+  time. A feed that answered 429, 403 or 401 is never asked this way. In the 2026-12-02 slow spell, 77 of the
   101 `/v1/aircraft` 503s went out while adsb.fi's circuit was open (62 with
   both open and no feed asked), while adsb.fi was answering about half of the
   requests it was sent. Replayed against that spell, this removes about a

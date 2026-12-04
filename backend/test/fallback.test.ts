@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AdsbFiProvider } from "../src/providers/adsbfi.js";
 import { AirplanesLiveProvider } from "../src/providers/airplaneslive.js";
+import { CircuitOpenError } from "../src/providers/circuitBreaker.js";
 import { FallbackProvider } from "../src/providers/fallback.js";
 import { chainIncludesAdsbLol, selectProvider } from "../src/providers/index.js";
 import {
@@ -315,6 +316,71 @@ describe("FallbackProvider hedging a slow primary", () => {
       "secondary",
       "fallback:p timed out",
     ]);
+  });
+
+  it("reports recovery again after a hedged primary fails late, past an earlier recovery", async () => {
+    // Request A hedges and is served by the secondary; request B then gets a
+    // fast primary answer ("recovered"); A's primary fails afterwards. The
+    // next primary success must report recovery again, or the alerter stays
+    // engaged against a healthy feed.
+    const slowCall = deferred("p");
+    let calls = 0;
+    const primary: PositionProvider = {
+      name: "p",
+      aircraftInBbox: (bbox) =>
+        calls++ === 0 ? slowCall.provider.aircraftInBbox(bbox) : Promise.resolve(snapshot(111)),
+    };
+    const { fallback, events } = hedged(primary, stub("s", snapshot(222)).provider);
+
+    await fallback.aircraftInBbox(BBOX); // A: hedged, secondary serves
+    await fallback.aircraftInBbox(BBOX); // B: primary serves
+    slowCall.reject(new UpstreamError("p timed out"));
+    await tick(1);
+    await fallback.aircraftInBbox(BBOX); // C: primary serves
+
+    expect(events.slice(2)).toEqual(["recovered", "fallback:p timed out", "recovered"]);
+  });
+
+  it("does not let concurrent slow requests walk past the daily cap", async () => {
+    const capReached: number[] = [];
+    const slow: PositionProvider = { name: "p", aircraftInBbox: () => new Promise(() => {}) };
+    const secondary = stub("s", snapshot(222));
+    const fallback = new FallbackProvider(slow, secondary.provider, {
+      hedgeAfterMs: HEDGE_MS,
+      maxHedgesPerDay: 2,
+      onHedgeCapReached: (cap) => capReached.push(cap),
+    });
+
+    for (let i = 0; i < 5; i++) void fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 3);
+
+    expect(secondary.calls).toHaveLength(2);
+    expect(capReached).toEqual([2]);
+  });
+
+  it("does not count a hedge the secondary's open circuit never sent", async () => {
+    const slow: PositionProvider = { name: "p", aircraftInBbox: () => new Promise(() => {}) };
+    let open = true;
+    let sent = 0;
+    const secondary: PositionProvider = {
+      name: "s",
+      async aircraftInBbox() {
+        if (open) throw new CircuitOpenError("s", 1000, new Error("down"));
+        sent++;
+        return snapshot(222);
+      },
+    };
+    const fallback = new FallbackProvider(slow, secondary, {
+      hedgeAfterMs: HEDGE_MS,
+      maxHedgesPerDay: 1,
+    });
+
+    for (let i = 0; i < 3; i++) void fallback.aircraftInBbox(BBOX);
+    await tick(HEDGE_MS * 3);
+    open = false;
+
+    expect((await fallback.aircraftInBbox(BBOX)).fetchedAt).toBe(222);
+    expect(sent).toBe(1);
   });
 
   it("stops hedging at the daily cap, says so once, and starts again the next UTC day", async () => {

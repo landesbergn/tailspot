@@ -111,6 +111,8 @@ export class FallbackProvider implements PositionProvider {
   /** UTC day (days since the epoch) the hedge count below belongs to. */
   private hedgeDay = -1;
   private hedgesToday = 0;
+  /** UTC day `onHedgeCapReached` last fired for. */
+  private capReportedDay = -1;
 
   constructor(
     private readonly primary: PositionProvider,
@@ -123,7 +125,10 @@ export class FallbackProvider implements PositionProvider {
   async aircraftInBbox(bbox: Bbox): Promise<ProviderSnapshot> {
     const primary = call(this.primary, bbox);
     const hedgeAfterMs = this.hedgeDelayMs();
-    const first = await beforeDeadline(primary, hedgeAfterMs);
+    let first = await beforeDeadline(primary, hedgeAfterMs);
+    // The cap is checked again here: requests that were all waiting on a slow
+    // primary must not walk past it together.
+    if (first === undefined && !this.takeHedge()) first = await primary;
     if (first !== undefined) {
       if (first.ok) return this.servePrimary(first.snapshot);
       this.engage(first.error);
@@ -134,19 +139,26 @@ export class FallbackProvider implements PositionProvider {
 
     // The primary is slow. Ask the secondary too; the first good answer wins,
     // and a failure on one side waits for the other.
-    this.hedgesToday++;
     this.engage(new SlowPrimaryError(this.primary.name, this.secondary.name, hedgeAfterMs ?? 0));
     // The request usually returns before the slow primary settles. If it then
-    // fails, say why: "slow" alone hides a primary that is timing out.
+    // fails, say why: "slow" alone hides a primary that is timing out. It goes
+    // through engage(): another request may have recovered in the meantime,
+    // and this failure must be followed by its own "recovered".
     void primary.then((result) => {
       if (result.ok) return;
       try {
-        this.options.onFallback?.(result.error);
+        this.engage(result.error);
       } catch {
         /* nobody awaits this: a broken listener must not become an unhandled rejection */
       }
     });
     const secondary = call(this.secondary, bbox);
+    // A secondary skipped for an open circuit was never asked: hand the hedge back.
+    void secondary.then((result) => {
+      if (!result.ok && result.error instanceof CircuitOpenError && this.hedgesToday > 0) {
+        this.hedgesToday--;
+      }
+    });
     const winner = await Promise.race([
       primary.then((result) => ({ from: "primary" as const, result })),
       secondary.then((result) => ({ from: "secondary" as const, result })),
@@ -165,16 +177,33 @@ export class FallbackProvider implements PositionProvider {
 
   /**
    * Neither feed served. Before failing the request, ask any feed that was
-   * only skipped (its circuit is open), primary first.
+   * only skipped (its circuit is open). Both are asked at once, so this adds
+   * one feed timeout to the request at most; the primary's answer is preferred
+   * when both are good.
    */
   private async lastResortOrThrow(
     bbox: Bbox,
     primaryError: unknown,
     secondaryError: unknown,
   ): Promise<ProviderSnapshot> {
-    const primary = await lastResort(this.primary, bbox, primaryError);
+    const primaryCall = lastResort(this.primary, bbox, primaryError);
+    const secondaryCall = lastResort(this.secondary, bbox, secondaryError);
+    const winner = await Promise.race([
+      Promise.resolve(primaryCall).then((result) => ({ from: "primary" as const, result })),
+      Promise.resolve(secondaryCall).then((result) => ({ from: "secondary" as const, result })),
+    ]);
+    if (winner.from === "primary" && winner.result?.ok) {
+      return this.servePrimary(winner.result.snapshot);
+    }
+    if (winner.from === "secondary" && winner.result?.ok) {
+      // A primary that settled in the same tick still wins.
+      const primary = await Promise.race([Promise.resolve(primaryCall), Promise.resolve(null)]);
+      if (primary?.ok) return this.servePrimary(primary.snapshot);
+      return this.serveSecondary(winner.result.snapshot);
+    }
+    const primary = await primaryCall;
     if (primary?.ok) return this.servePrimary(primary.snapshot);
-    const secondary = await lastResort(this.secondary, bbox, secondaryError);
+    const secondary = await secondaryCall;
     if (secondary?.ok) return this.serveSecondary(secondary.snapshot);
     throw this.bothFailed(primary?.error ?? primaryError, secondary?.error ?? secondaryError);
   }
@@ -184,18 +213,30 @@ export class FallbackProvider implements PositionProvider {
     const { hedgeAfterMs, maxHedgesPerDay } = this.options;
     if (hedgeAfterMs === undefined || hedgeAfterMs <= 0) return undefined;
     if (maxHedgesPerDay === undefined) return hedgeAfterMs;
+    return this.hedgeCapReached(maxHedgesPerDay) ? undefined : hedgeAfterMs;
+  }
+
+  /** Count one hedge against today's cap. False when the cap is already spent. */
+  private takeHedge(): boolean {
+    const { maxHedgesPerDay } = this.options;
+    if (maxHedgesPerDay !== undefined && this.hedgeCapReached(maxHedgesPerDay)) return false;
+    this.hedgesToday++;
+    return true;
+  }
+
+  /** True when today's hedges are spent; reports that once per UTC day. */
+  private hedgeCapReached(cap: number): boolean {
     const day = Math.floor((this.options.now ?? Date.now)() / DAY_MS);
     if (day !== this.hedgeDay) {
       this.hedgeDay = day;
       this.hedgesToday = 0;
     }
-    if (this.hedgesToday < maxHedgesPerDay) return hedgeAfterMs;
-    // `hedgesToday` stops at the cap, so this fires once a day: bump past it.
-    if (this.hedgesToday === maxHedgesPerDay) {
-      this.hedgesToday++;
-      this.options.onHedgeCapReached?.(maxHedgesPerDay);
+    if (this.hedgesToday < cap) return false;
+    if (this.capReportedDay !== day) {
+      this.capReportedDay = day;
+      this.options.onHedgeCapReached?.(cap);
     }
-    return undefined;
+    return true;
   }
 
   // Listeners run outside any try block around a feed call, so a throwing
