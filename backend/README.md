@@ -139,7 +139,7 @@ Behind the route:
   101 `/v1/aircraft` 503s went out while adsb.fi's circuit was open (62 with
   both open and no feed asked), while adsb.fi was answering about half of the
   requests it was sent. Replayed against that spell, this removes about a
-  quarter of the 503s; the rest fell in minutes when both feeds were failing.
+  fifth of the 503s; the rest fell in minutes when both feeds were failing.
 - **Hedged failover** (2026-12-03) — when the primary feed has not answered
   within `FEED_HEDGE_AFTER_MS` (default 2 s), the fallback feed is asked as
   well and the first good answer is served. The primary request is not

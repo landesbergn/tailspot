@@ -32,7 +32,7 @@ import {
  * for up to 10 minutes, and re-api's 16 times. 77 of the 101 `/v1/aircraft`
  * 503s in that spell were sent while adsb.fi's circuit was open, 62 of them
  * with BOTH circuits open and neither feed even asked. A replay of that spell
- * through this code put the gain at about a quarter fewer 503s: most of them
+ * through this code put the gain at about a fifth fewer 503s: most of them
  * fell in minutes when both feeds really were failing.
  * `aircraftInBboxLastResort` is for that moment:
  * it calls a feed whose circuit is open for failures or timeouts, and never
