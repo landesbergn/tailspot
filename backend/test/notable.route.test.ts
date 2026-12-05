@@ -463,7 +463,10 @@ describe("rescore: notable planes (scoring v11, going forward only)", () => {
     expect((await rowOf(jetFirst)).points).toBe(75);
     expect((await rowOf(airliner)).points).toBe(50);
     for (const id of [jetPlain, jetFirst, airliner]) {
-      expect(await rowOf(id)).toMatchObject({ scoringVersion: CURRENT_SCORING_VERSION, notableKind: null });
+      expect(await rowOf(id)).toMatchObject({
+        scoringVersion: CURRENT_SCORING_VERSION,
+        notableKind: null,
+      });
     }
   });
 
@@ -475,7 +478,11 @@ describe("rescore: notable planes (scoring v11, going forward only)", () => {
       scoringVersion: CURRENT_SCORING_VERSION,
       notableKind: "celebrity",
     });
-    const plain = await insertCatch({ icao24: JET, points: 50, scoringVersion: CURRENT_SCORING_VERSION });
+    const plain = await insertCatch({
+      icao24: JET,
+      points: 50,
+      scoringVersion: CURRENT_SCORING_VERSION,
+    });
     const report = await rescoreCatches(db, { all: true });
     expect(report).toMatchObject({ scanned: 2, changed: 0, written: 0 });
     expect((await rowOf(frozen)).points).toBe(75);
