@@ -9,6 +9,17 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - Noah's call: the Sling 4 cleared the GA Common floor by one Bay Area airframe, but its ~350 US fleet says Uncommon. Pinned SLG4 to Uncommon in the generator overrides, the catalog and its Sets slot. Scoring version 12.
 
+## 2026-12-04 — Feed failover: hedge and last resort (PR open)
+
+- adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
+- [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
+- Hedging stops after 3,000 requests in a UTC day, to keep the re-api key's 7,200 a day for a real failover.
+- Investigated from the Fly logs and metrics on 2026-12-04. adsb.fi was degraded (29% of requests hit the 8 s timeout); our machine was healthy. The 503s came when the backup timed out too: re-api failed at least 20–27% of requests in the 18:00 and 20:00 UTC hours on 12-02 (adsb.lol's status tracker recorded re-api answering in 15.7 s at 18:01 UTC, though it never marked it down). Of 101 `/v1/aircraft` 503s, 62 went out with both circuit breakers open and no feed asked, 15 with adsb.fi's open and re-api failing, 23 with both feeds timing out.
+- A replay of the logged requests through the real code: the hedge cuts responses over 5 s from 294 to 48 and leaves 503s unchanged; the last resort cuts 503s by about a fifth (95 → 76 with both, rerun after the review fixes). The minutes when both feeds are down are not fixed by either.
+- Same PR, second change: a feed that was only skipped for an open circuit is asked anyway before a request fails, unless it had answered 429, 403 or 401.
+- The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). About 6 users saw the error pill on 12-02, all `http_503`; the pills on 12-03 were phone-side network errors, not this.
+- Backend tests pass (790). Not merged, not deployed.
+
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
 - Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.

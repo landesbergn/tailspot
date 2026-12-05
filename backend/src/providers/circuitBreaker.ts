@@ -1,4 +1,10 @@
-import { type Bbox, type PositionProvider, type ProviderSnapshot, UpstreamError } from "./types.js";
+import {
+  type Bbox,
+  type LastResortProvider,
+  type PositionProvider,
+  type ProviderSnapshot,
+  UpstreamError,
+} from "./types.js";
 
 /**
  * Circuit breaker around one position feed.
@@ -18,6 +24,19 @@ import { type Bbox, type PositionProvider, type ProviderSnapshot, UpstreamError 
  *   - HALF-OPEN: once the cooldown has passed, exactly one request is let
  *     through as a trial. Success closes the circuit; failure reopens it with
  *     the cooldown doubled (capped at `maxCooldownMs`).
+ *
+ * LAST RESORT: an open circuit protects a feed from being hammered, but it
+ * must not be what takes the product down. From 2026-12-02 to 12-04 adsb.fi
+ * was degraded, not dead: 70% of live attempts were answered (about half in
+ * the worst hours) and the rest timed out, which opened its circuit 92 times
+ * for up to 10 minutes, and re-api's 16 times. 77 of the 101 `/v1/aircraft`
+ * 503s in that spell were sent while adsb.fi's circuit was open, 62 of them
+ * with BOTH circuits open and neither feed even asked. A replay of that spell
+ * through this code put the gain at about a fifth fewer 503s: most of them
+ * fell in minutes when both feeds really were failing.
+ * `aircraftInBboxLastResort` is for that moment:
+ * it calls a feed whose circuit is open for failures or timeouts, and never
+ * one that answered 429, 403 or 401.
  *
  * The cooldown is the upstream's own Retry-After when it sent one, clamped to
  * [`minCooldownMs`, `maxCooldownMs`]: a day-long adsb.lol reset still gets
@@ -67,7 +86,7 @@ export class CircuitOpenError extends UpstreamError {
 
 type State = "closed" | "open" | "half-open";
 
-export class CircuitBreakerProvider implements PositionProvider {
+export class CircuitBreakerProvider implements LastResortProvider {
   readonly name: string;
   private readonly failureThreshold: number;
   private readonly baseCooldownMs: number;
@@ -82,6 +101,10 @@ export class CircuitBreakerProvider implements PositionProvider {
   /** Cooldown used for the most recent opening; doubles on a failed trial. */
   private lastCooldownMs = 0;
   private lastError: unknown;
+  /** True while the circuit is open because the upstream said stop (429/403/401). */
+  private openedByRejection = false;
+  /** True while a last-resort call is out; at most one at a time. */
+  private lastResortInFlight = false;
 
   constructor(
     private readonly inner: PositionProvider,
@@ -119,10 +142,60 @@ export class CircuitBreakerProvider implements PositionProvider {
     try {
       snapshot = await this.inner.aircraftInBbox(bbox);
     } catch (err) {
-      this.recordFailure(err, trial);
+      this.recordFailure(err, this.stillTrial(trial));
       throw err;
     }
-    this.recordSuccess(trial);
+    this.recordSuccess(this.stillTrial(trial));
+    return snapshot;
+  }
+
+  /**
+   * A last-resort call can settle the circuit while the trial is out (close it
+   * on a success, reopen it on a 429). The trial's own result then counts as
+   * an ordinary one: it must not reopen a circuit on one failure, nor close
+   * one the upstream has just asked us to leave alone.
+   */
+  private stillTrial(trial: boolean): boolean {
+    return trial && this.state === "half-open";
+  }
+
+  /**
+   * Call the feed even though its circuit is open. For the caller that has
+   * nothing else: the other feed failed too and the alternative is a 503.
+   *
+   * Refused (CircuitOpenError) while the circuit is open because the upstream
+   * answered 429, 403 or 401: that is the upstream saying stop, adsb.fi counts
+   * 4xx answers toward an IP ban and repeated 429s can revoke the re-api key.
+   * A success closes the circuit. A failure leaves the cooldown as it was,
+   * unless it is a rejection, which is recorded like any other.
+   *
+   * One at a time: while a last-resort call is out, others are refused. The
+   * open circuit still has to keep a failing feed from being asked on every
+   * request.
+   */
+  async aircraftInBboxLastResort(bbox: Bbox): Promise<ProviderSnapshot> {
+    // Closed, or the cooldown has run out: the ordinary rules apply.
+    if (this.state === "closed" || (this.state === "open" && this.now() >= this.openUntil)) {
+      return this.aircraftInBbox(bbox);
+    }
+    if (this.openedByRejection || this.lastResortInFlight) {
+      const retryInMs =
+        this.state === "open" ? Math.max(0, this.openUntil - this.now()) : undefined;
+      throw new CircuitOpenError(this.name, retryInMs, this.lastError);
+    }
+    let snapshot: ProviderSnapshot;
+    this.lastResortInFlight = true;
+    try {
+      snapshot = await this.inner.aircraftInBbox(bbox);
+    } catch (err) {
+      if (isRejection(err)) this.recordFailure(err, false);
+      else this.lastError = err;
+      throw err;
+    } finally {
+      this.lastResortInFlight = false;
+    }
+    // An ordinary request may have closed the circuit while this one was out.
+    this.recordSuccess((this.state as State) !== "closed");
     return snapshot;
   }
 
@@ -132,6 +205,7 @@ export class CircuitBreakerProvider implements PositionProvider {
       const openForMs = this.now() - this.openedAt;
       this.state = "closed";
       this.lastCooldownMs = 0;
+      this.openedByRejection = false;
       try {
         this.options.onClose?.({ provider: this.name, openForMs });
       } catch {
@@ -142,10 +216,7 @@ export class CircuitBreakerProvider implements PositionProvider {
 
   private recordFailure(err: unknown, trial: boolean): void {
     this.lastError = err;
-    const status = err instanceof UpstreamError ? err.status : undefined;
-    // 401 joins 429/403 for the keyed adsb.lol re-api: a bad or revoked key
-    // is a refusal to stop asking about, and it should page, not count down.
-    const rejected = status === 429 || status === 403 || status === 401;
+    const rejected = isRejection(err);
     this.consecutiveFailures++;
     if (!trial && !rejected && this.consecutiveFailures < this.failureThreshold) return;
 
@@ -163,6 +234,7 @@ export class CircuitBreakerProvider implements PositionProvider {
     // 10-minute Retry-After would otherwise re-probe after 30 s) and is not a
     // new opening worth announcing; it may only extend the current one.
     if (this.state === "open" && !trial) {
+      if (rejected) this.openedByRejection = true;
       if (now + cooldownMs > this.openUntil) {
         this.openUntil = now + cooldownMs;
         this.lastCooldownMs = cooldownMs;
@@ -171,6 +243,7 @@ export class CircuitBreakerProvider implements PositionProvider {
     }
     if (this.state === "closed") this.openedAt = now;
     this.state = "open";
+    this.openedByRejection = rejected;
     this.openUntil = now + cooldownMs;
     this.lastCooldownMs = cooldownMs;
     try {
@@ -179,6 +252,16 @@ export class CircuitBreakerProvider implements PositionProvider {
       /* a broken listener must not mask the upstream error */
     }
   }
+}
+
+/**
+ * True when the upstream itself said stop. 401 joins 429/403 for the keyed
+ * adsb.lol re-api: a bad or revoked key is a refusal to stop asking about,
+ * and it should page, not count down.
+ */
+function isRejection(err: unknown): boolean {
+  const status = err instanceof UpstreamError ? err.status : undefined;
+  return status === 429 || status === 403 || status === 401;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

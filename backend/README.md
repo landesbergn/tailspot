@@ -39,8 +39,9 @@ fixed canary bbox through the same tile cache the phones use:
 ```
 
 `checks.feed` is one of `ok`, `stale` (serving last-good inside the 60 s
-window), `fallback` (fresh data, but from adsb.lol because adsb.fi is
-down), `unavailable` (upstream failed, nothing to serve — phones get 503) or
+window), `fallback` (fresh data while adsb.fi is down or slow: usually from
+adsb.lol, sometimes a slow adsb.fi answer that still won its hedge; see
+`checks.feedProvider`), `unavailable` (upstream failed, nothing to serve — phones get 503) or
 `timeout`. `checks.feedSource` says how the feed verdict was reached:
 `organic` (a phone's recent successful fetch proved the feed, no request made)
 or `probe` (the canary tile was fetched); absent on a timeout. `checks.feedProvider`
@@ -129,6 +130,28 @@ Behind the route:
   feed is not called and the fallback is used immediately, instead of every
   poll waiting out an 8 s timeout. One trial request closes it; a failed trial
   doubles the cooldown. See `src/providers/circuitBreaker.ts`.
+- **Last resort** (2026-12-04) — an open circuit never fails a request by
+  itself. When neither feed served and one was only skipped because its
+  circuit is open, that feed is asked anyway before the request 503s, and a
+  success closes its circuit. Two skipped feeds are asked at the same time
+  (the primary's answer is preferred), and each feed takes one such call at a
+  time. A feed that answered 429, 403 or 401 is never asked this way. In the 2026-12-02 slow spell, 77 of the
+  101 `/v1/aircraft` 503s went out while adsb.fi's circuit was open (62 with
+  both open and no feed asked), while adsb.fi was answering about half of the
+  requests it was sent. Replayed against that spell, this removes about a
+  fifth of the 503s; the rest fell in minutes when both feeds were failing.
+- **Hedged failover** (2026-12-03) — when the primary feed has not answered
+  within `FEED_HEDGE_AFTER_MS` (default 2 s), the fallback feed is asked as
+  well and the first good answer is served. The primary request is not
+  cancelled, so a slow-but-good answer still counts when the fallback fails. A
+  primary that fails outright goes to the fallback at once, as before. Each
+  hedged request spends one fallback request (re-api: 7,200 a day), so hedging
+  stops after 3,000 in a UTC day (`DEFAULT_MAX_HEDGES_PER_DAY`, one warning in
+  the log) and a slow primary is then waited for until 00:00 UTC. A hedge is
+  reported like any other fallback, so a primary that stays slow raises the
+  "fallback sustained" alert, but it is not logged per request: the
+  `position feed fetched` line shows which feed served and how long it took.
+  See `src/providers/fallback.ts`.
 
 Every JSON response over 1 KB is gzipped when the client sends
 `Accept-Encoding: gzip` (URLSession always does). The aircraft list shrinks
@@ -540,6 +563,7 @@ stub session.
 | `STALE_MAX_SECONDS` | `60` | Max age of a last-good snapshot served on upstream failure. |
 | `CACHE_TILE_SIZE_DEG` | `0.25` | Grid size for bbox→tile quantization. |
 | `UPSTREAM_RPS` | `0.8` | Position-feed requests per second this process may send (adsb.fi allows 1/s per IP). Per machine: two running machines share the egress IP. |
+| `FEED_HEDGE_AFTER_MS` | `2000` | In the default feed pair: how long the primary may stay silent before the fallback is asked too. `0` turns hedging off; anything but a whole number from 0 to 8000 fails the boot. Read once at startup. |
 | `SITE_PROBE_URLS` | tailspot.app home + AASA file | Comma-separated URLs the API probes every 60 s for the website-down alert. `off` disables. |
 | `DATABASE_URL` | — | Postgres connection string. Required for `/v1/metadata` and the ingest jobs; read lazily (the position-only endpoints don't need it). |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
@@ -940,7 +964,7 @@ What pages Noah, and why each exists (all verified firing or configured
 |---|---|---|---|
 | **Product is down** | Sentry uptime monitor 8072647 on `GET /readyz`, 60 s, 3 fails → issue → email | Process dead, DB unreachable, **position feed unable to serve planes** (both upstreams failing past the cache window) | The one monitor the free plan allows, so `/readyz` folds every dependency into one URL. |
 | **Feed outage (in-process)** | `SustainedFallbackAlerter` → Sentry message `Position feed DOWN: both providers failing for ~N min` (level fatal, fingerprint `position-feed-outage`) | Both feeds failing on real traffic for 5+ min; one message per hour | Driven by `FallbackProvider.onBothFailed`; clears when either feed serves. |
-| **Feed degraded** | Same alerter → `Position feed fallback sustained for ~N min` (level error, fingerprint `position-feed-fallback`) | the primary (adsb.fi) down, adsb.lol carrying the product — minutes, not hours, on its 500/day quota | Informational; users still get planes. |
+| **Feed degraded** | Same alerter → `Position feed fallback sustained for ~N min` (level error, fingerprint `position-feed-fallback`) | the primary (adsb.fi) down or slow, adsb.lol carrying the product — minutes, not hours, on its 500/day quota | Informational; users still get planes. |
 | **Feed rejecting us** | Circuit breaker → Sentry message `Position feed <feed> is rejecting our requests: …` (level error, fingerprint `position-feed-rejected` + feed) | A 429 or 403 from adsb.fi or adsb.lol; at most one per feed per hour | adsb.fi counts 4xx answers toward an IP ban, so the first one matters. The message carries the rate-limit headers. |
 | **Feed budget saturated** | Upstream budget → `Position feed request budget saturated for ~N min` (level error, fingerprint `position-feed-budget`) | More active tiles than 0.8 requests/s can refresh, for 5+ min; users get planes up to 30 s old, and cold tiles may 503 | The capacity signal: time to raise `UPSTREAM_RPS` (if adsb.fi allows), widen tiles, or add a feed. |
 | **API 5xx rate** | `ErrorRateAlerter` (onResponse hook) → `API 5xx rate N% (x of y) over 5 min: <routes>` (level error, fingerprint `api-5xx-rate`) | 10+ 5xx answers that are also 5%+ of traffic in 5 min, any route except `/readyz` and `/healthz`; at most hourly | Covers deliberate 503 replies, which Sentry's error handler never sees. |
