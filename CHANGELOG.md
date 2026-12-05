@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-04 — Feed failover: hedge and last resort (PR open)
+## 2026-12-05 — Feed failover: hedge and last resort (API v68)
 
 - adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
 - [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
@@ -14,7 +14,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - A replay of the logged requests through the real code: the hedge cuts responses over 5 s from 294 to 48 and leaves 503s unchanged; the last resort cuts 503s by about a fifth (95 → 76 with both, rerun after the review fixes). The minutes when both feeds are down are not fixed by either.
 - Same PR, second change: a feed that was only skipped for an open circuit is asked anyway before a request fails, unless it had answered 429, 403 or 401.
 - The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). About 6 users saw the error pill on 12-02, all `http_503`; the pills on 12-03 were phone-side network errors, not this.
-- Backend tests pass (790). Not merged, not deployed.
+- Code review found 7 issues (a stuck alerter, sequential last-resort calls, no limit on them, and four smaller ones), all fixed before merge. Backend tests pass (797).
+- Merged 2026-12-05 (feb493d) and deployed as API v68. `/healthz` and `/readyz` were green after the deploy. No real slow spell has tested it yet.
 
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
