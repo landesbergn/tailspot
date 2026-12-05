@@ -969,6 +969,10 @@ RARITY_OVERRIDES = {
     # Military category does not automatically imply an epic encounter. The
     # Coast Guard Dolphin keeps its established, catchable-economy tier.
     "AS65": "uncommon",
+    # Sling 4: Bay Area catches (11 airframes, 2026-11-01 snapshot) cleared the
+    # GA Common floor by one, but the US fleet is ~350, Uncommon by fleet
+    # size. Noah's call 2026-12-05.
+    "SLG4": "uncommon",
     # ── legendary — icons / extinct / sole-example / no civil signal ──
     # (grounded in 2025-26 fleet data — see docs/archive/plans/2026-06-29-002 plan §R1)
     "B2":   "legendary",  # B-2 Spirit (no ADS-B — aspirational)

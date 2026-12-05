@@ -5,6 +5,10 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-05 — Sling 4 → Uncommon (branch `claude/sling4-uncommon`)
+
+- Noah's call: the Sling 4 cleared the GA Common floor by one Bay Area airframe, but its ~350 US fleet says Uncommon. Pinned SLG4 to Uncommon in the generator overrides, the catalog and its Sets slot. Scoring version 12.
+
 ## 2026-12-05 — Feed failover: hedge and last resort (API v68)
 
 - adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.

@@ -205,7 +205,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
       notableName: "Test Person",
     });
     expect(row.scoringVersion).toBe(CURRENT_SCORING_VERSION);
-    expect(CURRENT_SCORING_VERSION).toBe(11);
+    expect(CURRENT_SCORING_VERSION).toBe(12);
   });
 
   it("POST: WITHOUT the claim a notable airframe is an ordinary catch (older app versions)", async () => {
@@ -367,7 +367,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
     expect(await store.scoreCatch(JET, { notable: true })).toMatchObject({
       points: 75, // 50 + notable 25, no first-of-type
       notable: true,
-      scoringVersion: 11,
+      scoringVersion: CURRENT_SCORING_VERSION,
     });
   });
 });
@@ -463,19 +463,26 @@ describe("rescore: notable planes (scoring v11, going forward only)", () => {
     expect((await rowOf(jetFirst)).points).toBe(75);
     expect((await rowOf(airliner)).points).toBe(50);
     for (const id of [jetPlain, jetFirst, airliner]) {
-      expect(await rowOf(id)).toMatchObject({ scoringVersion: 11, notableKind: null });
+      expect(await rowOf(id)).toMatchObject({
+        scoringVersion: CURRENT_SCORING_VERSION,
+        notableKind: null,
+      });
     }
   });
 
   it("a row frozen as notable keeps its bonus, next to an unfrozen row of the same airframe", async () => {
-    // Both v11 already; a forced full pass must leave both where they are.
+    // Both already current; a forced full pass must leave both where they are.
     const frozen = await insertCatch({
       icao24: JET,
       points: 75,
-      scoringVersion: 11,
+      scoringVersion: CURRENT_SCORING_VERSION,
       notableKind: "celebrity",
     });
-    const plain = await insertCatch({ icao24: JET, points: 50, scoringVersion: 11 });
+    const plain = await insertCatch({
+      icao24: JET,
+      points: 50,
+      scoringVersion: CURRENT_SCORING_VERSION,
+    });
     const report = await rescoreCatches(db, { all: true });
     expect(report).toMatchObject({ scanned: 2, changed: 0, written: 0 });
     expect((await rowOf(frozen)).points).toBe(75);
