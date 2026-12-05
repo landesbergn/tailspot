@@ -5,6 +5,10 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-05 — Sling 4 → Uncommon (branch `claude/sling4-uncommon`)
+
+- Noah's call: the Sling 4 cleared the GA Common floor by one Bay Area airframe, but its ~350 US fleet says Uncommon. Pinned SLG4 to Uncommon in the generator overrides, the catalog and its Sets slot. Scoring version 12.
+
 ## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
 
 - Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.
