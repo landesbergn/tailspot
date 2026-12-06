@@ -32,6 +32,9 @@
 //                         what it did. Airframe attributes, not user PII; the
 //                         only location is the coarse reverse-geocoded
 //                         place_name (no precise coordinates).
+//                         A notable plane adds notable_kind, notable_name
+//                         (when the server names it), notable_claimed and
+//                         notable_confirmed.
 //    - catch_deleted    — fires once per delete action (a HangarRow may
 //                         group N icao rows; `count` records how many).
 //
