@@ -93,8 +93,10 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       notable (1.2.7+ sends `notableClaim`). Past catches and older app
  *       versions never earn it, so NO rescore is needed and none moves any
  *       points. Apply migration 0014 BEFORE deploying this server.
+ *  12 — Sling 4 (2026-12-05, Noah's call): SLG4 common → uncommon. Reload
+ *       `typecodes` (`ingest:doc8643`) BEFORE deploying, then rescore.
  */
-export const CURRENT_SCORING_VERSION = 11;
+export const CURRENT_SCORING_VERSION = 12;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {

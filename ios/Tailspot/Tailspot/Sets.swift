@@ -1673,7 +1673,7 @@ nonisolated enum CardSets {
                   modelTokens: ["rainbow skyreach bushcat", "bushcat"],
                   summary: "Two-seat light sport aircraft built for short-field and backcountry flying.",
                   representativeTypecode: "BUSH"),
-            .init(id: "fsc-sling4", canonicalName: "Sling 4", rarity: .common,
+            .init(id: "fsc-sling4", canonicalName: "Sling 4", rarity: .uncommon,
                   modelTokens: ["sling 4"], summary: "Four-seat South African sport tourer.",
                   representativeTypecode: "SLG4",
                   excludedTypecodes: ["SLH4"]),
