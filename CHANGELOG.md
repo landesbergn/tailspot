@@ -5,9 +5,10 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-05 — Sling 4 → Uncommon (branch `claude/sling4-uncommon`)
+## 2026-12-05 — Sling 4 → Uncommon ([PR #460](https://github.com/landesbergn/tailspot/pull/460), API v69)
 
 - Noah's call: the Sling 4 cleared the GA Common floor by one Bay Area airframe, but its ~350 US fleet says Uncommon. Pinned SLG4 to Uncommon in the generator overrides, the catalog and its Sets slot. Scoring version 12.
+- Deployed and rescored 2026-12-05: 62 catches changed, +444 points (28 Sling 4s +310; 34 previously unresolved catches +134).
 
 ## 2026-12-05 — Feed failover: hedge and last resort (API v68)
 
