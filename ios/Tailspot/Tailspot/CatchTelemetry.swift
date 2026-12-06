@@ -32,6 +32,9 @@
 //                         what it did. Airframe attributes, not user PII; the
 //                         only location is the coarse reverse-geocoded
 //                         place_name (no precise coordinates).
+//                         A notable plane adds notable_kind, notable_name
+//                         (when the server names it), notable_claimed and
+//                         notable_confirmed.
 //    - catch_deleted    — fires once per delete action (a HangarRow may
 //                         group N icao rows; `count` records how many).
 //
@@ -389,6 +392,7 @@ nonisolated enum CatchTelemetry {
         guessCorrect: Bool? = nil,
         catchUuid: String? = nil,
         notableKind: String? = nil,
+        notableName: String? = nil,
         notableClaimed: Bool = false,
         notableConfirmed: Bool? = nil,
         originIcao: String? = nil,
@@ -408,6 +412,10 @@ nonisolated enum CatchTelemetry {
         addNonBlank("origin_icao", originIcao, to: &props)
         addNonBlank("dest_icao", destIcao, to: &props)
         addNonBlank("notable_kind", notableKind, to: &props)
+        // Who or what the plane is ("Kylie Jenner", "United States Coast
+        // Guard"), when the server names it. The Notable planes dashboard
+        // reads this for its "notable_for" column.
+        addNonBlank("notable_name", notableName, to: &props)
         if notableClaimed { props["notable_claimed"] = .bool(true) }
         if let notableConfirmed, notableClaimed {
             props["notable_confirmed"] = .bool(notableConfirmed)
@@ -663,6 +671,7 @@ nonisolated enum CatchTelemetry {
                 ? (response.guessCorrect ?? row.guessCorrect) : nil,
             catchUuid: row.serverUuid,
             notableKind: response.notable.plane?.kind,
+            notableName: response.notable.plane?.name,
             notableClaimed: notableClaimed,
             notableConfirmed: response.notable == .unknown ? nil : response.notable.plane != nil,
             originIcao: row.originIcao,
