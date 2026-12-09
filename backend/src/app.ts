@@ -391,6 +391,27 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           );
         },
       },
+      {
+        now: options.rateLimitNow,
+        // Our own budget, not the upstream, kept a request from the backup
+        // feed. At most once per clock hour per kind (QuotaProvider). Pacing
+        // is the budget working, so it is a warning; a spent hour or day means
+        // the backup is dark until the window ends.
+        onLimited: ({ provider: feed, reason, usedThisHour, usedToday, limits }) => {
+          const usage = `hour ${usedThisHour}/${limits.perHour}, day ${usedToday}/${limits.perDay}`;
+          const what =
+            reason === "pace"
+              ? `Backup feed ${feed} is being paced by our request budget`
+              : `Backup feed ${feed} is dark: our request budget for the ${reason} is spent`;
+          app.log.warn({ provider: feed, reason, usedThisHour, usedToday, limits }, what);
+          reportToSentry(
+            app.log,
+            `${what} (${usage}). If adsb.lol has raised the key's limits, raise REAPI_LIMITS.`,
+            reason === "pace" ? "warning" : "error",
+            ["backup-feed-budget", feed, reason],
+          );
+        },
+      },
     );
 
   // Cache TTL / staleness from env, overridable per-build (tests pass explicit

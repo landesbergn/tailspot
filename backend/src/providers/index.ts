@@ -2,6 +2,7 @@ import { AdsbFiProvider } from "./adsbfi.js";
 import { AdsbLolProvider } from "./adsblol.js";
 import { AdsbLolReApiProvider } from "./adsblolReapi.js";
 import { AirplanesLiveProvider } from "./airplaneslive.js";
+import { type BackupQuotaOptions, QuotaProvider } from "./backupQuota.js";
 import { type CircuitBreakerOptions, CircuitBreakerProvider } from "./circuitBreaker.js";
 import { FallbackProvider, type FallbackProviderOptions } from "./fallback.js";
 import type { PositionProvider } from "./types.js";
@@ -13,6 +14,7 @@ export { AirplanesLiveProvider } from "./airplaneslive.js";
 export { AdsbFiProvider } from "./adsbfi.js";
 export { FallbackProvider, SlowPrimaryError } from "./fallback.js";
 export { CircuitBreakerProvider, CircuitOpenError } from "./circuitBreaker.js";
+export { QuotaExceededError, QuotaProvider, REAPI_LIMITS } from "./backupQuota.js";
 export { UpstreamBudget } from "./upstreamBudget.js";
 export { countryForIcao24 } from "./icaoCountry.js";
 export {
@@ -61,6 +63,10 @@ export function chainIncludesAdsbLol(providerName: string): boolean {
  * and the first good answer is served (fallback.ts), at most
  * DEFAULT_MAX_HEDGES_PER_DAY times a UTC day.
  *
+ * The keyed re-api also sits behind a QuotaProvider (`quotaOptions`), which
+ * keeps every request sent to it, hedges included, under the key's hourly and
+ * daily limits (backupQuota.ts).
+ *
  * Any other value (e.g. the long-removed "opensky") throws at startup rather
  * than silently degrading to the fallback pair — a misconfigured deploy should
  * fail loudly, not quietly change providers.
@@ -69,6 +75,7 @@ export function selectProvider(
   env: NodeJS.ProcessEnv = process.env,
   fallbackOptions: FallbackProviderOptions = {},
   breakerOptions: CircuitBreakerOptions = {},
+  quotaOptions: BackupQuotaOptions = {},
 ): PositionProvider {
   const choice = (env.POSITION_PROVIDER ?? "").toLowerCase();
   const reApiKey = env.ADSBLOL_REAPI_KEY?.trim() || undefined;
@@ -87,10 +94,16 @@ export function selectProvider(
     case "":
       return new FallbackProvider(
         new CircuitBreakerProvider(new AdsbFiProvider(), breakerOptions),
-        new CircuitBreakerProvider(
-          reApiKey ? new AdsbLolReApiProvider({ apiKey: reApiKey }) : new AdsbLolProvider(),
-          breakerOptions,
-        ),
+        reApiKey
+          ? // Outside the breaker, so a request the breaker skips is not counted.
+            new QuotaProvider(
+              new CircuitBreakerProvider(
+                new AdsbLolReApiProvider({ apiKey: reApiKey }),
+                breakerOptions,
+              ),
+              quotaOptions,
+            )
+          : new CircuitBreakerProvider(new AdsbLolProvider(), breakerOptions),
         {
           ...fallbackOptions,
           hedgeAfterMs: fallbackOptions.hedgeAfterMs ?? hedgeAfterMsFrom(env),
@@ -109,10 +122,11 @@ export const DEFAULT_FEED_HEDGE_AFTER_MS = 2000;
 
 /**
  * Hedged requests per UTC day. Each one is a request at the backup feed, and
- * the keyed re-api allows 7,200 a day: this leaves more than half of that for
- * a real failover, when the backup is the only feed.
+ * the keyed re-api allows 1,000 a day (REAPI_LIMITS): this leaves four fifths
+ * of that for a real failover, when the backup is the only feed. It was 3,000
+ * until 2026-12-09, from a daily limit of 7,200 that turned out to be wrong.
  */
-export const DEFAULT_MAX_HEDGES_PER_DAY = 3000;
+export const DEFAULT_MAX_HEDGES_PER_DAY = 200;
 
 /** A hedge later than the feeds' own 8 s timeout would never fire. */
 const MAX_FEED_HEDGE_AFTER_MS = 8000;

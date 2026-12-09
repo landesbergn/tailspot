@@ -1,3 +1,4 @@
+import { QuotaExceededError } from "./backupQuota.js";
 import { CircuitOpenError } from "./circuitBreaker.js";
 import {
   type Bbox,
@@ -53,7 +54,7 @@ export interface FallbackProviderOptions {
   /**
    * Most hedged requests per UTC day; past it a slow primary is simply waited
    * for, as if hedging were off. Hedging is an optimisation that spends the
-   * backup feed's quota (the keyed adsb.lol re-api allows 7,200 requests a day
+   * backup feed's quota (the keyed adsb.lol re-api allows 1,000 requests a day
    * and repeated 429s can revoke the key), so it must leave room for a real
    * failover. Undefined means no cap.
    */
@@ -153,11 +154,10 @@ export class FallbackProvider implements PositionProvider {
       }
     });
     const secondary = call(this.secondary, bbox);
-    // A secondary skipped for an open circuit was never asked: hand the hedge back.
+    // A secondary skipped for an open circuit or by its own request budget
+    // was never asked: hand the hedge back.
     void secondary.then((result) => {
-      if (!result.ok && result.error instanceof CircuitOpenError && this.hedgesToday > 0) {
-        this.hedgesToday--;
-      }
+      if (!result.ok && wasNotAsked(result.error) && this.hedgesToday > 0) this.hedgesToday--;
     });
     const winner = await Promise.race([
       primary.then((result) => ({ from: "primary" as const, result })),
@@ -299,6 +299,11 @@ function lastResort(
   const breaker = provider as Partial<LastResortProvider>;
   if (typeof breaker.aircraftInBboxLastResort !== "function") return undefined;
   return settled(() => (breaker as LastResortProvider).aircraftInBboxLastResort(bbox));
+}
+
+/** True when the feed was skipped, not called. */
+function wasNotAsked(error: unknown): boolean {
+  return error instanceof CircuitOpenError || error instanceof QuotaExceededError;
 }
 
 function settled(start: () => Promise<ProviderSnapshot>): Promise<Settled> {

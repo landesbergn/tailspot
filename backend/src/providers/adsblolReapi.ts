@@ -20,8 +20,10 @@ import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
  *
  * Why it exists: the public api.adsb.lol caps a client at 500 requests a DAY
  * (2026-10-20 incident), so adsb.lol could only be a thin fallback. The key's
- * limits are on the private request page, not in the API; read the
- * x-ratelimit headers from the Fly machine before promoting this to primary.
+ * limits are on adsb.lol's portal, not in the API (a 429 carries only
+ * Retry-After): 300 an hour and 1,000 a day as of 2026-12-09. They live in
+ * REAPI_LIMITS (backupQuota.ts), which keeps every request under them, and
+ * they are far too small for a primary.
  * Route lookups (AdsbLolRouteService) still go to the public api.adsb.lol.
  */
 

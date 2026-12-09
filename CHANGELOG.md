@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-09 — Backup feed budget (PR_LINK)
+
+- 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
+- Cause: the re-api key allows 300 requests a clock hour and 1,000 a day (adsb.lol's portal, Noah's screenshot 2026-12-09), not the 7,200 a day we had been told. Nothing counted requests to the backup, and the hedge cap (3,000 a day) was above the real daily limit.
+- Fix: `QuotaProvider` (`backend/src/providers/backupQuota.ts`) counts every request sent to re-api and keeps them under both limits. The hour is spent evenly: when the backup is ahead of pace, a tile it answered less than 30 s ago is served from cache, and a tile with nothing that recent is always asked for.
+- The limits are constants in code (`REAPI_LIMITS`), Noah's call over env values. Sentry reports when our budget, not adsb.lol, is what holds the backup back, so a raised limit upstream does not go unnoticed.
+- Hedge cap cut from 3,000 to 200 a day. The circuit breaker now waits out the whole Retry-After of a 429, 403 or 401, up to an hour; on 12-08 its 10-minute ceiling drew a second 429.
+- Replay of the logged 12-08 requests through the real code, with the dark 16 minutes filled in at the rate of the 16 before: 297 requests sent in the 21:00 hour, none refused by the hard limit, and no refused refresh had a cache older than 30 s.
+- Still true: 1,000 a day is about 3.3 hours of backup at the hourly maximum, and about three tiles watched all hour is what 300 an hour can cover. A longer or wider outage still ends in 503s. Not checked: how many users saw the error pill on 12-08.
+- Backend tests pass (819). Not deployed.
+
 ## 2026-12-05 — Notable planes dashboard names the plane ([PR #463](https://github.com/landesbergn/tailspot/pull/463))
 
 - The PostHog "Notable planes" dashboard (id 2397047) has a `notable_for` column on both tables: who or what the plane is (Kylie Jenner, United States Coast Guard).
