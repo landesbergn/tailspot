@@ -22,7 +22,7 @@ import {
  * (https://next.adsb.lol/portal, read 2026-12-09). IF ADSB.LOL CHANGES THEM,
  * CHANGE THEM HERE: too low only makes positions refresh a little slower
  * while the backup carries (and `onLimited` says so), too high is caught by
- * the upstream's own 429, which this class takes as "the window is spent".
+ * the upstream's own 429, after which nothing is sent until the time it names.
  *
  * HOW: two windows on the upstream's own boundaries, the clock hour and the
  * UTC day.
@@ -122,7 +122,7 @@ export class QuotaExceededError extends UpstreamError {
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-/** A Retry-After this far past the end of the hour is the daily reset. */
+/** A wait that ends this far past the clock hour is named as the daily limit. */
 const HOUR_RESET_SLACK_MS = 60_000;
 
 export class QuotaProvider implements LastResortProvider {
@@ -138,13 +138,12 @@ export class QuotaProvider implements LastResortProvider {
   private usedToday = 0;
   /** Requests this day had used when the current hour began. */
   private usedTodayBeforeHour = 0;
-  /** The upstream answered 429 for this hour / this day: the window is spent. */
-  private hourSpentByUpstream = false;
-  private daySpentByUpstream = false;
+  /** The upstream answered 429: unix ms until which it asked not to be called. */
+  private upstreamBlockedUntil = 0;
   /** Refusal kinds already reported this hour. */
   private reported = new Set<QuotaRefusal>();
-  /** When each tile was last sent to the feed (unix ms), for pacing. */
-  private readonly lastSentAt = new Map<string, number>();
+  /** When the feed last answered each tile (unix ms), for pacing. */
+  private readonly lastAnsweredAt = new Map<string, number>();
 
   constructor(
     private readonly inner: PositionProvider,
@@ -186,7 +185,7 @@ export class QuotaProvider implements LastResortProvider {
     if (refusal) {
       // A window the upstream closed is its limit at work, not ours, and the
       // 429 that closed it has already been reported.
-      if (!this.hourSpentByUpstream && !this.daySpentByUpstream) this.report(refusal);
+      if (now >= this.upstreamBlockedUntil) this.report(refusal);
       throw new QuotaExceededError(
         this.name,
         refusal,
@@ -199,22 +198,20 @@ export class QuotaProvider implements LastResortProvider {
     const day = this.day;
     this.usedThisHour++;
     this.usedToday++;
-    const sentBefore = this.lastSentAt.get(tile);
-    this.lastSentAt.set(tile, now);
     try {
-      return await send();
+      const snapshot = await send();
+      // Only an answer makes the tile recent: after a failed request the
+      // cache has nothing new, and pacing must not hold the next one back.
+      this.lastAnsweredAt.set(tile, this.now());
+      return snapshot;
     } catch (err) {
       if (err instanceof CircuitOpenError) {
         // Skipped by the breaker: nothing was sent. Hand the request back,
         // unless its window has ended since.
         if (this.hour === hour && this.usedThisHour > 0) this.usedThisHour--;
         if (this.day === day && this.usedToday > 0) this.usedToday--;
-        if (this.lastSentAt.get(tile) === now) {
-          if (sentBefore === undefined) this.lastSentAt.delete(tile);
-          else this.lastSentAt.set(tile, sentBefore);
-        }
       } else if (err instanceof UpstreamError && err.status === 429) {
-        this.spentByUpstream(err.retryAfterSeconds);
+        this.blockedByUpstream(err.retryAfterSeconds);
       }
       throw err;
     }
@@ -226,25 +223,31 @@ export class QuotaProvider implements LastResortProvider {
     if (day !== this.day) {
       this.day = day;
       this.usedToday = 0;
-      this.daySpentByUpstream = false;
     }
     const hour = Math.floor(now / HOUR_MS);
     if (hour !== this.hour) {
       this.hour = hour;
       this.usedThisHour = 0;
       this.usedTodayBeforeHour = this.usedToday;
-      this.hourSpentByUpstream = false;
       this.reported.clear();
       // Once an hour is often enough to forget tiles nobody is watching.
       const recent = now - this.limits.pacedRefreshMs;
-      for (const [tile, at] of this.lastSentAt) if (at < recent) this.lastSentAt.delete(tile);
+      for (const [tile, at] of this.lastAnsweredAt) {
+        if (at < recent) this.lastAnsweredAt.delete(tile);
+      }
     }
   }
 
   private refusal(now: number, tile: string): QuotaRefusal | undefined {
     const { perHour, perDay, hourBurst } = this.limits;
-    if (this.daySpentByUpstream || this.usedToday >= perDay) return "day";
-    if (this.hourSpentByUpstream || this.usedThisHour >= perHour) return "hour";
+    if (now < this.upstreamBlockedUntil) {
+      // Its wait runs past this clock hour only when the daily limit is spent.
+      return this.upstreamBlockedUntil > (this.hour + 1) * HOUR_MS + HOUR_RESET_SLACK_MS
+        ? "day"
+        : "hour";
+    }
+    if (this.usedToday >= perDay) return "day";
+    if (this.usedThisHour >= perHour) return "hour";
     // What this hour may use: its own limit, or what the day had left when it began.
     const hourLimit = Math.min(perHour, perDay - this.usedTodayBeforeHour);
     const burst = Math.min(hourBurst, hourLimit);
@@ -252,23 +255,24 @@ export class QuotaProvider implements LastResortProvider {
     const allowed = burst + (hourLimit - burst) * elapsed;
     if (this.usedThisHour + 1 <= allowed) return undefined;
     // Ahead of pace: only a tile with nothing recent is worth a request.
-    const sentAt = this.lastSentAt.get(tile);
-    return sentAt !== undefined && now - sentAt < this.limits.pacedRefreshMs ? "pace" : undefined;
+    const answeredAt = this.lastAnsweredAt.get(tile);
+    return answeredAt !== undefined && now - answeredAt < this.limits.pacedRefreshMs
+      ? "pace"
+      : undefined;
   }
 
   /**
    * The upstream answered 429, so its count is ahead of ours (a restart, a
    * second machine, or limits lower than the ones above). Stop asking until
-   * the window it names has ended: a Retry-After that runs past this hour is
-   * the daily limit.
+   * the moment it named, or until the clock hour ends when it named none.
    */
-  private spentByUpstream(retryAfterSeconds: number | undefined): void {
+  private blockedByUpstream(retryAfterSeconds: number | undefined): void {
     const now = this.now();
-    this.roll(now);
-    const hourEnds = (this.hour + 1) * HOUR_MS;
-    const until = retryAfterSeconds === undefined ? hourEnds : now + retryAfterSeconds * 1000;
-    if (until > hourEnds + HOUR_RESET_SLACK_MS) this.daySpentByUpstream = true;
-    else this.hourSpentByUpstream = true;
+    const until =
+      retryAfterSeconds === undefined
+        ? (Math.floor(now / HOUR_MS) + 1) * HOUR_MS
+        : now + retryAfterSeconds * 1000;
+    this.upstreamBlockedUntil = Math.max(this.upstreamBlockedUntil, until);
   }
 
   private report(reason: QuotaRefusal): void {
@@ -286,4 +290,15 @@ export class QuotaProvider implements LastResortProvider {
       /* a broken listener must not change why the request failed */
     }
   }
+}
+
+/**
+ * True when a feed error is only the budget pacing a tile that was answered
+ * moments ago, directly or as the backup's half of a "both providers failed"
+ * error. That is load shedding with a fresh cache behind it, not a feed
+ * failure: it must not page as an outage or make /readyz distrust the feed.
+ */
+export function isPacedRefusal(err: unknown): boolean {
+  if (err instanceof QuotaExceededError) return err.reason === "pace";
+  return err instanceof UpstreamError && err.cause !== err && isPacedRefusal(err.cause);
 }

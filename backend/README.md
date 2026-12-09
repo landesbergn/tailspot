@@ -151,8 +151,10 @@ Behind the route:
   change them there and deploy.** Sentry says when the budget is what holds
   the backup back: a warning `Backup feed adsblolreapi is being paced by our
   request budget` (at most hourly), and an error `... is dark: our request
-  budget for the hour|day is spent`. A 429 from re-api is taken as "this
-  window is spent" and is not asked again until it ends. Counts are per
+  budget for the hour|day is spent`. After a 429, re-api is not asked again
+  until the time its Retry-After names (the end of the clock hour when it
+  names none). A paced refusal is not a feed failure: it does not count
+  toward the "Position feed DOWN" alert or `/readyz`. Counts are per
   process and lost on a restart; the 429 is the backstop then. After a 429,
   403 or 401 the circuit breaker now waits out the whole Retry-After, up to an
   hour (it used to re-try after 10 minutes at most).

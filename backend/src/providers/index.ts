@@ -14,7 +14,12 @@ export { AirplanesLiveProvider } from "./airplaneslive.js";
 export { AdsbFiProvider } from "./adsbfi.js";
 export { FallbackProvider, SlowPrimaryError } from "./fallback.js";
 export { CircuitBreakerProvider, CircuitOpenError } from "./circuitBreaker.js";
-export { QuotaExceededError, QuotaProvider, REAPI_LIMITS } from "./backupQuota.js";
+export {
+  isPacedRefusal,
+  QuotaExceededError,
+  QuotaProvider,
+  REAPI_LIMITS,
+} from "./backupQuota.js";
 export { UpstreamBudget } from "./upstreamBudget.js";
 export { countryForIcao24 } from "./icaoCountry.js";
 export {
@@ -88,7 +93,8 @@ export function selectProvider(
       if (!reApiKey) {
         throw new Error("POSITION_PROVIDER=adsblolreapi needs ADSBLOL_REAPI_KEY.");
       }
-      return new AdsbLolReApiProvider({ apiKey: reApiKey });
+      // Budgeted here too: the key's limits do not care why we are asking.
+      return new QuotaProvider(new AdsbLolReApiProvider({ apiKey: reApiKey }), quotaOptions);
     case "airplaneslive":
       return new AirplanesLiveProvider();
     case "":

@@ -5,6 +5,7 @@ import {
   type QuotaLimitedEvent,
   QuotaProvider,
   REAPI_LIMITS,
+  isPacedRefusal,
 } from "../src/providers/backupQuota.js";
 import { CircuitBreakerProvider, CircuitOpenError } from "../src/providers/circuitBreaker.js";
 import { FallbackProvider } from "../src/providers/fallback.js";
@@ -235,6 +236,49 @@ describe("QuotaProvider", () => {
     expect(await ask(provider)).toBe(true);
   });
 
+  it("waits exactly as long as a 429 asks, even a little past the hour", async () => {
+    const { provider: inner, state } = feed();
+    // 21:58, and the upstream asks for 10 minutes: not the daily limit.
+    const { provider, clock } = quota(REAPI_LIMITS, inner, T0 + 58 * MIN);
+    state.next = new UpstreamError("backup returned HTTP 429", undefined, {
+      status: 429,
+      retryAfterSeconds: 600,
+    });
+    await expect(provider.aircraftInBbox(BBOX)).rejects.toThrow("429");
+    state.next = undefined;
+    clock.now = T0 + 67 * MIN;
+    expect(await ask(provider)).toBe(false);
+    clock.now = T0 + 68 * MIN;
+    expect(await ask(provider)).toBe(true);
+  });
+
+  it("a 429 with no Retry-After blocks until the clock hour ends", async () => {
+    const { provider: inner, state } = feed();
+    const { provider, clock } = quota(REAPI_LIMITS, inner, T0 + 20 * MIN);
+    state.next = new UpstreamError("backup returned HTTP 429", undefined, { status: 429 });
+    await expect(provider.aircraftInBbox(BBOX)).rejects.toThrow("429");
+    state.next = undefined;
+    clock.now = T0 + 59 * MIN;
+    await expect(provider.aircraftInBbox(BBOX)).rejects.toMatchObject({ reason: "hour" });
+    clock.now = T0 + HOUR;
+    expect(await ask(provider)).toBe(true);
+  });
+
+  it("a request that failed does not make its tile recent", async () => {
+    const { provider: inner, state } = feed();
+    const { provider } = quota(REAPI_LIMITS, inner);
+    const elsewhere: Bbox = { lamin: 51, lomin: -1, lamax: 52, lomax: 0 };
+    for (let i = 0; i < 40; i++) await ask(provider);
+    expect(state.calls).toBe(30);
+    // Ahead of pace now. The backup times out for a tile it has never answered:
+    // the cache has nothing, so the next poll must be allowed to try again.
+    state.next = new UpstreamError("backup request failed");
+    await expect(provider.aircraftInBbox(elsewhere)).rejects.toThrow("backup request failed");
+    state.next = undefined;
+    await provider.aircraftInBbox(elsewhere);
+    await expect(provider.aircraftInBbox(elsewhere)).rejects.toMatchObject({ reason: "pace" });
+  });
+
   it("takes a 429 whose Retry-After runs past the hour as the day being spent", async () => {
     const { provider: inner, state } = feed();
     const { provider, clock } = quota(REAPI_LIMITS, inner);
@@ -245,8 +289,10 @@ describe("QuotaProvider", () => {
     await expect(provider.aircraftInBbox(BBOX)).rejects.toThrow("429");
     state.next = undefined;
 
-    clock.now = T0 + 2 * HOUR;
+    clock.now = T0 + HOUR;
     await expect(provider.aircraftInBbox(BBOX)).rejects.toMatchObject({ reason: "day" });
+    clock.now = T0 + 2 * HOUR + 59 * MIN;
+    expect(await ask(provider)).toBe(false);
     clock.now = Date.UTC(2026, 11, 9, 0, 0, 1);
     expect(await ask(provider)).toBe(true);
   });
@@ -291,6 +337,21 @@ describe("QuotaProvider", () => {
       QuotaExceededError,
     );
     expect(state.calls).toBe(1);
+  });
+});
+
+describe("isPacedRefusal", () => {
+  const limits = REAPI_LIMITS;
+  const paced = new QuotaExceededError("s", "pace", 31, 31, limits);
+  it("is true for a paced refusal, alone or behind a both-failed error", () => {
+    expect(isPacedRefusal(paced)).toBe(true);
+    expect(isPacedRefusal(new UpstreamError("both providers failed", paced))).toBe(true);
+  });
+  it("is false when the hour or day is spent, and for real feed failures", () => {
+    expect(isPacedRefusal(new QuotaExceededError("s", "hour", 300, 300, limits))).toBe(false);
+    expect(isPacedRefusal(new QuotaExceededError("s", "day", 0, 1000, limits))).toBe(false);
+    expect(isPacedRefusal(new UpstreamError("both providers failed", new Error("x")))).toBe(false);
+    expect(isPacedRefusal(undefined)).toBe(false);
   });
 });
 
@@ -347,6 +408,12 @@ describe("FallbackProvider with a budgeted backup", () => {
 });
 
 describe("selectProvider with a re-api key", () => {
+  it("budgets the keyed feed when it is the only provider too", () => {
+    const provider = selectProvider({ POSITION_PROVIDER: "adsblolreapi", ADSBLOL_REAPI_KEY: "k" });
+    expect(provider).toBeInstanceOf(QuotaProvider);
+    expect(provider.name).toBe("adsblolreapi");
+  });
+
   it("puts the keyed backup behind the budget", async () => {
     const events: QuotaLimitedEvent[] = [];
     const provider = selectProvider(

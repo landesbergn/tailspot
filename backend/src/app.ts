@@ -29,6 +29,7 @@ import {
   type RouteEnricher,
   type RouteResolver,
 } from "./providers/adsblolRoutes.js";
+import { isPacedRefusal } from "./providers/backupQuota.js";
 import { CircuitOpenError } from "./providers/circuitBreaker.js";
 import { SlowPrimaryError } from "./providers/fallback.js";
 import { SustainedFallbackAlerter } from "./providers/fallbackAlert.js";
@@ -355,7 +356,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // Not logged here: the aircraft route already warns per request when it
         // has nothing to serve, and a log line per poll during an outage is
         // noise. The alerter turns the stream into one message per hour.
-        onBothFailed: (err) => outageAlerter.recordFallback(err),
+        // A paced refusal is not an outage: the backup answered that tile
+        // seconds ago and the cache serves it.
+        onBothFailed: (err) => {
+          if (!isPacedRefusal(err)) outageAlerter.recordFallback(err);
+        },
         onHedgeCapReached: (cap) =>
           app.log.warn(
             { cap },
