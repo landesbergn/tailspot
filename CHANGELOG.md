@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))
+## 2026-12-10 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464), API v70)
 
 - 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
 - Cause: the re-api key allows 300 requests a clock hour and 1,000 a day (adsb.lol's portal, Noah's screenshot 2026-12-09), not the 7,200 a day we had been told. Nothing counted requests to the backup, and the hedge cap (3,000 a day) was above the real daily limit.
@@ -15,7 +15,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Replay of the logged 12-08 requests through the real code, with the dark 16 minutes filled in at the rate of the 16 before: 297 requests sent in the 21:00 hour, none refused by the hard limit, and no refused refresh had a cache older than 30 s.
 - Still true: 1,000 a day is about 3.3 hours of backup at the hourly maximum, and about three tiles watched all hour is what 300 an hour can cover. A longer or wider outage still ends in 503s. Not checked: how many users saw the error pill on 12-08.
 - Code review found 4 issues, all fixed: paced refusals would have raised a false "Position feed DOWN" alert, they made `/readyz` probe for itself and spend backup requests, a backup request that failed counted as a recent answer, and a long Retry-After was assumed to mean the day was spent. `POSITION_PROVIDER=adsblolreapi` is budgeted too.
-- Backend tests pass (826). Not deployed.
+- Backend tests pass (826).
+- Merged 2026-12-10 (a2f9d7b) and deployed as API v70 at 15:41 UTC. It was the only backend change since v69, with no migration. After the deploy: `/healthz` and `/readyz` 200, `/v1/aircraft` served 32 planes from adsb.fi, no startup errors in the Fly log, no new Sentry issues. The budget only acts while the backup carries traffic, so production has not exercised it yet. Rollback: `fly deploy --image registry.fly.io/tailspot-api:deployment-01M94BB87FF35VH4J4K2J41KM1 -a tailspot-api` (v69).
 
 ## 2026-12-05 — Notable planes dashboard names the plane ([PR #463](https://github.com/landesbergn/tailspot/pull/463))
 
