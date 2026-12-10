@@ -316,6 +316,23 @@ struct CatchTelemetryTests {
         #expect(p["guess_correct"] == nil)
     }
 
+    @Test func uploadedCarriesNotableNameOnlyWhenPresent() {
+        func props(_ name: String?) -> [String: AnalyticsValue] {
+            CatchTelemetry.uploadedProperties(
+                icao24: "ab0a46", rarity: "rare", points: 75, duplicate: false,
+                registration: nil, typecode: nil, manufacturer: nil, model: nil,
+                operatorName: nil, aircraftType: "bizjet", category: nil,
+                callsign: nil, placeName: nil,
+                notableKind: "celebrity", notableName: name, notableClaimed: true
+            )
+        }
+        #expect(props("Golden State Warriors")["notable_name"]?.jsonValue as? String
+                == "Golden State Warriors")
+        // A notable plane the server does not name sends no key.
+        #expect(props(nil)["notable_name"] == nil)
+        #expect(props("  ")["notable_name"] == nil)
+    }
+
     @Test func uploadedEventNameIsStable() {
         #expect(CatchTelemetry.uploadedEvent == "catch_uploaded")
     }

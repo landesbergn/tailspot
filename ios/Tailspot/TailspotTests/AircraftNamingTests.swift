@@ -254,6 +254,12 @@ struct AircraftNamingTests {
         #expect(AircraftNaming.rarity(forTypecode: typecode) == .rare)
     }
 
+    /// The Sling 4 cleared the GA catch floor by one Bay Area airframe; the
+    /// ~350-strong US fleet puts it at uncommon (pinned 2026-12-05).
+    @Test func sling4IsUncommon() {
+        #expect(AircraftNaming.rarity(forTypecode: "SLG4") == .uncommon)
+    }
+
     // MARK: - Fallback: Boeing customer-code collapse
     // Dirty inputs collapse; clean inputs MUST pass through unchanged
     // (idempotence) — OpenSky has both since Boeing dropped customer

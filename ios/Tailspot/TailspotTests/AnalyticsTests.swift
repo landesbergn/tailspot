@@ -413,13 +413,12 @@ struct AnalyticsFacadeTests {
                                   rarity: .legendary, type: .mil)
             let a = CatchShareAnalytics(plane: plane, hasCatchPhoto: true, source: .reveal)
             a.sheetOpened()
-            a.formatSelected(.square, via: "swipe")
-            a.backdropSelected(.glow)
-            a.destinationTapped("save_photos", format: .square)
-            a.completed("save_photos", format: .square, method: "saved")
+            a.formatSelected(.story, via: "swipe")
+            a.destinationTapped("save_photos", format: .story)
+            a.completed("save_photos", format: .story, method: "saved")
             a.cancelled("more", format: .post)
             a.failed("save_photos", format: .story, reason: "photos_denied")
-            a.sheetClosed(shared: true, formatsViewed: 2, lastFormat: .square)
+            a.sheetClosed(shared: true, formatsViewed: 2, lastFormat: .story)
 
             let mine = sink.captured.filter {
                 $0.event.hasPrefix("catch_share_")
@@ -431,21 +430,20 @@ struct AnalyticsFacadeTests {
             }
             #expect(mine.map(\.event) == [
                 "catch_share_opened", "catch_share_format_selected",
-                "catch_share_backdrop_selected", "catch_share_destination_tapped",
+                "catch_share_destination_tapped",
                 "catch_share_completed", "catch_share_cancelled",
                 "catch_share_failed", "catch_share_closed",
             ])
-            #expect(props("catch_share_format_selected")?["format"] as? String == "square")
+            #expect(props("catch_share_format_selected")?["format"] as? String == "story")
             #expect(props("catch_share_format_selected")?["via"] as? String == "swipe")
-            #expect(props("catch_share_backdrop_selected")?["backdrop"] as? String == "glow")
             #expect(props("catch_share_destination_tapped")?["destination"] as? String == "save_photos")
             #expect(props("catch_share_completed")?["method"] as? String == "saved")
-            #expect(props("catch_share_completed")?["format"] as? String == "square")
+            #expect(props("catch_share_completed")?["format"] as? String == "story")
             #expect(props("catch_share_cancelled")?["destination"] as? String == "more")
             #expect(props("catch_share_failed")?["reason"] as? String == "photos_denied")
             #expect(props("catch_share_closed")?["shared"] as? Bool == true)
             #expect(props("catch_share_closed")?["formats_viewed"] as? Int == 2)
-            #expect(props("catch_share_closed")?["last_format"] as? String == "square")
+            #expect(props("catch_share_closed")?["last_format"] as? String == "story")
             // Every step names the screen that opened the sheet.
             #expect(mine.allSatisfy { $0.properties["source"]?.jsonValue as? String == "reveal" })
         }
@@ -458,8 +456,8 @@ struct AnalyticsFacadeTests {
                                   rarity: .epic, type: .mil)
             let a = CatchShareAnalytics(plane: plane, hasCatchPhoto: false, source: .reveal, muted: true)
             a.sheetOpened()
-            a.formatSelected(.square, via: "swipe")
-            a.sheetClosed(shared: false, formatsViewed: 1, lastFormat: .square)
+            a.formatSelected(.story, via: "swipe")
+            a.sheetClosed(shared: false, formatsViewed: 1, lastFormat: .story)
             #expect(!sink.captured.contains {
                 $0.event.hasPrefix("catch_share_")
                     && $0.properties["rarity"]?.jsonValue as? String == Rarity.epic.label

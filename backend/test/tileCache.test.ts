@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Bbox, PositionProvider, ProviderSnapshot } from "../src/providers/types.js";
+import { QuotaExceededError, REAPI_LIMITS } from "../src/providers/backupQuota.js";
+import {
+  type Bbox,
+  type PositionProvider,
+  type ProviderSnapshot,
+  UpstreamError,
+} from "../src/providers/types.js";
 import {
   DEFAULT_TILE_CONFIG,
   MAX_TILE_ENTRIES,
@@ -179,6 +185,31 @@ describe("TileCache feed-health timestamps (what the readiness canary reads)", (
     await cache.get(bbox);
     expect(cache.lastFreshFetchAt).toBe(1_030_000);
     expect(cache.lastFailureAt).toBe(1_015_000);
+  });
+
+  it("does not record a failure when the backup's budget only paced a recent tile", async () => {
+    let nowMs = 1_000_000;
+    let paced = false;
+    const provider: PositionProvider = {
+      name: "stub",
+      async aircraftInBbox(): Promise<ProviderSnapshot> {
+        if (paced) {
+          throw new UpstreamError(
+            "both providers failed",
+            new QuotaExceededError("backup", "pace", 31, 31, REAPI_LIMITS),
+          );
+        }
+        return { fetchedAt: 1, aircraft: [] };
+      },
+    };
+    const cache = new TileCache(provider, {}, () => nowMs);
+    await cache.get(bbox);
+    nowMs += 15_000;
+    paced = true;
+    const r = await cache.get(bbox);
+    // Last-good is served, and /readyz keeps trusting the phones' own fetches.
+    expect(r.stale).toBe(true);
+    expect(cache.lastFailureAt).toBeUndefined();
   });
 });
 

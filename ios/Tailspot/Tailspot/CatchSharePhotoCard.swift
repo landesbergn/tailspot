@@ -3,10 +3,15 @@
 //  Tailspot
 //
 //  The "photo" share image (2026-11-29): the user's own catch photo
-//  full-bleed on a 4:5 Instagram canvas, cropped and zoomed so the plane
+//  full-bleed on an Instagram canvas, cropped and zoomed so the plane
 //  sits mid-frame, with a dark glass tag at the bottom naming the type,
 //  "OPERATOR · RARITY" in the tier colour, and ALT / SPD / DIST. It is the
 //  in-app version of the hand-made "Caught at Fleet Week" Instagram slides.
+//
+//  Two sizes (2026-11-30): 4:5 for the grid and 9:16 for a story. A 4:5
+//  image posted to a story gets letterboxed or zoomed by Instagram, so the
+//  story size is its own render: same tag, lifted clear of the reply bar
+//  Instagram draws over the bottom of every story.
 //
 //  The cyan bracket is not drawn here. `CatchPhotoComposer` already baked
 //  it into the saved JPEG around `photoFocus`, so the crop only has to
@@ -49,6 +54,42 @@ nonisolated enum CatchSharePhotoLayout {
     /// by CatchSharePhotoTests.
     static let tagClearance: CGFloat = 0.62
 
+    /// Story size: empty canvas kept under the footer, as a fraction of
+    /// canvas height. Instagram covers roughly the bottom 250 px of a
+    /// 1920 px story with the reply bar (and the top 250 px with the
+    /// account row), so the tag sits above that band.
+    static let storyBottomInset: CGFloat = 0.14
+
+    /// Story size: the tag's top edge is never higher than this (it
+    /// renders at 0.60), and the plane lands midway between the account
+    /// row and the tag. Pinned by CatchSharePhotoTests like the 4:5 pair.
+    static let storyTagClearance: CGFloat = 0.59
+    static let storyTarget = CGPoint(x: 0.5, y: 0.37)
+
+    /// Story size zooms further than the feed's 1.6. A portrait photo
+    /// fills a 9:16 canvas exactly, so a plane low in the photo can only
+    /// rise above the tag by zooming; at 1.6, three of the 252 real
+    /// catches sat under the tag, at 2.0 one does (a plane in the bottom
+    /// fifth of the photo).
+    static let storyMaxAutoZoom: CGFloat = 2.0
+
+    static func maxAutoZoom(for format: ShareFormat) -> CGFloat {
+        format == .story ? storyMaxAutoZoom : maxAutoZoom
+    }
+
+    /// `.story` gets the story numbers; the feed shapes share the 4:5 ones.
+    static func target(for format: ShareFormat) -> CGPoint {
+        format == .story ? storyTarget : target
+    }
+
+    static func tagClearance(for format: ShareFormat) -> CGFloat {
+        format == .story ? storyTagClearance : tagClearance
+    }
+
+    static func bottomInset(for format: ShareFormat) -> CGFloat {
+        format == .story ? storyBottomInset * format.canvas.height : 0
+    }
+
     /// How far past plain aspect-fill the crop may zoom to centre an
     /// off-centre plane. A portrait photo fills the canvas width exactly,
     /// so without some zoom a plane off to one side can't move at all.
@@ -56,9 +97,17 @@ nonisolated enum CatchSharePhotoLayout {
     /// sliver (1.6 matches `FocusFill`).
     static let maxAutoZoom: CGFloat = 1.6
 
+    /// The crop for one share size.
+    static func layout(imageSize: CGSize, focus: CGPoint?,
+                       format: ShareFormat) -> FocusFill.Layout {
+        layout(imageSize: imageSize, canvas: format.canvas, focus: focus,
+               target: target(for: format), maxZoom: maxAutoZoom(for: format))
+    }
+
     /// `focus` nil (a pre-focus catch) centre-crops the photo.
     static func layout(imageSize: CGSize, canvas: CGSize,
-                       focus: CGPoint?) -> FocusFill.Layout {
+                       focus: CGPoint?, target: CGPoint = target,
+                       maxZoom: CGFloat = maxAutoZoom) -> FocusFill.Layout {
         guard imageSize.width > 0, imageSize.height > 0,
               canvas.width > 0, canvas.height > 0
         else { return FocusFill.Layout(size: canvas, origin: .zero) }
@@ -74,7 +123,7 @@ nonisolated enum CatchSharePhotoLayout {
                         (1 - t.x) * canvas.width / ((1 - fx) * imageSize.width))
         let needY = max(t.y * canvas.height / (fy * imageSize.height),
                         (1 - t.y) * canvas.height / ((1 - fy) * imageSize.height))
-        let s = min(fill * maxAutoZoom, max(fill, needX, needY))
+        let s = min(fill * maxZoom, max(fill, needX, needY))
         let size = CGSize(width: imageSize.width * s, height: imageSize.height * s)
         let x = min(0, max(canvas.width - size.width, t.x * canvas.width - f.x * size.width))
         let y = min(0, max(canvas.height - size.height, t.y * canvas.height - f.y * size.height))
@@ -106,15 +155,17 @@ nonisolated enum CatchSharePhotoText {
     }
 }
 
-/// The 4:5 photo share image. See the file header.
+/// The photo share image, 4:5 (`.post`) or 9:16 (`.story`). See the file
+/// header.
 struct CatchSharePhotoCard: View {
     let plane: CardPlane
     let photo: UIImage
+    var format: ShareFormat = .post
 
-    private static let canvas = ShareFormat.post.canvas
-    /// The Fleet Week slides are laid out in 1080-wide CSS units; the
+    private var canvas: CGSize { format.canvas }
+    /// The Fleet Week slides are laid out in 1080-wide CSS units; every
     /// canvas is 360 pt wide, so one slide "cqw" (1% of width) is 3.6 pt.
-    private static let cqw: CGFloat = canvas.width / 100
+    private static let cqw: CGFloat = ShareFormat.post.canvas.width / 100
 
     private static let tagInk = Color(hex: 0x11151F)
     private static let statLabel = Color(hex: 0xA0B0C0)
@@ -122,9 +173,8 @@ struct CatchSharePhotoCard: View {
     private static let scrim = Color(hex: 0x050810)
 
     var body: some View {
-        let canvas = Self.canvas
-        let layout = CatchSharePhotoLayout.layout(imageSize: photo.size, canvas: canvas,
-                                                  focus: plane.photoFocus)
+        let layout = CatchSharePhotoLayout.layout(imageSize: photo.size,
+                                                  focus: plane.photoFocus, format: format)
         ZStack(alignment: .bottom) {
             photoLayer(layout, blur: 0)
             // Darkens the top and bottom edges so the brand and the tag
@@ -142,6 +192,7 @@ struct CatchSharePhotoCard: View {
                     .frame(height: 8 * Self.cqw)
             }
             .padding(.horizontal, 8 * Self.cqw)
+            .padding(.bottom, CatchSharePhotoLayout.bottomInset(for: format))
         }
         .frame(width: canvas.width, height: canvas.height)
         .clipped()
@@ -159,7 +210,7 @@ struct CatchSharePhotoCard: View {
         // A canvas-sized box with the photo overlaid at its crop, so the
         // oversized photo never decides the layout's size.
         Color.clear
-            .frame(width: Self.canvas.width, height: Self.canvas.height)
+            .frame(width: canvas.width, height: canvas.height)
             .overlay(alignment: .topLeading) {
                 Image(uiImage: photo)
                     .resizable()
@@ -281,12 +332,13 @@ enum CatchSharePhoto {
         return FileManager.default.fileExists(atPath: url.path)
     }
 
-    /// 1080×1350 px, or nil without a local photo.
+    /// 1080×1350 px (`.post`) or 1080×1920 px (`.story`), or nil without
+    /// a local photo.
     @MainActor
-    static func uiImage(for plane: CardPlane) -> UIImage? {
+    static func uiImage(for plane: CardPlane, format: ShareFormat = .post) -> UIImage? {
         guard let photo = photo(for: plane) else { return nil }
         let renderer = ImageRenderer(
-            content: CatchSharePhotoCard(plane: plane, photo: photo)
+            content: CatchSharePhotoCard(plane: plane, photo: photo, format: format)
                 .environment(\.replayMaskingDisabled, true)
         )
         renderer.scale = 3

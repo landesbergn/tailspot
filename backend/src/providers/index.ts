@@ -2,6 +2,7 @@ import { AdsbFiProvider } from "./adsbfi.js";
 import { AdsbLolProvider } from "./adsblol.js";
 import { AdsbLolReApiProvider } from "./adsblolReapi.js";
 import { AirplanesLiveProvider } from "./airplaneslive.js";
+import { type BackupQuotaOptions, QuotaProvider } from "./backupQuota.js";
 import { type CircuitBreakerOptions, CircuitBreakerProvider } from "./circuitBreaker.js";
 import { FallbackProvider, type FallbackProviderOptions } from "./fallback.js";
 import type { PositionProvider } from "./types.js";
@@ -11,8 +12,14 @@ export { AdsbLolProvider, normalizeAdsbLol } from "./adsblol.js";
 export { AdsbLolReApiProvider } from "./adsblolReapi.js";
 export { AirplanesLiveProvider } from "./airplaneslive.js";
 export { AdsbFiProvider } from "./adsbfi.js";
-export { FallbackProvider } from "./fallback.js";
+export { FallbackProvider, SlowPrimaryError } from "./fallback.js";
 export { CircuitBreakerProvider, CircuitOpenError } from "./circuitBreaker.js";
+export {
+  isPacedRefusal,
+  QuotaExceededError,
+  QuotaProvider,
+  REAPI_LIMITS,
+} from "./backupQuota.js";
 export { UpstreamBudget } from "./upstreamBudget.js";
 export { countryForIcao24 } from "./icaoCountry.js";
 export {
@@ -56,6 +63,15 @@ export function chainIncludesAdsbLol(providerName: string): boolean {
  * (`breakerOptions` carries the alert hooks): a feed that 429s, 403s or keeps
  * failing is skipped for a cooldown instead of being retried on every poll.
  *
+ * The pair hedges a slow primary: after FEED_HEDGE_AFTER_MS (default 2000,
+ * `0` turns it off) without an answer from adsb.fi the fallback is asked too,
+ * and the first good answer is served (fallback.ts), at most
+ * DEFAULT_MAX_HEDGES_PER_DAY times a UTC day.
+ *
+ * The keyed re-api also sits behind a QuotaProvider (`quotaOptions`), which
+ * keeps every request sent to it, hedges included, under the key's hourly and
+ * daily limits (backupQuota.ts).
+ *
  * Any other value (e.g. the long-removed "opensky") throws at startup rather
  * than silently degrading to the fallback pair — a misconfigured deploy should
  * fail loudly, not quietly change providers.
@@ -64,6 +80,7 @@ export function selectProvider(
   env: NodeJS.ProcessEnv = process.env,
   fallbackOptions: FallbackProviderOptions = {},
   breakerOptions: CircuitBreakerOptions = {},
+  quotaOptions: BackupQuotaOptions = {},
 ): PositionProvider {
   const choice = (env.POSITION_PROVIDER ?? "").toLowerCase();
   const reApiKey = env.ADSBLOL_REAPI_KEY?.trim() || undefined;
@@ -76,21 +93,64 @@ export function selectProvider(
       if (!reApiKey) {
         throw new Error("POSITION_PROVIDER=adsblolreapi needs ADSBLOL_REAPI_KEY.");
       }
-      return new AdsbLolReApiProvider({ apiKey: reApiKey });
+      // Budgeted here too: the key's limits do not care why we are asking.
+      return new QuotaProvider(new AdsbLolReApiProvider({ apiKey: reApiKey }), quotaOptions);
     case "airplaneslive":
       return new AirplanesLiveProvider();
     case "":
       return new FallbackProvider(
         new CircuitBreakerProvider(new AdsbFiProvider(), breakerOptions),
-        new CircuitBreakerProvider(
-          reApiKey ? new AdsbLolReApiProvider({ apiKey: reApiKey }) : new AdsbLolProvider(),
-          breakerOptions,
-        ),
-        fallbackOptions,
+        reApiKey
+          ? // Outside the breaker, so a request the breaker skips is not counted.
+            new QuotaProvider(
+              new CircuitBreakerProvider(
+                new AdsbLolReApiProvider({ apiKey: reApiKey }),
+                breakerOptions,
+              ),
+              quotaOptions,
+            )
+          : new CircuitBreakerProvider(new AdsbLolProvider(), breakerOptions),
+        {
+          ...fallbackOptions,
+          hedgeAfterMs: fallbackOptions.hedgeAfterMs ?? hedgeAfterMsFrom(env),
+          maxHedgesPerDay: fallbackOptions.maxHedgesPerDay ?? DEFAULT_MAX_HEDGES_PER_DAY,
+        },
       );
     default:
       throw new Error(
         `Unknown POSITION_PROVIDER "${env.POSITION_PROVIDER}" — use "adsblol", "adsbfi", "adsblolreapi", "airplaneslive", or leave unset for the fallback pair.`,
       );
   }
+}
+
+/** adsb.fi answers in ~0.2 s when healthy; 2 s of silence means it is struggling. */
+export const DEFAULT_FEED_HEDGE_AFTER_MS = 2000;
+
+/**
+ * Hedged requests per UTC day. Each one is a request at the backup feed, and
+ * the keyed re-api allows 1,000 a day (REAPI_LIMITS): this leaves four fifths
+ * of that for a real failover, when the backup is the only feed. It was 3,000
+ * until 2026-12-09, from a daily limit of 7,200 that turned out to be wrong.
+ */
+export const DEFAULT_MAX_HEDGES_PER_DAY = 200;
+
+/** A hedge later than the feeds' own 8 s timeout would never fire. */
+const MAX_FEED_HEDGE_AFTER_MS = 8000;
+
+/**
+ * FEED_HEDGE_AFTER_MS: unset or blank is the default, `0` disables hedging.
+ * Anything that is not a whole number of milliseconds from 0 to 8000 fails
+ * the boot, like a bad POSITION_PROVIDER. (Node also runs a timer longer than
+ * 2^31 ms after 1 ms, so a huge value would hedge every request.)
+ */
+function hedgeAfterMsFrom(env: NodeJS.ProcessEnv): number {
+  const raw = env.FEED_HEDGE_AFTER_MS?.trim();
+  if (raw === undefined || raw === "") return DEFAULT_FEED_HEDGE_AFTER_MS;
+  const ms = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : Number.NaN;
+  if (!(ms <= MAX_FEED_HEDGE_AFTER_MS)) {
+    throw new Error(
+      `FEED_HEDGE_AFTER_MS must be a whole number of milliseconds from 0 to ${MAX_FEED_HEDGE_AFTER_MS}, got "${raw}"`,
+    );
+  }
+  return ms;
 }

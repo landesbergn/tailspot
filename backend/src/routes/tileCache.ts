@@ -1,3 +1,4 @@
+import { isPacedRefusal } from "../providers/backupQuota.js";
 import type { Bbox, PositionProvider, ProviderSnapshot } from "../providers/types.js";
 import type { UpstreamBudget } from "../providers/upstreamBudget.js";
 
@@ -422,7 +423,10 @@ export class TileCache {
     const budgetRefused = cause instanceof BudgetExhaustedError;
     // A refused budget slot is our own load shedding, not a feed failure: it
     // must not make /readyz distrust the feed (feedProbe reads lastFailureAt).
-    if (!budgetRefused) this.lastFailureAtMs = this.now();
+    // The same goes for the backup feed's budget pacing a tile it has just
+    // answered: /readyz would otherwise probe for itself every minute and
+    // spend the backup's hourly requests doing it.
+    if (!budgetRefused && !isPacedRefusal(cause)) this.lastFailureAtMs = this.now();
     const cached = this.entries.get(key);
     if (cached && nowSec - cached.storedAt < this.config.staleMaxSeconds) {
       // Carry the snapshot's true fetchedAt so the client sees real staleness.

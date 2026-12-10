@@ -5,6 +5,57 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))
+
+- 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
+- Cause: the re-api key allows 300 requests a clock hour and 1,000 a day (adsb.lol's portal, Noah's screenshot 2026-12-09), not the 7,200 a day we had been told. Nothing counted requests to the backup, and the hedge cap (3,000 a day) was above the real daily limit.
+- Fix: `QuotaProvider` (`backend/src/providers/backupQuota.ts`) counts every request sent to re-api and keeps them under both limits. The hour is spent evenly: when the backup is ahead of pace, a tile it answered less than 30 s ago is served from cache, and a tile with nothing that recent is always asked for.
+- The limits are constants in code (`REAPI_LIMITS`), Noah's call over env values. Sentry reports when our budget, not adsb.lol, is what holds the backup back, so a raised limit upstream does not go unnoticed.
+- Hedge cap cut from 3,000 to 200 a day. The circuit breaker now waits out the whole Retry-After of a 429, 403 or 401, up to an hour; on 12-08 its 10-minute ceiling drew a second 429.
+- Replay of the logged 12-08 requests through the real code, with the dark 16 minutes filled in at the rate of the 16 before: 297 requests sent in the 21:00 hour, none refused by the hard limit, and no refused refresh had a cache older than 30 s.
+- Still true: 1,000 a day is about 3.3 hours of backup at the hourly maximum, and about three tiles watched all hour is what 300 an hour can cover. A longer or wider outage still ends in 503s. Not checked: how many users saw the error pill on 12-08.
+- Code review found 4 issues, all fixed: paced refusals would have raised a false "Position feed DOWN" alert, they made `/readyz` probe for itself and spend backup requests, a backup request that failed counted as a recent answer, and a long Retry-After was assumed to mean the day was spent. `POSITION_PROVIDER=adsblolreapi` is budgeted too.
+- Backend tests pass (826). Not deployed.
+
+## 2026-12-05 — Notable planes dashboard names the plane ([PR #463](https://github.com/landesbergn/tailspot/pull/463))
+
+- The PostHog "Notable planes" dashboard (id 2397047) has a `notable_for` column on both tables: who or what the plane is (Kylie Jenner, United States Coast Guard).
+- `catch_uploaded` gains `notable_name`, sent when the server names the plane. The dashboard queries read it first.
+- Catches from builds before this change carry no name, so the queries fall back to a fixed lookup of the 12 planes caught by 2026-12-05, copied from `backend/data/notable-airframes.json`. A notable plane caught on an older build after that date shows a blank until the lookup is extended.
+
+## 2026-12-05 — Sling 4 → Uncommon ([PR #460](https://github.com/landesbergn/tailspot/pull/460), API v69)
+
+- Noah's call: the Sling 4 cleared the GA Common floor by one Bay Area airframe, but its ~350 US fleet says Uncommon. Pinned SLG4 to Uncommon in the generator overrides, the catalog and its Sets slot. Scoring version 12.
+- Deployed and rescored 2026-12-05: 62 catches changed, +444 points (28 Sling 4s +310; 34 previously unresolved catches +134).
+
+## 2026-12-05 — Feed failover: hedge and last resort (API v68)
+
+- adsb.fi has been slow and sometimes timing out since 2026-12-02 17:25 UTC: 11 fallback alerts in about 22 hours, one burst of `/v1/aircraft` 503s, and `/readyz` downtime 20:26–20:42 UTC.
+- [PR #458](https://github.com/landesbergn/tailspot/pull/458): after 2 s without an answer from the primary feed (`FEED_HEDGE_AFTER_MS`), the backup is asked too and the first good answer is served. The backup used to start only after the primary failed, up to 8 s later.
+- Hedging stops after 3,000 requests in a UTC day, to keep the re-api key's 7,200 a day for a real failover.
+- Investigated from the Fly logs and metrics on 2026-12-04. adsb.fi was degraded (29% of requests hit the 8 s timeout); our machine was healthy. The 503s came when the backup timed out too: re-api failed at least 20–27% of requests in the 18:00 and 20:00 UTC hours on 12-02 (adsb.lol's status tracker recorded re-api answering in 15.7 s at 18:01 UTC, though it never marked it down). Of 101 `/v1/aircraft` 503s, 62 went out with both circuit breakers open and no feed asked, 15 with adsb.fi's open and re-api failing, 23 with both feeds timing out.
+- A replay of the logged requests through the real code: the hedge cuts responses over 5 s from 294 to 48 and leaves 503s unchanged; the last resort cuts 503s by about a fifth (95 → 76 with both, rerun after the review fixes). The minutes when both feeds are down are not fixed by either.
+- Same PR, second change: a feed that was only skipped for an open circuit is asked anyway before a request fails, unless it had answered 429, 403 or 401.
+- The spell ended by itself (last fallback alert 2026-12-03 23:16 UTC). About 6 users saw the error pill on 12-02, all `http_503`; the pills on 12-03 were phone-side network errors, not this.
+- Code review found 7 issues (a stuck alerter, sequential last-resort calls, no limit on them, and four smaller ones), all fixed before merge. Backend tests pass (797).
+- Merged 2026-12-05 (feb493d) and deployed as API v68. `/healthz` and `/readyz` were green after the deploy. No real slow spell has tested it yet.
+
+## 2026-12-01 — Share sheet cut to two pages: Photo and Card ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
+
+- Noah's call: the sheet only needs Photo (grid / story) and Card (grid / story). Square and the full-height Card page are gone, and the old Post and Story pages are now the Card page's two sizes.
+- One row of chips under the preview: Photo / Card, a hairline, Grid / Story (4:5 / 9:16). The size applies to both pages. A catch without its own photo gets the Card page and the size pair alone.
+- The story BACKGROUND picker is cut (Noah's call): Card at Story size uses the blurred catch photo when there is one, else the rarity glow. `catch_share_backdrop_selected` is no longer sent.
+- Instagram Story switches to the story size and Instagram Post to the grid size, on whichever page is showing.
+- Funnel `format` values stay `photo`, `photo_story`, `post` and `story`; `square` and `card` stop arriving from this build on.
+- Noah checked the final build on his iPhone on 2026-12-03 and approved the merge. Not in a TestFlight build yet.
+
+## 2026-11-30 — Share sheet: Photo page gets a story size ([PR #457](https://github.com/landesbergn/tailspot/pull/457))
+
+- Noah posted the 4:5 Photo image to his Instagram story and it was the wrong shape. The Photo page now has a SIZE row under the chips: Grid (4:5, 1080×1350, as before) and Story (9:16, 1080×1920).
+- Story size is its own render, not a stretch: same tag, lifted above the bottom 14% that Instagram's reply bar covers, with the plane landing 37% down, between the account row and the tag.
+- Instagram Story, tapped from the Photo page, switches to the story size and opens Instagram's story editor on that image (no sticker layer). Instagram Post switches back to Grid. Save, Copy, Messages and More send the size on screen. The funnel reports the story size as format `photo_story`.
+- The story crop may zoom to 2.0× (the grid stays at 1.6×), because a portrait photo fills 9:16 exactly and a low plane can only rise above the tag by zooming. Replayed over 252 real catches: plane visible on 251, whole bracket in the clear on 96%. 5 new tests; full TailspotTests passed.
+
 ## 2026-11-29 — Bracket snap finds distant planes ([PR #456](https://github.com/landesbergn/tailspot/pull/456))
 
 - The photo bracket stayed on the geometric prediction in most catches because the plane is a speck below the YOLOX detector's size floor. A new second stage, `SkySpeckFinder`, runs only when the detector finds nothing: it looks near the prediction for one small, isolated, high-contrast blob on smooth sky and snaps the bracket and photo focus to it. It abstains on texture, pole tips, wire and twig fragments, big blobs and rival specks.
