@@ -38,9 +38,13 @@ import {
  * it calls a feed whose circuit is open for failures or timeouts, and never
  * one that answered 429, 403 or 401.
  *
- * The cooldown is the upstream's own Retry-After when it sent one, clamped to
- * [`minCooldownMs`, `maxCooldownMs`]: a day-long adsb.lol reset still gets
- * re-tried every `maxCooldownMs`, which costs one request, not hundreds.
+ * The cooldown is the upstream's own Retry-After when it sent one. After a
+ * 429, 403 or 401 it is honoured up to `maxRetryAfterMs` (an hour): on
+ * 2026-12-08 re-api said `retry-after=960`, the old 10-minute ceiling re-tried
+ * it at 12 minutes and drew a second 429, and repeated 429s can revoke the
+ * key. A day-long reset is still re-tried once an hour, which costs 23
+ * requests, not hundreds. Any other cooldown stays within
+ * [`minCooldownMs`, `maxCooldownMs`].
  */
 
 export interface CircuitBreakerOptions {
@@ -50,8 +54,10 @@ export interface CircuitBreakerOptions {
   baseCooldownMs?: number;
   /** Floor for any cooldown. Default 10 s. */
   minCooldownMs?: number;
-  /** Ceiling for any cooldown, including doubled ones. Default 10 min. */
+  /** Ceiling for a cooldown we chose (the base one and its doublings). Default 10 min. */
   maxCooldownMs?: number;
+  /** Ceiling for a Retry-After that came with a 429, 403 or 401. Default 1 h. */
+  maxRetryAfterMs?: number;
   /** Injectable clock (unix ms). */
   now?: () => number;
   /** Fired when the circuit opens (or re-opens after a failed trial). */
@@ -92,6 +98,7 @@ export class CircuitBreakerProvider implements LastResortProvider {
   private readonly baseCooldownMs: number;
   private readonly minCooldownMs: number;
   private readonly maxCooldownMs: number;
+  private readonly maxRetryAfterMs: number;
   private readonly now: () => number;
 
   private state: State = "closed";
@@ -115,6 +122,7 @@ export class CircuitBreakerProvider implements LastResortProvider {
     this.baseCooldownMs = options.baseCooldownMs ?? 30_000;
     this.minCooldownMs = options.minCooldownMs ?? 10_000;
     this.maxCooldownMs = options.maxCooldownMs ?? 10 * 60_000;
+    this.maxRetryAfterMs = Math.max(this.maxCooldownMs, options.maxRetryAfterMs ?? 60 * 60_000);
     this.now = options.now ?? Date.now;
   }
 
@@ -226,7 +234,8 @@ export class CircuitBreakerProvider implements LastResortProvider {
         : undefined;
     const backoff =
       trial && this.lastCooldownMs > 0 ? this.lastCooldownMs * 2 : this.baseCooldownMs;
-    const cooldownMs = clamp(asked ?? backoff, this.minCooldownMs, this.maxCooldownMs);
+    const ceiling = rejected && asked !== undefined ? this.maxRetryAfterMs : this.maxCooldownMs;
+    const cooldownMs = clamp(asked ?? backoff, this.minCooldownMs, ceiling);
 
     const now = this.now();
     // A request that was already in flight when the circuit opened can fail

@@ -29,6 +29,7 @@ import {
   type RouteEnricher,
   type RouteResolver,
 } from "./providers/adsblolRoutes.js";
+import { isPacedRefusal } from "./providers/backupQuota.js";
 import { CircuitOpenError } from "./providers/circuitBreaker.js";
 import { SlowPrimaryError } from "./providers/fallback.js";
 import { SustainedFallbackAlerter } from "./providers/fallbackAlert.js";
@@ -355,7 +356,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // Not logged here: the aircraft route already warns per request when it
         // has nothing to serve, and a log line per poll during an outage is
         // noise. The alerter turns the stream into one message per hour.
-        onBothFailed: (err) => outageAlerter.recordFallback(err),
+        // A paced refusal is not an outage: the backup answered that tile
+        // seconds ago and the cache serves it.
+        onBothFailed: (err) => {
+          if (!isPacedRefusal(err)) outageAlerter.recordFallback(err);
+        },
         onHedgeCapReached: (cap) =>
           app.log.warn(
             { cap },
@@ -388,6 +393,27 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           app.log.info(
             { provider: feed, openForMs },
             `${feed} circuit closed after ${Math.round(openForMs / 1000)} s`,
+          );
+        },
+      },
+      {
+        now: options.rateLimitNow,
+        // Our own budget, not the upstream, kept a request from the backup
+        // feed. At most once per clock hour per kind (QuotaProvider). Pacing
+        // is the budget working, so it is a warning; a spent hour or day means
+        // the backup is dark until the window ends.
+        onLimited: ({ provider: feed, reason, usedThisHour, usedToday, limits }) => {
+          const usage = `hour ${usedThisHour}/${limits.perHour}, day ${usedToday}/${limits.perDay}`;
+          const what =
+            reason === "pace"
+              ? `Backup feed ${feed} is being paced by our request budget`
+              : `Backup feed ${feed} is dark: our request budget for the ${reason} is spent`;
+          app.log.warn({ provider: feed, reason, usedThisHour, usedToday, limits }, what);
+          reportToSentry(
+            app.log,
+            `${what} (${usage}). If adsb.lol has raised the key's limits, raise REAPI_LIMITS.`,
+            reason === "pace" ? "warning" : "error",
+            ["backup-feed-budget", feed, reason],
           );
         },
       },

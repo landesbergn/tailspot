@@ -140,13 +140,31 @@ Behind the route:
   both open and no feed asked), while adsb.fi was answering about half of the
   requests it was sent. Replayed against that spell, this removes about a
   fifth of the 503s; the rest fell in minutes when both feeds were failing.
+- **Backup feed budget** (2026-12-09) — the keyed adsb.lol re-api allows 300
+  requests a clock hour and 1,000 a UTC day (adsb.lol's portal,
+  https://next.adsb.lol/portal). `QuotaProvider` counts every request sent to
+  it, hedges included, and keeps them under both. The hour is spent evenly:
+  once the backup is ahead of an even pace, a tile it answered less than 30 s
+  ago is served from cache; a tile with nothing that recent is always asked
+  for. The limits are constants, `REAPI_LIMITS` in
+  `src/providers/backupQuota.ts`. **If adsb.lol changes the key's limits,
+  change them there and deploy.** Sentry says when the budget is what holds
+  the backup back: a warning `Backup feed adsblolreapi is being paced by our
+  request budget` (at most hourly), and an error `... is dark: our request
+  budget for the hour|day is spent`. After a 429, re-api is not asked again
+  until the time its Retry-After names (the end of the clock hour when it
+  names none). A paced refusal is not a feed failure: it does not count
+  toward the "Position feed DOWN" alert or `/readyz`. Counts are per
+  process and lost on a restart; the 429 is the backstop then. After a 429,
+  403 or 401 the circuit breaker now waits out the whole Retry-After, up to an
+  hour (it used to re-try after 10 minutes at most).
 - **Hedged failover** (2026-12-03) — when the primary feed has not answered
   within `FEED_HEDGE_AFTER_MS` (default 2 s), the fallback feed is asked as
   well and the first good answer is served. The primary request is not
   cancelled, so a slow-but-good answer still counts when the fallback fails. A
   primary that fails outright goes to the fallback at once, as before. Each
-  hedged request spends one fallback request (re-api: 7,200 a day), so hedging
-  stops after 3,000 in a UTC day (`DEFAULT_MAX_HEDGES_PER_DAY`, one warning in
+  hedged request spends one fallback request (re-api: 1,000 a day), so hedging
+  stops after 200 in a UTC day (`DEFAULT_MAX_HEDGES_PER_DAY`, one warning in
   the log) and a slow primary is then waited for until 00:00 UTC. A hedge is
   reported like any other fallback, so a primary that stays slow raises the
   "fallback sustained" alert, but it is not logged per request: the

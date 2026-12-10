@@ -97,10 +97,34 @@ describe("CircuitBreakerProvider", () => {
     expect(opened[0]?.rejected).toBe(true);
   });
 
-  it("clamps a day-long Retry-After to the 10 minute ceiling", async () => {
+  it("clamps a day-long Retry-After to the one hour ceiling for rejections", async () => {
     const inner = new ScriptedProvider("adsblol", [http(429, 40_000)]);
     const { breaker, opened } = harness(inner);
     await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+    expect(opened[0]?.cooldownMs).toBe(3_600_000);
+  });
+
+  it("waits out the whole Retry-After of a 429 (2026-12-08: 960 s, re-tried at 720 s)", async () => {
+    const inner = new ScriptedProvider("adsblolreapi", [http(429, 960), "ok"]);
+    const { breaker, opened, advance } = harness(inner);
+    await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
+    expect(opened[0]?.cooldownMs).toBe(960_000);
+    advance(959_000);
+    await expect(breaker.aircraftInBbox(BBOX)).rejects.toBeInstanceOf(CircuitOpenError);
+    expect(inner.calls).toBe(1);
+    advance(1000);
+    await breaker.aircraftInBbox(BBOX);
+    expect(inner.calls).toBe(2);
+  });
+
+  it("keeps the 10 minute ceiling for a Retry-After on an error that is not a rejection", async () => {
+    const inner = new ScriptedProvider("adsbfi", [
+      http(503, 7200),
+      http(503, 7200),
+      http(503, 7200),
+    ]);
+    const { breaker, opened } = harness(inner);
+    for (let i = 0; i < 3; i++) await expect(breaker.aircraftInBbox(BBOX)).rejects.toThrow();
     expect(opened[0]?.cooldownMs).toBe(600_000);
   });
 
