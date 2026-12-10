@@ -142,6 +142,15 @@ nonisolated enum CatchPhotoSnapper {
         let photoWidthPx: Double?
         /// Which stage produced `screenPoint`; nil when there is none.
         var source: Source? = nil
+        /// The prediction the search started from, normalized 0…1 in the
+        /// upright photo: the same space as `Catch.photoFocus`. Recorded
+        /// so an offline replay can start where the phone did.
+        var predictedNormalized: CGPoint? = nil
+        /// Why the speck stage gave no answer; nil when it answered or
+        /// never ran (the detector snapped, or nothing was searched).
+        var speckAbstain: SkySpeckFinder.Abstain? = nil
+        /// What the speck stage's per-blob gates dropped, when it ran.
+        var speckRejections: SkySpeckFinder.Rejections? = nil
 
         /// True only when the YOLOX detector itself saw a plane. A speck
         /// snap corrects the bracket but doesn't count as model evidence.
@@ -175,26 +184,29 @@ nonisolated enum CatchPhotoSnapper {
         let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
         let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
         return Snap(
-            screenPoint: (found?.point).map(transform.screenPoint(fromPhotoPoint:)),
+            screenPoint: found.point.map(transform.screenPoint(fromPhotoPoint:)),
             searched: true,
             photoWidthPx: Double(photoSize.width),
-            source: found?.source
+            source: found.source,
+            predictedNormalized: CGPoint(x: predictedPhoto.x / photoSize.width,
+                                         y: predictedPhoto.y / photoSize.height),
+            speckAbstain: found.speck?.abstain,
+            speckRejections: found.speck?.rejections
         )
     }
 
     /// Both stages in order: the detector search, then — only when it
     /// found nothing — the sky-speck finder. Photo-pixel space, upright.
+    /// `speck` is that stage's full result, nil when it never ran.
     static func snapPoint(
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint
-    ) -> (point: CGPoint, source: Source)? {
+    ) -> (point: CGPoint?, source: Source?, speck: SkySpeckFinder.Search?) {
         if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted) {
-            return (hit, .detector)
+            return (hit, .detector, nil)
         }
-        if let speck = SkySpeckFinder.find(in: cgImage, predictedPhotoPoint: predicted) {
-            return (speck, .speck)
-        }
-        return nil
+        let speck = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted)
+        return (speck.point, speck.point == nil ? nil : .speck, speck)
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers

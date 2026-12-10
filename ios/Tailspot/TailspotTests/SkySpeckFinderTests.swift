@@ -132,6 +132,71 @@ struct SkySpeckFinderTests {
         #expect(pick(buf) == nil)
     }
 
+    // MARK: - Abstain reasons (diagnostics only; the decisions are pinned above)
+
+    private func decide(_ buf: [Float]) -> (abstain: SkySpeckFinder.Abstain?,
+                                            rejections: SkySpeckFinder.Rejections) {
+        var rejections = SkySpeckFinder.Rejections()
+        let found = SkySpeckFinder.candidates(
+            luma: buf, width: Self.side, height: Self.side,
+            predicted: Self.center, scale: 1, params: .default, rejections: &rejections
+        )
+        return (SkySpeckFinder.decide(from: found, scale: 1).abstain, rejections)
+    }
+
+    @Test func aFoundSpeckHasNoAbstainReason() {
+        var buf = sky()
+        stamp(&buf, x: 430, y: 300)
+        #expect(decide(buf).abstain == nil)
+    }
+
+    @Test func emptySkyReportsNoCandidate() {
+        let result = decide(sky())
+        #expect(result.abstain == .noCandidate)
+        #expect(result.rejections.nonZero.isEmpty)
+    }
+
+    @Test func twoEqualSpecksReportARival() {
+        var buf = sky()
+        stamp(&buf, x: 430, y: 300)
+        stamp(&buf, x: 260, y: 400)
+        #expect(decide(buf).abstain == .rival)
+    }
+
+    @Test func bigBlobIsCountedAsBig() {
+        var buf = sky()
+        stamp(&buf, x: 400, y: 300, w: 60, h: 50)
+        let result = decide(buf)
+        #expect(result.abstain == .noCandidate)
+        #expect(result.rejections.big == 1)
+    }
+
+    @Test func longStreakIsCountedAsAStreak() {
+        // A contrail: compact enough to pass the size cap, far too long
+        // for its width.
+        var buf = sky()
+        stamp(&buf, x: 420, y: 300, w: 30, h: 2)
+        let result = decide(buf)
+        #expect(result.abstain == .noCandidate)
+        #expect(result.rejections.streak == 1)
+    }
+
+    @Test func speckBeyondThePickRadiusReportsTooFar() {
+        var buf = sky()
+        stamp(&buf, x: 350 + 200, y: 350)
+        #expect(decide(buf).abstain == .tooFar)
+    }
+
+    @Test func everyAbstainingSceneCarriesAReason() {
+        var textured = sky(noise: 30)
+        stamp(&textured, x: 430, y: 300)
+        var pole = sky()
+        stamp(&pole, x: 430, y: 300)
+        stamp(&pole, x: 431, y: 304, w: 2, h: 200, value: 40)
+        #expect(decide(textured).abstain != nil)
+        #expect(decide(pole).abstain != nil)
+    }
+
     // MARK: - CGImage path (coordinate mapping)
 
     private func skyImage(width: Int, height: Int, dot: CGRect) -> CGImage {
@@ -178,10 +243,73 @@ struct SkySpeckFinderTests {
         #expect(SkySpeckFinder.find(
             in: image, predictedPhotoPoint: CGPoint(x: 100, y: CGFloat.infinity)) == nil)
     }
+
+    @Test func searchReportsThePointOrTheReason() {
+        let image = skyImage(width: 1080, height: 1920,
+                             dot: CGRect(x: 600, y: 800, width: 5, height: 3))
+        let hit = SkySpeckFinder.search(in: image, predictedPhotoPoint: CGPoint(x: 540, y: 900))
+        #expect(hit.point != nil)
+        #expect(hit.abstain == nil)
+        let miss = SkySpeckFinder.search(in: image, predictedPhotoPoint: CGPoint(x: 540, y: 1500))
+        #expect(miss.point == nil)
+        #expect(miss.abstain == .noCandidate)
+        let bad = SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: CGFloat.nan, y: 100))
+        #expect(bad == .unreadable)
+    }
 }
 
 @Suite("Speck snaps in the catch path")
 struct SpeckSnapIntegrationTests {
+
+    @Test func snapOutcomeRecordsWhereItStartedAndWhyTheSpeckStageDeclined() throws {
+        // Plain sky, nothing to find: both stages come back empty, and the
+        // snap still says where the search started and why it gave up.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: 1080, height: 1920)
+        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(
+            withCompressionQuality: 0.9
+        ) { ctx in
+            UIColor(red: 0.3, green: 0.5, blue: 0.85, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        let snap = CatchPhotoSnapper.snapOutcome(
+            jpegData: jpeg, predictedScreen: CGPoint(x: 90, y: 480),
+            screenSize: CGSize(width: 360, height: 640))
+        #expect(snap.searched)
+        #expect(snap.screenPoint == nil)
+        #expect(snap.source == nil)
+        #expect(snap.speckAbstain == .noCandidate)
+        let predicted = try #require(snap.predictedNormalized)
+        #expect(abs(predicted.x - 0.25) < 0.001)
+        #expect(abs(predicted.y - 0.75) < 0.001)
+    }
+
+    @Test func snapRecordRoundTripsThroughTheDiagnosticsBlob() throws {
+        var diag = CatchCaptureDiagnostics(wasTapped: true, selector: "membership-v1")
+        diag.apply(.init(
+            outcome: "fallback", stage: nil,
+            predicted: CGPoint(x: 0.41234567, y: 0.5), lostConflict: false,
+            speckReason: "no_candidate", speckRejects: ["streak": 2]))
+        let decoded = try #require(CatchCaptureDiagnostics.from(json: diag.jsonString()))
+        #expect(decoded.snapOutcome == "fallback")
+        #expect(decoded.snapStage == nil)
+        #expect(decoded.snapPredictedX == 0.4123)
+        #expect(decoded.snapPredictedY == 0.5)
+        #expect(decoded.snapLostConflict == nil)
+        #expect(decoded.speckReason == "no_candidate")
+        #expect(decoded.speckRejects == ["streak": 2])
+    }
+
+    @Test func blobsWrittenBeforeTheSnapRecordStillDecode() throws {
+        let legacy = #"{"wasTapped":true,"selector":"membership-v1","zoom":1}"#
+        let decoded = try #require(CatchCaptureDiagnostics.from(json: legacy))
+        #expect(decoded.snapOutcome == nil)
+        #expect(decoded.speckReason == nil)
+        #expect(decoded.speckRejects == nil)
+    }
 
     @Test func speckSnapIsNotDetectorEvidence() {
         // The L4 gate reads only what the model saw.

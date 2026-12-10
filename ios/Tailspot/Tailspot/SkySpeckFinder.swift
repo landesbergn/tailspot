@@ -102,6 +102,55 @@ nonisolated enum SkySpeckFinder {
         var score: Float
     }
 
+    /// Why the stage gave no answer. Raw values go into the catch's
+    /// diagnostics blob and the `catch_photo_snap.speck_reason` property.
+    enum Abstain: String, Sendable, Equatable {
+        /// The window could not be read (degenerate size, bad prediction).
+        case unreadable
+        /// No blob passed the per-blob gates; `Rejections` says which.
+        case noCandidate = "no_candidate"
+        /// The strongest blob is past the pick radius.
+        case tooFar = "too_far"
+        /// The strongest blob sits on a textured background.
+        case notSky = "not_sky"
+        /// The strongest blob has neighbours (pole tip, wire, cluster).
+        case notIsolated = "not_isolated"
+        /// The strongest blob does not stand far enough above the noise.
+        case weak
+        /// Too many blobs survive: a busy scene.
+        case busy
+        /// A runner-up scores too close to the best blob.
+        case rival
+    }
+
+    /// How many blobs each per-blob gate dropped, in the order the gates
+    /// run. Counting only: the gates decide exactly as they did before.
+    struct Rejections: Sendable, Equatable {
+        var small = 0
+        var big = 0
+        var streak = 0
+        var outside = 0
+        var clutter = 0
+        var grew = 0
+
+        /// The non-zero counts, keyed for the diagnostics blob.
+        var nonZero: [String: Int] {
+            [("small", small), ("big", big), ("streak", streak),
+             ("outside", outside), ("clutter", clutter), ("grew", grew)]
+                .reduce(into: [:]) { if $1.1 > 0 { $0[$1.0] = $1.1 } }
+        }
+    }
+
+    /// One run of the stage: the answer, or why there is none.
+    struct Search: Sendable, Equatable {
+        /// The speck's center in native photo pixels.
+        var point: CGPoint?
+        var abstain: Abstain?
+        var rejections = Rejections()
+
+        static let unreadable = Search(point: nil, abstain: .unreadable)
+    }
+
     /// Photos are searched at the resolution they are saved at (see header).
     static func workingRatio(photoSize: CGSize) -> CGFloat {
         let saved = CatchPhotoComposer.savedPhotoSize(for: photoSize)
@@ -115,9 +164,18 @@ nonisolated enum SkySpeckFinder {
         predictedPhotoPoint predicted: CGPoint,
         params: Params = .default
     ) -> CGPoint? {
+        search(in: cgImage, predictedPhotoPoint: predicted, params: params).point
+    }
+
+    /// `find`, plus the reason when it abstains.
+    static func search(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        params: Params = .default
+    ) -> Search {
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
         guard photoSize.width > 0, photoSize.height > 0,
-              predicted.x.isFinite, predicted.y.isFinite else { return nil }
+              predicted.x.isFinite, predicted.y.isFinite else { return .unreadable }
         let ratio = workingRatio(photoSize: photoSize)
         let workW = (photoSize.width * ratio).rounded()
         let workH = (photoSize.height * ratio).rounded()
@@ -132,20 +190,27 @@ nonisolated enum SkySpeckFinder {
         let x0 = max(0, px - reach), x1 = min(workW, px + reach)
         let y0 = max(0, py - reach), y1 = min(workH, py + reach)
         let w = Int(x1 - x0), h = Int(y1 - y0)
-        guard w >= 16, h >= 16 else { return nil }
+        guard w >= 16, h >= 16 else { return .unreadable }
 
         guard let luma = lumaWindow(
             of: cgImage,
             nativeRect: CGRect(x: x0 / ratio, y: y0 / ratio,
                                width: CGFloat(w) / ratio, height: CGFloat(h) / ratio),
             width: w, height: h
-        ) else { return nil }
+        ) else { return .unreadable }
 
         let inWindow = CGPoint(x: predicted.x * ratio - x0, y: predicted.y * ratio - y0)
-        let found = candidates(luma: luma, width: w, height: h,
-                               predicted: inWindow, scale: scale, params: params)
-        guard let best = pick(from: found, scale: scale, params: params) else { return nil }
-        return CGPoint(x: (best.center.x + x0) / ratio, y: (best.center.y + y0) / ratio)
+        var rejections = Rejections()
+        let found = candidates(luma: luma, width: w, height: h, predicted: inWindow,
+                               scale: scale, params: params, rejections: &rejections)
+        let decision = decide(from: found, scale: scale, params: params)
+        return Search(
+            point: decision.speck.map {
+                CGPoint(x: ($0.center.x + x0) / ratio, y: ($0.center.y + y0) / ratio)
+            },
+            abstain: decision.abstain,
+            rejections: rejections
+        )
     }
 
     /// Rec. 601 luma (0…255) of `nativeRect`, resampled to width × height.
@@ -180,6 +245,17 @@ nonisolated enum SkySpeckFinder {
     static func candidates(
         luma: [Float], width w: Int, height h: Int,
         predicted: CGPoint, scale: CGFloat, params p: Params = .default
+    ) -> [Speck] {
+        var ignored = Rejections()
+        return candidates(luma: luma, width: w, height: h, predicted: predicted,
+                          scale: scale, params: p, rejections: &ignored)
+    }
+
+    /// `candidates`, also counting what each per-blob gate dropped.
+    static func candidates(
+        luma: [Float], width w: Int, height h: Int,
+        predicted: CGPoint, scale: CGFloat, params p: Params,
+        rejections: inout Rejections
     ) -> [Speck] {
         guard w >= 16, h >= 16, luma.count == w * h else { return [] }
         let n = w * h
@@ -303,17 +379,21 @@ nonisolated enum SkySpeckFinder {
                 }
             }
             let bw = maxX - minX + 1, bh = maxY - minY + 1
-            guard CGFloat(area) >= minArea, CGFloat(max(bw, bh)) <= maxSide,
-                  Float(max(bw, bh)) <= p.maxAspect * Float(min(bw, bh)) else { continue }
+            guard CGFloat(area) >= minArea else { rejections.small += 1; continue }
+            guard CGFloat(max(bw, bh)) <= maxSide else { rejections.big += 1; continue }
+            guard Float(max(bw, bh)) <= p.maxAspect * Float(min(bw, bh)) else {
+                rejections.streak += 1
+                continue
+            }
             let cx = sumX / Double(area), cy = sumY / Double(area)
             let distance = hypot(CGFloat(cx) - predicted.x, CGFloat(cy) - predicted.y)
-            guard distance <= pickRadius else { continue }
+            guard distance <= pickRadius else { rejections.outside += 1; continue }
             let ix = min(w - 1, max(0, roundInt(CGFloat(cx))))
             let iy = min(h - 1, max(0, roundInt(CGFloat(cy))))
 
             let box = maskSums.sum(x: ix, y: iy, half: clutterHalf)
             let clutter = max(0, box.sum - Float(area)) / Float(box.count)
-            guard clutter <= p.maxClutter else { continue }
+            guard clutter <= p.maxClutter else { rejections.clutter += 1; continue }
             let nearBox = maskSums.sum(x: ix, y: iy, half: nearHalf)
             let nearRatio = max(0, nearBox.sum - Float(area)) / Float(area)
             let localNoise = 1.2533 * noiseSums.mean(x: ix, y: iy, half: clutterHalf) + 0.5
@@ -353,7 +433,7 @@ nonisolated enum SkySpeckFinder {
                 }
             }
             stack.removeAll(keepingCapacity: true)
-            guard staysSmall else { continue }
+            guard staysSmall else { rejections.grew += 1; continue }
             let score = peak / sigma * Float(area).squareRoot() / Float(scale)
             out.append(Speck(
                 center: CGPoint(x: cx, y: cy), width: bw, height: bh, area: area,
@@ -367,14 +447,30 @@ nonisolated enum SkySpeckFinder {
     /// The scene-level decision: gate, then demand one clear winner.
     static func pick(from candidates: [Speck], scale: CGFloat,
                      params p: Params = .default) -> Speck? {
+        decide(from: candidates, scale: scale, params: p).speck
+    }
+
+    /// `pick`, plus the reason when there is no winner. When no blob
+    /// passes the scene gates, the reason is the first gate the
+    /// strongest blob fails.
+    static func decide(from candidates: [Speck], scale: CGFloat,
+                       params p: Params = .default) -> (speck: Speck?, abstain: Abstain?) {
+        guard let strongest = candidates.first else { return (nil, .noCandidate) }
+        let radius = p.pickRadiusRef * scale
         let gated = candidates.filter {
             $0.localSNR >= p.minLocalSNR && $0.localNoise <= p.maxLocalNoise
                 && $0.nearRatio <= p.maxNearRatio
-                && $0.distance <= p.pickRadiusRef * scale
+                && $0.distance <= radius
         }
-        guard let best = gated.first, gated.count <= p.maxCandidates else { return nil }
-        if gated.count >= 2, best.score < p.dominance * gated[1].score { return nil }
-        return best
+        guard let best = gated.first else {
+            if strongest.distance > radius { return (nil, .tooFar) }
+            if strongest.localNoise > p.maxLocalNoise { return (nil, .notSky) }
+            if strongest.nearRatio > p.maxNearRatio { return (nil, .notIsolated) }
+            return (nil, .weak)
+        }
+        guard gated.count <= p.maxCandidates else { return (nil, .busy) }
+        if gated.count >= 2, best.score < p.dominance * gated[1].score { return (nil, .rival) }
+        return (best, nil)
     }
 
     private static func roundInt(_ v: CGFloat) -> Int { Int((v + 0.5).rounded(.down)) }
