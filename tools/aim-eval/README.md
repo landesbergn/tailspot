@@ -61,6 +61,9 @@ last few confirmed catches. Add one by adding an `AimEval.Variant`.
   taken at exposure). Samples hold the pose the app used, not the raw sensor
   streams. Scoring those needs raw streams recorded around each event.
 - A plane the detector cannot find and the user does not tap.
+- Catches the app did not search the photo for: a multi-plane catch under the
+  old catch rule, or a catch whose photo failed. They write no sample, so the
+  catch count here can be lower than the catches made.
 - Timing. Debug builds run the snap several times slower than Release.
 - Catches made on a TestFlight or App Store build, and catches from before
   this existed. The stored catch rows lack the plane's track and the

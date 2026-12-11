@@ -142,6 +142,20 @@ struct AimEvalTests {
         #expect(offsets == [0, 0])
     }
 
+    @Test func planesOfOneCatchDoNotCorrectEachOther() {
+        // Three planes caught in one press share a timestamp. None of them
+        // may be corrected from the others: that photo did not exist yet.
+        let samples = [
+            sample(headingError: 5, at: 0), sample(headingError: 5, at: 0),
+            sample(headingError: 5, at: 0), sample(headingError: 5, at: 30),
+        ]
+        let offsets = AimEval.headingOffsets(
+            for: samples, correction: .recentCatches(count: 5, maxAgeSeconds: 900)
+        )
+        #expect(offsets[0] == 0 && offsets[1] == 0 && offsets[2] == 0)
+        #expect(abs(offsets[3] - 5) < 0.05)
+    }
+
     @Test func tangentZoomVariantScoresATangentWorldBetter() throws {
         // Truth made with the lens-correct zoomed FOV; the plane sits well
         // off centre, where the linear model is most wrong.

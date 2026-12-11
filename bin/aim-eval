@@ -32,7 +32,11 @@ if [ "$stale" = 1 ]; then
 fi
 
 has_path=0
-for a in "$@"; do case "$a" in --list) ;; --hfov|--vfov) ;; -*) ;; [0-9]*) ;; *) has_path=1 ;; esac; done
+skip=0
+for a in "$@"; do
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case "$a" in --hfov|--vfov) skip=1 ;; -*) ;; *) has_path=1 ;; esac
+done
 if [ "$has_path" = 1 ]; then
   exec "$bin" "$@"
 fi

@@ -293,8 +293,11 @@ nonisolated enum AimEval {
             var out: [Double] = []
             out.reserveCapacity(samples.count)
             for s in samples {
+                // Strictly earlier: the planes of one multi-plane catch
+                // share a timestamp and must not correct each other.
                 let recent = history
-                    .filter { s.timestamp.timeIntervalSince($0.time) <= maxAge }
+                    .filter { $0.time < s.timestamp
+                        && s.timestamp.timeIntervalSince($0.time) <= maxAge }
                     .suffix(count)
                     .map(\.dh)
                 out.append(median(recent) ?? 0)

@@ -12,18 +12,24 @@ import Foundation
 var paths: [String] = []
 var list = false
 var hfov: Double?, vfov: Double?
+var sawFov = false
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
     let a = args.removeFirst()
     switch a {
     case "--list": list = true
-    case "--hfov": hfov = Double(args.isEmpty ? "" : args.removeFirst())
-    case "--vfov": vfov = Double(args.isEmpty ? "" : args.removeFirst())
+    case "--hfov": sawFov = true; hfov = Double(args.isEmpty ? "" : args.removeFirst())
+    case "--vfov": sawFov = true; vfov = Double(args.isEmpty ? "" : args.removeFirst())
     default: paths.append(a)
     }
 }
+let usage = "usage: aim-eval [--list] [--hfov D --vfov D] <file-or-folder>...\n"
+if sawFov, hfov == nil || vfov == nil {
+    FileHandle.standardError.write(Data(("aim-eval: --hfov and --vfov go together and take a number\n" + usage).utf8))
+    exit(2)
+}
 guard !paths.isEmpty else {
-    FileHandle.standardError.write(Data("usage: aim-eval [--list] [--hfov D --vfov D] <file-or-folder>...\n".utf8))
+    FileHandle.standardError.write(Data(usage.utf8))
     exit(2)
 }
 
