@@ -23,10 +23,13 @@
 //  Timing contract: the ONLY trigger is the post-reveal moment funnel in
 //  ContentView (`presentPostRevealMomentIfNeeded`), and the ask is that
 //  funnel's LOWEST priority — the save-failure toast, the streak
-//  pre-prompt, a jump to the Hangar, and a pending trophy celebration all
+//  pre-prompt and a jump to the Hangar all
 //  claim the moment first. A contested
 //  moment DROPS the ask rather than queueing it; eligibility is durable,
 //  so it simply re-tries when the next catch's reveal closes.
+//  The exception (Noah, 2026-12-11): a pending trophy celebration DEFERS
+//  the ask instead of dropping it, and dismissing the celebration hands
+//  off to the ask (`postRevealAction`, trigger `post_trophy_celebration`).
 //
 //  Apple's own throttle (at most 3 displays per 365 days, and the sheet
 //  may be silently suppressed) sits under ours; StoreKit never reports
@@ -83,6 +86,32 @@ nonisolated enum ReviewPromptPolicy {
             guard now.timeIntervalSince(lastPromptedAt) >= spacing else { return false }
         }
         return true
+    }
+
+    /// What the post-reveal moment does with the rating ask.
+    enum PostRevealAction: Equatable {
+        /// Nothing else wants the moment: ask now (if eligible).
+        case ask
+        /// A trophy celebration is about to play: ask when it is dismissed.
+        case afterCelebration
+        /// Contested: skip, and re-try on the next reveal.
+        case drop
+    }
+
+    /// The ask is the moment's lowest priority, so anything that claimed
+    /// it or is on screen drops the ask. A pending trophy celebration is
+    /// the one thing that defers it instead: the ask follows the win. A
+    /// near-miss nudge alone is not a win and still drops it.
+    static func postRevealAction(
+        momentClaimed: Bool,
+        uiBusy: Bool,
+        celebrationPending: Bool,
+        nearMissPending: Bool
+    ) -> PostRevealAction {
+        if momentClaimed || uiBusy { return .drop }
+        if celebrationPending { return .afterCelebration }
+        if nearMissPending { return .drop }
+        return .ask
     }
 
     /// A device stamped by the pre-spacing build: it has been asked (a
@@ -147,6 +176,7 @@ final class ReviewPrompter {
     func catchMomentEnded(
         totalCatches: Int,
         distinctCatchDays: Int,
+        trigger: String = "post_catch_reveal",
         present: (() -> Void)? = nil
     ) {
         let now = now()
@@ -169,7 +199,7 @@ final class ReviewPrompter {
         defaults.set(currentVersion, forKey: Self.lastVersionKey)
         defaults.set(now, forKey: Self.lastRequestedAtKey)
         Analytics.capture("review_prompt_requested", [
-            "trigger": .string("post_catch_reveal"),
+            "trigger": .string(trigger),
             "total_catches": .int(totalCatches),
             "distinct_catch_days": .int(distinctCatchDays),
         ])
