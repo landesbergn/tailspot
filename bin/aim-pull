@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Copies the aim samples a Debug build recorded (Documents/aim on the
+# phone) into the local corpus, then scores them. The corpus lives
+# outside the repo. The phone must be unlocked and reachable.
+#
+#   bin/aim-pull            pull and score
+#   bin/aim-pull --no-score pull only
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$here/tools/deploy/config.sh"
+
+corpus="${TAILSPOT_AIM_CORPUS:-$HOME/code/tailspot_utils/aim-eval/corpus}"
+mkdir -p "$corpus"
+
+# Samples append to one file per day, so a re-pull replaces that day's
+# file with the fuller copy from the phone.
+xcrun devicectl device copy from \
+  --device "$TAILSPOT_DEVICE_ID" \
+  --domain-type appDataContainer \
+  --domain-identifier "$TAILSPOT_BUNDLE_ID" \
+  --source Documents/aim \
+  --destination "$corpus"
+
+echo "aim-pull: corpus at $corpus"
+ls "$corpus" | sed 's/^/  /'
+
+[ "${1:-}" = "--no-score" ] || exec "$here/bin/aim-eval"

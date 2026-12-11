@@ -208,6 +208,10 @@ struct ContentView: View {
     /// (SWIFT-DESIGN.md). Publishes per-icao corrected positions that the
     /// lock bracket prefers over the geometric prediction.
     @StateObject private var visualConfirm = VisualConfirmationPipeline()
+    #if DEBUG
+    /// Aim eval tripod mode (wrench switch "Tripod recording").
+    @StateObject private var tripod = TripodCapture()
+    #endif
     /// Guards re-entry of the capture button while a catch is in
     /// flight. Cleared when the user dismisses the reveal sheet.
     /// NOTE: T7 un-wired the read at the button site when collapsing
@@ -2796,6 +2800,28 @@ struct ContentView: View {
                     if let source { snapProps["source"] = .string(source.rawValue) }
                     if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
                     Analytics.capture("catch_photo_snap", snapProps)
+                    #if DEBUG
+                    // Aim eval (Debug builds only): where geometry put this
+                    // plane against where the detector found it.
+                    if let heading = pressHeading {
+                        AimLog.record(.make(
+                            kind: .catchTarget, at: tapAt, observed: pressObserved,
+                            subjectIcao: snap.icao24,
+                            pose: .init(
+                                headingDeg: heading, headingAccuracyDeg: pressHeadingAccuracy,
+                                cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
+                                zoom: Double(pressZoom)
+                            ),
+                            view: .init(
+                                screenWidth: Double(screenSize.width),
+                                screenHeight: Double(screenSize.height),
+                                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+                            ),
+                            truth: snap.snapped, predicted: snap.predicted,
+                            outcome: outcome, catchMode: pressCatchMode.rawValue
+                        ))
+                    }
+                    #endif
                 }
                 // `resolveSnapConflicts` returns the input's order, so the
                 // two arrays line up target for target.
@@ -4432,6 +4458,7 @@ struct ContentView: View {
                         catchModeRow
                         steeringDebugRow
                         notableDebugRow
+                        tripodRow
                         #endif
                     }
                     .font(Brand.Font.mono(size: 12))
@@ -4702,6 +4729,72 @@ struct ContentView: View {
     /// Wrench row: lets Noah see the first-catch steering pill on a phone
     /// with a real Hangar. Applied at `steeringEligible`, kept out of
     /// telemetry by `steeringPillTick`.
+    #if DEBUG
+    private var tripodRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            debugFlagRow(
+                title: "Tripod recording",
+                detail: "On: the phone stays awake and, every 3 seconds, logs every plane the camera can see and where the app thinks each plane is. Keep the phone still on a tripod, plugged in. Off: nothing extra is recorded.",
+                isOn: Binding(
+                    get: { tripod.isRunning },
+                    set: { on in
+                        if on {
+                            tripod.start(pipeline: visualConfirm) { tripodSnapshot() }
+                        } else {
+                            tripod.stop()
+                        }
+                    }
+                )
+            )
+            if tripod.isRunning {
+                Text("\(tripod.frameCount) frames, \(tripod.detectionCount) planes seen")
+                    .font(Brand.Font.mono(size: 10))
+                    .foregroundStyle(Brand.Color.cyan)
+            }
+        }
+    }
+
+    /// The pose and every plane in front of the camera, for one tripod
+    /// frame. Nil until there is a heading and a laid-out screen.
+    private func tripodSnapshot() -> TripodCapture.Snapshot? {
+        guard let heading = location.heading, arScreenSize != .zero else { return nil }
+        let now = Date()
+        let pose = AimSample.Pose(
+            headingDeg: heading, headingAccuracyDeg: location.headingAccuracy,
+            cameraElevationDeg: motion.cameraElevationDeg,
+            rollDeg: Geo.rollDeg(
+                gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
+            ),
+            zoom: Double(zoom)
+        )
+        let basis = Geo.cameraBasis(
+            headingDeg: pose.headingDeg, cameraElevationDeg: pose.cameraElevationDeg,
+            rollDeg: pose.rollDeg
+        )
+        var planes: [AimSample.Plane] = []
+        for obs in adsb.observed {
+            // The front hemisphere, not just the frame: the compass can be
+            // tens of degrees off, and the scorer needs the real plane.
+            let v = Geo.cameraFrameVector(
+                targetBearingDeg: obs.bearingDeg, targetElevationDeg: obs.elevationDeg, basis: basis
+            )
+            // Airborne and above the horizon only: nothing else can be in
+            // the picture, and a dense sky is a lot of lines per hour.
+            if v.z > 0, !obs.grounded, obs.elevationDeg > 0 {
+                planes.append(AimSample.Plane(obs, now: now))
+            }
+        }
+        return TripodCapture.Snapshot(
+            pose: pose,
+            view: .init(
+                screenWidth: Double(arScreenSize.width), screenHeight: Double(arScreenSize.height),
+                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            ),
+            planes: planes
+        )
+    }
+    #endif
+
     private var steeringDebugRow: some View {
         debugFlagRow(
             title: "Act like a first-timer",
@@ -5272,6 +5365,27 @@ struct ContentView: View {
             headingAccuracyDeg: phoneHeadingAccuracyDeg
         )
         recorder.recordEmptyTap(tap)
+        #if DEBUG
+        // Aim eval (Debug builds only): the tap is where the plane really
+        // was, so log it with everything needed to re-score the projection.
+        AimLog.record(.make(
+            kind: .emptyTap, at: now, observed: adsb.observed,
+            subjectIcao: best?.obs.aircraft.icao24,
+            pose: .init(
+                headingDeg: phoneHeadingDeg, headingAccuracyDeg: phoneHeadingAccuracyDeg,
+                cameraElevationDeg: cameraElevationDeg, rollDeg: rollDeg, zoom: Double(zoom)
+            ),
+            view: .init(
+                screenWidth: Double(screenSize.width), screenHeight: Double(screenSize.height),
+                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            ),
+            truth: point,
+            predicted: best?.obs.screenPosition(
+                basis: basis, in: screenSize, hfovDeg: hfovDeg, vfovDeg: vfovDeg
+            ),
+            outcome: reason, catchMode: catchMode.rawValue
+        ))
+        #endif
 
         var props: [String: AnalyticsValue] = ["reason": .string(reason)]
         // True when the angular-nearest plane classified filtered-far but a
