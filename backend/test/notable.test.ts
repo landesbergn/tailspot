@@ -22,6 +22,12 @@ import {
   notableName,
   parsePlaneAlertCsv,
 } from "../src/notable/mapping.js";
+import {
+  CELEBRITY_AIRFRAMES,
+  EXCLUDED_AIRFRAMES,
+  KIND_OVERRIDES,
+  NAME_OVERRIDES,
+} from "../src/notable/reviewed.js";
 
 const HEADER =
   "$ICAO,$Registration,$Operator,$Type,$ICAO Type,#CMPG,$Tag 1,$#Tag 2,$#Tag 3,Category,$#Link";
@@ -108,15 +114,75 @@ describe("mapPlaneAlertRow", () => {
       ],
     };
     for (const [kind, categories] of Object.entries(expected) as [NotableKind, string[]][]) {
+      // A celebrity needs a reviewed airframe (reviewed.ts), so use one.
+      const icao = kind === "celebrity" ? "AB0A46" : "A1B2C3";
       for (const category of categories) {
-        expect(row(category), category).toEqual({
-          icao24: "a1b2c3",
+        expect(row(category, "Civ", "Acme Air", icao), category).toEqual({
+          icao24: icao.toLowerCase(),
           notable: { kind, label: NOTABLE_LABELS[kind], name: "Acme Air" },
         });
       }
     }
     // The table above IS the whole allow-list: nothing is mapped that isn't pinned here.
     expect(Object.keys(CATEGORY_KINDS).sort()).toEqual(Object.values(expected).flat().sort());
+  });
+
+  describe("reviewed airframes", () => {
+    const CELEBRITY = "Don't you know who I am?";
+
+    it("a celebrity-category row that is not listed is a business jet under its own name", () => {
+      expect(row(CELEBRITY, "Civ", "Falcon Landing LLC", "A2AE0A")).toEqual({
+        icao24: "a2ae0a",
+        notable: { kind: "business", label: "Business jet", name: "Falcon Landing LLC" },
+      });
+    });
+
+    it("a listed airframe is a celebrity", () => {
+      expect(row(CELEBRITY, "Civ", "Kylie Jenner", "AB0A46")?.notable).toEqual({
+        kind: "celebrity",
+        label: "Celebrity",
+        name: "Kylie Jenner",
+      });
+    });
+
+    it("a name override replaces upstream's operator", () => {
+      expect(row(CELEBRITY, "Civ", "ETPC Aviation", "A4533A")?.notable).toEqual({
+        kind: "celebrity",
+        label: "Celebrity",
+        name: "Tyler Perry",
+      });
+    });
+
+    it("a kind override moves the row and keeps its name", () => {
+      expect(row(CELEBRITY, "Civ", "Monaco Royal Family", "4D403F")?.notable).toEqual({
+        kind: "government",
+        label: "Head of state and government",
+        name: "Monaco Royal Family",
+      });
+    });
+
+    it("an excluded airframe is not notable", () => {
+      expect(row(CELEBRITY, "Civ", "Areus Trilogy LLC", "AB58C1")).toBeNull();
+    });
+
+    it("leaves other categories alone, listed hex or not", () => {
+      expect(row("Bizjets", "Civ", "Acme Air", "AB0A46")?.notable.kind).toBe("business");
+    });
+
+    it("every key is a lowercase hex, and every named or moved row is consistent", () => {
+      const keys = [
+        ...CELEBRITY_AIRFRAMES,
+        ...EXCLUDED_AIRFRAMES,
+        ...Object.keys(NAME_OVERRIDES),
+        ...Object.keys(KIND_OVERRIDES),
+      ];
+      for (const key of keys) expect(key).toMatch(/^[0-9a-f]{6}$/);
+      for (const name of Object.values(NAME_OVERRIDES)) expect(notableName(name)).toBe(name);
+      for (const key of EXCLUDED_AIRFRAMES) {
+        expect(CELEBRITY_AIRFRAMES.has(key), key).toBe(false);
+        expect(Object.hasOwn(NAME_OVERRIDES, key), key).toBe(false);
+      }
+    });
   });
 
   it("uses the fixed user-facing labels", () => {
@@ -331,6 +397,21 @@ describe("the committed snapshot", () => {
         expect(n.name.length).toBeGreaterThan(0);
         expect(n.name.length).toBeLessThanOrEqual(NOTABLE_NAME_MAX_LENGTH);
       }
+    }
+  });
+
+  // The snapshot is committed, so a mapping change that was not followed by
+  // a regenerated (or hand-patched) snapshot would otherwise go unnoticed.
+  it("agrees with the reviewed airframes", () => {
+    for (const [icao24, n] of snapshot) {
+      if (n.kind === "celebrity") expect(CELEBRITY_AIRFRAMES.has(icao24), icao24).toBe(true);
+    }
+    for (const icao24 of EXCLUDED_AIRFRAMES) expect(snapshot.has(icao24), icao24).toBe(false);
+    for (const [icao24, name] of Object.entries(NAME_OVERRIDES)) {
+      expect(snapshot.get(icao24)?.name, icao24).toBe(name);
+    }
+    for (const [icao24, kind] of Object.entries(KIND_OVERRIDES)) {
+      expect(snapshot.get(icao24)?.kind, icao24).toBe(kind);
     }
   });
 
