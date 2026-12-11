@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-10 — Aim eval: record and score where planes really were (PR pending)
+
+- [PR #455](https://github.com/landesbergn/tailspot/pull/455) (smoothed compass, exposure-time bracket, per-frame plane motion, the night-sky fix) is closed unmerged, Noah's call. Field sessions on that build (16 catches, Dec 1-2 and Dec 6-7) showed no regression and no clear gain: the exposure pose moved the bracket 0-10 pt, and snap corrections stayed at 34-63 pt against the 45 pt baseline. The misses were a steady compass offset and visible planes filtered out for distance. Its branch `claude/catch-mechanism-improvements-5c28d0` is kept.
+- Noah wants a way to test and verify aim changes before any of it comes back. This round is the first piece: a Debug build now writes an aim sample for every catch (where geometry put the plane, where the detector found it) and every empty-sky tap (the tap is where the plane was), to `Documents/aim/` on the phone.
+- `bin/aim-pull` copies the samples off the phone and `bin/aim-eval` scores them: angular error, signed heading bias and its spread, taps by reason, and the same samples re-scored under other projections (lens-correct zoom, a heading offset learned from recent catches, a different field of view). The scorer compiles the app's own `Geo.swift`, so it runs the shipped projection.
+- Recording is Debug-only by construction: `AimLog.swift` and `AimSample.swift` are wrapped in `#if DEBUG`, samples hold angles and no location, and nothing is uploaded (Noah, 2026-12-06: his own phone only).
+- Found on the way: the catch rows already on the phone cannot be scored after the fact. They lack the plane's track and the observer's altitude, so a replayed prediction is off by a median bound of 6.5° (359 rows).
+- Not covered yet: changes to how the pose is produced (that needs raw sensor streams around each event), planes the detector cannot find and nobody taps, and a camera frame saved with each tap. No samples exist yet; the first scorecard needs a field session. Details: `tools/aim-eval/README.md`.
+
 ## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
 
 - Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.

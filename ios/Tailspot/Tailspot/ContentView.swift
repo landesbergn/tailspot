@@ -2725,6 +2725,28 @@ struct ContentView: View {
                         "correction_pt": .int(correction ?? 0),
                         "targets": .int(icaos.count),
                     ])
+                    #if DEBUG
+                    // Aim eval (Debug builds only): where geometry put this
+                    // plane against where the detector found it.
+                    if let heading = pressHeading {
+                        AimLog.record(.make(
+                            kind: .catchTarget, at: tapAt, observed: pressObserved,
+                            subjectIcao: snap.icao24,
+                            pose: .init(
+                                headingDeg: heading, headingAccuracyDeg: pressHeadingAccuracy,
+                                cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
+                                zoom: Double(pressZoom)
+                            ),
+                            view: .init(
+                                screenWidth: Double(screenSize.width),
+                                screenHeight: Double(screenSize.height),
+                                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+                            ),
+                            truth: snap.snapped, predicted: snap.predicted,
+                            outcome: outcome, catchMode: pressCatchMode.rawValue
+                        ))
+                    }
+                    #endif
                 }
                 // `resolveSnapConflicts` returns the input's order, so the
                 // two arrays line up target for target.
@@ -5197,6 +5219,27 @@ struct ContentView: View {
             headingAccuracyDeg: phoneHeadingAccuracyDeg
         )
         recorder.recordEmptyTap(tap)
+        #if DEBUG
+        // Aim eval (Debug builds only): the tap is where the plane really
+        // was, so log it with everything needed to re-score the projection.
+        AimLog.record(.make(
+            kind: .emptyTap, at: now, observed: adsb.observed,
+            subjectIcao: best?.obs.aircraft.icao24,
+            pose: .init(
+                headingDeg: phoneHeadingDeg, headingAccuracyDeg: phoneHeadingAccuracyDeg,
+                cameraElevationDeg: cameraElevationDeg, rollDeg: rollDeg, zoom: Double(zoom)
+            ),
+            view: .init(
+                screenWidth: Double(screenSize.width), screenHeight: Double(screenSize.height),
+                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            ),
+            truth: point,
+            predicted: best?.obs.screenPosition(
+                basis: basis, in: screenSize, hfovDeg: hfovDeg, vfovDeg: vfovDeg
+            ),
+            outcome: reason, catchMode: catchMode.rawValue
+        ))
+        #endif
 
         var props: [String: AnalyticsValue] = ["reason": .string(reason)]
         // True when the angular-nearest plane classified filtered-far but a
