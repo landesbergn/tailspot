@@ -14,12 +14,22 @@
  * maintainers' in-jokes and editorial labels ("Dictator Alert", "Dirty
  * Money"), written for a hobbyist feed, not for an app's users.
  *
+ * PER-AIRFRAME DECISIONS live in reviewed.ts and are applied here, after the
+ * category rules: which celebrity-category rows really name a person (the
+ * rest are business jets), the few names we correct, and rows we drop.
+ *
  * UNKNOWN CATEGORIES ARE EXCLUDED. The map below is an allow-list, so a
  * category upstream adds tomorrow does nothing until someone maps it here.
  * That keeps a regenerated snapshot's diff to rows someone chose to include.
  */
 
 import { parseCsv } from "./csv.js";
+import {
+  CELEBRITY_AIRFRAMES,
+  EXCLUDED_AIRFRAMES,
+  KIND_OVERRIDES,
+  NAME_OVERRIDES,
+} from "./reviewed.js";
 
 /**
  * The six kinds. They are stored on catch rows (`catches.notable_kind`), so
@@ -81,6 +91,8 @@ export const CATEGORY_KINDS: Readonly<Record<string, NotableKind>> = {
   "Head of State": "government",
   "Royal Aircraft": "government",
 
+  // Only for the airframes listed in reviewed.ts; the rest of this category
+  // are company-registered jets and become "business".
   "Don't you know who I am?": "celebrity",
 
   "As Seen on TV": "business",
@@ -220,13 +232,30 @@ export function mapPlaneAlertRow(row: PlaneAlertRow): { icao24: string; notable:
   // Upstream files the presidential VC-25s under a catch-all category;
   // a government-operated row there is a head-of-state aircraft.
   const isGovRadiohead = category === "Radiohead" && row.cmpg.trim().toLowerCase() === "gov";
-  const kind = isGovRadiohead ? "government" : CATEGORY_KINDS[category];
+  const categoryKind = isGovRadiohead ? "government" : CATEGORY_KINDS[category];
 
   if (EXCLUDED_CMPG.has(row.cmpg.trim().toLowerCase()) && !KEPT_REGARDLESS_OF_CMPG.has(category)) {
     return null;
   }
 
-  return { icao24, notable: makeNotable(kind, notableName(row.operator, row.registration)) };
+  // The reviewed per-airframe decisions (reviewed.ts).
+  if (EXCLUDED_AIRFRAMES.has(icao24)) return null;
+  // A celebrity is a listed hex whose operator still reads as it did at review.
+  const reviewedCelebrity =
+    categoryKind === "celebrity" &&
+    Object.hasOwn(CELEBRITY_AIRFRAMES, icao24) &&
+    CELEBRITY_AIRFRAMES[icao24] === row.operator.trim();
+  const kind = Object.hasOwn(KIND_OVERRIDES, icao24)
+    ? KIND_OVERRIDES[icao24]
+    : categoryKind === "celebrity" && !reviewedCelebrity
+      ? "business"
+      : categoryKind;
+  const operator =
+    reviewedCelebrity && Object.hasOwn(NAME_OVERRIDES, icao24)
+      ? NAME_OVERRIDES[icao24]
+      : row.operator;
+
+  return { icao24, notable: makeNotable(kind, notableName(operator, row.registration)) };
 }
 
 /** Build the wire object with a stable key order and no `name` key when absent. */

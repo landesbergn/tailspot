@@ -190,7 +190,7 @@ object, the same shape everywhere it appears:
 | `kind` | `label` (fixed) | What it covers |
 |---|---|---|
 | `government` | Head of state and government | Government, head-of-state and royal flights |
-| `celebrity` | Celebrity | Named individuals' aircraft |
+| `celebrity` | Celebrity | Named individuals' aircraft. Only airframes listed in `src/notable/reviewed.ts`; a celebrity-category row upstream that names a company is a `business` jet |
 | `business` | Business jet | Corporate jets, business-jet operators, vanity registrations, and the jets of business magnates and their companies (upstream's `Oligarch`) |
 | `team` | Team plane | Sports team and club aircraft |
 | `special` | Historic and special | Warbirds and vintage types, display teams, one-offs (Beluga, Dreamlifter, NASA), airships and balloons, heavy-lift helicopters |

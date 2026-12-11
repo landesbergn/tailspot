@@ -5,6 +5,18 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
+
+- Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
+- A row in upstream's celebrity category is now a `celebrity` only when its hex is listed in `backend/src/notable/reviewed.ts`. Of the 81 rows: 60 stay as they were, 3 company-registered jets carry the owner's name (Tyler Perry, Phil McGraw, Mukesh Ambani; each checked against registry mirrors and press on 2026-12-11), 16 become business jets under the company's name, the Prince of Monaco's aircraft moves to government, and N830EC is dropped. Three upstream misspellings are fixed.
+- N830EC is dropped because the registration moved: registry mirrors show it on a 1987 Cessna S550 owned by Avfrac NB LLC since 2025-02-24, not the Challenger 350 upstream lists. A US hex follows the N-number, so any US row can go stale this way. The other US rows have not been checked.
+- Only those rows of the committed snapshot changed (5,138 → 5,137 airframes; celebrity 81 → 63, business 905 → 921, government 616 → 617). Running the generator on the 2026-12-11 upstream file reproduces them. A test holds the snapshot to the reviewed lists.
+- Each reviewed celebrity is pinned to upstream's operator as it read at review. If upstream later edits the row (a sale, a reassigned registration), it falls back to a business jet and the snapshot test fails until someone reviews it again. Code review asked for this, so a listed hex cannot carry a new company name as a celebrity.
+- `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
+- No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
+- The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
+- Not deployed. The backend deploy waits for Noah's go.
+
 ## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
 
 - Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.
