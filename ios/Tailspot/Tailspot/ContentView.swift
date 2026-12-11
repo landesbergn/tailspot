@@ -1960,6 +1960,7 @@ struct ContentView: View {
            !restoreManager.isPresenting {
             TrophyUnlockView(center: unlockCenter)
                 .transition(.opacity)
+                .onDisappear { trophyCelebrationEnded() }
         }
     }
 
@@ -2168,38 +2169,84 @@ struct ContentView: View {
     /// on-device (2026-08-25: analytics fired, sheet never showed).
     @Environment(\.requestReview) private var requestReview
 
+    /// The last reveal's rating ask is waiting for the trophy celebration to
+    /// be dismissed (see `maybeRequestReview`). Reset by every reveal.
+    @State private var reviewAskAwaitsCelebration = false
+
     /// Lowest-priority claimant of the post-reveal moment (v1.1 R7): the
     /// App Store rating ask, only when nothing else took the moment — no
-    /// toast, no streak pre-prompt, no Hangar jump, and no pending trophy
-    /// celebration. Contested → drop, not queue;
-    /// eligibility is durable (the Hangar), so it re-tries when the next
-    /// catch's reveal closes. Thresholds + the once-per-version stamp live
-    /// in `ReviewPrompt.swift`.
+    /// toast, no streak pre-prompt, no Hangar jump. Contested → drop, not
+    /// queue; eligibility is durable (the Hangar), so it re-tries when the
+    /// next catch's reveal closes. Thresholds + the once-per-version stamp
+    /// live in `ReviewPrompt.swift`.
+    ///
+    /// One exception to "drop": a pending trophy celebration DEFERS the ask
+    /// instead (Noah, 2026-12-11). The celebration is the app's best moment
+    /// and used to be the one moment guaranteed not to ask; now dismissing
+    /// it hands off to the ask (`trophyCelebrationEnded`).
     private func maybeRequestReview(momentClaimed: Bool) {
-        guard !momentClaimed, streakAsk == nil, primarySheet == nil,
-              pendingReveal == nil, pendingMultiReveal == nil,
-              !unlockCenter.hasPending,
-              // 20 s clear of the notification re-offer, either order.
-              StreakReminders.isSeparated(
+        switch ReviewPromptPolicy.postRevealAction(
+            momentClaimed: momentClaimed,
+            uiBusy: reviewAskBlockedByUI,
+            celebrationPending: unlockCenter.hasPendingCelebration,
+            nearMissPending: unlockCenter.pendingNearMiss != nil
+        ) {
+        case .drop:
+            reviewAskAwaitsCelebration = false
+        case .afterCelebration:
+            reviewAskAwaitsCelebration = true
+        case .ask:
+            reviewAskAwaitsCelebration = false
+            requestReviewIfEligible(trigger: "post_catch_reveal")
+        }
+    }
+
+    /// Anything on screen (or just shown) that the rating sheet must not
+    /// land on top of.
+    private var reviewAskBlockedByUI: Bool {
+        streakAsk != nil || primarySheet != nil
+            || pendingReveal != nil || pendingMultiReveal != nil
+            // 20 s clear of the notification re-offer, either order.
+            || !StreakReminders.isSeparated(
                 now: Date(),
                 from: UserDefaults.standard.object(forKey: StreakReminders.reofferShownAtKey) as? Date)
-        else { return }
-        ReviewPrompter.shared.catchMomentEnded(
-            totalCatches: catches.count,
-            // Day buckets via Streaks.dayKey — the frozen insert-time label
-            // (the one-owner rule; recomputing from caughtAt in the current
-            // zone would disagree with the streak card after a flight home).
-            distinctCatchDays: Set(catches.map { Streaks.dayKey(for: $0) }).count,
-            // SwiftUI's own action, delayed past the reveal cover's dismiss
-            // transition (a request made mid-transition is silently dropped
-            // — field-observed 2026-08-25).
-            present: {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(800))
-                    requestReview()
-                }
-            }
-        )
+    }
+
+    /// The trophy overlay left the screen. If the last reveal deferred its
+    /// rating ask to this celebration and the whole queue is now done, ask —
+    /// unless something else has taken the screen since, in which case the
+    /// ask drops and re-tries on the next reveal like any contested moment.
+    private func trophyCelebrationEnded() {
+        // Still pending = the overlay was only covered (a sheet, a new
+        // reveal); it comes back, so keep waiting.
+        guard reviewAskAwaitsCelebration, !unlockCenter.hasPending else { return }
+        reviewAskAwaitsCelebration = false
+        guard !reviewAskBlockedByUI else { return }
+        requestReviewIfEligible(trigger: "post_trophy_celebration")
+    }
+
+    /// Waits out the dismiss transition of the reveal cover or the trophy
+    /// overlay (a request made mid-transition is silently dropped —
+    /// field-observed 2026-08-25), then asks only if the screen is still
+    /// free. The check comes AFTER the wait and BEFORE the prompter stamps:
+    /// a shutter press or a second trophy inside the wait drops the ask
+    /// without spending the 120-day stamp.
+    private func requestReviewIfEligible(trigger: String) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !reviewAskBlockedByUI, !captureInFlight, !unlockCenter.hasPending
+            else { return }
+            ReviewPrompter.shared.catchMomentEnded(
+                totalCatches: catches.count,
+                // Day buckets via Streaks.dayKey — the frozen insert-time label
+                // (the one-owner rule; recomputing from caughtAt in the current
+                // zone would disagree with the streak card after a flight home).
+                distinctCatchDays: Set(catches.map { Streaks.dayKey(for: $0) }).count,
+                trigger: trigger,
+                // SwiftUI's own action (the raw scene call proved unreliable).
+                present: { requestReview() }
+            )
+        }
     }
 
     /// Merged capture path. Single entry point used by the unified
