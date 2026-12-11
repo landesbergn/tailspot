@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-11 — Phone test builds are optimized
+
+- Noah asked whether the bracket snap could be faster. PostHog, 30 days to 2026-12-11: real users (13,440 catches on store and TestFlight builds) wait a median 0.77 s from press to reveal, 0.40 s of it in the snap; Noah's `bin/deploy` builds (110 catches) took 2.19 s, 1.91 s of it in the snap. The slowness he felt was the unoptimized Debug build, not the product.
+- `bin/deploy` now builds Debug with the optimizer on (wrench panel and other `#if DEBUG` tools kept). `--no-optimize` restores the old build. The project file, tests and CI are unchanged.
+- Not measured yet: the snap time on an optimized phone build. The first catches after the next deploy will show it in `catch_pipeline_timing` (`$app_build` "1.0").
+- An optimized build has no `Tailspot.debug.dylib`; the code is in the `Tailspot` binary itself, so the check for a stale deploy reads that file.
+- Parked: a separate attempt to trim the snap's search passes. Its offline replay tool leaked memory to 30–40 GB and crashed Noah's Mac (kernel panics 2026-12-10 18:38 and 20:05). The saving for users would be about 0.2–0.3 s on slower catches. Not resumed without Noah's say.
+
 ## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))
 
 - 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
