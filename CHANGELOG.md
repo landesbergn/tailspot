@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-11 — Rating ask follows a trophy celebration (PRLINK)
+## 2026-12-11 — Rating ask follows a trophy celebration ([PR #469](https://github.com/landesbergn/tailspot/pull/469))
 
 - Noah asked why new users were not producing new App Store ratings. The prompt is not broken: of 22 people first seen since 2026-11-02 who reached the threshold (3 catches on 2 days), 20 were asked. Asks fell from about 33 a week to about 4 when the 120-day spacing shipped (#366), because releases no longer re-ask the existing base, and only about 1 in 7 new people ever qualifies. US ratings: 19, unchanged since 2026-11-15.
 - The one thing the prompt did wrong: a catch that unlocked a trophy dropped the ask, so the app's best moment was the one moment that never asked. Now the ask waits for the celebration (unlock cards or the recap) and fires when the user dismisses it. Noah's call, 2026-12-11.
