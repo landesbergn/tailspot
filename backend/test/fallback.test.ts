@@ -93,7 +93,7 @@ describe("FallbackProvider", () => {
   it("reports onBothFailed with the composite error, and only then", async () => {
     // The hard-outage edge: with both feeds dead the phone gets a 503 once the
     // tile cache's last-good window closes. This is the signal the outage
-    // alerter in app.ts turns into "OUTAGE: no live plane data".
+    // alerter in app.ts turns into "OUTAGE, users see errors".
     const primary = stub("p", new UpstreamError("p down"));
     const secondary = stub("s", new UpstreamError("s down"));
     const both: UpstreamError[] = [];

@@ -2,8 +2,9 @@
  * The titles of the alerts we send to Sentry.
  *
  * A title is all Noah sees in the issue list and the email subject, so each one
- * says, in this order: what is wrong, how it reaches users, and whether there
- * is anything to do. Mechanism ("fallback sustained", "circuit opened") stays
+ * says what is wrong, how it reaches users, and whether there is anything to
+ * do. Sentry cuts a title at about 100 characters, so the user impact comes
+ * first and every title stays under MAX_TITLE_LENGTH. Mechanism ("fallback sustained", "circuit opened") stays
  * in the log lines; the upstream's full error and the numbers travel with the
  * event as details (see reportToSentry).
  *
@@ -13,6 +14,9 @@ import type { BackupQuotaLimits, QuotaRefusal } from "../providers/backupQuota.j
 import { CircuitOpenError } from "../providers/circuitBreaker.js";
 import { SlowPrimaryError } from "../providers/fallback.js";
 import { UpstreamError } from "../providers/types.js";
+
+/** Sentry shows about this much of a message event's title. */
+export const MAX_TITLE_LENGTH = 100;
 
 /** The name a person knows a feed by. Unknown names pass through. */
 export function feedLabel(provider: string): string {
@@ -81,14 +85,22 @@ function soFar(engagedForMs: number): string {
   return `${Math.round(engagedForMs / 60_000)} min so far`;
 }
 
-/** The primary is failing and the backup is carrying the traffic. */
+/**
+ * The primary is failing. Normally the backup is carrying the traffic and
+ * nobody notices; `backupServing` false means it is failing as well, and this
+ * alert must not say users are fine (the outage alert says the rest).
+ */
 export function backupFeedInUseTitle(
   providerName: string,
   engagedForMs: number,
   primaryError: unknown,
+  backupServing = true,
 ): string {
   const { primary } = feedPair(providerName);
-  return `On backup feed: ${primary} ${feedProblem(primaryError)}, ${soFar(engagedForMs)}. Users still get planes; nothing to do`;
+  const lead = backupServing
+    ? "On backup feed, users unaffected"
+    : "Main feed down, backup failing too";
+  return `${lead}: ${primary} ${feedProblem(primaryError)}, ${soFar(engagedForMs)}`;
 }
 
 /** Neither feed is serving. */
@@ -96,7 +108,7 @@ export function feedOutageTitle(providerName: string, engagedForMs: number): str
   const { primary, backup } = feedPair(providerName);
   const who =
     backup === undefined ? `${primary} is failing` : `${primary} and ${backup} both failing`;
-  return `OUTAGE: no live plane data, ${soFar(engagedForMs)}. ${who}; users see errors`;
+  return `OUTAGE, users see errors: ${who}, ${soFar(engagedForMs)}`;
 }
 
 /** A feed answered 429, 403 or 401: it is telling us to stop. */
@@ -104,12 +116,12 @@ export function feedRefusingTitle(provider: string, error: unknown): string {
   const feed = feedLabel(provider);
   const status = error instanceof UpstreamError ? error.status : undefined;
   if (status === 429) {
-    return `${feed} is rate-limiting us (HTTP 429). Check our request rate: repeats can get the IP banned`;
+    return `${feed} is rate-limiting us (HTTP 429): check our request rate before it bans the IP`;
   }
   if (status === 401 || status === 403) {
-    return `${feed} is refusing us (HTTP ${status}). Check whether our IP or API key is blocked`;
+    return `${feed} is refusing us (HTTP ${status}): check if our IP or API key is blocked`;
   }
-  return `${feed} is refusing our requests. Check our request rate and whether we are blocked`;
+  return `${feed} is refusing our requests: check our request rate and if we are blocked`;
 }
 
 /** Our own budget, not the upstream, held a request back from the backup feed. */
@@ -124,16 +136,16 @@ export function backupBudgetTitle(event: {
   const hour = `${event.usedThisHour}/${event.limits.perHour} this hour`;
   const day = `${event.usedToday}/${event.limits.perDay} today`;
   if (event.reason === "pace") {
-    return `Backup feed rationed: ${feed} requests are ahead of pace (${hour}). Users get planes up to 30 s old; nothing to do`;
+    return `Backup feed rationed (${feed} ${hour}): planes up to 30 s old, nothing to do`;
   }
   const until = event.reason === "hour" ? "the next hour" : "00:00 UTC";
   const spent = event.reason === "hour" ? hour : day;
-  return `Backup feed off until ${until}: ${feed} request budget spent (${spent}). Users see errors if the main feed fails`;
+  return `Backup feed off until ${until} (${feed} ${spent}): errors if main feed fails`;
 }
 
 /** More active areas than our request rate at the primary feed can refresh. */
 export function feedRequestCapTitle(engagedForMs: number): string {
-  return `At our feed request cap, ${soFar(engagedForMs)}: more active areas than we can refresh. Users get planes up to 30 s old`;
+  return `At our feed request cap, ${soFar(engagedForMs)}: users get planes up to 30 s old`;
 }
 
 /** 5xx answers are piling up, on any route. */
@@ -149,7 +161,7 @@ export function apiErrorRateTitle(alert: {
     .slice(0, 3)
     .map((r) => `${r.route} (${r.errors})`)
     .join(", ");
-  return `API errors: ${pct}% of requests failed (${alert.errors} of ${alert.total} in ${mins} min). Mostly ${top}`;
+  return `API errors: ${pct}% failed (${alert.errors} of ${alert.total} in ${mins} min). Mostly ${top}`;
 }
 
 /** The marketing site, or the file on it that makes invite links open the app. */
@@ -169,7 +181,7 @@ export function siteDownTitle(alert: {
     /* not a URL: show it as given */
   }
   if (path.endsWith("/apple-app-site-association")) {
-    return `Invite links broken: ${host} is not serving its app-link file ${detail}`;
+    return `Invite links broken: ${host} app-link file is not loading ${detail}`;
   }
   return `Website down: ${path === "/" ? host : `${host}${path}`} is not loading ${detail}`;
 }

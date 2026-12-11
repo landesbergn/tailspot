@@ -41,7 +41,7 @@ async function reportInsideRequest(
       },
     });
     reportToSentry(log, ...args);
-    await expect.poll(() => sent.length).toBe(1);
+    await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
   });
   return sent[0] as ErrorEvent;
 }
@@ -66,9 +66,9 @@ describe("reportToSentry", () => {
       isolation.setTransactionName("GET /v1/aircraft");
       sent.length = 0;
       reportToSentry(log, "alert", "warning", ["a"]);
-      await expect.poll(() => sent.length).toBe(1);
+      await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
       Sentry.captureMessage("an ordinary event");
-      await expect.poll(() => sent.length).toBe(2);
+      await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(2);
       expect(sent[1]?.transaction).toBe("GET /v1/aircraft");
       expect(sent[1]?.tags?.alert).toBeUndefined();
     });

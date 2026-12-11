@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_TITLE_LENGTH,
   apiErrorRateTitle,
   backupBudgetTitle,
   backupFeedInUseTitle,
@@ -56,48 +57,52 @@ describe("alert titles", () => {
     // sustained for ~6 min".
     expect(
       backupFeedInUseTitle(PAIR, 359_913, new CircuitOpenError("adsbfi", 120_000, http(521))),
-    ).toBe(
-      "On backup feed: adsb.fi is down (HTTP 521), 6 min so far. Users still get planes; nothing to do",
+    ).toBe("On backup feed, users unaffected: adsb.fi is down (HTTP 521), 6 min so far");
+  });
+
+  it("backup feed in use: never says users are fine while the backup is failing", () => {
+    expect(backupFeedInUseTitle(PAIR, 65 * 60_000, timeout(), false)).toBe(
+      "Main feed down, backup failing too: adsb.fi is timing out, 65 min so far",
     );
   });
 
   it("outage: names both feeds and the user impact", () => {
     expect(feedOutageTitle(PAIR, 16 * 60_000)).toBe(
-      "OUTAGE: no live plane data, 16 min so far. adsb.fi and adsb.lol re-api both failing; users see errors",
+      "OUTAGE, users see errors: adsb.fi and adsb.lol re-api both failing, 16 min so far",
     );
     expect(feedOutageTitle("adsbfi", 5 * 60_000)).toBe(
-      "OUTAGE: no live plane data, 5 min so far. adsb.fi is failing; users see errors",
+      "OUTAGE, users see errors: adsb.fi is failing, 5 min so far",
     );
   });
 
   it("feed refusing us: says what to check", () => {
     expect(feedRefusingTitle("adsbfi", http(429))).toBe(
-      "adsb.fi is rate-limiting us (HTTP 429). Check our request rate: repeats can get the IP banned",
+      "adsb.fi is rate-limiting us (HTTP 429): check our request rate before it bans the IP",
     );
     expect(feedRefusingTitle("adsblolreapi", http(403))).toBe(
-      "adsb.lol re-api is refusing us (HTTP 403). Check whether our IP or API key is blocked",
+      "adsb.lol re-api is refusing us (HTTP 403): check if our IP or API key is blocked",
     );
     expect(feedRefusingTitle("adsbfi", new Error("?"))).toBe(
-      "adsb.fi is refusing our requests. Check our request rate and whether we are blocked",
+      "adsb.fi is refusing our requests: check our request rate and if we are blocked",
     );
   });
 
   it("backup budget: paced is harmless, spent says until when", () => {
     const event = { provider: "adsblolreapi", usedThisHour: 120, usedToday: 400, limits: LIMITS };
     expect(backupBudgetTitle({ ...event, reason: "pace" })).toBe(
-      "Backup feed rationed: adsb.lol re-api requests are ahead of pace (120/300 this hour). Users get planes up to 30 s old; nothing to do",
+      "Backup feed rationed (adsb.lol re-api 120/300 this hour): planes up to 30 s old, nothing to do",
     );
     expect(backupBudgetTitle({ ...event, reason: "hour", usedThisHour: 300 })).toBe(
-      "Backup feed off until the next hour: adsb.lol re-api request budget spent (300/300 this hour). Users see errors if the main feed fails",
+      "Backup feed off until the next hour (adsb.lol re-api 300/300 this hour): errors if main feed fails",
     );
     expect(backupBudgetTitle({ ...event, reason: "day", usedToday: 1000 })).toBe(
-      "Backup feed off until 00:00 UTC: adsb.lol re-api request budget spent (1000/1000 today). Users see errors if the main feed fails",
+      "Backup feed off until 00:00 UTC (adsb.lol re-api 1000/1000 today): errors if main feed fails",
     );
   });
 
   it("request cap, API errors and the website", () => {
     expect(feedRequestCapTitle(7 * 60_000)).toBe(
-      "At our feed request cap, 7 min so far: more active areas than we can refresh. Users get planes up to 30 s old",
+      "At our feed request cap, 7 min so far: users get planes up to 30 s old",
     );
     expect(
       apiErrorRateTitle({
@@ -109,9 +114,7 @@ describe("alert titles", () => {
           { route: "/v1/catches", errors: 2 },
         ],
       }),
-    ).toBe(
-      "API errors: 12% of requests failed (10 of 83 in 5 min). Mostly /v1/aircraft (8), /v1/catches (2)",
-    );
+    ).toBe("API errors: 12% failed (10 of 83 in 5 min). Mostly /v1/aircraft (8), /v1/catches (2)");
     expect(
       siteDownTitle({ url: "https://tailspot.app/", consecutiveFailures: 3, error: "HTTP 502" }),
     ).toBe("Website down: tailspot.app is not loading (HTTP 502, 3 checks in a row)");
@@ -122,8 +125,28 @@ describe("alert titles", () => {
         error: "HTTP 404",
       }),
     ).toBe(
-      "Invite links broken: tailspot.app is not serving its app-link file (HTTP 404, 3 checks in a row)",
+      "Invite links broken: tailspot.app app-link file is not loading (HTTP 404, 3 checks in a row)",
     );
+  });
+
+  it("the part Sentry shows holds the whole title, at its longest", () => {
+    // Sentry cuts a title at about 100 characters: the worst realistic inputs.
+    const slow = new SlowPrimaryError("adsbfi", "adsblolreapi", 2500);
+    const spent = { provider: "adsblolreapi", usedThisHour: 300, usedToday: 1000, limits: LIMITS };
+    const titles = [
+      backupFeedInUseTitle(PAIR, 23 * 60 * 60_000, slow),
+      backupFeedInUseTitle(PAIR, 23 * 60 * 60_000, http(429), false),
+      feedOutageTitle(PAIR, 23 * 60 * 60_000),
+      feedRefusingTitle("adsblolreapi", http(429)),
+      feedRefusingTitle("adsblolreapi", http(403)),
+      backupBudgetTitle({ ...spent, reason: "pace" }),
+      backupBudgetTitle({ ...spent, reason: "hour" }),
+      backupBudgetTitle({ ...spent, reason: "day" }),
+      feedRequestCapTitle(23 * 60 * 60_000),
+    ];
+    for (const title of titles) {
+      expect(title.length, title).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+    }
   });
 
   it("feedPair copes with a single feed and an unknown name", () => {

@@ -300,6 +300,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // quiet minutes) — the timing logic lives in SustainedFallbackAlerter and
   // is unit-tested with an injected clock.
   // (Since 2026-10-20 the primary is adsb.fi and the fallback adsb.lol.)
+  // Whether the backup failed the last time it was asked. The alert below
+  // fires on the primary's failures alone, so without this it would say users
+  // are fine in the middle of an outage.
+  let backupFailing = false;
   const fallbackAlerter = new SustainedFallbackAlerter({
     // Shares the rate limiters' injectable clock (same unix-ms units), the way
     // the /v1/stats memo does — one fake clock per test, not three.
@@ -315,10 +319,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       // issue below. reportToSentry imports the SDK lazily; see its header.
       reportToSentry(
         app.log,
-        backupFeedInUseTitle(provider.name, engagedForMs, primaryError),
+        backupFeedInUseTitle(provider.name, engagedForMs, primaryError, !backupFailing),
         "error",
         ["position-feed-fallback"],
-        { minutes_so_far: minutes, primary_error: errorDetail(primaryError) },
+        {
+          minutes_so_far: minutes,
+          primary_error: errorDetail(primaryError),
+          backup_serving: !backupFailing,
+        },
       );
     },
   });
@@ -369,6 +377,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         },
         onRecovered: () => {
           app.log.info("primary position feed recovered; fallback disengaged");
+          backupFailing = false;
           fallbackAlerter.recordRecovery();
           outageAlerter.recordRecovery();
         },
@@ -378,14 +387,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // A paced refusal is not an outage: the backup answered that tile
         // seconds ago and the cache serves it.
         onBothFailed: (err) => {
-          if (!isPacedRefusal(err)) outageAlerter.recordFallback(err);
+          if (isPacedRefusal(err)) return;
+          backupFailing = true;
+          outageAlerter.recordFallback(err);
         },
         onHedgeCapReached: (cap) =>
           app.log.warn(
             { cap },
             "hedged feed requests reached today's cap; a slow primary is now waited for until 00:00 UTC",
           ),
-        onSecondaryServed: () => outageAlerter.recordRecovery(),
+        onSecondaryServed: () => {
+          backupFailing = false;
+          outageAlerter.recordRecovery();
+        },
       },
       {
         now: options.rateLimitNow,
