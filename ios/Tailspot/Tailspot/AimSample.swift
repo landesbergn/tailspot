@@ -119,11 +119,21 @@ nonisolated enum AimJSONL {
     /// Decode every complete line; a crash-truncated last line and any line
     /// that fails to decode are dropped, and counted in `skipped`.
     static func decode(_ data: Data) -> (samples: [AimSample], skipped: Int) {
+        decode(data, as: AimSample.self)
+    }
+
+    static func line<T: Encodable>(encoding value: T) throws -> Data {
+        var data = try encoder.encode(value)
+        data.append(0x0A)
+        return data
+    }
+
+    static func decode<T: Decodable>(_ data: Data, as type: T.Type) -> (samples: [T], skipped: Int) {
         guard let s = String(data: data, encoding: .utf8) else { return ([], 0) }
-        var out: [AimSample] = []
+        var out: [T] = []
         var skipped = 0
         for line in s.split(separator: "\n", omittingEmptySubsequences: true) {
-            if let sample = try? decoder.decode(AimSample.self, from: Data(line.utf8)) {
+            if let sample = try? decoder.decode(T.self, from: Data(line.utf8)) {
                 out.append(sample)
             } else {
                 skipped += 1
@@ -179,9 +189,15 @@ nonisolated enum AimEval {
     static func effectiveFov(
         _ sample: AimSample, variant: Variant
     ) -> (hfov: Double, vfov: Double) {
-        let h = variant.baseHfovDeg ?? sample.view.baseHfovDeg
-        let v = variant.baseVfovDeg ?? sample.view.baseVfovDeg
-        let zoom = max(sample.pose.zoom, 0.01)
+        effectiveFov(view: sample.view, zoom: sample.pose.zoom, variant: variant)
+    }
+
+    static func effectiveFov(
+        view: AimSample.View, zoom rawZoom: Double, variant: Variant
+    ) -> (hfov: Double, vfov: Double) {
+        let h = variant.baseHfovDeg ?? view.baseHfovDeg
+        let v = variant.baseVfovDeg ?? view.baseVfovDeg
+        let zoom = max(rawZoom, 0.01)
         switch variant.zoomModel {
         case .linear:
             return (h / zoom, v / zoom)
@@ -214,7 +230,7 @@ nonisolated enum AimEval {
     }
 
     /// Camera-frame tangents of a screen point.
-    private static func tangents(
+    static func tangents(
         of point: AimSample.Point, view: AimSample.View, hfov: Double, vfov: Double
     ) -> (x: Double, y: Double) {
         let xRel = (point.x - view.screenWidth / 2) / (view.screenWidth / 2)

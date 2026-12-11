@@ -8,6 +8,9 @@ whether it helped.
 
 ## What is recorded
 
+There are two ways to collect: handheld, which happens by itself as you
+catch and tap, and tripod sessions (below).
+
 A Debug build on a device writes one line per event to
 `Documents/aim/aim-<date>.jsonl` (`AimLog.swift`, `AimSample.swift`):
 
@@ -20,7 +23,8 @@ A Debug build on a device writes one line per event to
 
 Each line holds the camera pose, zoom, screen size, field of view, and each
 plane's bearing, elevation, distance and visibility tier. It holds no
-location. Both files are wrapped in `#if DEBUG`, so a TestFlight or App Store
+location. All of it (`AimLog.swift`, `AimSample.swift`, `AimTripod.swift`,
+`TripodCapture.swift`) is wrapped in `#if DEBUG`, so a TestFlight or App Store
 build contains none of this (Noah, 2026-12-06: recording is for his own phone
 only). Nothing is uploaded.
 
@@ -35,8 +39,8 @@ bin/aim-eval --hfov 60 --vfov 75   # add a field-of-view variant
 
 The corpus is `~/code/tailspot_utils/aim-eval/corpus` (outside the repo;
 `TAILSPOT_AIM_CORPUS` overrides it). `bin/aim-eval` compiles
-`tools/aim-eval/main.swift` with the app's own `AimSample.swift` and
-`Geo.swift`, so the scorer runs the projection code the app ships.
+`tools/aim-eval/main.swift` with the app's own `AimSample.swift`,
+`AimTripod.swift` and `Geo.swift`, so the scorer runs the projection code the app ships.
 
 ## Reading the scorecard
 
@@ -54,6 +58,50 @@ The corpus is `~/code/tailspot_utils/aim-eval/corpus` (outside the repo;
 Each variant is a different way of projecting, scored over the same samples:
 the shipped maths, lens-correct zoom, and a heading offset learned from the
 last few confirmed catches. Add one by adding an `AimEval.Variant`.
+
+## Tripod sessions
+
+The second way to collect, for volume and for things a handheld catch cannot
+show. Put the phone on a tripod pointed at a busy patch of sky, plug it in,
+open the wrench panel and turn on **Tripod recording**. The phone stays awake
+and every 3 seconds it runs the plane detector over the whole camera frame
+and logs the pose it believed, every plane in data in front of the camera,
+and every detection (`TripodCapture.swift`). Turn the switch off, or quit
+the app, to end the session. `bin/aim-pull` brings it back with the rest.
+
+Each session is `Documents/aim/tripod-<start>.jsonl` plus a folder of the
+same name holding a small crop of each detection and a whole frame once a
+minute, so a person can check what the detector locked onto.
+
+Because the phone does not move, one true pose explains the whole session.
+The scorer (`AimTripod.swift`) finds the heading and elevation under which
+the most detections land on a plane's predicted position, then reports
+against that solved pose:
+
+- **compass error ± spread, drift**: reported heading minus solved heading
+  over the session, and how much it moved from the first third to the last.
+- **tilt offset**: solved minus reported camera elevation.
+- **after solving, median / p90**: what is left once the pose is right. This
+  is field-of-view and ADS-B position error, with the compass taken out.
+- **timing**: how many seconds the real plane runs ahead of its predicted
+  position along its track. Positive means labels trail the plane.
+- **best-fit field of view**: only printed when planes crossed enough of the
+  frame at 1x to tell.
+- **per tier, in view / camera found**: how often the detector saw planes
+  the app shows bright, shows faint, or hides.
+- **seen by the camera but not fully labelled**: planes the detector found
+  in three or more frames that the visibility filter hid or dimmed, with
+  distance and elevation. This is the evidence for tuning the filter.
+
+It refuses to solve when fewer than 20 detections agree on a pose, or when
+a wrong pose explains nearly as many. It warns when the phone's tilt moved
+more than a degree, which means the phone was bumped.
+
+Limits: a tripod has no hand drift and no press-to-shutter lag, so those
+still come from handheld samples. A steel tripod head can pull the compass;
+compare a session on and off the tripod before blaming the app. Planes
+smaller than the detector's floor (high cruisers) are under-counted, and it
+needs daylight.
 
 ## What it cannot score
 

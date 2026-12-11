@@ -51,19 +51,41 @@ for p in paths {
 }
 
 var samples: [AimSample] = []
+var tripodFrames: [TripodFrame] = []
 var skipped = 0
 for f in files.sorted(by: { $0.path < $1.path }) {
     guard let data = try? Data(contentsOf: f) else { continue }
-    let decoded = AimJSONL.decode(data)
-    samples += decoded.samples
-    skipped += decoded.skipped
+    // Tripod sessions are their own files with their own line shape.
+    if f.lastPathComponent.hasPrefix("tripod-") {
+        let decoded = AimJSONL.decode(data, as: TripodFrame.self)
+        tripodFrames += decoded.samples
+        skipped += decoded.skipped
+    } else {
+        let decoded = AimJSONL.decode(data)
+        samples += decoded.samples
+        skipped += decoded.skipped
+    }
 }
 samples.sort { $0.timestamp < $1.timestamp }
 print("\(files.count) files" + (skipped > 0 ? ", \(skipped) unreadable lines skipped" : ""))
-guard !samples.isEmpty else {
-    print("No samples yet. Catch or tap some planes on a Debug build, then run bin/aim-pull.")
+guard !samples.isEmpty || !tripodFrames.isEmpty else {
+    print("No samples yet. Catch or tap some planes on a Debug build, or run a tripod session, then run bin/aim-pull.")
     exit(0)
 }
+
+// Tripod sessions: each is solved and reported on its own, since each has
+// its own fixed pose.
+var tripodVariants: [AimEval.Variant] = [.shipped]
+if let hfov, let vfov {
+    tripodVariants.append(.init(name: "fov \(hfov)x\(vfov)", baseHfovDeg: hfov, baseVfovDeg: vfov))
+}
+for (session, frames) in Dictionary(grouping: tripodFrames, by: \.session).sorted(by: { $0.key < $1.key }) {
+    for variant in tripodVariants {
+        print(AimTripod.text(AimTripod.report(session: session, frames: frames, variant: variant)))
+    }
+    print("")
+}
+guard !samples.isEmpty else { exit(0) }
 
 var variants: [AimEval.Variant] = [
     .shipped,

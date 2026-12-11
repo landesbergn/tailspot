@@ -215,3 +215,154 @@ struct AimEvalTests {
         #expect(decoded.samples == [a, b])
     }
 }
+
+// MARK: - Tripod sessions
+
+@MainActor
+@Suite("Aim eval tripod")
+struct AimTripodTests {
+
+    private let view = AimSample.View(
+        screenWidth: 393, screenHeight: 852, baseHfovDeg: 56, baseVfovDeg: 72
+    )
+    private let trueHeading = 100.0
+    private let trueElevation = 30.0
+
+    /// A plane crossing the view: bearing moves `rate` °/s from `start`.
+    private struct Track {
+        var icao: String
+        var start: Double
+        var rate: Double
+        var elevation: Double
+        var tier: String = "full"
+    }
+
+    /// A session on a fixed phone. The compass reads `compassError` high
+    /// (plus a small wobble); detections sit where each plane really is
+    /// `lag` seconds after its logged position, plus one stray per frame.
+    private func session(
+        compassError: Double, lag: Double = 0, frames count: Int = 80,
+        tracks: [Track]? = nil
+    ) -> [TripodFrame] {
+        let tracks = tracks ?? [
+            Track(icao: "aaa111", start: 80, rate: 0.25, elevation: 24),
+            Track(icao: "bbb222", start: 122, rate: -0.3, elevation: 37),
+            Track(icao: "ccc333", start: 88, rate: 0.2, elevation: 44, tier: "hidden"),
+        ]
+        let size = CGSize(width: view.screenWidth, height: view.screenHeight)
+        var out: [TripodFrame] = []
+        for i in 0..<count {
+            let t = Double(i) * 3
+            var planes: [AimSample.Plane] = []
+            var dets: [TripodFrame.Detection] = []
+            for track in tracks {
+                let bearing = track.start + track.rate * t
+                planes.append(AimSample.Plane(
+                    icao24: track.icao, callsign: nil, bearingDeg: bearing,
+                    elevationDeg: track.elevation, slantMeters: 30_000, tier: track.tier,
+                    grounded: false, fixAgeSeconds: 2
+                ))
+                let seen = Geo.screenPosition(
+                    targetBearingDeg: bearing + track.rate * lag, targetElevationDeg: track.elevation,
+                    phoneHeadingDeg: trueHeading, cameraElevationDeg: trueElevation,
+                    screenSize: size, hfovDeg: view.baseHfovDeg, vfovDeg: view.baseVfovDeg
+                )
+                if let seen {
+                    dets.append(.init(x: Double(seen.x), y: Double(seen.y), width: 12, height: 8,
+                                      confidence: 0.8, crop: nil))
+                }
+            }
+            // A stray that wanders deterministically over the frame.
+            let strayX = Double((i * 97) % 393), strayY = Double((i * 211) % 852)
+            dets.append(.init(x: strayX, y: strayY, width: 10, height: 10, confidence: 0.4, crop: nil))
+            let wobble = Double(i % 5) * 0.2 - 0.4
+            out.append(TripodFrame(
+                session: "test", timestamp: Date(timeIntervalSince1970: 1_800_000_000 + t),
+                pose: .init(headingDeg: trueHeading + compassError + wobble, headingAccuracyDeg: 10,
+                            cameraElevationDeg: trueElevation + 0.3, rollDeg: 0, zoom: 1),
+                view: view, planes: planes, detections: dets, appVersion: "test"
+            ))
+        }
+        return out
+    }
+
+    @Test func solvesTheTruePoseDespiteABadCompass() throws {
+        let frames = session(compassError: 17)
+        let solution = try #require(AimTripod.solve(frames))
+        #expect(abs(AimTripod.headingDiff(solution.headingDeg, trueHeading)) < 0.15)
+        #expect(abs(solution.elevationDeg - trueElevation) < 0.15)
+        #expect(solution.inliers > 3 * solution.backgroundInliers)
+    }
+
+    @Test func reportsCompassErrorAndTiltOffset() throws {
+        let report = AimTripod.report(session: "test", frames: session(compassError: -9))
+        let bias = try #require(report.compassBiasDeg)
+        #expect(abs(bias + 9) < 0.3)
+        let spread = try #require(report.compassSpreadDeg)
+        #expect(spread < 0.5)
+        let tilt = try #require(report.elevationOffsetDeg)
+        #expect(abs(tilt + 0.3) < 0.15)
+        let residual = try #require(report.residualMedianDeg)
+        #expect(residual < 0.2)
+    }
+
+    @Test func namesPlanesTheCameraSawButTheAppHid() {
+        let report = AimTripod.report(session: "test", frames: session(compassError: 5))
+        #expect(report.unlabelled.map(\.icao24) == ["ccc333"])
+        #expect(report.found["hidden", default: 0] > 10)
+        // The strays match nothing.
+        #expect(report.unmatched >= 70)
+    }
+
+    @Test func recoversATimingLag() throws {
+        let report = AimTripod.report(session: "test", frames: session(compassError: 5, lag: 2))
+        let lag = try #require(report.lagSeconds)
+        // Two planes cross in opposite directions, so the lag cannot be
+        // absorbed into the heading.
+        #expect(abs(lag - 2) < 0.5)
+    }
+
+    @Test func refusesToSolveFromStraysAlone() {
+        let frames = session(compassError: 5, tracks: [])
+        #expect(AimTripod.solve(frames) == nil)
+        let report = AimTripod.report(session: "test", frames: frames)
+        #expect(report.solution == nil)
+        #expect(AimTripod.text(report).contains("no pose solved"))
+    }
+
+    @Test func tripodFramesRoundTripThroughJSONL() throws {
+        let frames = Array(session(compassError: 3).prefix(2))
+        var data = Data()
+        for f in frames { data.append(try AimJSONL.line(encoding: f)) }
+        let decoded = AimJSONL.decode(data, as: TripodFrame.self)
+        #expect(decoded.skipped == 0)
+        #expect(decoded.samples.count == 2)
+        #expect(decoded.samples[0].detections.count == frames[0].detections.count)
+    }
+
+    @Test func tilesCoverTheFrameWithOverlap() {
+        let size = CGSize(width: 1080, height: 1920)
+        let tiles = TripodTiling.tiles(covering: size)
+        #expect(tiles.count == 8)
+        for tile in tiles {
+            #expect(tile.minX >= 0 && tile.minY >= 0)
+            #expect(tile.maxX <= size.width && tile.maxY <= size.height)
+        }
+        // Every pixel on a coarse lattice is inside some tile.
+        for x in stride(from: 0.0, to: 1080, by: 40) {
+            for y in stride(from: 0.0, to: 1920, by: 40) {
+                #expect(tiles.contains { $0.contains(CGPoint(x: x, y: y)) })
+            }
+        }
+    }
+
+    @Test func aPlaneSeenInTwoTilesIsLoggedOnce() {
+        let merged = TripodTiling.merged([
+            Detection(rect: CGRect(x: 500, y: 500, width: 40, height: 20), confidence: 0.6),
+            Detection(rect: CGRect(x: 503, y: 498, width: 38, height: 22), confidence: 0.9),
+            Detection(rect: CGRect(x: 900, y: 200, width: 30, height: 15), confidence: 0.5),
+        ])
+        #expect(merged.count == 2)
+        #expect(merged[0].confidence == 0.9)
+    }
+}

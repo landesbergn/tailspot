@@ -208,6 +208,10 @@ struct ContentView: View {
     /// (SWIFT-DESIGN.md). Publishes per-icao corrected positions that the
     /// lock bracket prefers over the geometric prediction.
     @StateObject private var visualConfirm = VisualConfirmationPipeline()
+    #if DEBUG
+    /// Aim eval tripod mode (wrench switch "Tripod recording").
+    @StateObject private var tripod = TripodCapture()
+    #endif
     /// Guards re-entry of the capture button while a catch is in
     /// flight. Cleared when the user dismisses the reveal sheet.
     /// NOTE: T7 un-wired the read at the button site when collapsing
@@ -4379,6 +4383,7 @@ struct ContentView: View {
                         catchModeRow
                         steeringDebugRow
                         notableDebugRow
+                        tripodRow
                         #endif
                     }
                     .font(Brand.Font.mono(size: 12))
@@ -4649,6 +4654,72 @@ struct ContentView: View {
     /// Wrench row: lets Noah see the first-catch steering pill on a phone
     /// with a real Hangar. Applied at `steeringEligible`, kept out of
     /// telemetry by `steeringPillTick`.
+    #if DEBUG
+    private var tripodRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            debugFlagRow(
+                title: "Tripod recording",
+                detail: "On: the phone stays awake and, every 3 seconds, logs every plane the camera can see and where the app thinks each plane is. Keep the phone still on a tripod, plugged in. Off: nothing extra is recorded.",
+                isOn: Binding(
+                    get: { tripod.isRunning },
+                    set: { on in
+                        if on {
+                            tripod.start(pipeline: visualConfirm) { tripodSnapshot() }
+                        } else {
+                            tripod.stop()
+                        }
+                    }
+                )
+            )
+            if tripod.isRunning {
+                Text("\(tripod.frameCount) frames, \(tripod.detectionCount) planes seen")
+                    .font(Brand.Font.mono(size: 10))
+                    .foregroundStyle(Brand.Color.cyan)
+            }
+        }
+    }
+
+    /// The pose and every plane in front of the camera, for one tripod
+    /// frame. Nil until there is a heading and a laid-out screen.
+    private func tripodSnapshot() -> TripodCapture.Snapshot? {
+        guard let heading = location.heading, arScreenSize != .zero else { return nil }
+        let now = Date()
+        let pose = AimSample.Pose(
+            headingDeg: heading, headingAccuracyDeg: location.headingAccuracy,
+            cameraElevationDeg: motion.cameraElevationDeg,
+            rollDeg: Geo.rollDeg(
+                gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
+            ),
+            zoom: Double(zoom)
+        )
+        let basis = Geo.cameraBasis(
+            headingDeg: pose.headingDeg, cameraElevationDeg: pose.cameraElevationDeg,
+            rollDeg: pose.rollDeg
+        )
+        var planes: [AimSample.Plane] = []
+        for obs in adsb.observed {
+            // The front hemisphere, not just the frame: the compass can be
+            // tens of degrees off, and the scorer needs the real plane.
+            let v = Geo.cameraFrameVector(
+                targetBearingDeg: obs.bearingDeg, targetElevationDeg: obs.elevationDeg, basis: basis
+            )
+            // Airborne and above the horizon only: nothing else can be in
+            // the picture, and a dense sky is a lot of lines per hour.
+            if v.z > 0, !obs.grounded, obs.elevationDeg > 0 {
+                planes.append(AimSample.Plane(obs, now: now))
+            }
+        }
+        return TripodCapture.Snapshot(
+            pose: pose,
+            view: .init(
+                screenWidth: Double(arScreenSize.width), screenHeight: Double(arScreenSize.height),
+                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            ),
+            planes: planes
+        )
+    }
+    #endif
+
     private var steeringDebugRow: some View {
         debugFlagRow(
             title: "Act like a first-timer",

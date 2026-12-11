@@ -59,7 +59,7 @@ enum AimLog {
         return "aim-\(f.string(from: date)).jsonl"
     }
 
-    private static func directory() -> URL? {
+    static func directory() -> URL? {
         if let directoryOverride { return directoryOverride }
         #if targetEnvironment(simulator)
         return nil
@@ -77,7 +77,8 @@ enum AimLog {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.contentModificationDateKey]
         )) ?? []
-        for file in files where file.pathExtension == "jsonl" {
+        // Day files, tripod session files and tripod crop folders alike.
+        for file in files {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate
             if let modified, modified < cutoff {

@@ -20,6 +20,7 @@ bin="$out/aim-eval"
 srcs=(
   "$here/tools/aim-eval/main.swift"
   "$here/ios/Tailspot/Tailspot/AimSample.swift"
+  "$here/ios/Tailspot/Tailspot/AimTripod.swift"
   "$here/ios/Tailspot/Tailspot/Geo.swift"
 )
 
