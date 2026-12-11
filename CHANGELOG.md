@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-10 — Aim eval: record and score where planes really were (PR pending)
+## 2026-12-10 — Aim eval: record and score where planes really were ([#468](https://github.com/landesbergn/tailspot/pull/468))
 
 - [PR #455](https://github.com/landesbergn/tailspot/pull/455) (smoothed compass, exposure-time bracket, per-frame plane motion, the night-sky fix) is closed unmerged, Noah's call. Field sessions on that build (16 catches, Dec 1-2 and Dec 6-7) showed no regression and no clear gain: the exposure pose moved the bracket 0-10 pt, and snap corrections stayed at 34-63 pt against the 45 pt baseline. The misses were a steady compass offset and visible planes filtered out for distance. Its branch `claude/catch-mechanism-improvements-5c28d0` is kept.
 - Noah wants a way to test and verify aim changes before any of it comes back. This round is the first piece: a Debug build now writes an aim sample for every catch (where geometry put the plane, where the detector found it) and every empty-sky tap (the tap is where the plane was), to `Documents/aim/` on the phone.
