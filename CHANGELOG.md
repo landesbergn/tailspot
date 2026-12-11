@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-11 — Phone test builds are optimized
+
+- Noah asked whether the bracket snap could be faster. PostHog, 30 days to 2026-12-11: real users (13,440 catches on store and TestFlight builds) wait a median 0.77 s from press to reveal, 0.40 s of it in the snap; Noah's `bin/deploy` builds (110 catches) took 2.19 s, 1.91 s of it in the snap. The slowness he felt was the unoptimized Debug build, not the product.
+- `bin/deploy` now builds Debug with the optimizer on (wrench panel and other `#if DEBUG` tools kept). `--no-optimize` restores the old build. The project file, tests and CI are unchanged.
+- Not measured yet: the snap time on an optimized phone build. The first catches after the next deploy will show it in `catch_pipeline_timing` (`$app_build` "1.0").
+- An optimized build has no `Tailspot.debug.dylib`; the code is in the `Tailspot` binary itself, so the check for a stale deploy reads that file.
+- Parked: a separate attempt to trim the snap's search passes. Its offline replay tool leaked memory to 30–40 GB and crashed Noah's Mac (kernel panics 2026-12-10 18:38 and 20:05). The saving for users would be about 0.2–0.3 s on slower catches. Not resumed without Noah's say.
+
 ## 2026-12-11 — Rating ask follows a trophy celebration ([PR #469](https://github.com/landesbergn/tailspot/pull/469))
 
 - Noah asked why new users were not producing new App Store ratings. The prompt is not broken: of 22 people first seen since 2026-11-02 who reached the threshold (3 catches on 2 days), 20 were asked. Asks fell from about 33 a week to about 4 when the 120-day spacing shipped (#366), because releases no longer re-ask the existing base, and only about 1 in 7 new people ever qualifies. US ratings: 19, unchanged since 2026-11-15.
@@ -77,6 +85,14 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Instagram Story, tapped from the Photo page, switches to the story size and opens Instagram's story editor on that image (no sticker layer). Instagram Post switches back to Grid. Save, Copy, Messages and More send the size on screen. The funnel reports the story size as format `photo_story`.
 - The story crop may zoom to 2.0× (the grid stays at 1.6×), because a portrait photo fills 9:16 exactly and a low plane can only rise above the tag by zooming. Replayed over 252 real catches: plane visible on 251, whole bracket in the clear on 96%. 5 new tests; full TailspotTests passed.
 
+## 2026-11-29 — Bracket snap finds distant planes ([PR #456](https://github.com/landesbergn/tailspot/pull/456))
+
+- The photo bracket stayed on the geometric prediction in most catches because the plane is a speck below the YOLOX detector's size floor. A new second stage, `SkySpeckFinder`, runs only when the detector finds nothing: it looks near the prediction for one small, isolated, high-contrast blob on smooth sky and snaps the bracket and photo focus to it. It abstains on texture, pole tips, wire and twig fragments, big blobs and rival specks.
+- Tuning set (Noah's August labels, 153 detector-miss photos with a labeled plane): 90 on the plane, 1 wrong, 7 on photos he marked unsure. Holdout (451 photos pulled 2026-11-29, 313 detector-miss; Noah marked every pick on 2026-11-30): 107 answers, 63 on the plane, 5 wrong, 38 he couldn't tell (mostly night or blurred), 1 not reviewed. Where he could tell, 93% are right. His review also tightened the search radius from 240 to 180 reference px, since a third of the picks beyond 180 were wrong. Write-up: `tools/visual-confirmation/EVAL-2026-11.md`.
+- Unchanged: catches the detector snaps, the L4 detector gate (it reads detector hits only), and multi-plane presses (a detector snap wins any conflict with a speck snap). `catch_photo_snap` gains `source` (`detector` / `speck`).
+- Added 2026-12-10, after a first field check where 11 catches could not show which stage had moved the bracket: each catch's diagnostics blob now records the snap outcome, the stage that found a point (`snapStage`), the prediction the search started from (`snapPredictedX/Y`, in `photoFocus` space) and, when the speck stage declined, why (`speckReason`, plus `speckRejects` counts per gate). `catch_photo_snap` gains `speck_reason`. Counting only: no decision changed. In those 11 catches an offline replay suggests about 3 speck snaps (2 on the plane, 1 probably on lights in a tree at night), and two daytime planes with contrails that neither stage snapped.
+- Code review before the merge found two rare failures, both fixed: a non-finite predicted point would have lost the whole diagnostics blob, and a prediction absurdly far outside the photo could have crashed the speck stage.
+- Merged 2026-12-11 at Noah's go, after a first field check on his phone (11 catches, too few to confirm or refute the holdout numbers). Not in a TestFlight build yet. Night picks can't be confirmed from the photo by a person; they sit as close to the prediction as confirmed daytime picks, which is the only evidence for them; Noah chose to keep night snaps on (2026-11-30). Known misses are isolated sky objects (birds, a towed banner, lens dust).
 ## 2026-11-29 — 1.3.0 build 130 on TestFlight
 
 - Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
