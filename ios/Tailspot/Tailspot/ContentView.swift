@@ -2285,7 +2285,8 @@ struct ContentView: View {
         rollDeg: Double,
         zoom: CGFloat,
         wasTapped: Bool,
-        catchMode: CatchMode
+        catchMode: CatchMode,
+        snap: CatchCaptureDiagnostics.SnapRecord? = nil
     ) -> String? {
         func r1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
         // Coordinates need more precision than the 0.1° the angles get:
@@ -2304,7 +2305,7 @@ struct ContentView: View {
                 slantKm: r1($0.slantMeters / 1000), arcmin: r1($0.arcmin)
             )
         }
-        let diag = CatchCaptureDiagnostics(
+        var diag = CatchCaptureDiagnostics(
             headingDeg: headingDeg.map(r1),
             cameraElevationDeg: r1(cameraElevationDeg),
             rollDeg: r1(rollDeg),
@@ -2328,6 +2329,7 @@ struct ContentView: View {
             aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
             aircraftPositionTimestamp: observed?.aircraft.positionTimestamp
         )
+        if let snap { diag.apply(snap) }
         return diag.jsonString()
     }
 
@@ -2716,6 +2718,12 @@ struct ContentView: View {
             var authenticitySignals = authenticitySignals
             var detectorVerdicts: [String: DetectorGateVerdict] = [:]
             var snapEvidence: [(icao: String, snap: CatchPhotoSnapper.Snap, snapped: CGPoint?)] = []
+            // Per-target record of what the search did, for the row's
+            // diagnostics blob.
+            var snapRecords: [String: CatchCaptureDiagnostics.SnapRecord] = [:]
+            // The still search has two stages: the detector, then a
+            // sky-speck finder for planes too small for it. Either one
+            // moves the bracket; only the detector counts as L4 evidence.
             // The legacy rule snaps single catches only, as shipped: a
             // multi-catch there is a zone cluster, and per-target searches
             // (each up to ~19 CoreML passes, sequential) would slow the
@@ -2748,7 +2756,8 @@ struct ContentView: View {
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
-                               snapped: $0.snap.screenPoint)
+                               snapped: $0.snap.screenPoint,
+                               fromDetector: $0.snap.source != .speck)
                 })
                 for snap in resolved {
                     let outcome: String
@@ -2767,15 +2776,30 @@ struct ContentView: View {
                         bracketPositions.removeValue(forKey: snap.icao24)
                         outcome = "offframe"
                     }
+                    // "detector" / "speck" when this target kept its snap.
+                    let searched = outcomes.first { $0.icao == snap.icao24 }?.snap
+                    let source = snap.snapped == nil ? nil : searched?.source
+                    let speckReason = searched?.speckAbstain?.rawValue
+                    snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
+                        outcome: outcome,
+                        stage: searched?.source?.rawValue,
+                        predicted: searched?.predictedNormalized,
+                        lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
+                        speckReason: speckReason,
+                        speckRejects: searched?.speckRejections?.nonZero
+                    )
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
                     }
-                    Log.adsb.notice("Catch photo snap: \(outcome, privacy: .public) correction=\(correction ?? 0, privacy: .public)pt")
-                    Analytics.capture("catch_photo_snap", [
+                    Log.adsb.notice("Catch photo snap: \(outcome, privacy: .public) source=\(source?.rawValue ?? "none", privacy: .public) correction=\(correction ?? 0, privacy: .public)pt")
+                    var snapProps: [String: AnalyticsValue] = [
                         "outcome": .string(outcome),
                         "correction_pt": .int(correction ?? 0),
                         "targets": .int(icaos.count),
-                    ])
+                    ]
+                    if let source { snapProps["source"] = .string(source.rawValue) }
+                    if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
+                    Analytics.capture("catch_photo_snap", snapProps)
                     #if DEBUG
                     // Aim eval (Debug builds only): where geometry put this
                     // plane against where the detector found it.
@@ -2818,7 +2842,10 @@ struct ContentView: View {
             for evidence in snapEvidence {
                 let icao = evidence.icao
                 let snap = evidence.snap
-                let snapHit = evidence.snapped != nil
+                // Detector hits only: a speck snap fixes the bracket but
+                // isn't the model seeing a plane, so the gate reads it as
+                // "the detector saw nothing", exactly as before.
+                let snapHit = evidence.snapped != nil && evidence.snap.detectorSawPlane
                 // A live preview fix also corroborates (fresh by construction
                 // — it expires after ~1 s of detector misses). Only the
                 // legacy mode tracks pre-press, so in the frame mode this is
@@ -2851,7 +2878,7 @@ struct ContentView: View {
                     targets: pressTargetCount,
                     // The search found a plane but a nearer target claimed
                     // it, so this miss is weaker evidence than a clean one.
-                    snapConflict: snap.screenPoint != nil && !snapHit
+                    snapConflict: snap.detectorSawPlane && evidence.snapped == nil
                 )
                 if DetectorGate.raisesSuspicion(
                     verdict, enforcing: enforcing, targetCount: pressTargetCount
@@ -3052,7 +3079,8 @@ struct ContentView: View {
                     zoom: pressZoom,
                     // Frame mode: a user assertion; legacy mode: the pin.
                     wasTapped: pressTapped.contains(icao),
-                    catchMode: pressCatchMode
+                    catchMode: pressCatchMode,
+                    snap: snapRecords[icao]
                 )
                 // Minted before the save so `catch_performed` and every later
                 // event about this catch carry the same persisted `catch_uuid`.

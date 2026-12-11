@@ -14,6 +14,7 @@
 //  without a new migration.
 //
 
+import CoreGraphics
 import Foundation
 
 /// The capture-time targeting context for one catch, encoded into
@@ -60,6 +61,54 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     /// "seconds since 2001" so the value is readable next to every other
     /// timestamp in the system (and matches what the wire wants).
     var aircraftPositionTimestamp: Date? = nil
+
+    // ── Photo bracket snap (added 2026-12-10) ──
+    // What the still search did for this catch, so a field photo can be
+    // read without guessing: which stage placed the bracket, where the
+    // search started, and why the speck stage declined. Additive optionals
+    // like the block above; debugging only, never uploaded.
+    /// "snapped" / "fallback" / "offframe", as in `catch_photo_snap`.
+    var snapOutcome: String? = nil
+    /// "detector" / "speck": the stage that found a point. The bracket is
+    /// on it unless `snapLostConflict` is true.
+    var snapStage: String? = nil
+    /// The prediction the search started from, normalized 0…1 in the
+    /// photo (the space `Catch.photoFocusX/Y` uses).
+    var snapPredictedX: Double? = nil
+    var snapPredictedY: Double? = nil
+    /// True when a stage found a point but a nearer target claimed it.
+    var snapLostConflict: Bool? = nil
+    /// `SkySpeckFinder.Abstain` raw value when the speck stage ran and
+    /// gave no answer.
+    var speckReason: String? = nil
+    /// Blobs dropped per gate when the speck stage ran (non-zero only).
+    var speckRejects: [String: Int]? = nil
+
+    /// The snap fields, gathered on the catch path and merged in when the
+    /// blob is built.
+    nonisolated struct SnapRecord: Equatable, Sendable {
+        var outcome: String
+        var stage: String?
+        var predicted: CGPoint?
+        var lostConflict: Bool
+        var speckReason: String?
+        var speckRejects: [String: Int]?
+    }
+
+    mutating func apply(_ snap: SnapRecord) {
+        func r4(_ v: CGFloat) -> Double { (Double(v) * 10_000).rounded() / 10_000 }
+        snapOutcome = snap.outcome
+        snapStage = snap.stage
+        // JSONEncoder throws on NaN / infinity, which would lose the whole
+        // blob (pose and aircraft fix included), so a non-finite prediction
+        // is simply not recorded.
+        let predicted = snap.predicted.flatMap { $0.x.isFinite && $0.y.isFinite ? $0 : nil }
+        snapPredictedX = predicted.map { r4($0.x) }
+        snapPredictedY = predicted.map { r4($0.y) }
+        snapLostConflict = snap.lostConflict ? true : nil
+        speckReason = snap.speckReason
+        speckRejects = (snap.speckRejects?.isEmpty ?? true) ? nil : snap.speckRejects
+    }
 
     nonisolated struct Alternative: Codable, Equatable, Sendable {
         var icao24: String
