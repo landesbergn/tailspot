@@ -2189,7 +2189,7 @@ struct ContentView: View {
             momentClaimed: momentClaimed,
             uiBusy: reviewAskBlockedByUI,
             celebrationPending: unlockCenter.hasPendingCelebration,
-            nearMissPending: unlockCenter.hasPending
+            nearMissPending: unlockCenter.pendingNearMiss != nil
         ) {
         case .drop:
             reviewAskAwaitsCelebration = false
@@ -2225,24 +2225,28 @@ struct ContentView: View {
         requestReviewIfEligible(trigger: "post_trophy_celebration")
     }
 
+    /// Waits out the dismiss transition of the reveal cover or the trophy
+    /// overlay (a request made mid-transition is silently dropped —
+    /// field-observed 2026-08-25), then asks only if the screen is still
+    /// free. The check comes AFTER the wait and BEFORE the prompter stamps:
+    /// a shutter press or a second trophy inside the wait drops the ask
+    /// without spending the 120-day stamp.
     private func requestReviewIfEligible(trigger: String) {
-        ReviewPrompter.shared.catchMomentEnded(
-            totalCatches: catches.count,
-            // Day buckets via Streaks.dayKey — the frozen insert-time label
-            // (the one-owner rule; recomputing from caughtAt in the current
-            // zone would disagree with the streak card after a flight home).
-            distinctCatchDays: Set(catches.map { Streaks.dayKey(for: $0) }).count,
-            trigger: trigger,
-            // SwiftUI's own action, delayed past the dismiss transition of
-            // the reveal cover or the trophy overlay (a request made
-            // mid-transition is silently dropped — field-observed 2026-08-25).
-            present: {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(800))
-                    requestReview()
-                }
-            }
-        )
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !reviewAskBlockedByUI, !captureInFlight, !unlockCenter.hasPending
+            else { return }
+            ReviewPrompter.shared.catchMomentEnded(
+                totalCatches: catches.count,
+                // Day buckets via Streaks.dayKey — the frozen insert-time label
+                // (the one-owner rule; recomputing from caughtAt in the current
+                // zone would disagree with the streak card after a flight home).
+                distinctCatchDays: Set(catches.map { Streaks.dayKey(for: $0) }).count,
+                trigger: trigger,
+                // SwiftUI's own action (the raw scene call proved unreliable).
+                present: { requestReview() }
+            )
+        }
     }
 
     /// Merged capture path. Single entry point used by the unified

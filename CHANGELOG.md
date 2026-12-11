@@ -12,6 +12,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Unchanged: the threshold, once per version, 120 days between asks, and every other claimant (save-failure toast, streak prompt, Hangar jump, an open sheet) still drops the ask. A near-miss nudge on its own still drops it too, since it is not a win.
 - `review_prompt_requested` now sends `trigger: post_trophy_celebration` for these asks, so the handoff can be counted apart from `post_catch_reveal`.
 - The decision is a pure function, `ReviewPromptPolicy.postRevealAction`, with tests. The wiring in `ContentView` (the overlay's `onDisappear`) is not covered by a test.
+- Code review found one bug, fixed: the sheet was presented 0.8 s after the decision with no second look, so a shutter press or a second trophy in that gap could put the rating sheet over a catch and spend the 120-day stamp. The wait now comes first and the screen is checked again before anything is stamped. This also covers the plain post-reveal ask, which had the same gap.
 
 ## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
 
