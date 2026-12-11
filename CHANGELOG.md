@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-11 — Filter chips on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
+
+- Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
+- A row of small chips now sits under the search field: Notable, then the tiers the Hangar holds, rarest first. One tap filters, a second tap clears. Notable and one tier can be on together, and chips combine with typed text.
+- A chip only shows when it would do something: Notable once a notable plane is caught, tier chips once the Hangar holds two or more tiers. The row follows the search field, so it appears from six cards up.
+- Chosen from mocks in Claude Design (option E, "slim chips, always shown") over a star in the field, a labelled shortcut, hint text only, chips on focus and a filter button. The chip is drawn 32 pt tall with a 13 pt label; its tap area is 44 pt.
+- This brings back a Notable chip. One was built and removed before #438 merged (2026-11-21, Noah's simplification).
+- Code: `HangarGrouping.SearchFilters` / `SearchChips` / `searchChips(for:)`, the chip row in `HangarRecentView`. No schema, backend or analytics change.
+- Tests: `HangarSearchTests` (chip filters, which chips show, a filter whose chip is gone is dropped, empty messages); visual pass in `NotableSnapshotTests.renderHangarCatchesList`.
+
 ## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
 
 - Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.
