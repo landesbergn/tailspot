@@ -12,7 +12,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Code review caught two things, both fixed: the backup-feed alert would have said users were unaffected during a full outage (it fires on the main feed's failures alone), and several titles ran past the roughly 100 characters Sentry shows. Titles now lead with the user impact and a test holds them under 100.
 - Alerts are filed under "backend monitor". They used to show the request that happened to trip them ("GET /readyz", the caller's user agent).
 - The upstream's error, the counts and a `what_to_do` line are attached to the event, and each event has an `alert` tag.
-- Not changed: fingerprints (existing issues keep their history), levels, how often each alert fires, the Sentry rules, and the Fly log lines. The backup-feed alert stays at level error: at warning, rule 6197797 would stop emailing about it.
+- Not changed: fingerprints (existing issues keep their history), levels, how often each alert fires, the Sentry rules, and the Fly log lines. One level did change, on Noah's call: the backup-feed alert is a warning while the backup is serving, so it shows in Sentry and no longer emails (rule 6197797 emails for error and above). With the backup failing too it is still an error.
 - Backend only. Takes effect on the next `fly deploy`.
 
 ## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))

@@ -320,7 +320,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       reportToSentry(
         app.log,
         backupFeedInUseTitle(provider.name, engagedForMs, primaryError, !backupFailing),
-        "error",
+        // A warning while the backup serves: it shows in Sentry and emails
+        // nobody (rule 6197797 emails for error and above; Noah's call,
+        // 2026-12-10). With the backup failing too it is an error again.
+        backupFailing ? "error" : "warning",
         ["position-feed-fallback"],
         {
           minutes_so_far: minutes,
