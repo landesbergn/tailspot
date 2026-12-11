@@ -20,9 +20,16 @@ struct HangarRecentView: View {
     @State private var rowToDelete: HangarRow?
     @State private var query: String
 
-    /// `initialQuery` exists for the snapshot harness; the app passes nothing.
-    init(initialQuery: String = "") {
+    /// The chips under the search field (HangarGrouping.SearchFilters).
+    @State private var filters: HangarGrouping.SearchFilters
+
+    /// The arguments exist for the snapshot harness; the app passes nothing.
+    init(
+        initialQuery: String = "",
+        initialFilters: HangarGrouping.SearchFilters = HangarGrouping.SearchFilters()
+    ) {
         _query = State(initialValue: initialQuery)
+        _filters = State(initialValue: initialFilters)
     }
     /// Memoizes the grouped rows AND the first-of-type row set across body
     /// evals — this body used to run the full HangarGrouping pass TWICE per
@@ -56,13 +63,21 @@ struct HangarRecentView: View {
         // check, so deleting down to five can't leave an invisible query
         // hiding cards.
         let showsSearch = allRows.count >= HangarGrouping.searchMinRows
+        let chips = showsSearch
+            ? HangarGrouping.searchChips(for: searchIndex)
+            : HangarGrouping.SearchChips()
+        // Same idea for the chips: a filter only counts while its chip shows.
+        let activeFilters = filters.limited(to: chips)
         let rows = showsSearch
-            ? HangarGrouping.search(allRows, index: searchIndex, query: query)
+            ? HangarGrouping.search(allRows, index: searchIndex, query: query, filters: activeFilters)
             : allRows
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         return VStack(spacing: 0) {
             if showsSearch {
                 searchField
+                if !chips.isEmpty {
+                    chipRow(chips, active: activeFilters)
+                }
             }
             ScrollView {
                 if allRows.isEmpty {
@@ -71,7 +86,7 @@ struct HangarRecentView: View {
                         .foregroundStyle(Brand.Color.textTertiary)
                         .padding(.top, 32)
                 } else if rows.isEmpty {
-                    Text(HangarRecentView.emptyMessage(query: trimmedQuery))
+                    Text(HangarRecentView.emptyMessage(query: trimmedQuery, filtered: activeFilters.isActive))
                         .font(Brand.Font.body)
                         .foregroundStyle(Brand.Color.textTertiary)
                         .multilineTextAlignment(.center)
@@ -129,10 +144,55 @@ struct HangarRecentView: View {
     /// What the list says when the search leaves nothing to show. The
     /// word "notable" alone is a filter, not text to match, so it gets its
     /// own line.
-    static func emptyMessage(query: String) -> String {
-        query.lowercased() == HangarGrouping.notableTerm
-            ? "No notable planes caught yet"
+    /// `filtered`: a chip is on. Chips alone can only come up empty as a
+    /// pair (Notable plus a tier with no notable plane in it).
+    static func emptyMessage(query: String, filtered: Bool = false) -> String {
+        if query.isEmpty { return "No catches match these filters" }
+        if query.lowercased() == HangarGrouping.notableTerm, !filtered {
+            return "No notable planes caught yet"
+        }
+        return filtered
+            ? "No catches match \u{201C}\(query)\u{201D} with these filters"
             : "No catches match \u{201C}\(query)\u{201D}"
+    }
+
+    /// One row of filter chips under the search field, scrolling sideways.
+    /// The drawn chip is 32 pt; the row is 44 pt so each chip's tap area
+    /// meets the 44 pt minimum. The negative padding hands back most of
+    /// that extra height, so the row costs about 50 pt in all.
+    private func chipRow(
+        _ chips: HangarGrouping.SearchChips, active: HangarGrouping.SearchFilters
+    ) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if chips.notable {
+                    FilterChip(
+                        title: "Notable", spokenTitle: "Notable planes",
+                        tint: Brand.Color.ledgerGold, isStar: true,
+                        isOn: active.notableOnly
+                    ) {
+                        filters = HangarGrouping.SearchFilters(
+                            notableOnly: !active.notableOnly, tier: active.tier
+                        )
+                    }
+                }
+                ForEach(chips.tiers, id: \.self) { tier in
+                    FilterChip(
+                        title: tier.label.capitalized, spokenTitle: tier.label.capitalized,
+                        tint: tier.textTint, isStar: false,
+                        isOn: active.tier == tier
+                    ) {
+                        filters = HangarGrouping.SearchFilters(
+                            notableOnly: active.notableOnly,
+                            tier: active.tier == tier ? nil : tier
+                        )
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.top, -2)
+        .padding(.bottom, -4)
     }
 
     /// Custom field rather than `.searchable`: that modifier attaches to the
@@ -194,4 +254,51 @@ struct HangarRecentView: View {
 
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+/// One filter chip: a small mark in the filter's color (a star for Notable,
+/// a dot for a tier) and a plain label. The word carries the meaning; the
+/// color only echoes the cards.
+private struct FilterChip: View {
+    let title: String
+    let spokenTitle: String
+    let tint: Color
+    let isStar: Bool
+    let isOn: Bool
+    let action: () -> Void
+
+    @ScaledMetric(relativeTo: .footnote) private var markSize: CGFloat = 9
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if isStar {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: markSize, weight: .bold))
+                        .foregroundStyle(tint)
+                } else {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: markSize - 2, height: markSize - 2)
+                }
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(isOn ? Brand.Color.textPrimary : Brand.Color.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .frame(minHeight: 32)
+            .background(
+                isOn ? AnyShapeStyle(tint.opacity(0.22)) : AnyShapeStyle(Brand.Color.bgElevated),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(tint.opacity(isOn ? 1 : 0), lineWidth: 1))
+            // Taller than the drawn chip: the 44 pt minimum tap area.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spokenTitle)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
 }

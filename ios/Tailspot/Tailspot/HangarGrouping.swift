@@ -154,12 +154,18 @@ enum HangarGrouping {
     /// ("epic boeing"). A blank query returns the rows unchanged.
     ///
     /// `index` must be `searchIndex(for: rows)`.
-    static func search(_ rows: [HangarRow], index: [SearchEntry], query: String) -> [HangarRow] {
+    ///
+    /// `filters` are the chips under the field. They narrow the same way
+    /// the words "notable" and a tier name do, on top of whatever is typed.
+    static func search(
+        _ rows: [HangarRow], index: [SearchEntry], query: String,
+        filters: SearchFilters = SearchFilters()
+    ) -> [HangarRow] {
         let terms = query
             .split(whereSeparator: \.isWhitespace)
             .map { fold(String($0)) }
-        guard !terms.isEmpty else { return rows }
-        let matchers: [(SearchEntry) -> Bool] = terms.map { term in
+        guard !terms.isEmpty || filters.isActive else { return rows }
+        var matchers: [(SearchEntry) -> Bool] = terms.map { term in
             if let tier = Rarity(rawValue: term) {
                 return { $0.rarity == tier }
             }
@@ -168,14 +174,58 @@ enum HangarGrouping {
             }
             return { $0.text.contains(term) }
         }
+        if filters.notableOnly { matchers.append { $0.isNotablePlane } }
+        if let tier = filters.tier { matchers.append { $0.rarity == tier } }
         return zip(rows, index).compactMap { row, entry in
             matchers.allSatisfy { $0(entry) } ? row : nil
         }
     }
 
     /// Convenience for callers without a memo (tests).
-    static func search(_ rows: [HangarRow], query: String) -> [HangarRow] {
-        search(rows, index: searchIndex(for: rows), query: query)
+    static func search(
+        _ rows: [HangarRow], query: String, filters: SearchFilters = SearchFilters()
+    ) -> [HangarRow] {
+        search(rows, index: searchIndex(for: rows), query: query, filters: filters)
+    }
+
+    /// The filter chips under the search field: notable planes only, and
+    /// at most one tier.
+    struct SearchFilters: Equatable {
+        var notableOnly = false
+        var tier: Rarity?
+
+        var isActive: Bool { notableOnly || tier != nil }
+
+        /// Drops any filter whose chip is no longer offered, so deleting
+        /// the last notable catch can't leave an invisible filter hiding
+        /// cards.
+        func limited(to chips: SearchChips) -> SearchFilters {
+            SearchFilters(
+                notableOnly: notableOnly && chips.notable,
+                tier: tier.flatMap { chips.tiers.contains($0) ? $0 : nil }
+            )
+        }
+    }
+
+    /// Which chips the Hangar offers. A chip only exists when tapping it
+    /// would show something: Notable once a notable plane is caught, tiers
+    /// once the Hangar holds at least two of them (with one tier a tier
+    /// chip would filter nothing), rarest first.
+    struct SearchChips: Equatable {
+        var notable = false
+        var tiers: [Rarity] = []
+
+        var isEmpty: Bool { !notable && tiers.isEmpty }
+    }
+
+    static func searchChips(for index: [SearchEntry]) -> SearchChips {
+        let held = Rarity.allCases.reversed().filter { tier in
+            index.contains { $0.rarity == tier }
+        }
+        return SearchChips(
+            notable: index.contains { $0.isNotablePlane },
+            tiers: held.count >= 2 ? Array(held) : []
+        )
     }
 
     /// One entry per row, in row order, for `search`.

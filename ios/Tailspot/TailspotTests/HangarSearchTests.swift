@@ -147,6 +147,66 @@ struct HangarSearchTests {
         #expect(HangarGrouping.search(r, query: "montreal").count == 1)
     }
 
+    // MARK: Filter chips
+
+    private typealias Filters = HangarGrouping.SearchFilters
+
+    private func chipCallsigns(_ filters: Filters, query: String = "") -> [String] {
+        HangarGrouping.search(tierFixture, query: query, filters: filters)
+            .compactMap { $0.mostRecent.callsign }
+    }
+
+    @Test func tierChipFiltersLikeTheTierWord() {
+        #expect(chipCallsigns(Filters(tier: .epic)) == ["RCH872"])
+        #expect(chipCallsigns(Filters(tier: .common)) == ["SWA4244", "N4521C"])
+        #expect(chipCallsigns(Filters()) == ["RCH872", "GEC8160", "SWA4244", "N4521C"])
+    }
+
+    @Test func chipCombinesWithTypedText() {
+        #expect(chipCallsigns(Filters(tier: .common), query: "boeing") == ["SWA4244"])
+        #expect(chipCallsigns(Filters(tier: .rare), query: "cessna").isEmpty)
+    }
+
+    @Test func notableChipKeepsOnlyNotableRows() {
+        let now = Date()
+        let star = makeCatch(icao: "n1", callsign: "DAL8935", typecode: "B752", caughtAt: now)
+        star.setNotable(NotablePlane(kind: "team", label: "Team plane", name: "Golden State Warriors"))
+        let r = rows([
+            star,
+            makeCatch(icao: "n2", callsign: "SWA4244", typecode: "B738",
+                      caughtAt: now.addingTimeInterval(-60)),
+        ])
+        #expect(HangarGrouping.search(r, query: "", filters: Filters(notableOnly: true))
+            .map(\.icao24) == ["n1"])
+        // Notable plus a tier it isn't in: nothing.
+        #expect(HangarGrouping.search(r, query: "", filters: Filters(notableOnly: true, tier: .epic)).isEmpty)
+        #expect(HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: r)).notable)
+    }
+
+    @Test func chipsOnlyOfferWhatTheHangarHolds() {
+        // Four tiers' worth of fixture: epic, rare, common. Rarest first.
+        let chips = HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: tierFixture))
+        #expect(chips.tiers == [.epic, .rare, .common])
+        #expect(!chips.notable)
+        // One tier only: a tier chip would filter nothing, so none show.
+        let oneTier = HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: fixture))
+        #expect(oneTier.isEmpty)
+    }
+
+    @Test func filterWithoutItsChipIsDropped() {
+        let chips = HangarGrouping.SearchChips(notable: false, tiers: [.epic, .common])
+        #expect(Filters(notableOnly: true, tier: .rare).limited(to: chips) == Filters())
+        #expect(Filters(notableOnly: true, tier: .epic).limited(to: chips) == Filters(tier: .epic))
+    }
+
+    @Test func emptyMessageNamesTheFilters() {
+        #expect(HangarRecentView.emptyMessage(query: "", filtered: true)
+            == "No catches match these filters")
+        #expect(HangarRecentView.emptyMessage(query: "zzz", filtered: true)
+            == "No catches match \u{201C}zzz\u{201D} with these filters")
+        #expect(HangarRecentView.emptyMessage(query: "zzz") == "No catches match \u{201C}zzz\u{201D}")
+    }
+
     @Test func noMatchReturnsEmpty() {
         #expect(callsigns("zzz").isEmpty)
     }

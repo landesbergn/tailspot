@@ -381,11 +381,14 @@ struct NotableSnapshotTests {
         return container
     }
 
-    private func catchesScreen(query: String = "") -> some View {
+    private func catchesScreen(
+        query: String = "",
+        filters: HangarGrouping.SearchFilters = HangarGrouping.SearchFilters()
+    ) -> some View {
         NavigationStack {
             VStack(spacing: 0) {
                 HangarSegmentedSwitcher(selection: .constant(.recent))
-                HangarRecentView(initialQuery: query)
+                HangarRecentView(initialQuery: query, initialFilters: filters)
             }
             .background(Brand.Color.bgPrimary)
         }
@@ -400,6 +403,13 @@ struct NotableSnapshotTests {
                      "notable_catches_search_by_name")
         await hosted(catchesScreen(query: "notable").modelContainer(try hangar(notableCount: 0)),
                      "notable_catches_word_empty")
+        // Filter chips: off, Notable on, a tier on, and at a large text size.
+        await hosted(catchesScreen(filters: .init(notableOnly: true))
+            .modelContainer(try hangar(notableCount: 3)), "catches_chips_notable_on")
+        await hosted(catchesScreen(filters: .init(tier: .common))
+            .modelContainer(try hangar(notableCount: 3)), "catches_chips_tier_on")
+        await hosted(catchesScreen().dynamicTypeSize(.accessibility1)
+            .modelContainer(try hangar(notableCount: 3)), "catches_chips_ax1")
     }
 }
 #endif
