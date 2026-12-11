@@ -240,12 +240,20 @@ export function mapPlaneAlertRow(row: PlaneAlertRow): { icao24: string; notable:
 
   // The reviewed per-airframe decisions (reviewed.ts).
   if (EXCLUDED_AIRFRAMES.has(icao24)) return null;
+  // A celebrity is a listed hex whose operator still reads as it did at review.
+  const reviewedCelebrity =
+    categoryKind === "celebrity" &&
+    Object.hasOwn(CELEBRITY_AIRFRAMES, icao24) &&
+    CELEBRITY_AIRFRAMES[icao24] === row.operator.trim();
   const kind = Object.hasOwn(KIND_OVERRIDES, icao24)
     ? KIND_OVERRIDES[icao24]
-    : categoryKind === "celebrity" && !CELEBRITY_AIRFRAMES.has(icao24)
+    : categoryKind === "celebrity" && !reviewedCelebrity
       ? "business"
       : categoryKind;
-  const operator = Object.hasOwn(NAME_OVERRIDES, icao24) ? NAME_OVERRIDES[icao24] : row.operator;
+  const operator =
+    reviewedCelebrity && Object.hasOwn(NAME_OVERRIDES, icao24)
+      ? NAME_OVERRIDES[icao24]
+      : row.operator;
 
   return { icao24, notable: makeNotable(kind, notableName(operator, row.registration)) };
 }

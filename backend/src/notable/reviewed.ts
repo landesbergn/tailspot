@@ -14,8 +14,10 @@
  *
  * 2. NAMES WE CORRECT. NAME_OVERRIDES replaces upstream's operator with the
  *    person, for a company-registered jet whose owner is publicly documented,
- *    and fixes upstream misspellings. Check a public source before adding one:
- *    this puts a real person's name on a plane on our say-so.
+ *    and fixes upstream misspellings. It applies only to a row that is a
+ *    reviewed celebrity, so every key must also be in CELEBRITY_AIRFRAMES.
+ *    Check a public source before adding one: this puts a real person's name
+ *    on a plane on our say-so.
  *
  * 3. ROWS WE DROP OR MOVE. EXCLUDED_AIRFRAMES removes a row that is wrong
  *    upstream. KIND_OVERRIDES moves a row to the kind that fits it.
@@ -30,77 +32,83 @@
 import type { NotableKind } from "./mapping.js";
 
 /**
- * Upstream celebrity rows that name a person (or carry a name override
- * below). The comment is upstream's registration and operator at review time,
- * 2026-12-11.
+ * Upstream celebrity rows that name a person, or carry an owner's name below:
+ * hex → upstream's operator as it read when reviewed (2026-12-11). The row is
+ * a celebrity only while upstream's operator still reads exactly that. If
+ * upstream edits it (a sale, a reassigned registration) the row falls back to
+ * a business jet under the new operator, and the snapshot test fails until
+ * someone reviews the row again.
  */
-export const CELEBRITY_AIRFRAMES: ReadonlySet<string> = new Set([
-  "34254b", // EC-KBC Christian Ronaldo (spelling corrected below)
-  "43e77a", // M-IABU Alisher Usmanov
-  "43ea4a", // M-EDZE Elton John
-  "4867e6", // PH-UTL Max Verstappen
-  "80169f", // VT-AKV Reliance Commercial Dealers Ltd (named below)
-  "a00050", // N1DC Jerry Jones
-  "a00187", // N1RP Roger Penske
-  "a0998a", // N138GL George Lucas
-  "a0aefd", // N143MW Mark Wahlberg
-  "a0cf7a", // N151SD Floyd Mayweather
-  "a0f9e7", // N162JC Jim Carrey
-  "a10d6c", // N167TV Jeffrey Vinik
-  "a17907", // N194WM Bill Gates
-  "a1820b", // N1969C P. Diddy
-  "a1d821", // N218KF Stan Kroenke
-  "a1e50a", // N221DG David Geffen
-  "a1ede3", // N223TV Jeffrey Vinik
-  "a21fe6", // N236MJ Michael Jordan
-  "a2a720", // N270GP Troy Aikman
-  "a35206", // N313AR Alex Rodriguez
-  "a38348", // N3250N Shaq
-  "a3975b", // N330RW Russel Wilson (spelling corrected below)
-  "a4533a", // N378TP ETPC Aviation (named below)
-  "a47b5a", // N3880 Mark Zuckerberg
-  "a4a848", // N4DP Green Chair Productions Inc (named below)
-  "a4d905", // N411NB Vivek Ramaswamy
-  "a55b0c", // N444SC Jay Z
-  "a55b7f", // N444WT Matt Damon
-  "a55c76", // N44440 Jay-Z
-  "a5bf2c", // N47EG Michael Bloomberg
-  "a63665", // N5MV Michael Bloomberg
-  "a6503c", // N506AB Luke Bryan
-  "a67d2e", // N517TW Tiger Woods
-  "a6d9e0", // N540W Oprah Winfrey
-  "a7135e", // N555QB Judy Sheindlin
-  "a77c26", // N5811M Jerry Moss
-  "a7c336", // N6GU Harrison Ford
-  "a7c7a5", // N600EB Len Blavatnik
-  "a7fae3", // N613LF Frank Lowry (spelling corrected below)
-  "a80239", // N615KG Robert Kraft
-  "a88d6a", // N650HA Marc Benioff
-  "a88dda", // N650MN Rory McIlroy
-  "a89621", // N652WE Eric Schmidt
-  "a8f213", // N676AS Rick Ross
-  "a9247d", // N68885 Mark Zuckerberg
-  "a950c0", // N7KC Kenny Chesney
-  "a95892", // N701DB Dan Bilzerian
-  "a97659", // N709DS Steve Ballmer
-  "a97aa5", // N71KR Kid Rock
-  "a9c5e2", // N729KF Stan Kroenke
-  "aa5bc4", // N767CJ Drake
-  "aa688a", // N77VA Tom Cruise
-  "aadd32", // N8AG Michael Bloomberg
-  "aae2f1", // N800MA Marco Andretti
-  "ab013e", // N808T Tom Cruise
-  "ab0a46", // N810KJ Kylie Jenner
-  "ab2404", // N817GS Larry Ellison
-  "ab772b", // N838MF Ronald Perelman
-  "ac145b", // N878DB Peter Thiel
-  "ac39d6", // N887WM Bill Gates
-  "ac701e", // N900KS Steven Spielberg
-  "acc306", // N921MT Mark Cuban
-  "ad56fd", // N959KF Stan Kroenke
-]);
+export const CELEBRITY_AIRFRAMES: Readonly<Record<string, string>> = {
+  "34254b": "Christian Ronaldo", // EC-KBC
+  "43e77a": "Alisher Usmanov", // M-IABU
+  "43ea4a": "Elton John", // M-EDZE
+  "4867e6": "Max Verstappen", // PH-UTL
+  "80169f": "Reliance Commercial Dealers Ltd", // VT-AKV
+  a00050: "Jerry Jones", // N1DC
+  a00187: "Roger Penske", // N1RP
+  a0998a: "George Lucas", // N138GL
+  a0aefd: "Mark Wahlberg", // N143MW
+  a0cf7a: "Floyd Mayweather", // N151SD
+  a0f9e7: "Jim Carrey", // N162JC
+  a10d6c: "Jeffrey Vinik", // N167TV
+  a17907: "Bill Gates", // N194WM
+  a1820b: "P. Diddy", // N1969C
+  a1d821: "Stan Kroenke", // N218KF
+  a1e50a: "David Geffen", // N221DG
+  a1ede3: "Jeffrey Vinik", // N223TV
+  a21fe6: "Michael Jordan", // N236MJ
+  a2a720: "Troy Aikman", // N270GP
+  a35206: "Alex Rodriguez", // N313AR
+  a38348: "Shaq", // N3250N
+  a3975b: "Russel Wilson", // N330RW
+  a4533a: "ETPC Aviation", // N378TP
+  a47b5a: "Mark Zuckerberg", // N3880
+  a4a848: "Green Chair Productions Inc", // N4DP
+  a4d905: "Vivek Ramaswamy", // N411NB
+  a55b0c: "Jay Z", // N444SC
+  a55b7f: "Matt Damon", // N444WT
+  a55c76: "Jay-Z", // N44440
+  a5bf2c: "Michael Bloomberg", // N47EG
+  a63665: "Michael Bloomberg", // N5MV
+  a6503c: "Luke Bryan", // N506AB
+  a67d2e: "Tiger Woods", // N517TW
+  a6d9e0: "Oprah Winfrey", // N540W
+  a7135e: "Judy Sheindlin", // N555QB
+  a77c26: "Jerry Moss", // N5811M
+  a7c336: "Harrison Ford", // N6GU
+  a7c7a5: "Len Blavatnik", // N600EB
+  a7fae3: "Frank Lowry", // N613LF
+  a80239: "Robert Kraft", // N615KG
+  a88d6a: "Marc Benioff", // N650HA
+  a88dda: "Rory McIlroy", // N650MN
+  a89621: "Eric Schmidt", // N652WE
+  a8f213: "Rick Ross", // N676AS
+  a9247d: "Mark Zuckerberg", // N68885
+  a950c0: "Kenny Chesney", // N7KC
+  a95892: "Dan Bilzerian", // N701DB
+  a97659: "Steve Ballmer", // N709DS
+  a97aa5: "Kid Rock", // N71KR
+  a9c5e2: "Stan Kroenke", // N729KF
+  aa5bc4: "Drake", // N767CJ
+  aa688a: "Tom Cruise", // N77VA
+  aadd32: "Michael Bloomberg", // N8AG
+  aae2f1: "Marco Andretti", // N800MA
+  ab013e: "Tom Cruise", // N808T
+  ab0a46: "Kylie Jenner", // N810KJ
+  ab2404: "Larry Ellison", // N817GS
+  ab772b: "Ronald Perelman", // N838MF
+  ac145b: "Peter Thiel", // N878DB
+  ac39d6: "Bill Gates", // N887WM
+  ac701e: "Steven Spielberg", // N900KS
+  acc306: "Mark Cuban", // N921MT
+  ad56fd: "Stan Kroenke", // N959KF
+};
 
-/** The name we show in place of upstream's operator. Checked 2026-12-11. */
+/**
+ * The name we show in place of upstream's operator, for a reviewed celebrity
+ * row. Checked 2026-12-11 against registry mirrors of the FAA file.
+ */
 export const NAME_OVERRIDES: Readonly<Record<string, string>> = {
   // Company-registered, owner publicly documented.
   a4533a: "Tyler Perry", // N378TP, registered to ETPC Aviation LLC, Atlanta
