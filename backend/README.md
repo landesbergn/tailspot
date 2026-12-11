@@ -149,12 +149,12 @@ Behind the route:
   for. The limits are constants, `REAPI_LIMITS` in
   `src/providers/backupQuota.ts`. **If adsb.lol changes the key's limits,
   change them there and deploy.** Sentry says when the budget is what holds
-  the backup back: a warning `Backup feed adsblolreapi is being paced by our
-  request budget` (at most hourly), and an error `... is dark: our request
-  budget for the hour|day is spent`. After a 429, re-api is not asked again
+  the backup back: a warning `Backup feed rationed (adsb.lol re-api 120/300 this hour): …`
+  (at most hourly), and an error `Backup feed off until the next hour|00:00
+  UTC (…): errors if main feed fails`. After a 429, re-api is not asked again
   until the time its Retry-After names (the end of the clock hour when it
   names none). A paced refusal is not a feed failure: it does not count
-  toward the "Position feed DOWN" alert or `/readyz`. Counts are per
+  toward the "OUTAGE, users see errors" alert or `/readyz`. Counts are per
   process and lost on a restart; the 429 is the backstop then. After a 429,
   403 or 401 the circuit breaker now waits out the whole Retry-After, up to an
   hour (it used to re-try after 10 minutes at most).
@@ -167,7 +167,7 @@ Behind the route:
   stops after 200 in a UTC day (`DEFAULT_MAX_HEDGES_PER_DAY`, one warning in
   the log) and a slow primary is then waited for until 00:00 UTC. A hedge is
   reported like any other fallback, so a primary that stays slow raises the
-  "fallback sustained" alert, but it is not logged per request: the
+  "On backup feed" alert, but it is not logged per request: the
   `position feed fetched` line shows which feed served and how long it took.
   See `src/providers/fallback.ts`.
 
@@ -978,15 +978,24 @@ DATABASE_URL=… npm run ingest:faa -- <extracted-FAA-dir>
 What pages Noah, and why each exists (all verified firing or configured
 2026-10-19 after the sixteen-day feed outage nobody was told about):
 
+Every in-process alert's title is written in `src/monitoring/alertTitles.ts`
+and says what is wrong, how it reaches users, and whether there is anything to
+do, user impact first and in under 100 characters (Sentry cuts titles there).
+The upstream's own error, the counts and a `what_to_do` line are on the
+event under Additional Data. Alerts are filed under "backend monitor", not the
+request that happened to trip them, and carry an `alert` tag (the first
+fingerprint part). Fingerprints are pinned, so rewording a title never splits
+an issue. Titles below are examples.
+
 | Signal | Where | What it catches | Notes |
 |---|---|---|---|
 | **Product is down** | Sentry uptime monitor 8072647 on `GET /readyz`, 60 s, 3 fails → issue → email | Process dead, DB unreachable, **position feed unable to serve planes** (both upstreams failing past the cache window) | The one monitor the free plan allows, so `/readyz` folds every dependency into one URL. |
-| **Feed outage (in-process)** | `SustainedFallbackAlerter` → Sentry message `Position feed DOWN: both providers failing for ~N min` (level fatal, fingerprint `position-feed-outage`) | Both feeds failing on real traffic for 5+ min; one message per hour | Driven by `FallbackProvider.onBothFailed`; clears when either feed serves. |
-| **Feed degraded** | Same alerter → `Position feed fallback sustained for ~N min` (level error, fingerprint `position-feed-fallback`) | the primary (adsb.fi) down or slow, adsb.lol carrying the product — minutes, not hours, on its 500/day quota | Informational; users still get planes. |
-| **Feed rejecting us** | Circuit breaker → Sentry message `Position feed <feed> is rejecting our requests: …` (level error, fingerprint `position-feed-rejected` + feed) | A 429 or 403 from adsb.fi or adsb.lol; at most one per feed per hour | adsb.fi counts 4xx answers toward an IP ban, so the first one matters. The message carries the rate-limit headers. |
-| **Feed budget saturated** | Upstream budget → `Position feed request budget saturated for ~N min` (level error, fingerprint `position-feed-budget`) | More active tiles than 0.8 requests/s can refresh, for 5+ min; users get planes up to 30 s old, and cold tiles may 503 | The capacity signal: time to raise `UPSTREAM_RPS` (if adsb.fi allows), widen tiles, or add a feed. |
-| **API 5xx rate** | `ErrorRateAlerter` (onResponse hook) → `API 5xx rate N% (x of y) over 5 min: <routes>` (level error, fingerprint `api-5xx-rate`) | 10+ 5xx answers that are also 5%+ of traffic in 5 min, any route except `/readyz` and `/healthz`; at most hourly | Covers deliberate 503 replies, which Sentry's error handler never sees. |
-| **Website down** | `SiteProbe` in the API process → `Website down: <url> (…)` (level error, fingerprint `site-down` + url) | tailspot.app or its apple-app-site-association file failing 3 checks in a row (60 s apart); re-alerts hourly | The site has no uptime slot of its own; the AASA file is what makes invite links open the app. Blind when the API itself is down, but then `/readyz` is paging. |
+| **Feed outage (in-process)** | `SustainedFallbackAlerter` → Sentry message `OUTAGE, users see errors: adsb.fi and adsb.lol re-api both failing, 16 min so far` (level fatal, fingerprint `position-feed-outage`) | Both feeds failing on real traffic for 5+ min; one message per hour | Driven by `FallbackProvider.onBothFailed`; clears when either feed serves. |
+| **Feed degraded** | Same alerter → `On backup feed, users unaffected: adsb.fi is down (HTTP 521), 6 min so far` (level **warning**, fingerprint `position-feed-fallback`) | the primary (adsb.fi) down or slow, adsb.lol carrying the product — minutes, not hours, on its 500/day quota | Informational; users still get planes. If the backup is failing as well the title reads `Main feed down, backup failing too: …`. **Sends no email** (Noah's call, 2026-12-10): it is a warning, and the hourly reminder rule emails for error and above. With the backup failing too it is level error and emails. "N min so far" is the time at the alert, not the length of the incident. |
+| **Feed rejecting us** | Circuit breaker → Sentry message `adsb.fi is rate-limiting us (HTTP 429): check our request rate before it bans the IP`, or `… is refusing us (HTTP 403): check if our IP or API key is blocked` (level error, fingerprint `position-feed-rejected` + feed) | A 429 or 403 from adsb.fi or adsb.lol; at most one per feed per hour | adsb.fi counts 4xx answers toward an IP ban, so the first one matters. The upstream's error, with its rate-limit headers, is in the event's `upstream_error`. |
+| **Feed budget saturated** | Upstream budget → `At our feed request cap, 7 min so far: users get planes up to 30 s old` (level error, fingerprint `position-feed-budget`) | More active tiles than 0.8 requests/s can refresh, for 5+ min; users get planes up to 30 s old, and cold tiles may 503 | The capacity signal: time to raise `UPSTREAM_RPS` (if adsb.fi allows), widen tiles, or add a feed. |
+| **API 5xx rate** | `ErrorRateAlerter` (onResponse hook) → `API errors: 12% failed (10 of 83 in 5 min). Mostly /v1/aircraft (8)` (level error, fingerprint `api-5xx-rate`) | 10+ 5xx answers that are also 5%+ of traffic in 5 min, any route except `/readyz` and `/healthz`; at most hourly | Covers deliberate 503 replies, which Sentry's error handler never sees. |
+| **Website down** | `SiteProbe` in the API process → `Website down: tailspot.app is not loading (HTTP 502, 3 checks in a row)`, or `Invite links broken: tailspot.app app-link file is not loading (…)` (level error, fingerprint `site-down` + url) | tailspot.app or its apple-app-site-association file failing 3 checks in a row (60 s apart); re-alerts hourly | The site has no uptime slot of its own; the AASA file is what makes invite links open the app. Blind when the API itself is down, but then `/readyz` is paging. |
 | **New error** | Sentry issue rule 3591520 "Send a notification for high priority issues" → email | The first event of any new high-priority issue | This is ALL that fired during the outage: one email on 2026-09-25, then 38 silent repeats. |
 | **Ongoing error** | Sentry issue rule "Ongoing error: hourly reminder…" → email, at most hourly per issue | Any error-level issue older than 30 min that keeps producing events | The fix for the row above: a repeat is a page, not a footnote. |
 | **Users see the error pill** | PostHog alert on the `adsb_fetch_error_shown` insight, unique users per hour, checked hourly → email | The client-side view: phones showing "Tailspot unreachable", whatever the cause | Independent of the backend's own opinion; also catches an app-side break. |
