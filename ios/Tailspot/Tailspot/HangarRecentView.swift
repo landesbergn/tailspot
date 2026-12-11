@@ -38,15 +38,19 @@ struct HangarRecentView: View {
     /// set can never drift from the rows it describes.
     /// The search index rides the same memo, so typing a query filters
     /// precomputed entries instead of rebuilding every row's text.
-    @State private var cache = DerivedCacheBox<([HangarRow], Set<String>, [HangarGrouping.SearchEntry])>()
+    @State private var cache = DerivedCacheBox<([HangarRow], Set<String>, [HangarGrouping.SearchEntry], HangarGrouping.SearchChips)>()
 
-    private var derived: ([HangarRow], Set<String>, [HangarGrouping.SearchEntry]) {
+    private var derived: ([HangarRow], Set<String>, [HangarGrouping.SearchEntry], HangarGrouping.SearchChips) {
         cache.value(for: CatchFingerprint.of(catches)) {
             let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
+            let index = HangarGrouping.searchIndex(for: rows)
             return (
                 rows,
                 HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches),
-                HangarGrouping.searchIndex(for: rows)
+                index,
+                // Which chips to offer rides the memo too: it scans the
+                // whole index, and the body runs on every keystroke.
+                HangarGrouping.searchChips(for: index)
             )
         }
     }
@@ -58,14 +62,12 @@ struct HangarRecentView: View {
         // properties read inside that closure, so every row coming on screen
         // hashed the whole Hangar: the Recent-list scroll stutter (2026-10),
         // worst on the biggest Hangars. Locals are captured by value instead.
-        let (allRows, firstOfTypeIDs, searchIndex) = derived
+        let (allRows, firstOfTypeIDs, searchIndex, allChips) = derived
         // The field only exists past five cards. Gate the FILTER on the same
         // check, so deleting down to five can't leave an invisible query
         // hiding cards.
         let showsSearch = allRows.count >= HangarGrouping.searchMinRows
-        let chips = showsSearch
-            ? HangarGrouping.searchChips(for: searchIndex)
-            : HangarGrouping.SearchChips()
+        let chips = showsSearch ? allChips : HangarGrouping.SearchChips()
         // Same idea for the chips: a filter only counts while its chip shows.
         let activeFilters = filters.limited(to: chips)
         let rows = showsSearch
@@ -115,7 +117,9 @@ struct HangarRecentView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    // The chip row's 44 pt tap area already leaves 6 pt
+                    // under the drawn chips.
+                    .padding(.top, chips.isEmpty ? 8 : 4)
                     .padding(.bottom, 32)
                 }
             }
@@ -123,6 +127,13 @@ struct HangarRecentView: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .background(Brand.Color.bgPrimary)
+        // Forget a filter once its chip is gone. Otherwise it would come
+        // back on by itself when the chip returns (delete the last notable
+        // catch, then catch another).
+        .onChange(of: chips) { _, now in
+            let kept = filters.limited(to: now)
+            if kept != filters { filters = kept }
+        }
         .alert(
             deleteAlertTitle,
             isPresented: Binding(
@@ -147,7 +158,7 @@ struct HangarRecentView: View {
     /// `filtered`: a chip is on. Chips alone can only come up empty as a
     /// pair (Notable plus a tier with no notable plane in it).
     static func emptyMessage(query: String, filtered: Bool = false) -> String {
-        if query.isEmpty { return "No catches match these filters" }
+        if query.isEmpty, filtered { return "No catches match these filters" }
         if query.lowercased() == HangarGrouping.notableTerm, !filtered {
             return "No notable planes caught yet"
         }
@@ -156,43 +167,61 @@ struct HangarRecentView: View {
             : "No catches match \u{201C}\(query)\u{201D}"
     }
 
-    /// One row of filter chips under the search field, scrolling sideways.
-    /// The drawn chip is 32 pt; the row is 44 pt so each chip's tap area
-    /// meets the 44 pt minimum. The negative padding hands back most of
-    /// that extra height, so the row costs about 50 pt in all.
+    /// One row of filter chips under the search field. The drawn chip is
+    /// 32 pt; the row is 44 pt so each chip's tap area meets the 44 pt
+    /// minimum.
+    ///
+    /// The row only becomes a sideways ScrollView when the chips don't
+    /// fit. The Catches list is a page of the Hangar's paged TabView, and
+    /// a horizontal ScrollView takes the swipe that turns the page even
+    /// when it has nothing to scroll.
     private func chipRow(
         _ chips: HangarGrouping.SearchChips, active: HangarGrouping.SearchFilters
     ) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                if chips.notable {
-                    FilterChip(
-                        title: "Notable", spokenTitle: "Notable planes",
-                        tint: Brand.Color.ledgerGold, isStar: true,
-                        isOn: active.notableOnly
-                    ) {
-                        filters = HangarGrouping.SearchFilters(
-                            notableOnly: !active.notableOnly, tier: active.tier
-                        )
-                    }
-                }
-                ForEach(chips.tiers, id: \.self) { tier in
-                    FilterChip(
-                        title: tier.label.capitalized, spokenTitle: tier.label.capitalized,
-                        tint: tier.textTint, isStar: false,
-                        isOn: active.tier == tier
-                    ) {
-                        filters = HangarGrouping.SearchFilters(
-                            notableOnly: active.notableOnly,
-                            tier: active.tier == tier ? nil : tier
-                        )
-                    }
+        let row = HStack(spacing: 6) {
+            if chips.notable {
+                FilterChip(
+                    title: "Notable", spokenTitle: "Notable planes",
+                    tint: Brand.Color.ledgerGold, isStar: true,
+                    isOn: active.notableOnly
+                ) {
+                    filters = HangarGrouping.SearchFilters(
+                        notableOnly: !active.notableOnly, tier: active.tier
+                    )
                 }
             }
-            .padding(.horizontal, 16)
+            ForEach(chips.tiers, id: \.self) { tier in
+                FilterChip(
+                    title: tier.label.capitalized, spokenTitle: tier.label.capitalized,
+                    tint: tier.textTint, isStar: false,
+                    isOn: active.tier == tier
+                ) {
+                    filters = HangarGrouping.SearchFilters(
+                        notableOnly: active.notableOnly,
+                        tier: active.tier == tier ? nil : tier
+                    )
+                }
+                .id(tier)
+            }
         }
+        .padding(.horizontal, 16)
+        return ViewThatFits(in: .horizontal) {
+            row.frame(maxWidth: .infinity, alignment: .leading)
+            // A chip that is on stays in view, so a filter is never
+            // hiding cards from off the edge of the row.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { row }
+                    .onAppear {
+                        if let tier = active.tier { proxy.scrollTo(tier, anchor: .center) }
+                    }
+                    .onChange(of: active.tier) { _, tier in
+                        guard let tier else { return }
+                        withAnimation { proxy.scrollTo(tier, anchor: .center) }
+                    }
+            }
+        }
+        // Overlaps only the search field's own bottom padding.
         .padding(.top, -2)
-        .padding(.bottom, -4)
     }
 
     /// Custom field rather than `.searchable`: that modifier attaches to the

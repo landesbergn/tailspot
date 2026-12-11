@@ -184,7 +184,7 @@ struct HangarSearchTests {
     }
 
     @Test func chipsOnlyOfferWhatTheHangarHolds() {
-        // Four tiers' worth of fixture: epic, rare, common. Rarest first.
+        // The fixture holds three tiers: epic, rare, common. Rarest first.
         let chips = HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: tierFixture))
         #expect(chips.tiers == [.epic, .rare, .common])
         #expect(!chips.notable)
@@ -205,6 +205,8 @@ struct HangarSearchTests {
         #expect(HangarRecentView.emptyMessage(query: "zzz", filtered: true)
             == "No catches match \u{201C}zzz\u{201D} with these filters")
         #expect(HangarRecentView.emptyMessage(query: "zzz") == "No catches match \u{201C}zzz\u{201D}")
+        // The filters line needs a filter.
+        #expect(HangarRecentView.emptyMessage(query: "") == "No catches match \u{201C}\u{201D}")
     }
 
     @Test func noMatchReturnsEmpty() {
