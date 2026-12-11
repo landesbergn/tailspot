@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-11 — Filter chips on the Catches list (branch `hangar-filter-chips`)
+## 2026-12-11 — Filter chips on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
 
 - Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
 - A row of small chips now sits under the search field: Notable, then the tiers the Hangar holds, rarest first. One tap filters, a second tap clears. Notable and one tier can be on together, and chips combine with typed text.
