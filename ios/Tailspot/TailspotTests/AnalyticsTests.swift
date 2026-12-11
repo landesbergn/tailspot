@@ -122,6 +122,30 @@ struct AnalyticsFacadeTests {
     // handle and hands the decorated properties to the sink. Without these the
     // decorator could be perfect and still never run in production.
 
+    /// The rating ask reports which moment triggered it, so the
+    /// trophy-celebration handoff can be counted apart from the plain
+    /// post-reveal ask. Lives here because this suite owns the test sink.
+    @MainActor @Test func reviewAskReportsItsTrigger() {
+        func triggers(_ trigger: String?) -> [String?] {
+            var out: [String?] = []
+            withSink { sink in
+                let prompter = ReviewPrompter(
+                    defaults: UserDefaults(suiteName: "test.review.trigger.\(UUID().uuidString)")!,
+                    currentVersion: "1.3.0", request: {})
+                if let trigger {
+                    prompter.catchMomentEnded(totalCatches: 5, distinctCatchDays: 3, trigger: trigger)
+                } else {
+                    prompter.catchMomentEnded(totalCatches: 5, distinctCatchDays: 3)
+                }
+                out = sink.captured.filter { $0.event == "review_prompt_requested" }
+                    .map { $0.properties["trigger"]?.jsonValue as? String }
+            }
+            return out
+        }
+        #expect(triggers(nil) == ["post_catch_reveal"])
+        #expect(triggers("post_trophy_celebration") == ["post_trophy_celebration"])
+    }
+
     @Test func captureStampsHandleOnCatchSpineEvents() {
         withStoredHandle("mach_6415") {
             withSink { sink in

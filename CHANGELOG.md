@@ -13,6 +13,16 @@ Git history + PLAN.md §9 remain the authoritative record.
 - An optimized build has no `Tailspot.debug.dylib`; the code is in the `Tailspot` binary itself, so the check for a stale deploy reads that file.
 - Parked: a separate attempt to trim the snap's search passes. Its offline replay tool leaked memory to 30–40 GB and crashed Noah's Mac (kernel panics 2026-12-10 18:38 and 20:05). The saving for users would be about 0.2–0.3 s on slower catches. Not resumed without Noah's say.
 
+## 2026-12-11 — Rating ask follows a trophy celebration ([PR #469](https://github.com/landesbergn/tailspot/pull/469))
+
+- Noah asked why new users were not producing new App Store ratings. The prompt is not broken: of 22 people first seen since 2026-11-02 who reached the threshold (3 catches on 2 days), 20 were asked. Asks fell from about 33 a week to about 4 when the 120-day spacing shipped (#366), because releases no longer re-ask the existing base, and only about 1 in 7 new people ever qualifies. US ratings: 19, unchanged since 2026-11-15.
+- The one thing the prompt did wrong: a catch that unlocked a trophy dropped the ask, so the app's best moment was the one moment that never asked. Now the ask waits for the celebration (unlock cards or the recap) and fires when the user dismisses it. Noah's call, 2026-12-11.
+- Unchanged: the threshold, once per version, 120 days between asks, and every other claimant (save-failure toast, streak prompt, Hangar jump, an open sheet) still drops the ask. A near-miss nudge on its own still drops it too, since it is not a win.
+- `review_prompt_requested` now sends `trigger: post_trophy_celebration` for these asks, so the handoff can be counted apart from `post_catch_reveal`.
+- The decision is a pure function, `ReviewPromptPolicy.postRevealAction`, with tests. The wiring in `ContentView` (the overlay's `onDisappear`) is not covered by a test.
+- Code review found one bug, fixed: the sheet was presented 0.8 s after the decision with no second look, so a shutter press or a second trophy in that gap could put the rating sheet over a catch and spend the 120-day stamp. The wait now comes first and the screen is checked again before anything is stamped. This also covers the plain post-reveal ask, which had the same gap.
+- Merged 2026-12-11 (45983a4) after Noah checked the handoff on his phone. Not yet in a TestFlight build.
+
 ## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
 
 - Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.
