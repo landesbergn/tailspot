@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-10 — Sentry alert titles say what is going on (PR pending)
+
+- Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.
+- All seven in-process alerts now have a title that says what is wrong, how it reaches users and whether there is anything to do, for example `On backup feed: adsb.fi is down (HTTP 521), 6 min so far. Users still get planes; nothing to do` and `OUTAGE: no live plane data, 16 min so far. adsb.fi and adsb.lol re-api both failing; users see errors`. The wording lives in `backend/src/monitoring/alertTitles.ts`; the full list is the Alerting table in `backend/README.md`.
+- Alerts are filed under "backend monitor". They used to show the request that happened to trip them ("GET /readyz", the caller's user agent).
+- The upstream's error, the counts and a `what_to_do` line are attached to the event, and each event has an `alert` tag.
+- Not changed: fingerprints (existing issues keep their history), levels, how often each alert fires, the Sentry rules, and the Fly log lines. The backup-feed alert stays at level error: at warning, rule 6197797 would stop emailing about it.
+- Backend only. Takes effect on the next `fly deploy`.
+
 ## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))
 
 - 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
