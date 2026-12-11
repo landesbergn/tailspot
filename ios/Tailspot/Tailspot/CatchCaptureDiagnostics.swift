@@ -69,7 +69,8 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     // like the block above; debugging only, never uploaded.
     /// "snapped" / "fallback" / "offframe", as in `catch_photo_snap`.
     var snapOutcome: String? = nil
-    /// "detector" / "speck": the stage the bracket ended up on.
+    /// "detector" / "speck": the stage that found a point. The bracket is
+    /// on it unless `snapLostConflict` is true.
     var snapStage: String? = nil
     /// The prediction the search started from, normalized 0…1 in the
     /// photo (the space `Catch.photoFocusX/Y` uses).
@@ -98,8 +99,12 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         func r4(_ v: CGFloat) -> Double { (Double(v) * 10_000).rounded() / 10_000 }
         snapOutcome = snap.outcome
         snapStage = snap.stage
-        snapPredictedX = snap.predicted.map { r4($0.x) }
-        snapPredictedY = snap.predicted.map { r4($0.y) }
+        // JSONEncoder throws on NaN / infinity, which would lose the whole
+        // blob (pose and aircraft fix included), so a non-finite prediction
+        // is simply not recorded.
+        let predicted = snap.predicted.flatMap { $0.x.isFinite && $0.y.isFinite ? $0 : nil }
+        snapPredictedX = predicted.map { r4($0.x) }
+        snapPredictedY = predicted.map { r4($0.y) }
         snapLostConflict = snap.lostConflict ? true : nil
         speckReason = snap.speckReason
         speckRejects = (snap.speckRejects?.isEmpty ?? true) ? nil : snap.speckRejects

@@ -256,6 +256,10 @@ struct SkySpeckFinderTests {
         let bad = SkySpeckFinder.search(
             in: image, predictedPhotoPoint: CGPoint(x: CGFloat.nan, y: 100))
         #expect(bad == .unreadable)
+        // Finite but absurdly far away: must not trap converting to Int.
+        let far = SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: 1e30, y: -1e30))
+        #expect(far == .unreadable)
     }
 }
 
@@ -301,6 +305,18 @@ struct SpeckSnapIntegrationTests {
         #expect(decoded.snapLostConflict == nil)
         #expect(decoded.speckReason == "no_candidate")
         #expect(decoded.speckRejects == ["streak": 2])
+    }
+
+    @Test func aNonFinitePredictionDoesNotLoseTheBlob() throws {
+        var diag = CatchCaptureDiagnostics(wasTapped: true, selector: "membership-v1")
+        diag.apply(.init(
+            outcome: "offframe", stage: nil,
+            predicted: CGPoint(x: CGFloat.nan, y: CGFloat.infinity), lostConflict: false,
+            speckReason: "unreadable", speckRejects: nil))
+        let decoded = try #require(CatchCaptureDiagnostics.from(json: diag.jsonString()))
+        #expect(decoded.snapOutcome == "offframe")
+        #expect(decoded.snapPredictedX == nil)
+        #expect(decoded.wasTapped == true)
     }
 
     @Test func blobsWrittenBeforeTheSnapRecordStillDecode() throws {

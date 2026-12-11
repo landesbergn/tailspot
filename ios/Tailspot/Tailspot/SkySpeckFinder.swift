@@ -189,8 +189,11 @@ nonisolated enum SkySpeckFinder {
         let py = (predicted.y * ratio).rounded(.towardZero)
         let x0 = max(0, px - reach), x1 = min(workW, px + reach)
         let y0 = max(0, py - reach), y1 = min(workH, py + reach)
+        // Compared as floating point first: a prediction far outside the
+        // photo makes these differences huge and negative, and converting
+        // that to Int would trap.
+        guard x1 - x0 >= 16, y1 - y0 >= 16 else { return .unreadable }
         let w = Int(x1 - x0), h = Int(y1 - y0)
-        guard w >= 16, h >= 16 else { return .unreadable }
 
         guard let luma = lumaWindow(
             of: cgImage,

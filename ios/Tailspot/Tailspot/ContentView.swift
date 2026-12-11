@@ -2731,7 +2731,7 @@ struct ContentView: View {
                     let speckReason = searched?.speckAbstain?.rawValue
                     snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
                         outcome: outcome,
-                        stage: source?.rawValue,
+                        stage: searched?.source?.rawValue,
                         predicted: searched?.predictedNormalized,
                         lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
                         speckReason: speckReason,
