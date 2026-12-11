@@ -3,6 +3,7 @@ import "./instrument.js";
 import * as Sentry from "@sentry/node";
 
 import { buildApp } from "./app.js";
+import { siteDownTitle } from "./monitoring/alertTitles.js";
 import { reportToSentry } from "./monitoring/report.js";
 import { DEFAULT_SITE_PROBE_URLS, SiteProbe } from "./monitoring/siteProbe.js";
 
@@ -22,10 +23,15 @@ const siteProbeUrls = parseSiteProbeUrls(process.env.SITE_PROBE_URLS);
 if (siteProbeUrls.length > 0) {
   new SiteProbe({
     urls: siteProbeUrls,
-    onAlert: ({ url, consecutiveFailures, error }) => {
+    onAlert: (alert) => {
+      const { url, consecutiveFailures, error } = alert;
       const message = `Website down: ${url} (${error}, ${consecutiveFailures} checks in a row)`;
       app.log.error({ url, consecutiveFailures, error }, message);
-      reportToSentry(app.log, message, "error", ["site-down", url]);
+      reportToSentry(app.log, siteDownTitle(alert), "error", ["site-down", url], {
+        url,
+        error,
+        checks_failed_in_a_row: consecutiveFailures,
+      });
     },
     onRecovered: (url, rounds) => app.log.info({ url, rounds }, `website back up: ${url}`),
   }).start();

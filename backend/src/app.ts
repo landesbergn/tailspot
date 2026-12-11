@@ -20,8 +20,16 @@ import {
 } from "./identity/store.js";
 import { makeRegistryEnrichSink } from "./ingest/feedEnrich.js";
 import { DrizzleMetadataStore, type MetadataStore } from "./metadata/store.js";
+import {
+  apiErrorRateTitle,
+  backupBudgetTitle,
+  backupFeedInUseTitle,
+  feedOutageTitle,
+  feedRefusingTitle,
+  feedRequestCapTitle,
+} from "./monitoring/alertTitles.js";
 import { ErrorRateAlerter } from "./monitoring/errorRate.js";
-import { reportToSentry } from "./monitoring/report.js";
+import { errorDetail, reportToSentry } from "./monitoring/report.js";
 import { NotableDirectory } from "./notable/directory.js";
 import type { NotableLookup } from "./notable/mapping.js";
 import {
@@ -255,7 +263,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // /healthz are excluded: the uptime monitor already pages on those.
   const errorRateAlerter = new ErrorRateAlerter({
     now: options.rateLimitNow,
-    onAlert: ({ errors, total, windowMs, routes }) => {
+    onAlert: (alert) => {
+      const { errors, total, windowMs, routes } = alert;
       const pct = Math.round((errors / total) * 100);
       const mins = Math.round(windowMs / 60_000);
       const top = routes
@@ -264,7 +273,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         .join(", ");
       const message = `API 5xx rate ${pct}% (${errors} of ${total}) over ${mins} min: ${top}`;
       app.log.error({ errors, total, routes }, message);
-      reportToSentry(app.log, message, "error", ["api-5xx-rate"]);
+      reportToSentry(app.log, apiErrorRateTitle(alert), "error", ["api-5xx-rate"], {
+        errors,
+        total,
+        window_minutes: mins,
+        routes,
+      });
     },
   });
   app.addHook("onResponse", async (request, reply) => {
@@ -286,6 +300,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // quiet minutes) — the timing logic lives in SustainedFallbackAlerter and
   // is unit-tested with an injected clock.
   // (Since 2026-10-20 the primary is adsb.fi and the fallback adsb.lol.)
+  // Whether the backup failed the last time it was asked. The alert below
+  // fires on the primary's failures alone, so without this it would say users
+  // are fine in the middle of an outage.
+  let backupFailing = false;
   const fallbackAlerter = new SustainedFallbackAlerter({
     // Shares the rate limiters' injectable clock (same unix-ms units), the way
     // the /v1/stats memo does — one fake clock per test, not three.
@@ -299,9 +317,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       // Fingerprint pinned so every hour of one incident lands in ONE issue
       // (the minutes in the title vary) and never merges with the outage
       // issue below. reportToSentry imports the SDK lazily; see its header.
-      reportToSentry(app.log, `Position feed fallback sustained for ~${minutes} min`, "error", [
-        "position-feed-fallback",
-      ]);
+      reportToSentry(
+        app.log,
+        backupFeedInUseTitle(provider.name, engagedForMs, primaryError, !backupFailing),
+        // A warning while the backup serves: it shows in Sentry and emails
+        // nobody (rule 6197797 emails for error and above; Noah's call,
+        // 2026-12-10). With the backup failing too it is an error again.
+        backupFailing ? "error" : "warning",
+        ["position-feed-fallback"],
+        {
+          minutes_so_far: minutes,
+          primary_error: errorDetail(primaryError),
+          backup_serving: !backupFailing,
+        },
+      );
     },
   });
   // The second, louder alerter: BOTH feeds failing. Same state machine, same
@@ -320,9 +349,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       );
       reportToSentry(
         app.log,
-        `Position feed DOWN: both providers failing for ~${minutes} min`,
+        feedOutageTitle(provider.name, engagedForMs),
         "fatal",
         ["position-feed-outage"],
+        { minutes_so_far: minutes, latest_error: errorDetail(primaryError) },
       );
     },
   });
@@ -350,6 +380,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         },
         onRecovered: () => {
           app.log.info("primary position feed recovered; fallback disengaged");
+          backupFailing = false;
           fallbackAlerter.recordRecovery();
           outageAlerter.recordRecovery();
         },
@@ -359,14 +390,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // A paced refusal is not an outage: the backup answered that tile
         // seconds ago and the cache serves it.
         onBothFailed: (err) => {
-          if (!isPacedRefusal(err)) outageAlerter.recordFallback(err);
+          if (isPacedRefusal(err)) return;
+          backupFailing = true;
+          outageAlerter.recordFallback(err);
         },
         onHedgeCapReached: (cap) =>
           app.log.warn(
             { cap },
             "hedged feed requests reached today's cap; a slow primary is now waited for until 00:00 UTC",
           ),
-        onSecondaryServed: () => outageAlerter.recordRecovery(),
+        onSecondaryServed: () => {
+          backupFailing = false;
+          outageAlerter.recordRecovery();
+        },
       },
       {
         now: options.rateLimitNow,
@@ -381,12 +417,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           const last = lastRejectedAlertAt.get(feed);
           if (last !== undefined && now - last < 60 * 60_000) return;
           lastRejectedAlertAt.set(feed, now);
-          const why = error instanceof Error ? error.message : String(error);
+          // The upstream's error carries its rate-limit headers.
           reportToSentry(
             app.log,
-            `Position feed ${feed} is rejecting our requests: ${why}`,
+            feedRefusingTitle(feed, error),
             "error",
             ["position-feed-rejected", feed],
+            { feed, upstream_error: errorDetail(error), skipping_for_seconds: secs },
           );
         },
         onClose: ({ provider: feed, openForMs }) => {
@@ -402,8 +439,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         // feed. At most once per clock hour per kind (QuotaProvider). Pacing
         // is the budget working, so it is a warning; a spent hour or day means
         // the backup is dark until the window ends.
-        onLimited: ({ provider: feed, reason, usedThisHour, usedToday, limits }) => {
-          const usage = `hour ${usedThisHour}/${limits.perHour}, day ${usedToday}/${limits.perDay}`;
+        onLimited: (event) => {
+          const { provider: feed, reason, usedThisHour, usedToday, limits } = event;
           const what =
             reason === "pace"
               ? `Backup feed ${feed} is being paced by our request budget`
@@ -411,9 +448,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           app.log.warn({ provider: feed, reason, usedThisHour, usedToday, limits }, what);
           reportToSentry(
             app.log,
-            `${what} (${usage}). If adsb.lol has raised the key's limits, raise REAPI_LIMITS.`,
+            backupBudgetTitle(event),
             reason === "pace" ? "warning" : "error",
             ["backup-feed-budget", feed, reason],
+            {
+              feed,
+              used_this_hour: usedThisHour,
+              used_today: usedToday,
+              limit_per_hour: limits.perHour,
+              limit_per_day: limits.perDay,
+              what_to_do:
+                "If adsb.lol has raised the key's limits, raise REAPI_LIMITS in src/providers/backupQuota.ts and deploy.",
+            },
           );
         },
       },
@@ -584,7 +630,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       const minutes = Math.round(engagedForMs / 60_000);
       const message = `Position feed request budget saturated for ~${minutes} min: serving cached planes up to 30 s old`;
       app.log.error({ engagedForMs, refused: upstreamBudget?.refused }, message);
-      reportToSentry(app.log, message, "error", ["position-feed-budget"]);
+      reportToSentry(
+        app.log,
+        feedRequestCapTitle(engagedForMs),
+        "error",
+        ["position-feed-budget"],
+        {
+          minutes_so_far: minutes,
+          refused: upstreamBudget?.refused,
+          what_to_do:
+            "Raise UPSTREAM_RPS if the primary feed allows it, widen tiles, or add a feed.",
+        },
+      );
     },
   });
   const tileCache = registerAircraftRoute(app, {

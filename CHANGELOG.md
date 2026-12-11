@@ -13,7 +13,17 @@ Git history + PLAN.md §9 remain the authoritative record.
 - An optimized build has no `Tailspot.debug.dylib`; the code is in the `Tailspot` binary itself, so the check for a stale deploy reads that file.
 - Parked: a separate attempt to trim the snap's search passes. Its offline replay tool leaked memory to 30–40 GB and crashed Noah's Mac (kernel panics 2026-12-10 18:38 and 20:05). The saving for users would be about 0.2–0.3 s on slower catches. Not resumed without Noah's say.
 
-## 2026-12-09 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464))
+## 2026-12-10 — Sentry alert titles say what is going on ([PR #466](https://github.com/landesbergn/tailspot/pull/466))
+
+- Noah's ask: the titles in Sentry did not say what was happening. "Position feed fallback sustained for ~6 min" on 2026-12-11 01:37 UTC was adsb.fi answering HTTP 521 for 30 minutes while the backup served every request.
+- All seven in-process alerts now have a title that says what is wrong, how it reaches users and whether there is anything to do, for example `On backup feed, users unaffected: adsb.fi is down (HTTP 521), 6 min so far` and `OUTAGE, users see errors: adsb.fi and adsb.lol re-api both failing, 16 min so far`. The wording lives in `backend/src/monitoring/alertTitles.ts`; the full list is the Alerting table in `backend/README.md`.
+- Code review caught two things, both fixed: the backup-feed alert would have said users were unaffected during a full outage (it fires on the main feed's failures alone), and several titles ran past the roughly 100 characters Sentry shows. Titles now lead with the user impact and a test holds them under 100.
+- Alerts are filed under "backend monitor". They used to show the request that happened to trip them ("GET /readyz", the caller's user agent).
+- The upstream's error, the counts and a `what_to_do` line are attached to the event, and each event has an `alert` tag.
+- Not changed: fingerprints (existing issues keep their history), levels, how often each alert fires, the Sentry rules, and the Fly log lines. One level did change, on Noah's call: the backup-feed alert is a warning while the backup is serving, so it shows in Sentry and no longer emails (rule 6197797 emails for error and above). With the backup failing too it is still an error.
+- Backend only. Merged and deployed 2026-12-10 as API v71; `/readyz` ok after the deploy. No alert has fired since, so the new titles have not been seen in Sentry yet.
+
+## 2026-12-10 — Backup feed budget ([PR #464](https://github.com/landesbergn/tailspot/pull/464), API v70)
 
 - 2026-12-08: adsb.fi timed out from 21:01 to 22:49 UTC. The backup (keyed adsb.lol re-api) carried it, answered exactly 300 requests by 21:43:49, then answered 429 until 22:00. For those 16 minutes there was no feed: 69 `/v1/aircraft` 503s and `/readyz` down. All four alerts fired. It was the first real test of API v68; the hedge played no part because adsb.fi was fully down.
 - Cause: the re-api key allows 300 requests a clock hour and 1,000 a day (adsb.lol's portal, Noah's screenshot 2026-12-09), not the 7,200 a day we had been told. Nothing counted requests to the backup, and the hedge cap (3,000 a day) was above the real daily limit.
@@ -23,7 +33,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Replay of the logged 12-08 requests through the real code, with the dark 16 minutes filled in at the rate of the 16 before: 297 requests sent in the 21:00 hour, none refused by the hard limit, and no refused refresh had a cache older than 30 s.
 - Still true: 1,000 a day is about 3.3 hours of backup at the hourly maximum, and about three tiles watched all hour is what 300 an hour can cover. A longer or wider outage still ends in 503s. Not checked: how many users saw the error pill on 12-08.
 - Code review found 4 issues, all fixed: paced refusals would have raised a false "Position feed DOWN" alert, they made `/readyz` probe for itself and spend backup requests, a backup request that failed counted as a recent answer, and a long Retry-After was assumed to mean the day was spent. `POSITION_PROVIDER=adsblolreapi` is budgeted too.
-- Backend tests pass (826). Not deployed.
+- Backend tests pass (826).
+- Merged 2026-12-10 (a2f9d7b) and deployed as API v70 at 15:41 UTC. It was the only backend change since v69, with no migration. After the deploy: `/healthz` and `/readyz` 200, `/v1/aircraft` served 32 planes from adsb.fi, no startup errors in the Fly log, no new Sentry issues. The budget only acts while the backup carries traffic, so production has not exercised it yet. Rollback: `fly deploy --image registry.fly.io/tailspot-api:deployment-01M94BB87FF35VH4J4K2J41KM1 -a tailspot-api` (v69).
 
 ## 2026-12-05 — Notable planes dashboard names the plane ([PR #463](https://github.com/landesbergn/tailspot/pull/463))
 
@@ -70,7 +81,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Tuning set (Noah's August labels, 153 detector-miss photos with a labeled plane): 90 on the plane, 1 wrong, 7 on photos he marked unsure. Holdout (451 photos pulled 2026-11-29, 313 detector-miss; Noah marked every pick on 2026-11-30): 107 answers, 63 on the plane, 5 wrong, 38 he couldn't tell (mostly night or blurred), 1 not reviewed. Where he could tell, 93% are right. His review also tightened the search radius from 240 to 180 reference px, since a third of the picks beyond 180 were wrong. Write-up: `tools/visual-confirmation/EVAL-2026-11.md`.
 - Unchanged: catches the detector snaps, the L4 detector gate (it reads detector hits only), and multi-plane presses (a detector snap wins any conflict with a speck snap). `catch_photo_snap` gains `source` (`detector` / `speck`).
 - Added 2026-12-10, after a first field check where 11 catches could not show which stage had moved the bracket: each catch's diagnostics blob now records the snap outcome, the stage the bracket ended on (`snapStage`), the prediction the search started from (`snapPredictedX/Y`, in `photoFocus` space) and, when the speck stage declined, why (`speckReason`, plus `speckRejects` counts per gate). `catch_photo_snap` gains `speck_reason`. Counting only: no decision changed. In those 11 catches an offline replay suggests about 3 speck snaps (2 on the plane, 1 probably on lights in a tree at night), and two daytime planes with contrails that neither stage snapped.
-- Not done: a field check on the phone. Night picks can't be confirmed from the photo by a person; they sit as close to the prediction as confirmed daytime picks, which is the only evidence for them; Noah chose to keep night snaps on (2026-11-30). Known misses are isolated sky objects (birds, a towed banner, lens dust).
+- Merged 2026-12-11 at Noah's go, after a first field check on his phone (11 catches, too few to confirm or refute the holdout numbers). Not in a TestFlight build yet. Night picks can't be confirmed from the photo by a person; they sit as close to the prediction as confirmed daytime picks, which is the only evidence for them; Noah chose to keep night snaps on (2026-11-30). Known misses are isolated sky objects (birds, a towed banner, lens dust).
 ## 2026-11-29 — 1.3.0 build 130 on TestFlight
 
 - Xcode Cloud run #130 (bbc2efc, `main`) succeeded; build 130 is VALID in App Store Connect. It adds to build 129 the share sheet's Photo page ([PR #452](https://github.com/landesbergn/tailspot/pull/452)) and the fill-only photo-focus backfill ([PR #453](https://github.com/landesbergn/tailspot/pull/453)).
