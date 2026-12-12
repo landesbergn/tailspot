@@ -132,4 +132,30 @@ export const EXCLUDED_AIRFRAMES: ReadonlySet<string> = new Set([
   // Loeffler). The registration has been on a 1987 Cessna S550 owned by
   // Avfrac NB LLC since 2025-02-24, so the row stars the wrong plane.
   "ab58c1",
+  // US registrations that moved to an unrelated aircraft with an unrelated
+  // owner, so the row stars the wrong plane. Checked against the FAA
+  // registry file dated 2026-12-10. The two I- rows are Skycranes exported to
+  // Italy whose old US hex now belongs to another US aircraft.
+  "a001e0", // N1VC: listed as Commemorative Air Force Mikoyan-Gurevich MiG-17, now a Socata TBM 700
+  "a0e7ea", // N158AC: listed as Erickson Air-Crane S-64F Skycrane, now a Zipline P2 delivery drone
+  "a1008d", // N164AC: listed as Erickson Air-Crane S-64E Skycrane, now a DJI AGRAS T100
+  "a11ce7", // N171AC: listed as Erickson Air-Crane S-64F Skycrane, now a Sikorsky UH-60L
+  "a1822f", // I-CFAI: listed as Vigili del Fuoco S-64F Skycrane, now a homebuilt Air-Cam
+  "a18372", // N197PA: listed as Phoenix Air Gulfstream III, now a DJI T40
+  "a1d480", // N217LC: listed as Miami Dade Fire & Rescue AgustaWestland AW.139, now a DJI AGRAS T40
+  "a2104e", // N232DW: listed as National Aircraft Leasing Corp (DOJ) Cessna 206H Stationair, now a Robinson Helicopter R44 II
+  "a22284", // I-CFAM: listed as Vigili del Fuoco S-64F Skycrane, now a homebuilt Sport I
+  "a24a03", // N247AC: listed as Erickson Air-Crane S-64E Skycrane, now a Gteex Revolution R-40
+  "a25cd5", // N251SR: listed as National Aircraft Leasing Corp (DOJ) Cessna 206H Stationair, now a Cirrus Design Corp SR20
+  "a32309", // N301A: listed as Worldwide Aircraft Leasing (DOJ) Cessna 208B Caravan, now a Jabiru J230-SP
+  "a35aeb", // N315RR: listed as Department Of Justice (DOJ) Bell 407, now a Cameron A-315 balloon
+  "a4cbeb", // N408SB: listed as Aircraft Associates Inc (DOJ) Bell 407, now a Gulfstream Aerospace Corp GVII-G600
+  "a5244b", // N430NA: listed as NASA Short C-23, now a Leading Edge Aerial Tech Inc PV100X
+  "a56214", // N446NA: listed as NASA Short C-23, now a DJI MATRICE 4E
+  "a6a7d3", // N528NA: listed as NASA UC-12B Huron, now a Zipline P2 delivery drone
+  "a7e624", // N608NA: listed as NASA Beech T-34C Turbo Mentor, now a Zipline P2 delivery drone
+  "a8e205", // N67112: listed as Era Alaska DHC-6 Twin Otter 310, now a de Havilland DHC-2 Beaver
+  "a9714d", // N70727: listed as Private DHC-1 Chipmunk 22, now a Robinson Helicopter Company R44 II
+  "aa6d15", // N771DM: listed as Laredo Petroleum Cessna Citation CJ3, now a Zipline P2 delivery drone
+  "acb947", // N919NA: listed as NASA Northrop T-38N Talon, now a DJI AGRAS T100
 ]);

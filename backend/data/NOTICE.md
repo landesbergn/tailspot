@@ -17,5 +17,5 @@ ODbL 1.0. The server reads only this committed file; it never fetches the
 upstream list.
 
 The file was generated from upstream on 2026-11-21 (`generatedAt`). On
-2026-12-11 the rows covered by `src/notable/reviewed.ts` were patched in
+2026-12-11 and 2026-12-12 the rows covered by `src/notable/reviewed.ts` were patched in
 place, without pulling in the rest of upstream's changes since.
