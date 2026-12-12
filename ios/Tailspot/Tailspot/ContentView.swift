@@ -1811,10 +1811,6 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        // The toast is a notice with nothing to tap, so touches go through
-        // it to the sky: a plane under the capsule stays tappable for the
-        // seconds the toast is up (it used to swallow them).
-        .allowsHitTesting(false)
         .onChange(of: streakRelay.streakLine) { _, line in
             if let line {
                 presentTopToast(.streak(line: line), duration: 4.0)

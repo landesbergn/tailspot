@@ -399,4 +399,28 @@ struct LargeHangarLaunchBudgetTests {
         foregroundTotal=\(foreground)
         """)
     }
+
+    /// A row deleted while the background press-size scan ran must be
+    /// skipped when the fixes are applied, not read.
+    @Test func pressSizeFixForADeletedRowIsSkipped() async throws {
+        let container = try ModelContainer(
+            for: Catch.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        TestContainerRetention.retain(container)
+        let context = container.mainContext
+        let press = Date(timeIntervalSince1970: 1_760_000_000)
+        let rows = ["aaa001", "aaa002"].map {
+            Catch(icao24: $0, callsign: nil, model: nil, manufacturer: nil, caughtAt: press,
+                  observerLat: 37.87, observerLon: -122.27, slantDistanceMeters: 8_000)
+        }
+        rows.forEach(context.insert)
+        try context.save()
+        let fixes = await HangarBackgroundWork.pressSizeFixes(in: container)
+        #expect(fixes.count == 2)
+        context.delete(rows[0])
+        try context.save()
+        HangarBackgroundWork.apply(fixes, in: context)
+        let left = try context.fetch(FetchDescriptor<Catch>())
+        #expect(left.map(\.icao24) == ["aaa002"])
+        #expect(left.first?.pressSize == 2)
+    }
 }
