@@ -25,46 +25,55 @@ struct HangarRecentView: View {
     @State private var filters: HangarGrouping.SearchFilters
     @State private var showsFilterSheet = false
 
-    /// The arguments exist for the snapshot harness; the app passes nothing.
+    /// True while Catches is the visible Hangar page (HangarView keeps all
+    /// three alive). A hidden page doesn't re-derive until it is shown.
+    var isActive: Bool
+
+    /// The first two arguments exist for the snapshot harness; the app
+    /// passes only `isActive`.
     init(
         initialQuery: String = "",
-        initialFilters: HangarGrouping.SearchFilters = HangarGrouping.SearchFilters()
+        initialFilters: HangarGrouping.SearchFilters = HangarGrouping.SearchFilters(),
+        isActive: Bool = true
     ) {
         _query = State(initialValue: initialQuery)
         _filters = State(initialValue: initialFilters)
+        self.isActive = isActive
     }
-    /// Memoizes the grouped rows AND the first-of-type row set across body
-    /// evals — this body used to run the full HangarGrouping pass TWICE per
-    /// eval (isEmpty + ForEach), on every segment switch. See
-    /// HangarDerivedCache. The pair is derived in one pass so the sparkle
-    /// set can never drift from the rows it describes.
-    /// The search index rides the same memo, so typing a query filters
-    /// precomputed entries instead of rebuilding every row's text.
-    @State private var cache = DerivedCacheBox<([HangarRow], Set<String>, [HangarGrouping.SearchEntry], HangarGrouping.SearchOptions)>()
 
-    private var derived: ([HangarRow], Set<String>, [HangarGrouping.SearchEntry], HangarGrouping.SearchOptions) {
-        cache.value(for: CatchFingerprint.of(catches)) {
-            let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
-            let index = HangarGrouping.searchIndex(for: rows)
-            return (
-                rows,
-                HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches),
-                index,
-                // What the filter sheet offers rides the memo too: it
-                // scans the whole index, and the body runs on every keystroke.
-                HangarGrouping.searchOptions(for: index)
-            )
-        }
+    /// The grouped rows, the first-of-type row set, the search index and
+    /// what the filter sheet offers, derived together in one pass so the
+    /// sparkle set and the index can never drift from the rows they
+    /// describe. Recomputed when the catches change, not checked per
+    /// render; a field write that lands while the list is scrolling waits
+    /// for the scroll to stop. See `HangarDerivedStore`.
+    typealias Derived = ([HangarRow], Set<String>, [HangarGrouping.SearchEntry], HangarGrouping.SearchOptions)
+    @State private var store = HangarDerivedStore<Derived>()
+    @Environment(\.hangarScrollActivity) private var scrollActivity
+
+    /// Internal (not private) for LargeHangarBudgetTests.
+    static func derive(_ catches: [Catch]) -> Derived {
+        let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
+        let index = HangarGrouping.searchIndex(for: rows)
+        return (
+            rows,
+            HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches),
+            index,
+            // What the filter sheet offers rides the same derivation: it
+            // scans the whole index, and the body runs on every keystroke.
+            HangarGrouping.searchOptions(for: index)
+        )
     }
 
     var body: some View {
-        // Read ONCE per body. Even a cache hit re-hashes every catch
-        // (CatchFingerprint), and the ForEach row closure below runs again
-        // each time a row scrolls into view. These used to be computed
-        // properties read inside that closure, so every row coming on screen
-        // hashed the whole Hangar: the Recent-list scroll stutter (2026-10),
-        // worst on the biggest Hangars. Locals are captured by value instead.
-        let (allRows, firstOfTypeIDs, searchIndex, allOptions) = derived
+        // Read ONCE per body, and never inside the ForEach row closure: that
+        // closure runs again each time a row scrolls into view, and reading
+        // the derivation there is what made every new row hash the whole
+        // Hangar (the Recent-list scroll stutter, 2026-10). Locals are
+        // captured by value instead.
+        let (allRows, firstOfTypeIDs, searchIndex, allOptions) = store.value(
+            for: catches, isActive: isActive, scroll: scrollActivity
+        ) { rows, _ in Self.derive(rows) }
         // The field only exists past five cards. Gate the FILTER on the same
         // check, so deleting down to five can't leave an invisible query
         // hiding cards.
@@ -128,6 +137,7 @@ struct HangarRecentView: View {
             }
             // Scrolling the results puts the keyboard away.
             .scrollDismissesKeyboard(.immediately)
+            .reportsHangarScroll(id: "recent")
         }
         .background(Brand.Color.bgPrimary)
         // Forget a filter once the sheet stops offering it. Otherwise it

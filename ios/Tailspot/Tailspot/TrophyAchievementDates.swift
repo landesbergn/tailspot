@@ -54,13 +54,16 @@ enum TrophyAchievementDates {
     /// if the task is cancelled or any of the rows it is reading leaves its
     /// context (a Hangar delete — its properties can no longer be read).
     /// Already-found dates are persisted, so a stopped run resumes cheaply.
+    /// `waitForIdle`, when given, is awaited before every pass (the Hangar
+    /// passes its scroll tracker).
     static func backfill(
         from catches: [Catch],
         inputs: TrophyProgressInputs,
         roster: [Achievement] = Trophies.roster,
         ledger: UserDefaultsTrophyLedger = UserDefaultsTrophyLedger(),
         events: TrophyEventStore = TrophyEventStore(),
-        pause: Duration = .milliseconds(10)
+        pause: Duration = .milliseconds(10),
+        waitForIdle: (() async -> Void)? = nil
     ) async {
         // Unattached rows (tests, previews) have no context to leave. On
         // entry, only a deleted-but-unsaved row is detectable (a saved delete
@@ -72,6 +75,9 @@ enum TrophyAchievementDates {
                                   ledger: ledger, events: events) else { return }
         while let count = search.advance(ledger: ledger) {
             try? await Task.sleep(for: pause)
+            // Each pass blocks the main actor for its whole length, so when
+            // the caller can say "the user is scrolling", wait that out.
+            await waitForIdle?()
             if Task.isCancelled || attached.contains(where: CatchUploader.isGone) { return }
             search.evaluate(count)
         }

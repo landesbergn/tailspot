@@ -10,11 +10,26 @@ Git history + PLAN.md §9 remain the authoritative record.
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.
 - First 1.3.1 build carries everything merged since build 130, including the Air Force One Legendary tier on the catch card.
 
+## 2026-12-12 — Hangar scrolling on big collections ([PR #475](https://github.com/landesbergn/tailspot/pull/475))
+
+- A tester with thousands of catches (handle Skidplate): after a handful of military catches, scrolling back through the Catches list "tended to stutter and stop occasionally".
+- Evidence from real users: `metrickit_hang` from handle P40E (13 hangs in 21 days, up to 10 s) on builds 124 and 129, symbolicated against the Xcode Cloud archive dSYMs, puts the app frames in `HangarRecentView.body` → `derived` (the per-render cache check). Skidplate's phone sent no hang reports, so his stutter is inferred from the same code path, not seen.
+- Cause 1: each render of a Hangar page hashed every catch to decide whether its cache was fresh. At 10k catches in a Debug simulator build that hash is about 215 ms per page; a plain re-render is now an identity check of the row array (about 2 ms).
+- Cause 2: the backfill that runs when the Hangar opens wrote each metadata or route result onto the catch as it arrived. Each write made all three kept-alive pages hash and re-derive at once: about 1.1 s of main-thread work per resolved plane at 10k (plus a 1.3 s trophy pass when its memo missed), wherever the user was in a scroll. Fresh routeless catches (military callsigns) are exactly the rows it looks up.
+- Now the lookups write nothing as they go. Everything found lands in one write once no list is scrolling, or as the Hangar closes. The pages (`HangarDerivedStore`) notice a change through Observation, a context save, or a changed row list; a field write waits for the scroll to stop and then only the visible page re-derives (0.4 to 0.6 s at 10k for Catches in the same Debug build: one hash and one derivation, once, with the list at rest). Inserts and deletes still re-derive in the same frame.
+- The backfill's memory of failed lookups now survives a relaunch (`BackfillNegativeCache`, UserDefaults). Before, the first Hangar open of every launch re-asked for every routeless or unknown airframe. A miss is retried after 7 days, or after 6 hours while the catch is under two days old.
+- The Trophies tab's achievement-date search runs only while that tab is the visible page and between scrolls. It used to start on every Hangar open, whichever tab was showing.
+- Nothing visible changes. The one behaviour difference: a backfilled operator, type or route can appear up to a scroll later than before, and a stale hidden tab refreshes about a quarter second after it is shown.
+- Tests: budget tests at 10k catches for `CatchFingerprint.of`, `TrophyInputsToken.of`, both list pages' full derivation, a plain re-render (no hash, no derive) and a write during a scroll (nothing until idle, then one pass); unit tests for the store, the scroll tracker, the single write and the persisted misses.
+- Not verified without Noah's phone: that the stutter is gone on a real big Hangar, and the release-build timings (all numbers above are Debug simulator, on a loaded Mac).
+- Looked at and left alone: PostHog session replay captures the window on the main thread about once a second. posthog-ios 3.60.1 has `screenshotModeBackgroundCapture`, which the SDK marks experimental and warns may freeze the app on first capture; pausing replay during a scroll would leave holes in recordings. Either needs a device profile and Noah's call. Also left: `WeeklyRecap.lastWeek` on open, and the Hangar's four separate `@Query` fetches.
+
 ## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
 
 - Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 and 250 points: it should be worth much more. By typecode it was an ordinary Epic 747-8.
 - The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
 - Merged, server deployed and rescored the same day. The two existing catches went 225 → 1,125 and 250 → 1,250 (500 base + 250 first-of-type, since it was each player's first of the type, + 250 notable + 125 or 250 for a double or triple press). The rescore also healed one unrelated catch (unknown → rare, +40). The app side reaches players with the next build. Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
+
 ## 2026-12-12 — Notable list: a refresh command and a monthly run
 
 - Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
