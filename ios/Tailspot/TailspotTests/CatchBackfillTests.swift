@@ -564,7 +564,7 @@ struct CatchBackfillTests {
 // Catches carry no callsign, so the route path (concrete routeClient) never
 // touches the network — only the injected metadata source is exercised.
 
-@Suite("CatchBackfill per-launch negative cache", .serialized)
+@Suite("CatchBackfill negative cache and batched write", .serialized)
 @MainActor
 struct CatchBackfillNegativeCacheTests {
 
@@ -665,5 +665,123 @@ struct CatchBackfillNegativeCacheTests {
 
         await CatchBackfill.backfillAll([c], in: context, source: src)
         #expect(src.metadataCallCount == 1)                 // nothing needs it now
+    }
+
+    // MARK: - One write, when the Hangar is quiet (2026-12)
+
+    /// The lookups write nothing: every fill lands after `applyWhen`
+    /// returns. A write per lookup made the Hangar pages re-derive once per
+    /// resolved plane, mid-scroll.
+    @Test func lookupsWriteNothingUntilTheGateOpens() async throws {
+        CatchBackfill._resetNegativeCacheForTesting()
+        defer { CatchBackfill._resetNegativeCacheForTesting() }
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let a = makeCatch(icao24: "abcab1", in: context)
+        let b = makeCatch(icao24: "abcab2", in: context)
+        // An operator the offline pass can fill from the callsign prefix.
+        b.callsign = nil
+        let src = CountingSource()
+        src.result = makeMeta(icao24: "abcab1", registration: "N123", typecode: "B738")
+
+        var sawAtGate: [String?] = []
+        var callsAtGate = 0
+        await CatchBackfill.backfillAll([a, b], in: context, source: src) {
+            // Both lookups have finished; neither row has been written.
+            callsAtGate = src.metadataCallCount
+            sawAtGate = [a.typecode, a.registration, b.typecode, b.registration]
+        }
+        #expect(callsAtGate == 2)
+        #expect(sawAtGate == [nil, nil, nil, nil])
+        #expect(a.typecode == "B738" && b.typecode == "B738")
+        #expect(!context.hasChanges, "one save, after the single write")
+    }
+
+    /// A row deleted while the lookups ran is skipped by the write.
+    @Test func rowDeletedDuringTheLookupsIsNotWritten() async throws {
+        CatchBackfill._resetNegativeCacheForTesting()
+        defer { CatchBackfill._resetNegativeCacheForTesting() }
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let kept = makeCatch(icao24: "abcab3", in: context)
+        let doomed = makeCatch(icao24: "abcab4", in: context)
+        try context.save()
+        let src = CountingSource()
+        src.result = makeMeta(icao24: "x", registration: "N123", typecode: "B738")
+
+        await CatchBackfill.backfillAll([kept, doomed], in: context, source: src) {
+            context.delete(doomed)
+            try? context.save()
+        }
+        #expect(kept.typecode == "B738")
+    }
+
+    // MARK: - Misses persist across launches, with a retry window
+
+    private func makeDefaults() -> (name: String, defaults: UserDefaults) {
+        let name = "test.backfill.\(UUID().uuidString)"
+        return (name, UserDefaults(suiteName: name)!)
+    }
+
+    /// The fix for a big Hangar's first open of every launch: a miss
+    /// recorded by one launch suppresses the lookup in the next.
+    @Test func missSurvivesARelaunch() async throws {
+        let (name, defaults) = makeDefaults()
+        defer {
+            UserDefaults().removePersistentDomain(forName: name)
+            CatchBackfill._resetNegativeCacheForTesting()
+        }
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let c = makeCatch(icao24: "71c575", in: context)   // no FAA record
+        let src = CountingSource()                          // returns nil
+        let day1 = Date(timeIntervalSince1970: 1_760_000_000)   // the catch is long past "fresh"
+
+        CatchBackfill._setNegativeCacheForTesting(BackfillNegativeCache(defaults: defaults))
+        await CatchBackfill.backfillAll([c], in: context, source: src, now: day1)
+        #expect(src.metadataCallCount == 1)
+
+        // "Relaunch": a new cache reading the same defaults.
+        CatchBackfill._setNegativeCacheForTesting(BackfillNegativeCache(defaults: defaults))
+        await CatchBackfill.backfillAll([c], in: context, source: src, now: day1.addingTimeInterval(86_400))
+        #expect(src.metadataCallCount == 1, "a day later, a new launch must not re-ask")
+
+        // Past the retry window it asks again (the registry may have healed).
+        CatchBackfill._setNegativeCacheForTesting(BackfillNegativeCache(defaults: defaults))
+        await CatchBackfill.backfillAll(
+            [c], in: context, source: src,
+            now: day1.addingTimeInterval(BackfillNegativeCache.retryAfter + 60))
+        #expect(src.metadataCallCount == 2)
+    }
+
+    @Test func retryWindows() {
+        var cache = BackfillNegativeCache(defaults: nil)
+        let t0 = Date(timeIntervalSince1970: 1_760_000_000)
+        cache.recordMiss(.route, key: "RCH123|378|-1222", now: t0)
+        // A different kind or key is unaffected.
+        #expect(!cache.isSuppressed(.metadata, key: "RCH123|378|-1222", fresh: false, now: t0))
+        #expect(!cache.isSuppressed(.route, key: "RCH123|378|-1221", fresh: false, now: t0))
+        // An old catch waits the long window; a fresh one retries sooner.
+        let sevenHours = t0.addingTimeInterval(7 * 3_600)
+        #expect(cache.isSuppressed(.route, key: "RCH123|378|-1222", fresh: false, now: sevenHours))
+        #expect(!cache.isSuppressed(.route, key: "RCH123|378|-1222", fresh: true, now: sevenHours))
+        #expect(cache.isSuppressed(.route, key: "RCH123|378|-1222", fresh: true, now: t0.addingTimeInterval(3_600)))
+        let eightDays = t0.addingTimeInterval(8 * 86_400)
+        #expect(!cache.isSuppressed(.route, key: "RCH123|378|-1222", fresh: false, now: eightDays))
+        // A clock set backwards doesn't suppress forever.
+        #expect(!cache.isSuppressed(.route, key: "RCH123|378|-1222", fresh: false, now: t0.addingTimeInterval(-60)))
+    }
+
+    @Test func persistDropsExpiredMisses() {
+        let (name, defaults) = makeDefaults()
+        defer { UserDefaults().removePersistentDomain(forName: name) }
+        var cache = BackfillNegativeCache(defaults: defaults)
+        let t0 = Date(timeIntervalSince1970: 1_760_000_000)
+        cache.recordMiss(.metadata, key: "old", now: t0)
+        cache.persist(now: t0)
+        cache.recordMiss(.metadata, key: "new", now: t0.addingTimeInterval(10 * 86_400))
+        cache.persist(now: t0.addingTimeInterval(10 * 86_400))
+        let stored = defaults.dictionary(forKey: BackfillNegativeCache.storageKey(.metadata)) ?? [:]
+        #expect(Set(stored.keys) == ["new"])
     }
 }

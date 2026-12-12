@@ -43,9 +43,10 @@ struct HangarTrophiesView: View {
 
     @Query private var catches: [Catch]
     @AppStorage(UserDefaultsTrophyLedger.achievedDatesKey) private var achievedDatesData = Data()
-    /// Memoizes the derived content so segment switches (which re-eval this
-    /// kept-alive page's body) render from cache — see HangarDerivedCache.
-    @State private var cache = DerivedCacheBox<TrophyTabContent>()
+    @Environment(\.hangarScrollActivity) private var scrollActivity
+    /// The derived content, recomputed when a catch or a trophy store
+    /// changes, not hashed per render — see `HangarDerivedStore`.
+    @State private var store = HangarDerivedStore<TrophyTabContent>()
     @State private var detail: TrophyDetailTarget?
 
     /// The memo key: `TrophyInputsToken`, the same key TrophyUnlockCenter
@@ -62,15 +63,28 @@ struct HangarTrophiesView: View {
         TrophyInputsToken.of(catches, events: events, standing: standing, timeZone: timeZone)
     }
 
+    /// What `.task(id:)` keys the date backfill on: a new derivation, or
+    /// the tab becoming the visible page.
+    private struct DatesTaskID: Equatable {
+        let derivation: Int
+        let isActive: Bool
+    }
+
     var body: some View {
-        // One hashing pass per body eval, shared by the memo and the task id.
-        let token = Self.memoKey(catches)
+        // The stores half of the token is a few UserDefaults reads; the row
+        // half (a hashing pass over every catch) runs inside the store, only
+        // when a row changed.
+        let storesToken = TrophyInputsToken.storesToken()
         // The inputs come from the shared memo: the app-root unlock center
         // has usually computed them for this exact token already (launch
         // diff, post-catch diff), so opening the Hangar is a token compare
-        // instead of a full pass. This box only keeps the derived content.
-        let content = cache.value(for: token) {
-            let inputs = TrophyInputsMemo.shared.inputs(for: token) { Trophies.inputs(from: catches) }
+        // instead of a full pass. The store only keeps the derived content.
+        let content = store.value(
+            for: catches, extraToken: storesToken, isActive: isActive, scroll: scrollActivity,
+            hash: TrophyInputsToken.rowsToken
+        ) { rows, rowsToken in
+            let token = TrophyInputsToken.of(rowsToken: rowsToken, storesToken: storesToken)
+            let inputs = TrophyInputsMemo.shared.inputs(for: token) { Trophies.inputs(from: rows) }
             return TrophyTabContent.make(inputs: inputs)
         }
         let dates = UserDefaultsTrophyLedger.achievedDates(from: achievedDatesData)
@@ -80,8 +94,17 @@ struct HangarTrophiesView: View {
                               TrophyAnalytics.detailOpenedProperties(ach, earned: earned, source: source))
             detail = TrophyDetailTarget(achievement: ach, source: source)
         }
-        .task(id: token) {
-            await TrophyAchievementDates.backfill(from: catches, inputs: content.inputs)
+        .reportsHangarScroll(id: "trophies")
+        // The date search is full-Hangar passes on the main actor. It only
+        // matters to someone looking at this tab, so it waits until the tab
+        // is the visible page (HangarView keeps all three alive) and runs
+        // its passes between scrolls. It resumes where it stopped.
+        .task(id: DatesTaskID(derivation: store.computeCount, isActive: isActive)) {
+            guard isActive else { return }
+            let scroll = scrollActivity
+            await TrophyAchievementDates.backfill(
+                from: catches, inputs: content.inputs,
+                waitForIdle: scroll.map { scroll in { await scroll.waitForIdle() } })
         }
         // Fires each time the segment becomes visible (and once at sheet
         // open when Trophies is the remembered segment).

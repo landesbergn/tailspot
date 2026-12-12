@@ -5,6 +5,20 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Hangar scrolling on big collections (PR pending)
+
+- A tester with thousands of catches (handle Skidplate): after a handful of military catches, scrolling back through the Catches list "tended to stutter and stop occasionally".
+- Evidence from real users: `metrickit_hang` from handle P40E (13 hangs in 21 days, up to 10 s) on builds 124 and 129, symbolicated against the Xcode Cloud archive dSYMs, puts the app frames in `HangarRecentView.body` → `derived` (the per-render cache check). Skidplate's phone sent no hang reports, so his stutter is inferred from the same code path, not seen.
+- Cause 1: each render of a Hangar page hashed every catch to decide whether its cache was fresh. At 10k catches in a Debug simulator build that hash is about 215 ms per page; a plain re-render is now an identity check of the row array (about 2 ms).
+- Cause 2: the backfill that runs when the Hangar opens wrote each metadata or route result onto the catch as it arrived. Each write made all three kept-alive pages hash and re-derive at once: about 1.1 s of main-thread work per resolved plane at 10k (plus a 1.3 s trophy pass when its memo missed), wherever the user was in a scroll. Fresh routeless catches (military callsigns) are exactly the rows it looks up.
+- Now the lookups write nothing as they go. Everything found lands in one write once no list is scrolling, or as the Hangar closes. The pages (`HangarDerivedStore`) notice a change through Observation, a context save, or a changed row list; a field write waits for the scroll to stop and then only the visible page re-derives (0.4 to 0.6 s at 10k for Catches in the same Debug build: one hash and one derivation, once, with the list at rest). Inserts and deletes still re-derive in the same frame.
+- The backfill's memory of failed lookups now survives a relaunch (`BackfillNegativeCache`, UserDefaults). Before, the first Hangar open of every launch re-asked for every routeless or unknown airframe. A miss is retried after 7 days, or after 6 hours while the catch is under two days old.
+- The Trophies tab's achievement-date search runs only while that tab is the visible page and between scrolls. It used to start on every Hangar open, whichever tab was showing.
+- Nothing visible changes. The one behaviour difference: a backfilled operator, type or route can appear up to a scroll later than before, and a stale hidden tab refreshes about a quarter second after it is shown.
+- Tests: budget tests at 10k catches for `CatchFingerprint.of`, `TrophyInputsToken.of`, both list pages' full derivation, a plain re-render (no hash, no derive) and a write during a scroll (nothing until idle, then one pass); unit tests for the store, the scroll tracker, the single write and the persisted misses.
+- Not verified without Noah's phone: that the stutter is gone on a real big Hangar, and the release-build timings (all numbers above are Debug simulator, on a loaded Mac).
+- Looked at and left alone: PostHog session replay captures the window on the main thread about once a second. posthog-ios 3.60.1 has `screenshotModeBackgroundCapture`, which the SDK marks experimental and warns may freeze the app on first capture; pausing replay during a scroll would leave holes in recordings. Either needs a device profile and Noah's call. Also left: `WeeklyRecap.lastWeek` on open, and the Hangar's four separate `@Query` fetches.
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.

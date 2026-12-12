@@ -20,38 +20,45 @@ struct HangarRecentView: View {
     @State private var rowToDelete: HangarRow?
     @State private var query: String
 
-    /// `initialQuery` exists for the snapshot harness; the app passes nothing.
-    init(initialQuery: String = "") {
-        _query = State(initialValue: initialQuery)
-    }
-    /// Memoizes the grouped rows AND the first-of-type row set across body
-    /// evals — this body used to run the full HangarGrouping pass TWICE per
-    /// eval (isEmpty + ForEach), on every segment switch. See
-    /// HangarDerivedCache. The pair is derived in one pass so the sparkle
-    /// set can never drift from the rows it describes.
-    /// The search index rides the same memo, so typing a query filters
-    /// precomputed entries instead of rebuilding every row's text.
-    @State private var cache = DerivedCacheBox<([HangarRow], Set<String>, [HangarGrouping.SearchEntry])>()
+    /// True while Catches is the visible Hangar page (HangarView keeps all
+    /// three alive). A hidden page doesn't re-derive until it is shown.
+    var isActive: Bool
 
-    private var derived: ([HangarRow], Set<String>, [HangarGrouping.SearchEntry]) {
-        cache.value(for: CatchFingerprint.of(catches)) {
-            let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
-            return (
-                rows,
-                HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches),
-                HangarGrouping.searchIndex(for: rows)
-            )
-        }
+    /// `initialQuery` exists for the snapshot harness; the app passes nothing.
+    init(initialQuery: String = "", isActive: Bool = true) {
+        _query = State(initialValue: initialQuery)
+        self.isActive = isActive
+    }
+
+    /// The grouped rows, the first-of-type row set and the search index,
+    /// derived together in one pass so the sparkle set and the index can
+    /// never drift from the rows they describe. Recomputed when the catches
+    /// change, not checked per render; a field write that lands while the
+    /// list is scrolling waits for the scroll to stop. See
+    /// `HangarDerivedStore`.
+    typealias Derived = ([HangarRow], Set<String>, [HangarGrouping.SearchEntry])
+    @State private var store = HangarDerivedStore<Derived>()
+    @Environment(\.hangarScrollActivity) private var scrollActivity
+
+    /// Internal (not private) for LargeHangarBudgetTests.
+    static func derive(_ catches: [Catch]) -> Derived {
+        let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
+        return (
+            rows,
+            HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches),
+            HangarGrouping.searchIndex(for: rows)
+        )
     }
 
     var body: some View {
-        // Read ONCE per body. Even a cache hit re-hashes every catch
-        // (CatchFingerprint), and the ForEach row closure below runs again
-        // each time a row scrolls into view. These used to be computed
-        // properties read inside that closure, so every row coming on screen
-        // hashed the whole Hangar: the Recent-list scroll stutter (2026-10),
-        // worst on the biggest Hangars. Locals are captured by value instead.
-        let (allRows, firstOfTypeIDs, searchIndex) = derived
+        // Read ONCE per body, and never inside the ForEach row closure: that
+        // closure runs again each time a row scrolls into view, and reading
+        // the derivation there is what made every new row hash the whole
+        // Hangar (the Recent-list scroll stutter, 2026-10). Locals are
+        // captured by value instead.
+        let (allRows, firstOfTypeIDs, searchIndex) = store.value(
+            for: catches, isActive: isActive, scroll: scrollActivity
+        ) { rows, _ in Self.derive(rows) }
         // The field only exists past five cards. Gate the FILTER on the same
         // check, so deleting down to five can't leave an invisible query
         // hiding cards.
@@ -106,6 +113,7 @@ struct HangarRecentView: View {
             }
             // Scrolling the results puts the keyboard away.
             .scrollDismissesKeyboard(.immediately)
+            .reportsHangarScroll(id: "recent")
         }
         .background(Brand.Color.bgPrimary)
         .alert(
