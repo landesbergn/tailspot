@@ -103,6 +103,31 @@ nonisolated enum AircraftNaming {
         return table[code]?.rarity
     }
 
+    /// Airframes that are Legendary whatever their typecode's tier: the
+    /// presidential 747s, the planes that fly as Air Force One (scoring
+    /// v13). By typecode they are an Epic 747. Lowercase ICAO hex.
+    ///
+    /// Mirrors the canonical `legendary-airframes.json` and the backend's
+    /// `LEGENDARY_AIRFRAMES`, which scores the catch; parity tests on both
+    /// sides pin the literals to that file.
+    static let legendaryAirframes: Set<String> = [
+        "adfdf8",  // 82-8000, VC-25A
+        "adfdf9",  // 92-9000, VC-25A
+        "af83f3",  // USAF 747-8, flew as AF1 on 2026-12-12
+    ]
+
+    /// Rarity for a CAUGHT airframe: Legendary when the hex is one of
+    /// `legendaryAirframes`, else the typecode's tier. Only the catch (the
+    /// reveal, the card, the Hangar) uses this. The live label before a
+    /// catch stays on the type's tier, so it never gives the plane away.
+    static func rarity(forTypecode typecode: String?, icao24: String?) -> Rarity? {
+        if let hex = icao24?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           legendaryAirframes.contains(hex) {
+            return .legendary
+        }
+        return rarity(forTypecode: typecode)
+    }
+
     /// The complete bundled catalog, ordered by canonical aircraft name and
     /// then typecode. Entries without a rarity are omitted because they cannot
     /// belong to a rarity tier; the generated production catalog currently

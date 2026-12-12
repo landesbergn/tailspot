@@ -13,5 +13,11 @@ https://opendatacommons.org/licenses/odbl/1-0/
 `notable-airframes.json` is a filtered and re-mapped extract of that database
 (see `src/notable/mapping.ts` for the rules, `npm run notable:snapshot` to
 regenerate it). As a derivative database it is offered under the same licence,
-ODbL 1.0. The running server also reads the upstream file directly, once a
-day.
+ODbL 1.0. The server reads only this committed file; it never fetches the
+upstream list.
+
+`generatedAt` in the file is the date it was last regenerated from upstream
+(`npm run notable:refresh`, or `notable:snapshot`). One exception: the
+snapshot dated 2026-11-21 had the rows covered by `src/notable/reviewed.ts`
+patched in place on 2026-12-11 and 2026-12-12, without pulling in the rest of
+upstream's changes since.

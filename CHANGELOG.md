@@ -5,6 +5,47 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
+
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 points each: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
+- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type, since it was each player's first 747-8, + 250 notable + 125 multi-catch). Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
+## 2026-12-12 — Notable list: a refresh command and a monthly run
+
+- Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
+- `npm run notable:refresh` (in `backend/`) fetches upstream and the FAA registry, rewrites the snapshot, and prints a report: planes added, removed and changed, and the rows that need a decision. `--dry-run` reports only.
+- The registry check is `backend/src/notable/registryAudit.ts`. It flags a US row when the registry shows a different aircraft type under an owner whose name does not match. It reports and never drops: run against the hand audit of 2026-12-12 it found 21 of the 22 wrong-aircraft rows, and also flagged 13 rows that the audit kept (new jets bought through a differently named company, such as Michael Jordan's and Steve Ballmer's, and upstream type typos). So the rule is a lead for a person, not a decision.
+- A keep decision goes in `backend/data/notable-registry-accepted.json`, recorded against the registry record it was made on. The row is quiet until that record changes. The 13 are recorded there.
+- `.github/workflows/notable-refresh.yml` runs the command on the 3rd of each month, pushes the new snapshot to the branch `automation/notable-refresh`, and opens an issue with the report and a link that opens the pull request. It opens an issue because this repo does not let workflows create pull requests, and a pull request opened by a person runs CI where one opened by a workflow would not. A pull request that touches the refresh code gets a dry run.
+- Limits: the check cannot see a registration that moved to another aircraft of the same type, an owner change on the same aircraft, a row upstream lists as "Private", or anything outside the US. The one wrong-aircraft row it missed (N70727) was a "Private" row.
+- The snapshot is unchanged here. Upstream has removed one plane since 2026-11-21; the first monthly run will pick that up.
+- Not verified: the monthly job's push and issue steps. They can only run once the workflow is on `main`.
+
+## 2026-12-12 — Filter button and sheet on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
+
+- Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
+- A filter button now sits at the end of the search field. It opens a sheet with four groups of chips: Notable, Tier, Maker and Airline. Each chip shows how many catches picking it would leave: the counts follow the typed text and the filters in the other groups, and a value that would leave nothing disappears (Noah's ask after the first device check). One value per group; groups combine with each other and with typed text. The button at the bottom of the sheet counts what is left ("Show 3 catches").
+- Maker and Airline show the six most-caught values; "All N" opens the full list. Airline uses the card's operator label, so "Private" and "Operator unknown" are values.
+- While a filter is on, the button turns cyan with a count and a line of tags sits under the field ("Epic ✕", "Boeing ✕", "3 of 777"). Tapping a tag takes that filter off. With no filter on, the list starts right under the field as before.
+- A value only shows when it would do something: Notable once a notable plane is caught, and a group once the Hangar holds two or more values of it. The button follows the search field, so it appears from six cards up.
+- First built 2026-12-11 as an always-on chip row under the field (Notable plus tiers). On Noah's 777-catch Hangar the row overflowed, jumped when a chip was picked and added clutter, and it had no room for maker or airline, so he moved to the filter button (option G in the Claude Design mocks, chips sheet).
+- Code: `HangarGrouping.SearchFilters` / `SearchOptions` / `searchOptions(for:)`, `HangarFilterSheet.swift` (sheet, chips, `FlowLayout`), the button and tags in `HangarRecentView`. No schema, backend or analytics change.
+- Noah checked it on his phone 2026-12-12 ("Looks good"). Not yet in a TestFlight build.
+- Tests: `HangarSearchTests` (each filter, combinations, what the sheet offers and in what order, a filter the sheet no longer offers is dropped); visual pass in `NotableSnapshotTests` (`renderHangarCatchesList`, `renderFilterSheet`).
+
+## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
+
+- Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
+- A row in upstream's celebrity category is now a `celebrity` only when its hex is listed in `backend/src/notable/reviewed.ts`. Of the 81 rows: 60 stay as they were, 3 company-registered jets carry the owner's name (Tyler Perry, Phil McGraw, Mukesh Ambani; each checked against registry mirrors and press on 2026-12-11), 16 become business jets under the company's name, the Prince of Monaco's aircraft moves to government, and N830EC is dropped. Three upstream misspellings are fixed.
+- N830EC is dropped because the registration moved: registry mirrors show it on a 1987 Cessna S550 owned by Avfrac NB LLC since 2025-02-24, not the Challenger 350 upstream lists. A US hex follows the N-number, so any US row can go stale this way. The other US rows were audited the next day (below).
+- Only those rows of the committed snapshot changed (5,138 → 5,137 airframes; celebrity 81 → 63, business 905 → 921, government 616 → 617). Running the generator on the 2026-12-11 upstream file reproduces them. A test holds the snapshot to the reviewed lists.
+- Each reviewed celebrity is pinned to upstream's operator as it read at review. If upstream later edits the row (a sale, a reassigned registration), it falls back to a business jet and the snapshot test fails until someone reviews it again. Code review asked for this, so a listed hex cannot carry a new company name as a celebrity.
+- Audit of every US row (2,359) against the FAA registry file dated 2026-12-10, at Noah's ask: 22 more rows star the wrong aircraft and are dropped (13 special, 8 working, 1 business). They are mostly old Erickson Skycrane, NASA and Department of Justice registrations that now sit on drones, a balloon, light helicopters and small planes. The snapshot is 5,115 airframes after both changes. Also found, not acted on: 30 rows where the owner replaced the aircraft and kept the registration (still right), 149 same-type rows whose registered owner changed since 2024 and looks unrelated (unchecked), and 545 rows not on the registry (government and military, or deregistered). The audit cannot see a registration that moved to another aircraft of the same type, an owner behind a trustee, or anything outside the US.
+- `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
+- No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
+- The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
+- Merged 2026-12-12 (950ed897) and deployed the same day as API v72 on Noah's go. After the deploy `/healthz` and `/readyz` were ok, and the snapshot on the machine had Tyler Perry as a celebrity and none of N830EC or the dropped registrations.
+
 ## 2026-12-11 — Phone test builds are optimized
 
 - Noah asked whether the bracket snap could be faster. PostHog, 30 days to 2026-12-11: real users (13,440 catches on store and TestFlight builds) wait a median 0.77 s from press to reveal, 0.40 s of it in the snap; Noah's `bin/deploy` builds (110 catches) took 2.19 s, 1.91 s of it in the snap. The slowness he felt was the unoptimized Debug build, not the product.
