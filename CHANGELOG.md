@@ -9,7 +9,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 points each: it should be worth much more. By typecode it was an ordinary Epic 747-8.
 - The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
-- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type + 250 notable + 125 guess).
+- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type, since it was each player's first 747-8, + 250 notable + 125 multi-catch). Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
 ## 2026-12-12 — Notable list: a refresh command and a monthly run
 
 - Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
