@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Notable list: a refresh command and a monthly run
+
+- Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
+- `npm run notable:refresh` (in `backend/`) fetches upstream and the FAA registry, rewrites the snapshot, and prints a report: planes added, removed and changed, and the rows that need a decision. `--dry-run` reports only.
+- The registry check is `backend/src/notable/registryAudit.ts`. It flags a US row when the registry shows a different aircraft type under an owner whose name does not match. It reports and never drops: run against the hand audit of 2026-12-12 it found 21 of the 22 wrong-aircraft rows, and also flagged 13 rows that the audit kept (new jets bought through a differently named company, such as Michael Jordan's and Steve Ballmer's, and upstream type typos). So the rule is a lead for a person, not a decision.
+- A keep decision goes in `backend/data/notable-registry-accepted.json`, recorded against the registry record it was made on. The row is quiet until that record changes. The 13 are recorded there.
+- `.github/workflows/notable-refresh.yml` runs the command on the 3rd of each month, pushes the new snapshot to the branch `automation/notable-refresh`, and opens an issue with the report and a link that opens the pull request. It opens an issue because this repo does not let workflows create pull requests, and a pull request opened by a person runs CI where one opened by a workflow would not. A pull request that touches the refresh code gets a dry run.
+- Limits: the check cannot see a registration that moved to another aircraft of the same type, an owner change on the same aircraft, a row upstream lists as "Private", or anything outside the US. The one wrong-aircraft row it missed (N70727) was a "Private" row.
+- The snapshot is unchanged here. Upstream has removed one plane since 2026-11-21; the first monthly run will pick that up.
+- Not verified: the monthly job's push and issue steps. They can only run once the workflow is on `main`.
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
