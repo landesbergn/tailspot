@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Route quiz: only ask when the plane agrees with the filing ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+## 2026-12-12 — Route quiz: only ask when the plane agrees with the filing ([PR #477](https://github.com/landesbergn/tailspot/pull/477))
 
 - A tester reported the "where's it coming from / headed?" quiz sometimes has faulty data; Noah has seen it too. The only free route data (adsb.lol's standing data) is keyed by callsign with no flight date, so it returns whatever that callsign was last filed for. The July gates only asked whether the plane was near the filing's corridor, and the app quizzed on any route it had.
 - PostHog, 4 weeks to 2026-12-12: about 2,400 rounds shown a month. Players are right about 75% of the time by the app's own verdict, but the server paid the bonus on only 59 to 65% of uploaded guesses, so roughly one answered round in six showed a bonus that was never paid.
