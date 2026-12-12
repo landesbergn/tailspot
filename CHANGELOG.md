@@ -19,6 +19,12 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Code review found two crashes in the new background paths, both fixed before merge: a press-size fix applied to a row deleted while the scan ran, and the launch diff reading rows it held across a wait. Fixes are now fetched by id, and the diff re-checks its rows after each wait.
 - A second full run measured 4,988 → 880 ms at launch and 2,066 → 15 ms per foreground; the Mac was under load from other builds both times.
 - Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
+
+## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
+
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 and 250 points: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
+- Merged, server deployed and rescored the same day. The two existing catches went 225 → 1,125 and 250 → 1,250 (500 base + 250 first-of-type, since it was each player's first of the type, + 250 notable + 125 or 250 for a double or triple press). The rescore also healed one unrelated catch (unknown → rare, +40). The app side reaches players with the next build. Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
 ## 2026-12-12 — Notable list: a refresh command and a monthly run
 
 - Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
