@@ -8,7 +8,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 ## 2026-12-12 — Filter button and sheet on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
 
 - Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
-- A filter button now sits at the end of the search field. It opens a sheet with four groups of chips: Notable, Tier, Maker and Airline. Each chip shows how many catches it would keep. One value per group; groups combine with each other and with typed text. The button at the bottom of the sheet counts what is left ("Show 3 catches").
+- A filter button now sits at the end of the search field. It opens a sheet with four groups of chips: Notable, Tier, Maker and Airline. Each chip shows how many catches in the Hangar have that value. One value per group; groups combine with each other and with typed text. The button at the bottom of the sheet counts what is left ("Show 3 catches").
 - Maker and Airline show the six most-caught values; "All N" opens the full list. Airline uses the card's operator label, so "Private" and "Operator unknown" are values.
 - While a filter is on, the button turns cyan with a count and a line of tags sits under the field ("Epic ✕", "Boeing ✕", "3 of 777"). Tapping a tag takes that filter off. With no filter on, the list starts right under the field as before.
 - A value only shows when it would do something: Notable once a notable plane is caught, and a group once the Hangar holds two or more values of it. The button follows the search field, so it appears from six cards up.

@@ -90,13 +90,17 @@ struct HangarFilterSheet: View {
                 .foregroundStyle(Brand.Color.textPrimary)
             Spacer(minLength: 8)
             if filters.isActive {
-                Button("Reset") {
+                Button {
                     filters = HangarGrouping.SearchFilters()
+                } label: {
+                    // Frame inside the label: a plain button is only
+                    // tappable on its label.
+                    Text("Reset")
+                        .font(Brand.Font.body.weight(.semibold))
+                        .foregroundStyle(Brand.Color.cyan)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(Brand.Font.body.weight(.semibold))
-                .foregroundStyle(Brand.Color.cyan)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reset filters")
             }
