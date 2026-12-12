@@ -27,7 +27,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
 - No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
 - The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
-- Not deployed. The backend deploy waits for Noah's go.
+- Merged 2026-12-12 (950ed897) and deployed the same day as API v72 on Noah's go. After the deploy `/healthz` and `/readyz` were ok, and the snapshot on the machine had Tyler Perry as a celebrity and none of N830EC or the dropped registrations.
 
 ## 2026-12-11 — Phone test builds are optimized
 
