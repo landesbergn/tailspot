@@ -273,8 +273,47 @@ until the next deploy. If the file is missing or corrupt the server logs an
 error and starts with nothing notable. The only database change is the two
 nullable columns on `catches` (migration 0014).
 
-**Regenerating the snapshot.** The list changes slowly. Regenerate it when a
-release train opens, or when the rules in `mapping.ts` change:
+**Keeping the list up to date.** Three things go stale: upstream adds, removes
+and renames planes; a US registration is reissued to another aircraft (a US
+hex follows the N-number, so the row then stars the wrong plane); and a
+reviewed celebrity's jet is sold. One command checks all three:
+
+```sh
+npm run notable:refresh                    # fetch upstream and the FAA registry (about 73 MB)
+npm run notable:refresh -- --dry-run       # report only
+npm run notable:refresh -- --input pad.csv --faa-dir <dir>   # from saved copies
+```
+
+It rewrites the snapshot from upstream, checks every US row against the FAA
+registry, and prints a Markdown report: planes added, removed and changed,
+and the rows that need a decision. The workflow
+`.github/workflows/notable-refresh.yml` runs it on the 3rd of each month,
+pushes the new snapshot to the branch `automation/notable-refresh` and opens
+an issue with the report and a link that opens the pull request. Nothing
+merges or deploys by itself.
+
+Rows that need a decision:
+
+- **The registration may be on another aircraft.** The registry shows a
+  different aircraft type under an owner whose name does not match. The rule
+  is a lead, not proof (it also fires on a new jet bought through a
+  differently named company), so the command never drops a row itself. The
+  report prints the line to paste for either answer: into `EXCLUDED_AIRFRAMES`
+  in `src/notable/reviewed.ts` to drop it (and delete its snapshot row), or
+  into `data/notable-registry-accepted.json` to keep it. A kept row is not
+  reported again unless the registry's record for it changes.
+- **A reviewed celebrity whose row changed upstream.** It is a business jet
+  until reviewed again, and the snapshot test fails until `reviewed.ts` is
+  updated.
+- **New rows in upstream's celebrity category.** Business jets until someone
+  lists them in `CELEBRITY_AIRFRAMES`. Leaving them is fine.
+
+The registry check cannot see a registration that moved to another aircraft
+of the same type, an owner change on the same aircraft, a row whose upstream
+operator is "Private", or anything outside the US.
+
+**Regenerating the snapshot only.** When the rules in `mapping.ts` change and
+no registry check is wanted:
 
 ```sh
 npm run notable:snapshot                       # fetch upstream, rewrite data/notable-airframes.json
