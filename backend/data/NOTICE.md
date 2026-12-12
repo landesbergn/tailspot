@@ -16,6 +16,8 @@ regenerate it). As a derivative database it is offered under the same licence,
 ODbL 1.0. The server reads only this committed file; it never fetches the
 upstream list.
 
-The file was generated from upstream on 2026-11-21 (`generatedAt`). On
-2026-12-11 and 2026-12-12 the rows covered by `src/notable/reviewed.ts` were patched in
-place, without pulling in the rest of upstream's changes since.
+`generatedAt` in the file is the date it was last regenerated from upstream
+(`npm run notable:refresh`, or `notable:snapshot`). One exception: the
+snapshot dated 2026-11-21 had the rows covered by `src/notable/reviewed.ts`
+patched in place on 2026-12-11 and 2026-12-12, without pulling in the rest of
+upstream's changes since.

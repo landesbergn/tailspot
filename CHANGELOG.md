@@ -18,6 +18,16 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Tests: budget tests at 10k catches for `CatchFingerprint.of`, `TrophyInputsToken.of`, both list pages' full derivation, a plain re-render (no hash, no derive) and a write during a scroll (nothing until idle, then one pass); unit tests for the store, the scroll tracker, the single write and the persisted misses.
 - Not verified without Noah's phone: that the stutter is gone on a real big Hangar, and the release-build timings (all numbers above are Debug simulator, on a loaded Mac).
 - Looked at and left alone: PostHog session replay captures the window on the main thread about once a second. posthog-ios 3.60.1 has `screenshotModeBackgroundCapture`, which the SDK marks experimental and warns may freeze the app on first capture; pausing replay during a scroll would leave holes in recordings. Either needs a device profile and Noah's call. Also left: `WeeklyRecap.lastWeek` on open, and the Hangar's four separate `@Query` fetches.
+## 2026-12-12 — Notable list: a refresh command and a monthly run
+
+- Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
+- `npm run notable:refresh` (in `backend/`) fetches upstream and the FAA registry, rewrites the snapshot, and prints a report: planes added, removed and changed, and the rows that need a decision. `--dry-run` reports only.
+- The registry check is `backend/src/notable/registryAudit.ts`. It flags a US row when the registry shows a different aircraft type under an owner whose name does not match. It reports and never drops: run against the hand audit of 2026-12-12 it found 21 of the 22 wrong-aircraft rows, and also flagged 13 rows that the audit kept (new jets bought through a differently named company, such as Michael Jordan's and Steve Ballmer's, and upstream type typos). So the rule is a lead for a person, not a decision.
+- A keep decision goes in `backend/data/notable-registry-accepted.json`, recorded against the registry record it was made on. The row is quiet until that record changes. The 13 are recorded there.
+- `.github/workflows/notable-refresh.yml` runs the command on the 3rd of each month, pushes the new snapshot to the branch `automation/notable-refresh`, and opens an issue with the report and a link that opens the pull request. It opens an issue because this repo does not let workflows create pull requests, and a pull request opened by a person runs CI where one opened by a workflow would not. A pull request that touches the refresh code gets a dry run.
+- Limits: the check cannot see a registration that moved to another aircraft of the same type, an owner change on the same aircraft, a row upstream lists as "Private", or anything outside the US. The one wrong-aircraft row it missed (N70727) was a "Private" row.
+- The snapshot is unchanged here. Upstream has removed one plane since 2026-11-21; the first monthly run will pick that up.
+- Not verified: the monthly job's push and issue steps. They can only run once the workflow is on `main`.
 
 ## 2026-12-12 — Filter button and sheet on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
 
@@ -30,6 +40,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Code: `HangarGrouping.SearchFilters` / `SearchOptions` / `searchOptions(for:)`, `HangarFilterSheet.swift` (sheet, chips, `FlowLayout`), the button and tags in `HangarRecentView`. No schema, backend or analytics change.
 - Noah checked it on his phone 2026-12-12 ("Looks good"). Not yet in a TestFlight build.
 - Tests: `HangarSearchTests` (each filter, combinations, what the sheet offers and in what order, a filter the sheet no longer offers is dropped); visual pass in `NotableSnapshotTests` (`renderHangarCatchesList`, `renderFilterSheet`).
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
@@ -41,7 +52,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
 - No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
 - The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
-- Not deployed. The backend deploy waits for Noah's go.
+- Merged 2026-12-12 (950ed897) and deployed the same day as API v72 on Noah's go. After the deploy `/healthz` and `/readyz` were ok, and the snapshot on the machine had Tyler Perry as a celebrity and none of N830EC or the dropped registrations.
 
 ## 2026-12-11 — Phone test builds are optimized
 
