@@ -553,6 +553,8 @@ describe("route guess (server-verified via the RouteResolver)", () => {
   let resolveImpl: (callsign: string) => Promise<AircraftRoute | null>;
   /** Callsigns the resolver was actually asked about. */
   let resolvedCallsigns: string[];
+  /** The plane (position, track…) each resolve was given. */
+  let resolvedPlanes: unknown[];
 
   beforeEach(async () => {
     db = await makeTestDb();
@@ -567,12 +569,14 @@ describe("route guess (server-verified via the RouteResolver)", () => {
 
     resolveImpl = async () => ({ originIcao: "KSFO", destIcao: "EGLL" });
     resolvedCallsigns = [];
+    resolvedPlanes = [];
     app = await buildApp({
       identityStore: new DrizzleIdentityStore(db),
       catchStore: new DrizzleCatchStore(db),
       routeResolver: {
-        resolve: (callsign: string) => {
+        resolve: (callsign: string, plane?: unknown) => {
           resolvedCallsigns.push(callsign);
+          resolvedPlanes.push(plane);
           return resolveImpl(callsign);
         },
       },
@@ -663,6 +667,55 @@ describe("route guess (server-verified via the RouteResolver)", () => {
     expect(rows[0]).toEqual({ guessKind: "route", guessCorrect: false });
   });
 
+  // Until 2026-12-12 the re-check resolved the bare callsign. A multi-leg
+  // filing can only be resolved with a position, so every guess on one scored
+  // wrong here after the app had shown it as right.
+  it("the re-check resolves with the catch's recorded plane position", async () => {
+    await post(guessedBody("bbbb8888-8888-4888-8888-888888888888", "KSFO"));
+    expect(resolvedPlanes).toEqual([
+      {
+        latitude: AC.lat,
+        longitude: AC.lon,
+        trackDeg: null, // apps built before 2026-12-12 send no track
+        altitudeMeters: AC.altitudeMeters,
+        verticalRateMps: null,
+      },
+    ]);
+  });
+
+  it("…and with the track and vertical rate when the app sends them; junk is dropped, not a 422", async () => {
+    const body = guessedBody("bbbb9999-9999-4999-8999-999999999999", "KSFO");
+    Object.assign(body.aircraft, { trackDeg: 300, verticalRateMps: -4.5 });
+    expect((await post(body)).statusCode).toBe(201);
+    expect(resolvedPlanes.at(-1)).toMatchObject({ trackDeg: 300, verticalRateMps: -4.5 });
+
+    const junk = guessedBody("bbbbaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "KSFO");
+    Object.assign(junk.aircraft, { trackDeg: "north", verticalRateMps: 9999 });
+    expect((await post(junk)).statusCode).toBe(201);
+    expect(resolvedPlanes.at(-1)).toMatchObject({ trackDeg: null, verticalRateMps: null });
+  });
+
+  it("a catch with no aircraft block still verifies, position-less", async () => {
+    const body = { ...guessedBody("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "KSFO"), aircraft: null };
+    const res = await post(body);
+    expect(res.json().guessCorrect).toBe(true);
+    expect(resolvedPlanes).toEqual([undefined]);
+  });
+
+  it("the app's own verdict rides along for the mismatch log and never changes the score", async () => {
+    // Local says right, server says wrong: the server's answer stands.
+    const body = guessedBody("bbbbcccc-cccc-4ccc-8ccc-cccccccccccc", "KLAX");
+    (body.guess as Record<string, unknown>).localCorrect = true;
+    const res = await post(body);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().guessCorrect).toBe(false);
+    expect(res.json().points).toBe(75);
+    // A non-boolean is ignored rather than rejected (additive field).
+    const odd = guessedBody("bbbbdddd-dddd-4ddd-8ddd-dddddddddddd", "KSFO");
+    (odd.guess as Record<string, unknown>).localCorrect = "yes";
+    expect((await post(odd)).statusCode).toBe(201);
+  });
+
   it("a route guess on a callsign-less catch is incorrect without consulting the resolver", async () => {
     const body = guessedBody("bbbb6666-6666-4666-8666-666666666666", "KSFO");
     body.callsign = null as unknown as string;
@@ -711,6 +764,64 @@ describe("catchUuid idempotency scope", () => {
     expect(replay.statusCode).toBe(200);
     expect(replay.json().duplicate).toBe(true);
     expect(replay.json().catchId).toBe(second.json().catchId);
+    await app.close();
+  });
+});
+
+// A resolver that offers `candidates` (the real AdsbLolRouteService does) is
+// asked for every route the plane could be on, so a guess naming either leg
+// of an ambiguous multi-leg filing verifies.
+describe("route guess verified against candidate legs", () => {
+  it("accepts an endpoint of any candidate leg, and rejects everything else", async () => {
+    const db = await makeTestDb();
+    await db.insert(typecodes).values({
+      typecode: "B738",
+      manufacturer: "Boeing",
+      model: "737-800",
+      type: "narrow",
+      rarity: "rare",
+    });
+    await db.insert(registry).values({ icao24: "aaaaaa", typecode: "B738", source: "faa" });
+    const asked: unknown[] = [];
+    const app = await buildApp({
+      identityStore: new DrizzleIdentityStore(db),
+      catchStore: new DrizzleCatchStore(db),
+      routeResolver: {
+        // What a position-only resolve says near a shared endpoint.
+        resolve: async () => null,
+        candidates: async (callsign: string, plane?: unknown) => {
+          asked.push([callsign, plane]);
+          return [
+            { originIcao: "KONT", destIcao: "KSFO" },
+            { originIcao: "KSFO", destIcao: "KORD" },
+          ];
+        },
+      },
+      nowSeconds: () => NOW,
+      rateLimitNow: () => 0,
+    });
+    const token = (await app.inject({ method: "POST", url: "/v1/devices" })).json().deviceToken;
+    const post = (uuid: string, value: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/catches",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...catchBody("aaaaaa", uuid), guess: { kind: "route", value } },
+      });
+
+    expect((await post("cccc1111-1111-4111-8111-111111111111", "KONT")).json().guessCorrect).toBe(
+      true,
+    );
+    expect((await post("cccc2222-2222-4222-8222-222222222222", "KORD")).json().guessCorrect).toBe(
+      true,
+    );
+    expect((await post("cccc3333-3333-4333-8333-333333333333", "KLAX")).json().guessCorrect).toBe(
+      false,
+    );
+    expect(asked[0]).toEqual([
+      "UAL123",
+      expect.objectContaining({ latitude: AC.lat, longitude: AC.lon }),
+    ]);
     await app.close();
   });
 });

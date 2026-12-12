@@ -90,7 +90,7 @@ import { ipKey } from "../identity/clientIp.js";
 import type { RateLimiter } from "../identity/rateLimiter.js";
 import type { CatchStore, IdentityStore } from "../identity/store.js";
 import type { NotableLookup } from "../notable/mapping.js";
-import type { RouteResolver } from "../providers/adsblolRoutes.js";
+import type { RouteResolver, TrackedPlane } from "../providers/adsblolRoutes.js";
 
 export interface CatchesRouteOptions {
   identityStore: IdentityStore;
@@ -490,6 +490,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
 
     // Parse the aircraft block only when present. Null → all aircraft fields null.
     let aircraft: AircraftPosition | null = null;
+    let routePlane: TrackedPlane | undefined;
     if (aircraftRaw !== null) {
       const a = aircraftRaw as Record<string, unknown>;
       const acLat = num(a.lat, 90);
@@ -508,6 +509,19 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
         altitudeMeters: acAlt,
         positionTimestamp: aircraftPositionTimestamp,
       };
+      // Optional, additive (2026-12-12): the plane's ground track and vertical
+      // rate at the catch. Read only by the route-guess check below, never
+      // stored, and lenient on purpose: an app that sends neither (every
+      // build before this) or sends junk simply verifies without them.
+      const t = numOrNull(a.trackDeg);
+      const v = numOrNull(a.verticalRateMps);
+      routePlane = {
+        latitude: acLat,
+        longitude: acLon,
+        trackDeg: typeof t === "number" && t >= 0 && t <= 360 ? t : null,
+        altitudeMeters: acAlt,
+        verticalRateMps: typeof v === "number" && Math.abs(v) <= 150 ? v : null,
+      };
     }
 
     // ── Optional guess block: the guess VALUE, never a verdict ──────────────
@@ -516,7 +530,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // once here — both the verification compares and the stored audit copy use
     // the normalized form.
     const guessRaw = body.guess;
-    let guess: { kind: GuessKind; value: string } | null = null;
+    let guess: { kind: GuessKind; value: string; localCorrect?: boolean } | null = null;
     if (guessRaw !== undefined && guessRaw !== null) {
       if (typeof guessRaw !== "object") {
         return reject("guess must be an object");
@@ -529,7 +543,13 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       if (value === "" || value.length > GUESS_VALUE_MAX_LENGTH) {
         return reject("guess.value must be a short non-empty string");
       }
-      guess = { kind: g.kind, value };
+      // `localCorrect` (additive 2026-12-12) is the app's own verdict, sent
+      // ONLY so a disagreement can be logged. It never scores anything.
+      guess = {
+        kind: g.kind,
+        value,
+        ...(typeof g.localCorrect === "boolean" ? { localCorrect: g.localCorrect } : {}),
+      };
     }
 
     // ── Optional notable claim ──────────────────────────────────────────────
@@ -558,32 +578,67 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // what the catch will be scored as. "route": resolve the callsign through
     // the standing-data RouteResolver; correct iff the value matches EITHER
     // endpoint (absorbs the asked-endpoint ambiguity — see the plan's §A4).
+    // The resolve carries the plane's recorded position (and track, when the
+    // app sent one) — the same inputs that produced the route the app quizzed
+    // on. Without them a multi-leg filing resolved to nothing here and every
+    // such guess scored wrong after the app had shown it as right.
     // Any verification gap — no resolver wired, no callsign, no route on file,
     // resolver failure — scores the guess incorrect and NEVER blocks the catch.
     let guessCorrect = false;
     if (guess?.kind === "type") {
       guessCorrect = resolvedTypecode !== null && guess.value === resolvedTypecode.toUpperCase();
     } else if (guess?.kind === "route") {
+      // What the server could see, for the verdict log below.
+      let outcome = "unverifiable";
       // Same shape gate as GET /v1/routes: the resolver caches every callsign
       // it sees (negative results included), so junk must never reach it.
       if (routeResolver && callsign !== null && ROUTE_CALLSIGN_RE.test(callsign)) {
         try {
-          const route = await routeResolver.resolve(callsign.toUpperCase());
+          const cs = callsign.toUpperCase();
+          const single = async () => {
+            const route = await routeResolver.resolve(cs, routePlane);
+            return route ? [route] : [];
+          };
+          const routes = routeResolver.candidates
+            ? await routeResolver.candidates(cs, routePlane)
+            : await single();
           // Either-endpoint match; the endpoints are optional on the wire type
           // and guess.value is non-empty, so a missing endpoint never matches.
-          guessCorrect =
-            route !== null &&
-            (guess.value === route.originIcao?.toUpperCase() ||
-              guess.value === route.destIcao?.toUpperCase());
+          const value = guess.value;
+          guessCorrect = routes.some(
+            (route) =>
+              value === route.originIcao?.toUpperCase() || value === route.destIcao?.toUpperCase(),
+          );
+          outcome = routes.length === 0 ? "no_route" : guessCorrect ? "match" : "no_match";
         } catch (err) {
           // Resolver transport failure: the bonus is forfeit (we can't verify,
           // and we never trust the client), but the catch goes through. Logged
           // for telemetry — a spike here means honest guesses are being eaten.
+          outcome = "resolver_error";
           request.log.warn({ err, callsign, icao24 }, "route-guess verification failed");
         }
-      } else {
-        request.log.info({ callsign, icao24 }, "route guess unverifiable (no resolver/callsign)");
       }
+      // One line per route guess, so the local-versus-server disagreement
+      // rate can be counted from the logs (the July game-layer plan promised
+      // this and it was never built). `mismatch` is null for apps that do not
+      // send their own verdict. Warn when the app showed a bonus the server
+      // is not paying: that is the case a player notices.
+      const mismatch =
+        guess.localCorrect === undefined ? null : guess.localCorrect !== guessCorrect;
+      const line = {
+        callsign,
+        icao24,
+        deviceId: device.id,
+        guessValue: guess.value,
+        serverCorrect: guessCorrect,
+        localCorrect: guess.localCorrect ?? null,
+        mismatch,
+        outcome,
+        hadPosition: routePlane !== undefined,
+        hadTrack: routePlane?.trackDeg != null,
+      };
+      if (mismatch) request.log.warn(line, "route guess verdict mismatch");
+      else request.log.info(line, "route guess verdict");
     }
 
     // The catch's own moment picks the guess-bonus era (the 2026-08-13 route

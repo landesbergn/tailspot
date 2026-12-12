@@ -40,6 +40,11 @@ nonisolated struct BackendAircraft: Decodable {
     let altitudeMeters: Double
     let velocityMps: Double?
     let trackDeg: Double?
+    /// Climb (+) / descent (-) rate, m/s, when the feed reported one
+    /// (additive 2026-12-12; older backends decode as nil). Echoed back on
+    /// the catch-time route lookup and the upload so the server can tell an
+    /// arrival from a departure near an airport.
+    let verticalRateMps: Double?
     let onGround: Bool
     let positionTimestamp: Double?
     /// ICAO type designator from adsb.lol's `t` field (e.g. "A359"); nil when
@@ -80,6 +85,45 @@ nonisolated struct BackendAircraft: Decodable {
         /// older backend or code-only route decodes these as nil.
         let originName: String?
         let destName: String?
+        /// The server's read on whether the plane's own position, track and
+        /// climb/descent agree with this filing: "high" or "low" (additive
+        /// 2026-12-12). nil from an older server, which the quiz treats as
+        /// "unknown, behave as before". The route DB is keyed by callsign
+        /// with no flight date, so a filing can be stale or reversed.
+        let confidence: String?
+        /// "fixed" (two-airport filing) or "leg" (picked from a multi-leg
+        /// one), the check that decided `confidence`, and its margins.
+        /// Telemetry only.
+        let filing: String?
+        let check: String?
+        let trackErrDeg: Double?
+        let corridorKm: Double?
+        let endKm: Double?
+
+        init(originIcao: String?, destIcao: String?,
+             originIata: String? = nil, destIata: String? = nil,
+             originName: String? = nil, destName: String? = nil,
+             confidence: String? = nil, filing: String? = nil, check: String? = nil,
+             trackErrDeg: Double? = nil, corridorKm: Double? = nil, endKm: Double? = nil) {
+            self.originIcao = originIcao
+            self.destIcao = destIcao
+            self.originIata = originIata
+            self.destIata = destIata
+            self.originName = originName
+            self.destName = destName
+            self.confidence = confidence
+            self.filing = filing
+            self.check = check
+            self.trackErrDeg = trackErrDeg
+            self.corridorKm = corridorKm
+            self.endKm = endKm
+        }
+
+        /// The quiz/telemetry view of this route's server check.
+        func routeCheck(source: RouteCheck.Source) -> RouteCheck {
+            RouteCheck(source: source, confidence: confidence, filing: filing, check: check,
+                       trackErrDeg: trackErrDeg, corridorKm: corridorKm, endKm: endKm)
+        }
     }
 
     /// Map onto the app's core `Aircraft` value. `originCountry` is
@@ -109,7 +153,9 @@ nonisolated struct BackendAircraft: Decodable {
             destIata: route?.destIata,
             originName: route?.originName,
             destName: route?.destName,
-            notable: notable?.value
+            notable: notable?.value,
+            verticalRateMps: verticalRateMps,
+            routeCheck: route?.routeCheck(source: .feed)
         )
     }
 }
@@ -241,7 +287,9 @@ nonisolated struct TailspotBackendClient: ADSBSource {
         forCallsign callsign: String,
         lat: Double? = nil,
         lng: Double? = nil,
-        track: Double? = nil
+        track: Double? = nil,
+        altitudeMeters: Double? = nil,
+        verticalRateMps: Double? = nil
     ) async throws -> BackendAircraft.Route? {
         let trimmed = callsign.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -253,6 +301,15 @@ nonisolated struct TailspotBackendClient: ADSBSource {
                 URLQueryItem(name: "lng", value: String(lng)),
             ]
             if let track { items.append(URLQueryItem(name: "track", value: String(track))) }
+            // Altitude and vertical rate (2026-12-12) let the server tell an
+            // arrival from a departure near an airport, which decides the
+            // route's confidence. Older servers ignore unknown params.
+            if let altitudeMeters {
+                items.append(URLQueryItem(name: "alt", value: String(altitudeMeters)))
+            }
+            if let verticalRateMps {
+                items.append(URLQueryItem(name: "vrate", value: String(verticalRateMps)))
+            }
             comps.queryItems = items
             url = comps.url ?? url
         }

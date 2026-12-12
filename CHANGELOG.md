@@ -5,6 +5,23 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Route quiz: only ask when the plane agrees with the filing ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+
+- A tester reported the "where's it coming from / headed?" quiz sometimes has faulty data; Noah has seen it too. The only free route data (adsb.lol's standing data) is keyed by callsign with no flight date, so it returns whatever that callsign was last filed for. The July gates only asked whether the plane was near the filing's corridor, and the app quizzed on any route it had.
+- PostHog, 4 weeks to 2026-12-12: about 2,400 rounds shown a month. Players are right about 75% of the time by the app's own verdict, but the server paid the bonus on only 59 to 65% of uploaded guesses, so roughly one answered round in six showed a bonus that was never paid.
+- Backend: every route now carries `confidence` ("high" or "low") from `assessRoute` in `adsblolRoutes.ts`, which compares the filing with the plane itself. Enroute, the ground track must point within 60° of the filed destination (catches a callsign filed A → B flying B → A). Within 60 km of an endpoint, climb or descent is checked: climbing next to the filed destination or descending next to the filed origin is low. Past 20 km from the origin the track must have turned toward the destination (catches a stale filing that only shares the departure hub). Cruising altitude over an endpoint, more than 100 km beyond an endpoint, missing airport coordinates, or nothing to check a direction with are all low.
+- The gates that withhold a route are unchanged, so cards and older app versions see the same routes as before. `confidence`, `filing`, `check` and the check's margins are additive fields on `route` in `/v1/aircraft` and `/v1/routes`.
+- The feed normalizer now passes the vertical rate through (`verticalRateMps`, additive), and `/v1/routes` accepts `alt` and `vrate`.
+- The upload re-check resolves with the catch's recorded plane position (and track and vertical rate when the app sends them). It used to resolve the bare callsign, so every guess on a multi-leg filing scored wrong on the server. A guess is accepted against either endpoint of any leg the position allows.
+- A catch-time route lookup that lands while the poll's own lookup for the same callsign is in flight now waits for it. It used to answer "no route", which skipped the quiz in the window where the route arrives one poll late.
+- Server log: one "route guess verdict" line per route guess, and a warning "route guess verdict mismatch" when the app's verdict (new optional `guess.localCorrect`, never scored) differs. The July game-layer plan promised this log; it had not been built.
+- App: the quiz runs only when the route's confidence is not "low". A missing field (older server) behaves as before. The route still shows on the card.
+- App: wrong options never come from the same metro (within 80 km, or the same city name) as the correct answer or the route's other endpoint. The distance weighting used to favour LGA as a wrong answer against JFK.
+- Telemetry: `guess_round_shown` and `guess_round_answered` carry `route_source` (feed or catch_time_resolve), `route_filing`, `route_confidence`, `route_check`, the check's margins, `asked_endpoint`, `asked_icao`, `callsign` and both endpoints. New `guess_round_suppressed` counts rounds the confidence gate declined (fired before the cadence roll, so about two in three would have been rounds). `catch_uploaded` gains `guess_local_correct` and `guess_verdict_mismatch`.
+- Not caught, by design of the data: a stale filing whose geometry agrees with the real flight (same hub, similar direction; an arrival into a shared hub; a departure inside 20 km of the runway). A test pins one such case. Only per-flight data fixes these.
+- Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
+- No schema change and no migration. Not deployed: the backend deploy waits for Noah's go, and it goes out before any app build that carries this change.
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.

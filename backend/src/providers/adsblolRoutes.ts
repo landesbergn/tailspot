@@ -57,6 +57,19 @@ import type { AircraftRoute, NormalizedAircraft } from "./types.js";
  * caller's position (+ optional track) as query params and applies the same
  * picks; with no position a multi-leg filing resolves to `null` (never a
  * first→last collapse) and a 2-code route is returned un-gated.
+ *
+ * ## Confidence (2026-12-12)
+ *
+ * The corridor gate above only asks "is the plane anywhere near this
+ * filing?". That lets through a callsign filed A → B that is flying B → A, a
+ * stale filing that happens to share the hub the plane is leaving, and a
+ * filing whose airports have no coordinates. Those wrong routes became wrong
+ * "correct answers" in the app's route quiz. Every returned route now carries
+ * `confidence` ("high" | "low") from `assessRoute`, which adds a direction
+ * check (ground track against the bearing to the filed destination), a
+ * climb/descent check near the endpoints, and a tighter allowance beyond an
+ * endpoint. The gates that WITHHOLD a route are unchanged, so what older apps
+ * see is unchanged; "low" only tells a new app not to quiz on it.
  */
 
 const DEFAULT_BASE_URL = "https://api.adsb.lol";
@@ -87,6 +100,32 @@ const CORRIDOR_BASE_TOLERANCE_KM = 250;
 /** ...widened to this fraction of the leg length for long legs, where real
  *  routings (jet streams, weather) bow far off the great circle. */
 const CORRIDOR_TOLERANCE_FRACTION = 0.15;
+
+/** Confidence (`assessRoute`): beyond an endpoint, a confident route allows
+ *  this much overshoot (an approach or departure pattern), not the 250 km the
+ *  withholding gate allows. */
+const CONFIDENT_OVERSHOOT_KM = 100;
+/** Within this distance of an endpoint the plane is "in the terminal area":
+ *  track follows runways and vectors there, so climb/descent is the better
+ *  evidence of which way the flight is going. */
+const TERMINAL_RADIUS_KM = 60;
+/** Inside this distance of the origin the track is still the runway heading
+ *  and says nothing about the destination. */
+const RUNWAY_HEADING_RADIUS_KM = 20;
+/** Enroute, the track must point within this many degrees of the destination. */
+const ENROUTE_MAX_TRACK_ERR_DEG = 60;
+/** Leaving the terminal area of the origin (past the runway-heading radius). */
+const DEPARTURE_MAX_TRACK_ERR_DEG = 90;
+/** Level near the destination: base legs and wide turns pass, downwind and
+ *  outbound do not. */
+const ARRIVAL_MAX_TRACK_ERR_DEG = 100;
+/** A plane this high inside the terminal radius is passing over, not landing
+ *  or just departed (≈ FL250; a 3° descent from 60 km out starts near 3 km). */
+const TERMINAL_OVERFLY_METERS = 7500;
+/** A vertical rate that clearly contradicts the filed phase (≈ 500 ft/min). */
+const CONTRADICTING_RATE_MPS = 2.5;
+/** A vertical rate that confirms the filed phase (≈ 300 ft/min). */
+const CONFIRMING_RATE_MPS = 1.5;
 
 /** One airport in a routeset row's `_airports` array — only the fields we use.
  *  `location` is the city/municipality ("San Francisco"); `name` the full
@@ -157,11 +196,18 @@ interface RoutePlane {
   lng: number;
 }
 
-/** The subset of a plane the leg-pick reads: position + reported ground track. */
-interface TrackedPlane {
+/** The subset of a plane the route checks read: position + reported ground
+ *  track, plus altitude and vertical rate when the caller has them (the
+ *  confidence check uses those near an endpoint; all three are optional so a
+ *  position-only caller still gets the corridor and leg picks). */
+export interface TrackedPlane {
   latitude: number;
   longitude: number;
   trackDeg: number | null;
+  altitudeMeters?: number | null;
+  /** Climb (+) / descent (-), m/s. */
+  verticalRateMps?: number | null;
+  onGround?: boolean;
 }
 
 /**
@@ -189,6 +235,15 @@ export interface RouteResolver {
    *  one, exactly like `enrich`; without a position a multi-leg filing
    *  resolves to null — the leg can't be disambiguated (see `pickLeg`). */
   resolve(callsign: string, plane?: TrackedPlane): Promise<AircraftRoute | null>;
+  /**
+   * Every route on the callsign's filing the plane could be flying, for
+   * VERIFYING a route guess (POST /v1/catches) rather than displaying one.
+   * Wider than `resolve` on purpose: where `resolve` answers null because it
+   * cannot choose between two legs, a guess naming an endpoint of either is
+   * still a guess the app could honestly have shown as correct. Optional so
+   * simple fakes need only `resolve`.
+   */
+  candidates?(callsign: string, plane?: TrackedPlane): Promise<AircraftRoute[]>;
 }
 
 export interface AdsbLolRouteServiceOptions {
@@ -222,9 +277,11 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
   private readonly maxCacheEntries: number;
   private readonly onError: (err: unknown) => void;
   private readonly cache = new Map<string, CacheEntry>();
-  /** Callsigns with a routeset POST in flight — deduped so overlapping polls
-   *  never issue duplicate lookups for the same flight. */
-  private readonly inFlight = new Set<string>();
+  /** Callsigns with a lookup in flight, each with a promise that settles when
+   *  that callsign's lookup is done (cached, or failed and left uncached).
+   *  Deduped so overlapping polls never issue duplicate lookups for the same
+   *  flight; `resolve` awaits the promise instead of answering "no route". */
+  private readonly inFlight = new Map<string, { done: Promise<void>; settle: () => void }>();
 
   constructor(opts: AdsbLolRouteServiceOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -280,11 +337,17 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
     }
     const batch = [...unique.values()];
     if (batch.length === 0) return;
-    for (const p of batch) this.inFlight.add(p.callsign);
+    for (const p of batch) {
+      let settle: () => void = () => {};
+      const done = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+      this.inFlight.set(p.callsign, { done, settle });
+    }
     try {
       await this.fetchBatch(batch);
     } finally {
-      for (const p of batch) this.inFlight.delete(p.callsign);
+      for (const p of batch) this.settleInFlight(p.callsign);
     }
   }
 
@@ -307,6 +370,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
           row = await this.getRoute(p.callsign);
         } catch (err) {
           this.onError(err); // leave uncached → retried on the next poll
+          this.settleInFlight(p.callsign);
           continue;
         }
         const parsed = parseRouteCandidates(row?.airport_codes, row?._airports);
@@ -316,6 +380,9 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
           // route (fixed or round trip) is static for the flight's life.
           expiresAt: parsed.kind === "none" ? negExpiry : posExpiry,
         });
+        // Settle per callsign, not per batch: a waiter in `resolve` should
+        // not sit behind the other lookups in the same poll's batch.
+        this.settleInFlight(p.callsign);
       }
     };
     const pool = Array.from({ length: Math.min(ROUTE_CONCURRENCY, batch.length) }, () => worker());
@@ -370,19 +437,42 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
    * `GET /v1/routes/:callsign` backfill endpoint). Shares the enricher's
    * cache, so a hot flight is a map read and a cold one costs a single
    * upstream GET. If the callsign is already in-flight from a concurrent
-   * `enrich`, `prefetch` skips it and this returns null rather than waiting —
-   * the client's next backfill pass picks up the by-then-cached answer.
+   * `enrich`, this waits for THAT lookup rather than answering null: the
+   * app's catch-time resolve lands in exactly that window (the plane just
+   * appeared, the poll kicked the lookup, the catch asks a moment later), and
+   * a null there cost the catch its route. The caller bounds its own wait.
    *
    * With a `plane` (the endpoint's optional lat/lng/track params) the same
    * corridor + track picks as `enrich` apply; without one, a multi-leg filing
    * resolves to null (never a first→last collapse).
    */
   async resolve(callsign: string, plane?: TrackedPlane): Promise<AircraftRoute | null> {
+    const parsed = await this.parsedFor(callsign);
+    return parsed !== undefined ? resolveDirection(parsed, plane) : null;
+  }
+
+  /** See `RouteResolver.candidates`. */
+  async candidates(callsign: string, plane?: TrackedPlane): Promise<AircraftRoute[]> {
+    const parsed = await this.parsedFor(callsign);
+    return parsed !== undefined ? plausibleRoutes(parsed, plane) : [];
+  }
+
+  /** The callsign's parsed filing: cache first, else join a lookup already in
+   *  flight, else start one. `undefined` only when the lookup failed. */
+  private async parsedFor(callsign: string): Promise<ParsedRoute | undefined> {
     const hit = this.lookupCache(callsign);
-    if (hit !== undefined) return resolveDirection(hit, plane);
-    await this.prefetch([{ callsign, lat: 0, lng: 0 }]);
-    const after = this.lookupCache(callsign);
-    return after !== undefined ? resolveDirection(after, plane) : null;
+    if (hit !== undefined) return hit;
+    const pending = this.inFlight.get(callsign);
+    if (pending) await pending.done;
+    else await this.prefetch([{ callsign, lat: 0, lng: 0 }]);
+    return this.lookupCache(callsign);
+  }
+
+  private settleInFlight(callsign: string): void {
+    const pending = this.inFlight.get(callsign);
+    if (!pending) return;
+    this.inFlight.delete(callsign);
+    pending.settle();
   }
 
   /** Insert into the cache, keeping it bounded. Expired entries were only ever
@@ -433,11 +523,14 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
  *               both the position and the endpoint coordinates are known (a
  *               plane far off the filed corridor is not flying that filing —
  *               the route DB is keyed by callsign and can be stale). With no
- *               plane (the position-less backfill resolver) the route is
- *               returned un-gated.
+ *               plane (the position-less backfill resolver) or no coordinates
+ *               the route is returned un-gated, marked low confidence.
  *   - `none`  → null.
  *   - `legs`  → the leg the plane is flying (`pickLeg`), or null when there is
  *               no plane at all or the geometry is ambiguous.
+ *
+ * Whatever is returned is a fresh object carrying the confidence verdict for
+ * THIS plane (`assessRoute`); the cached candidate is never mutated.
  */
 function resolveDirection(
   parsed: ParsedRoute,
@@ -449,12 +542,142 @@ function resolveDirection(
         const p = { lat: plane.latitude, lon: plane.longitude };
         if (!isOnCorridor(p, parsed.from, parsed.to)) return null;
       }
-      return parsed.route;
+      return assessRoute(parsed.route, parsed.from, parsed.to, plane, "fixed");
     case "none":
       return null;
-    case "legs":
-      return plane ? pickLeg(parsed.legs, plane) : null;
+    case "legs": {
+      const leg = plane ? pickLeg(parsed.legs, plane) : null;
+      return leg && assessRoute(leg.route, leg.from, leg.to, plane, "leg");
+    }
   }
+}
+
+/**
+ * The routes a guess may be verified against (see `RouteResolver.candidates`).
+ * A fixed filing: the route, unless the plane is off its corridor. A multi-leg
+ * filing: the picked leg when the pick is decisive; otherwise every leg the
+ * plane's position allows (all of them when there is no position).
+ */
+function plausibleRoutes(parsed: ParsedRoute, plane: TrackedPlane | undefined): AircraftRoute[] {
+  switch (parsed.kind) {
+    case "none":
+      return [];
+    case "fixed": {
+      const route = resolveDirection(parsed, plane);
+      return route ? [route] : [];
+    }
+    case "legs": {
+      if (!plane) return parsed.legs.map((leg) => leg.route);
+      const picked = pickLeg(parsed.legs, plane);
+      if (picked) return [picked.route];
+      const p = { lat: plane.latitude, lon: plane.longitude };
+      return parsed.legs.filter((leg) => isOnCorridor(p, leg.from, leg.to)).map((l) => l.route);
+    }
+  }
+}
+
+/**
+ * Stamp a route with how well THIS plane agrees with it. Exported for tests.
+ *
+ * The route DB has no flight date, so the only evidence that a filing is
+ * today's flight is the plane itself. Three zones, by distance to the nearer
+ * endpoint:
+ *
+ *   - ENROUTE (more than `TERMINAL_RADIUS_KM` from both ends): the ground
+ *     track must point at the filed destination. This is the check a fixed
+ *     filing never had: a plane flying B → A under a callsign filed A → B
+ *     sits squarely on the corridor.
+ *   - Near the filed DESTINATION: the plane should be arriving. Climbing
+ *     there means it just left the airport the filing says it is headed to.
+ *     Descending confirms; level flight falls back to the track.
+ *   - Near the filed ORIGIN: the mirror image. Descending there means it is
+ *     landing at the airport the filing says it left. Past the runway-heading
+ *     radius the track must have turned at least broadly toward the
+ *     destination, which is what catches a stale filing that merely shares
+ *     the hub the plane is departing.
+ *
+ * Cruising altitude inside either terminal radius is a plane passing over,
+ * whatever the filing says. Missing coordinates, a missing position, or not
+ * enough signal to check a direction are all "low": unverified is not
+ * confident.
+ *
+ * What this cannot see: a stale filing whose geometry agrees with the real
+ * flight (same hub, similar direction). Only per-flight data fixes that.
+ */
+export function assessRoute(
+  route: AircraftRoute,
+  from: LatLon | undefined,
+  to: LatLon | undefined,
+  plane: TrackedPlane | undefined,
+  filing: "fixed" | "leg",
+): AircraftRoute {
+  const base: AircraftRoute = { ...route, filing };
+  if (!from || !to) return { ...base, confidence: "low", check: "no_coords" };
+  if (!plane) return { ...base, confidence: "low", check: "no_position" };
+
+  const p = { lat: plane.latitude, lon: plane.longitude };
+  const corridor = corridorMetrics(p, from, to);
+  const originKm = haversineKm(p, from);
+  const destKm = haversineKm(p, to);
+  const track = plane.trackDeg ?? null;
+  const trackErr =
+    track === null ? null : angularDelta(track, initialBearing(p.lat, p.lon, to.lat, to.lon));
+  const margins: AircraftRoute = {
+    corridorKm: Math.round(corridor.distanceKm),
+    endKm: Math.round(Math.min(originKm, destKm)),
+    ...(trackErr === null ? {} : { trackErrDeg: Math.round(trackErr) }),
+  };
+  const verdict = (confidence: "high" | "low", check: string): AircraftRoute => ({
+    ...base,
+    confidence,
+    check,
+    ...margins,
+  });
+
+  if (!corridor.onSegment && corridor.distanceKm > CONFIDENT_OVERSHOOT_KM) {
+    return verdict("low", "beyond_endpoint");
+  }
+
+  // Enroute: direction is the whole question, and the track answers it.
+  if (Math.min(originKm, destKm) > TERMINAL_RADIUS_KM) {
+    if (trackErr === null) return verdict("low", "no_track");
+    return trackErr <= ENROUTE_MAX_TRACK_ERR_DEG
+      ? verdict("high", "enroute")
+      : verdict("low", "track");
+  }
+
+  // Terminal area. A vertical rate on the ground is noise.
+  const rate = plane.onGround ? null : (plane.verticalRateMps ?? null);
+  const altitude = plane.onGround ? null : (plane.altitudeMeters ?? null);
+  const nearDestination = destKm <= originKm;
+  if (altitude !== null && altitude >= TERMINAL_OVERFLY_METERS) {
+    return verdict("low", nearDestination ? "overflying_destination" : "overflying_origin");
+  }
+
+  if (nearDestination) {
+    if (rate !== null && rate >= CONTRADICTING_RATE_MPS) {
+      return verdict("low", "climbing_at_destination");
+    }
+    if (rate !== null && rate <= -CONFIRMING_RATE_MPS) return verdict("high", "arrival");
+    if (trackErr === null) return verdict("low", "no_track");
+    return trackErr <= ARRIVAL_MAX_TRACK_ERR_DEG
+      ? verdict("high", "arrival")
+      : verdict("low", "heading_away_from_destination");
+  }
+
+  if (rate !== null && rate <= -CONTRADICTING_RATE_MPS) {
+    return verdict("low", "descending_at_origin");
+  }
+  if (
+    trackErr !== null &&
+    originKm > RUNWAY_HEADING_RADIUS_KM &&
+    trackErr > DEPARTURE_MAX_TRACK_ERR_DEG
+  ) {
+    return verdict("low", "departure_track");
+  }
+  // Nothing to check a direction with at all: unverified, not confident.
+  if (trackErr === null && rate === null) return verdict("low", "no_track");
+  return verdict("high", "departure");
 }
 
 /**
@@ -478,13 +701,13 @@ function resolveDirection(
  * surviving leg (vectoring near a turnaround), return null — the codebase's
  * rule is to never fabricate a journey no one observed.
  */
-function pickLeg(legs: RouteLeg[], plane: TrackedPlane): AircraftRoute | null {
+function pickLeg(legs: RouteLeg[], plane: TrackedPlane): RouteLeg | null {
   const p = { lat: plane.latitude, lon: plane.longitude };
   const track = plane.trackDeg;
   const plausible = legs.filter((leg) => isOnCorridor(p, leg.from, leg.to));
   if (plausible.length === 0) return null;
   if (track == null) {
-    return plausible.length === 1 ? plausible[0].route : null;
+    return plausible.length === 1 ? plausible[0] : null;
   }
   const scored = plausible
     .map((leg) => ({
@@ -495,7 +718,7 @@ function pickLeg(legs: RouteLeg[], plane: TrackedPlane): AircraftRoute | null {
   const best = scored[0];
   if (best.err > MAX_TRACK_ERR_DEG) return null;
   if (scored.length > 1 && scored[1].err - best.err < MIN_TRACK_MARGIN_DEG) return null;
-  return best.leg.route;
+  return best.leg;
 }
 
 /** Whether point `p` lies within the corridor tolerance of the great-circle

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AdsbLolRouteService,
+  type TrackedPlane,
+  assessRoute,
   parseRoute,
   parseRouteCandidates,
 } from "../src/providers/adsblolRoutes.js";
@@ -181,7 +183,7 @@ describe("AdsbLolRouteService", () => {
       fetchFn,
     });
 
-    expect(await svc.resolve("UAL875")).toEqual({ originIcao: "KSFO", destIcao: "EGLL" });
+    expect(await svc.resolve("UAL875")).toMatchObject({ originIcao: "KSFO", destIcao: "EGLL" });
     expect(calls).toEqual([
       "https://sd.example.test/routes/UA/UAL875.json",
       "https://example.test/api/0/route/UAL875",
@@ -212,7 +214,7 @@ describe("AdsbLolRouteService", () => {
     const ac = [plane("a92d6d", "UAL875")];
     svc.enrich(ac);
 
-    expect(ac[0].route).toEqual({ originIcao: "KSFO", destIcao: "EGLL" });
+    expect(ac[0].route).toMatchObject({ originIcao: "KSFO", destIcao: "EGLL" });
   });
 
   it("attaches human-readable city names when the routeset row carries _airports", async () => {
@@ -234,7 +236,7 @@ describe("AdsbLolRouteService", () => {
     const ac = [plane("a92d6d", "UAL875")];
     svc.enrich(ac);
 
-    expect(ac[0].route).toEqual({
+    expect(ac[0].route).toMatchObject({
       originIcao: "KSFO",
       destIcao: "EGLL",
       originName: "San Francisco",
@@ -647,5 +649,348 @@ describe("AdsbLolRouteService cache bound", () => {
     now += 5_000;
     await svc.prefetch([{ callsign: "EEE5", lat: 0, lng: 0 }]);
     expect(svc.cacheSize).toBe(1);
+  });
+});
+
+// The corridor gate only asks "is the plane anywhere near this filing?". These
+// are the wrong routes it let through, each of which became a wrong "correct
+// answer" in the app's route quiz (tester report, 2026-12). The route is still
+// RETURNED in every case here (older apps see what they always saw); what
+// changes is `confidence`, which the app's quiz reads.
+describe("route confidence (assessRoute)", () => {
+  const SFO = { lat: 37.618999, lon: -122.375 };
+  const LAX = { lat: 33.942501, lon: -118.407997 };
+  const DAL = { lat: 32.847099, lon: -96.851799 };
+  const HOU = { lat: 29.645399, lon: -95.2789 };
+
+  const SFO_LAX = { originIcao: "KSFO", destIcao: "KLAX" };
+  const LAX_SFO = { originIcao: "KLAX", destIcao: "KSFO" };
+  const DAL_HOU = { originIcao: "KDAL", destIcao: "KHOU" };
+
+  function at(
+    latitude: number,
+    longitude: number,
+    trackDeg: number | null,
+    extra: Partial<TrackedPlane> = {},
+  ): TrackedPlane {
+    return { latitude, longitude, trackDeg, ...extra };
+  }
+
+  // Over the Central Valley, roughly halfway between SFO and LAX.
+  const MID_VALLEY = [35.8, -120.4] as const;
+  // 15 km southeast of SFO, over the bay.
+  const BY_SFO = [37.5, -122.3] as const;
+
+  it("a plane flying the filed direction enroute is confident", () => {
+    const r = assessRoute(
+      SFO_LAX,
+      SFO,
+      LAX,
+      at(...MID_VALLEY, 140, { altitudeMeters: 10_000 }),
+      "fixed",
+    );
+    expect(r).toMatchObject({ ...SFO_LAX, confidence: "high", check: "enroute", filing: "fixed" });
+    expect(r.trackErrDeg).toBeLessThan(10);
+  });
+
+  it("REVERSED fixed filing: flying B → A under a callsign filed A → B is low", () => {
+    // Same spot, same corridor, opposite direction: northwest toward SFO on a
+    // callsign filed SFO → LAX. Before this check the quiz asked "where's it
+    // headed?" with LAX as the answer, for a plane that had just left LAX.
+    const r = assessRoute(
+      SFO_LAX,
+      SFO,
+      LAX,
+      at(...MID_VALLEY, 320, { altitudeMeters: 10_000 }),
+      "fixed",
+    );
+    expect(r).toMatchObject({ ...SFO_LAX, confidence: "low", check: "track" });
+    expect(r.trackErrDeg).toBeGreaterThan(150);
+  });
+
+  it("enroute with no reported track cannot be checked, so it is low", () => {
+    expect(assessRoute(SFO_LAX, SFO, LAX, at(...MID_VALLEY, null), "fixed")).toMatchObject({
+      confidence: "low",
+      check: "no_track",
+    });
+  });
+
+  it("STALE filing sharing a hub: leaving Dallas northwest on a DAL → HOU filing is low", () => {
+    // Southwest reuses flight numbers. The plane is 40 km northwest of Love
+    // Field, climbing toward Denver; the filing on the callsign says Houston
+    // (south-southeast). Position alone passes: it is right next to an
+    // airport on the filing.
+    const leavingForDenver = at(33.1, -97.15, 310, { altitudeMeters: 3200, verticalRateMps: 11 });
+    expect(assessRoute(DAL_HOU, DAL, HOU, leavingForDenver, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "departure_track",
+    });
+    // Further out on the same heading it is beyond the endpoint by more than
+    // an approach or departure pattern explains.
+    const wellNorthwest = at(33.9, -98.0, 310, { altitudeMeters: 9000, verticalRateMps: 6 });
+    expect(assessRoute(DAL_HOU, DAL, HOU, wellNorthwest, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "beyond_endpoint",
+    });
+  });
+
+  it("the same filing on a plane really leaving Dallas for Houston is confident", () => {
+    const leavingForHouston = at(32.52, -96.7, 150, { altitudeMeters: 3000, verticalRateMps: 10 });
+    expect(assessRoute(DAL_HOU, DAL, HOU, leavingForHouston, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "departure",
+    });
+  });
+
+  it("just off the runway the track is the runway heading, so only the climb is checked", () => {
+    // 8 km out, still heading the 'wrong' way before the turn. Not a
+    // contradiction: every departure looks like this for the first minute.
+    const rotating = at(32.9, -96.9, 310, { altitudeMeters: 600, verticalRateMps: 12 });
+    expect(assessRoute(DAL_HOU, DAL, HOU, rotating, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "departure",
+    });
+  });
+
+  it("DEPARTURE next to the filed destination: low and climbing means it just left", () => {
+    // Filed LAX → SFO, but the plane is 15 km from SFO climbing through
+    // 900 m. It took off from the airport the filing says it is headed to.
+    const climbingOut = at(...BY_SFO, 120, { altitudeMeters: 900, verticalRateMps: 12 });
+    expect(assessRoute(LAX_SFO, LAX, SFO, climbingOut, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "climbing_at_destination",
+    });
+  });
+
+  it("ARRIVAL next to the filed destination: descending is confident whatever the track", () => {
+    // On the downwind, pointing away from the field, but descending.
+    const downwind = at(...BY_SFO, 120, { altitudeMeters: 1200, verticalRateMps: -4 });
+    expect(assessRoute(LAX_SFO, LAX, SFO, downwind, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "arrival",
+    });
+  });
+
+  it("level near the filed destination falls back to the track", () => {
+    const inbound = at(...BY_SFO, 300, { altitudeMeters: 1200, verticalRateMps: 0 });
+    expect(assessRoute(LAX_SFO, LAX, SFO, inbound, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "arrival",
+    });
+    const outbound = at(...BY_SFO, 120, { altitudeMeters: 1200 });
+    expect(assessRoute(LAX_SFO, LAX, SFO, outbound, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "heading_away_from_destination",
+    });
+  });
+
+  it("ARRIVAL next to the filed origin: low and descending means it is landing there", () => {
+    const landing = at(...BY_SFO, 300, { altitudeMeters: 900, verticalRateMps: -4 });
+    expect(assessRoute(SFO_LAX, SFO, LAX, landing, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "descending_at_origin",
+    });
+  });
+
+  it("cruising altitude over an endpoint is a plane passing over, not using it", () => {
+    const overDallas = at(33.0, -96.9, 150, { altitudeMeters: 11_000, verticalRateMps: 0 });
+    expect(assessRoute(DAL_HOU, DAL, HOU, overDallas, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "overflying_origin",
+    });
+  });
+
+  it("a vertical rate reported on the ground is ignored", () => {
+    const taxiing = at(32.85, -96.85, 130, { verticalRateMps: -6, onGround: true });
+    expect(assessRoute(DAL_HOU, DAL, HOU, taxiing, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "departure",
+    });
+  });
+
+  it("MISSING coordinates or no position: returned, but never confident", () => {
+    expect(assessRoute(SFO_LAX, undefined, LAX, at(...MID_VALLEY, 140), "fixed")).toMatchObject({
+      ...SFO_LAX,
+      confidence: "low",
+      check: "no_coords",
+    });
+    expect(assessRoute(SFO_LAX, SFO, LAX, undefined, "fixed")).toMatchObject({
+      confidence: "low",
+      check: "no_position",
+    });
+  });
+
+  it("KNOWN LIMIT: a stale filing into a shared hub looks like any other arrival", () => {
+    // Filed LAX → SFO, really flying Seattle → SFO: descending next to SFO.
+    // Nothing in the geometry says the far end is wrong. Only per-flight data
+    // (a paid API) can catch this one; pinned here so nobody assumes it is
+    // covered.
+    const fromSeattle = at(37.75, -122.45, 150, { altitudeMeters: 1500, verticalRateMps: -5 });
+    expect(assessRoute(LAX_SFO, LAX, SFO, fromSeattle, "fixed")).toMatchObject({
+      confidence: "high",
+      check: "arrival",
+    });
+  });
+});
+
+describe("route confidence on the wire (enrich / resolve)", () => {
+  const SFO_LAX_ROW = {
+    callsign: "SWA1234",
+    airport_codes: "KSFO-KLAX",
+    _airports: [
+      { icao: "KSFO", iata: "SFO", location: "San Francisco", lat: 37.618999, lon: -122.375 },
+      { icao: "KLAX", iata: "LAX", location: "Los Angeles", lat: 33.942501, lon: -118.407997 },
+    ],
+  };
+  const NO_COORDS_ROW = {
+    callsign: "SWA1234",
+    airport_codes: "KSFO-KLAX",
+    _airports: [
+      { icao: "KSFO", iata: "SFO", location: "San Francisco" },
+      { icao: "KLAX", iata: "LAX", location: "Los Angeles" },
+    ],
+  };
+  const UAL1375_ROW = {
+    callsign: "UAL1375",
+    airport_codes: "KONT-KSFO-KORD",
+    _airports: [
+      { icao: "KONT", iata: "ONT", location: "Ontario", lat: 34.056, lon: -117.600998 },
+      { icao: "KSFO", iata: "SFO", location: "San Francisco", lat: 37.618999, lon: -122.375 },
+      { icao: "KORD", iata: "ORD", location: "Chicago", lat: 41.9786, lon: -87.9048 },
+    ],
+  };
+
+  async function warm(row: typeof SFO_LAX_ROW | typeof NO_COORDS_ROW | typeof UAL1375_ROW) {
+    const fetchFn = vi.fn(async () => routeset([row])) as unknown as typeof fetch;
+    const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
+    await svc.prefetch([{ callsign: row.callsign, lat: 0, lng: 0 }]);
+    return svc;
+  }
+
+  it("enrich stamps each plane with its own verdict from the feed's track and vertical rate", async () => {
+    const svc = await warm(SFO_LAX_ROW);
+    const southbound = planeAt("SWA1234", 35.8, -120.4, 140);
+    const northbound = planeAt("SWA1234", 35.8, -120.4, 320);
+    svc.enrich([southbound, northbound]);
+    expect(southbound.route).toMatchObject({
+      destIcao: "KLAX",
+      confidence: "high",
+      filing: "fixed",
+    });
+    // The reversed plane still gets the route (older apps show it as before)…
+    expect(northbound.route).toMatchObject({ destIcao: "KLAX", confidence: "low", check: "track" });
+    // …and the two planes do not share one mutable object.
+    expect(southbound.route).not.toBe(northbound.route);
+  });
+
+  it("enrich reads the feed's vertical rate near an endpoint", async () => {
+    const svc = await warm(SFO_LAX_ROW);
+    const landingAtOrigin = {
+      ...planeAt("SWA1234", 37.5, -122.3, 300),
+      altitudeMeters: 900,
+      verticalRateMps: -4,
+    };
+    svc.enrich([landingAtOrigin]);
+    expect(landingAtOrigin.route).toMatchObject({
+      confidence: "low",
+      check: "descending_at_origin",
+    });
+  });
+
+  it("a fixed filing with no airport coordinates is returned ungated but marked low", async () => {
+    const svc = await warm(NO_COORDS_ROW);
+    // Over Seattle: with coordinates the corridor gate would withhold this.
+    const ac = [planeAt("SWA1234", 47.6, -122.3, 300)];
+    svc.enrich(ac);
+    expect(ac[0].route).toMatchObject({
+      originIcao: "KSFO",
+      confidence: "low",
+      check: "no_coords",
+    });
+  });
+
+  it("a picked leg is assessed like any other route and labelled as a leg", async () => {
+    const svc = await warm(UAL1375_ROW);
+    expect(
+      await svc.resolve("UAL1375", {
+        latitude: 37.5,
+        longitude: -121.96,
+        trackDeg: 300,
+        altitudeMeters: 1500,
+        verticalRateMps: -5,
+      }),
+    ).toMatchObject({ originIcao: "KONT", destIcao: "KSFO", filing: "leg", confidence: "high" });
+  });
+
+  it("resolve() without a position returns a fixed filing as low (nothing was checked)", async () => {
+    const svc = await warm(SFO_LAX_ROW);
+    expect(await svc.resolve("SWA1234")).toMatchObject({
+      originIcao: "KSFO",
+      confidence: "low",
+      check: "no_position",
+    });
+  });
+
+  it("resolve() joins a lookup already in flight instead of answering null", async () => {
+    // The catch-time window: the poll's enrich has just kicked the lookup for
+    // a plane that appeared a moment ago, and the catch asks for the same
+    // callsign before it lands. This used to answer null and cost the catch
+    // its route.
+    let release: (r: Response) => void = () => {};
+    const fetchFn = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    ) as unknown as typeof fetch;
+    const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
+    svc.enrich([planeAt("SWA1234", 35.8, -120.4, 140)]);
+    const pending = svc.resolve("SWA1234", { latitude: 35.8, longitude: -120.4, trackDeg: 140 });
+    release(routeset([SFO_LAX_ROW]));
+    expect(await pending).toMatchObject({
+      originIcao: "KSFO",
+      destIcao: "KLAX",
+      confidence: "high",
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed in-flight lookup releases its waiters with null (no hang)", async () => {
+    let fail: (e: Error) => void = () => {};
+    const fetchFn = vi.fn(
+      () =>
+        new Promise<Response>((_, reject) => {
+          fail = reject;
+        }),
+    ) as unknown as typeof fetch;
+    const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
+    svc.enrich([planeAt("SWA1234", 35.8, -120.4, 140)]);
+    const pending = svc.resolve("SWA1234");
+    // Standing-data host fails, then the API fallback fails.
+    fail(new Error("boom"));
+    await Promise.resolve();
+    await Promise.resolve();
+    fail(new Error("boom"));
+    expect(await pending).toBeNull();
+  });
+
+  it("candidates() offers every leg the position allows when the pick is ambiguous", async () => {
+    const svc = await warm(UAL1375_ROW);
+    // Next to SFO with no track: resolve() will not choose between arriving
+    // from ONT and leaving for ORD…
+    const nearSfo = { latitude: 37.5, longitude: -121.96, trackDeg: null };
+    expect(await svc.resolve("UAL1375", nearSfo)).toBeNull();
+    // …but a guess naming either leg's endpoint can still be verified.
+    const legs = (await svc.candidates("UAL1375", nearSfo)).map(
+      (r) => `${r.originIcao}→${r.destIcao}`,
+    );
+    expect(legs).toEqual(["KONT→KSFO", "KSFO→KORD"]);
+    // A decisive pick narrows it to the one leg.
+    const arriving = await svc.candidates("UAL1375", { ...nearSfo, trackDeg: 300 });
+    expect(arriving.map((r) => r.destIcao)).toEqual(["KSFO"]);
+    // Off every corridor: nothing to verify against.
+    expect(
+      await svc.candidates("UAL1375", { latitude: 47.6, longitude: -122.3, trackDeg: 300 }),
+    ).toEqual([]);
   });
 });

@@ -118,6 +118,8 @@ enum CatchBackfill {
         lat: Double? = nil,
         lng: Double? = nil,
         track: Double? = nil,
+        altitudeMeters: Double? = nil,
+        verticalRateMps: Double? = nil,
         timeout: Duration = .milliseconds(1500)
     ) async -> BackendAircraft.Route? {
         guard let cs = Callsign.clean(callsign) else { return nil }
@@ -129,7 +131,10 @@ enum CatchBackfill {
             // server can pick the current leg of a multi-leg filing and reject
             // a stale one — see `TailspotBackendClient.route(forCallsign:)`.
             group.addTask {
-                (try? await client.route(forCallsign: cs, lat: lat, lng: lng, track: track)) ?? nil
+                (try? await client.route(
+                    forCallsign: cs, lat: lat, lng: lng, track: track,
+                    altitudeMeters: altitudeMeters, verticalRateMps: verticalRateMps
+                )) ?? nil
             }
             group.addTask { try? await Task.sleep(for: timeout); return nil }
             // First to finish wins — a fast route (hit OR a definite miss)
