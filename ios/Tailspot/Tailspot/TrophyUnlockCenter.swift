@@ -227,6 +227,10 @@ final class TrophyUnlockCenter: ObservableObject {
 
     var head: TrophyUnlockEvent? { pendingEvents.first }
     var hasPending: Bool { pendingRecap != nil || !pendingEvents.isEmpty || pendingNearMiss != nil }
+    /// A real celebration (unlock cards or the recap) is queued. Excludes
+    /// the near-miss nudge, which is "so close", not a win — the rating ask
+    /// follows a celebration but not a near miss.
+    var hasPendingCelebration: Bool { pendingRecap != nil || !pendingEvents.isEmpty }
 
     /// Commit-on-shown, like `markShown`: the level never gets a second card.
     func markNearMissShown(_ near: TrophyNearMiss) {

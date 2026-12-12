@@ -34,11 +34,14 @@ Read PLAN and STRATEGY before proposing anything structural or reprioritizing.
 
 ## Build, run, deploy
 
-- `bin/deploy [--no-build] [--no-launch] [--dry-run]` builds with `xcodebuild`,
+- `bin/deploy [--no-build] [--no-launch] [--no-optimize] [--dry-run]` builds with `xcodebuild`,
   installs with `xcrun devicectl` and launches on Noah's iPhone wirelessly.
   Device and scheme config: `tools/deploy/config.sh` (override in gitignored
   `config.local.sh`). Nothing tests a deploy, so run the tests first when
   touching testable code.
+- `bin/deploy` builds the Debug configuration (wrench panel included) with the
+  optimizer on, so the phone runs about as fast as a store build.
+  `--no-optimize` gives the stock unoptimized Debug for a debugger session.
 - The iOS Simulator has no GPS, compass or camera; runtime and field testing
   need the iPhone.
 - `bin/log-start` / `bin/log-tail` stream the device syslog, which does not

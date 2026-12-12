@@ -74,6 +74,42 @@ struct ReviewPromptPolicyTests {
     }
 }
 
+@Suite("ReviewPromptPolicy post-reveal action")
+struct ReviewPostRevealActionTests {
+
+    private func action(
+        claimed: Bool = false, busy: Bool = false,
+        celebration: Bool = false, nearMiss: Bool = false
+    ) -> ReviewPromptPolicy.PostRevealAction {
+        ReviewPromptPolicy.postRevealAction(
+            momentClaimed: claimed, uiBusy: busy,
+            celebrationPending: celebration, nearMissPending: nearMiss)
+    }
+
+    @Test func uncontestedMomentAsks() {
+        #expect(action() == .ask)
+    }
+
+    /// The handoff: a trophy celebration defers the ask, it doesn't drop it.
+    @Test func pendingCelebrationDefersTheAsk() {
+        #expect(action(celebration: true) == .afterCelebration)
+        #expect(action(celebration: true, nearMiss: true) == .afterCelebration)
+    }
+
+    /// A near miss is not a win: the ask still drops.
+    @Test func nearMissAloneDropsTheAsk() {
+        #expect(action(nearMiss: true) == .drop)
+    }
+
+    /// A toast, the streak prompt, a Hangar jump or a sheet beats the
+    /// handoff too: nothing is staged behind them.
+    @Test func claimedOrBusyMomentDropsEvenWithACelebration() {
+        #expect(action(claimed: true, celebration: true) == .drop)
+        #expect(action(busy: true, celebration: true) == .drop)
+        #expect(action(claimed: true) == .drop)
+    }
+}
+
 @Suite("ReviewPrompter")
 @MainActor
 struct ReviewPrompterTests {
