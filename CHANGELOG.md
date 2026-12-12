@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Filter button and sheet on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
+
+- Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
+- A filter button now sits at the end of the search field. It opens a sheet with four groups of chips: Notable, Tier, Maker and Airline. Each chip shows how many catches picking it would leave: the counts follow the typed text and the filters in the other groups, and a value that would leave nothing disappears (Noah's ask after the first device check). One value per group; groups combine with each other and with typed text. The button at the bottom of the sheet counts what is left ("Show 3 catches").
+- Maker and Airline show the six most-caught values; "All N" opens the full list. Airline uses the card's operator label, so "Private" and "Operator unknown" are values.
+- While a filter is on, the button turns cyan with a count and a line of tags sits under the field ("Epic ✕", "Boeing ✕", "3 of 777"). Tapping a tag takes that filter off. With no filter on, the list starts right under the field as before.
+- A value only shows when it would do something: Notable once a notable plane is caught, and a group once the Hangar holds two or more values of it. The button follows the search field, so it appears from six cards up.
+- First built 2026-12-11 as an always-on chip row under the field (Notable plus tiers). On Noah's 777-catch Hangar the row overflowed, jumped when a chip was picked and added clutter, and it had no room for maker or airline, so he moved to the filter button (option G in the Claude Design mocks, chips sheet).
+- Code: `HangarGrouping.SearchFilters` / `SearchOptions` / `searchOptions(for:)`, `HangarFilterSheet.swift` (sheet, chips, `FlowLayout`), the button and tags in `HangarRecentView`. No schema, backend or analytics change.
+- Noah checked it on his phone 2026-12-12 ("Looks good"). Not yet in a TestFlight build.
+- Tests: `HangarSearchTests` (each filter, combinations, what the sheet offers and in what order, a filter the sheet no longer offers is dropped); visual pass in `NotableSnapshotTests` (`renderHangarCatchesList`, `renderFilterSheet`).
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
