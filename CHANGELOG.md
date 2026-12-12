@@ -5,6 +5,19 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
+
+- Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
+- A row in upstream's celebrity category is now a `celebrity` only when its hex is listed in `backend/src/notable/reviewed.ts`. Of the 81 rows: 60 stay as they were, 3 company-registered jets carry the owner's name (Tyler Perry, Phil McGraw, Mukesh Ambani; each checked against registry mirrors and press on 2026-12-11), 16 become business jets under the company's name, the Prince of Monaco's aircraft moves to government, and N830EC is dropped. Three upstream misspellings are fixed.
+- N830EC is dropped because the registration moved: registry mirrors show it on a 1987 Cessna S550 owned by Avfrac NB LLC since 2025-02-24, not the Challenger 350 upstream lists. A US hex follows the N-number, so any US row can go stale this way. The other US rows were audited the next day (below).
+- Only those rows of the committed snapshot changed (5,138 → 5,137 airframes; celebrity 81 → 63, business 905 → 921, government 616 → 617). Running the generator on the 2026-12-11 upstream file reproduces them. A test holds the snapshot to the reviewed lists.
+- Each reviewed celebrity is pinned to upstream's operator as it read at review. If upstream later edits the row (a sale, a reassigned registration), it falls back to a business jet and the snapshot test fails until someone reviews it again. Code review asked for this, so a listed hex cannot carry a new company name as a celebrity.
+- Audit of every US row (2,359) against the FAA registry file dated 2026-12-10, at Noah's ask: 22 more rows star the wrong aircraft and are dropped (13 special, 8 working, 1 business). They are mostly old Erickson Skycrane, NASA and Department of Justice registrations that now sit on drones, a balloon, light helicopters and small planes. The snapshot is 5,115 airframes after both changes. Also found, not acted on: 30 rows where the owner replaced the aircraft and kept the registration (still right), 149 same-type rows whose registered owner changed since 2024 and looks unrelated (unchecked), and 545 rows not on the registry (government and military, or deregistered). The audit cannot see a registration that moved to another aircraft of the same type, an owner behind a trustee, or anything outside the US.
+- `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
+- No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
+- The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
+- Not deployed. The backend deploy waits for Noah's go.
+
 ## 2026-12-11 — Phone test builds are optimized
 
 - Noah asked whether the bracket snap could be faster. PostHog, 30 days to 2026-12-11: real users (13,440 catches on store and TestFlight builds) wait a median 0.77 s from press to reveal, 0.40 s of it in the snap; Noah's `bin/deploy` builds (110 catches) took 2.19 s, 1.91 s of it in the snap. The slowness he felt was the unoptimized Debug build, not the product.
