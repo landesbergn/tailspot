@@ -3816,7 +3816,8 @@ struct ContentView: View {
         )
         // Same derivations as `Catch.resolvedRarity` / `resolvedType`:
         // typecode is authoritative; no typecode → conservative `.common`
-        // plus the string classifier for the type bucket.
+        // plus the string classifier for the type bucket. The one exception
+        // is by airframe (`AircraftNaming.legendaryAirframes`, Air Force One).
         let rarity = AircraftNaming.rarity(forTypecode: typecode, icao24: aircraft.icao24) ?? .common
         let type = AircraftNaming.aircraftType(forTypecode: typecode)
             ?? AircraftClassifier.classify(
@@ -5671,7 +5672,10 @@ func shouldTapReveal(reason: String) -> Bool {
 ///
 ///   1. Typecode → `AircraftNaming.rarity(forTypecode:)` from the
 ///      activity-based AircraftTypes.json table. This matches the
-///      post-catch tier so the HUD and the Hangar agree.
+///      post-catch tier so the HUD and the Hangar agree, except for the
+///      few airframes in `AircraftNaming.legendaryAirframes` (Air Force
+///      One). Those keep their type's tier here ON PURPOSE: the label
+///      must not give the plane away before the catch. Don't "fix" it.
 ///   2. No typecode → a single conservative default (`.common`).
 ///
 /// SINGLE-SOURCE RULE: rarity comes only from the typecode table. The
