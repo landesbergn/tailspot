@@ -21,9 +21,9 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 ## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
 
-- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 points each: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 and 250 points: it should be worth much more. By typecode it was an ordinary Epic 747-8.
 - The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
-- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type, since it was each player's first 747-8, + 250 notable + 125 multi-catch). Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
+- Merged, server deployed and rescored the same day. The two existing catches went 225 → 1,125 and 250 → 1,250 (500 base + 250 first-of-type, since it was each player's first of the type, + 250 notable + 125 or 250 for a double or triple press). The rescore also healed one unrelated catch (unknown → rare, +40). The app side reaches players with the next build. Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
 
 ## 2026-12-12 — Notable list: a refresh command and a monthly run
 
