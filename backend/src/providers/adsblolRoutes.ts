@@ -114,6 +114,14 @@ const TERMINAL_RADIUS_KM = 60;
 /** Inside this distance of the origin the track is still the runway heading
  *  and says nothing about the destination. */
 const RUNWAY_HEADING_RADIUS_KM = 20;
+/** Enroute, a plane below this altitude while more than
+ *  `LOW_ALTITUDE_REACH_KM` from both filed airports is climbing out of, or
+ *  descending into, some third airport: the filing is another flight's. A
+ *  jet reaches 3 km within about 40 km of the runway. Found by the
+ *  2026-12-12 backtest, where this was the commonest wrong route the track
+ *  check alone passed. */
+const ENROUTE_MIN_ALTITUDE_METERS = 3000;
+const LOW_ALTITUDE_REACH_KM = 120;
 /** Enroute, the track must point within this many degrees of the destination. */
 const ENROUTE_MAX_TRACK_ERR_DEG = 60;
 /** Leaving the terminal area of the origin (past the runway-heading radius). */
@@ -604,7 +612,8 @@ function plausibleRoutes(parsed: ParsedRoute, plane: TrackedPlane | undefined): 
  * endpoint:
  *
  *   - ENROUTE (more than `TERMINAL_RADIUS_KM` from both ends): the ground
- *     track must point at the filed destination. This is the check a fixed
+ *     track must point at the filed destination, and a plane far from both
+ *     ends must not be down at approach or climb-out altitude. This is the check a fixed
  *     filing never had: a plane flying B → A under a callsign filed A → B
  *     sits squarely on the corridor.
  *   - Near the filed DESTINATION: the plane should be arriving. Climbing
@@ -660,6 +669,14 @@ export function assessRoute(
 
   // Enroute: direction is the whole question, and the track answers it.
   if (Math.min(originKm, destKm) > TERMINAL_RADIUS_KM) {
+    const cruiseAltitude = plane.onGround ? null : (plane.altitudeMeters ?? null);
+    if (
+      cruiseAltitude !== null &&
+      cruiseAltitude < ENROUTE_MIN_ALTITUDE_METERS &&
+      Math.min(originKm, destKm) > LOW_ALTITUDE_REACH_KM
+    ) {
+      return verdict("low", "low_far_from_endpoints");
+    }
     if (trackErr === null) return verdict("low", "no_track");
     return trackErr <= ENROUTE_MAX_TRACK_ERR_DEG
       ? verdict("high", "enroute")

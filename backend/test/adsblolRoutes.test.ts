@@ -693,6 +693,25 @@ describe("route confidence (assessRoute)", () => {
     expect(r.trackErrDeg).toBeLessThan(10);
   });
 
+  it("low altitude far from both filed airports is low: it is using a third airport", () => {
+    // Backtest 2026-12-12: a callsign filed Sacramento → Orange County seen
+    // climbing out of SFO, pointed southeast. On the corridor, track fine,
+    // but at 1,500 m some 200 km from either filed airport.
+    const r = assessRoute(
+      SFO_LAX,
+      SFO,
+      LAX,
+      at(...MID_VALLEY, 140, { altitudeMeters: 1_500, verticalRateMps: 8 }),
+      "fixed",
+    );
+    expect(r).toMatchObject({ confidence: "low", check: "low_far_from_endpoints" });
+  });
+
+  it("no altitude reported enroute still falls back to the track check", () => {
+    const r = assessRoute(SFO_LAX, SFO, LAX, at(...MID_VALLEY, 140), "fixed");
+    expect(r).toMatchObject({ confidence: "high", check: "enroute" });
+  });
+
   it("REVERSED fixed filing: flying B → A under a callsign filed A → B is low", () => {
     // Same spot, same corridor, opposite direction: northwest toward SFO on a
     // callsign filed SFO → LAX. Before this check the quiz asked "where's it
