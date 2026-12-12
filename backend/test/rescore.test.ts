@@ -123,17 +123,15 @@ describe("rescoreCatches", () => {
     const AF1 = "af83f3";
 
     beforeEach(async () => {
-      await db
-        .insert(typecodes)
-        .values([
-          {
-            typecode: "B748",
-            manufacturer: "Boeing",
-            model: "747-8",
-            type: "wide",
-            rarity: "epic",
-          },
-        ]);
+      await db.insert(typecodes).values([
+        {
+          typecode: "B748",
+          manufacturer: "Boeing",
+          model: "747-8",
+          type: "wide",
+          rarity: "epic",
+        },
+      ]);
     });
 
     it("lifts a past Air Force One catch from Epic to Legendary, bonuses scaling with it", async () => {
