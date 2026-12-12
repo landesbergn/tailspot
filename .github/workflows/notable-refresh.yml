@@ -1,0 +1,168 @@
+name: Notable list refresh
+
+# Once a month: pull the upstream notable-planes list and the FAA registry,
+# regenerate backend/data/notable-airframes.json, and report what changed.
+# The command and its rules: backend/src/notable/refresh.ts.
+#
+# WHAT IT LEAVES BEHIND
+# A branch (automation/notable-refresh) with the new snapshot, and an issue
+# holding the report and a link that opens the pull request. It opens an issue
+# rather than the pull request itself for two reasons:
+#   1. This repo does not let workflows create pull requests (Settings →
+#      Actions → "Allow GitHub Actions to create and approve pull requests"
+#      is off, and stays off).
+#   2. A pull request opened by a workflow's token does not start CI. One a
+#      person opens from the link does, so the required checks run as usual.
+# Nothing merges or deploys from here. A person reads the report first: every
+# added line is a name that will appear in the app.
+#
+# It never fails silently: a failed download or a refused refresh fails the
+# run, and GitHub emails the repo owner about a failed scheduled run.
+#
+# A pull request that touches the code the refresh runs gets the same command
+# as a dry run (report in the job summary, nothing pushed), so a change that
+# breaks the monthly run is seen before it merges.
+
+on:
+  schedule:
+    # 14:17 UTC on the 3rd of each month. Off the hour, when Actions is quieter.
+    - cron: "17 14 3 * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/notable-refresh.yml"
+      - "backend/src/notable/**"
+      - "backend/src/ingest/faa.ts"
+      - "backend/src/ingest/typecodeMap.ts"
+
+# Least privilege by default; only the job that pushes asks for more, and it
+# never runs on a pull request.
+permissions:
+  contents: read
+
+concurrency:
+  group: notable-refresh-${{ github.event_name == 'pull_request' && github.head_ref || 'scheduled' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BRANCH: automation/notable-refresh
+  ISSUE_TITLE: Notable list refresh
+
+jobs:
+  dry-run:
+    name: Dry run
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      # The real downloads (upstream's CSV, and about 73 MB from the FAA), no
+      # files changed, nothing pushed.
+      - name: Refresh the list (dry run)
+        working-directory: backend
+        run: |
+          npm run notable:refresh -- --dry-run --report "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+  refresh:
+    name: Refresh
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the refresh branch (main is protected and untouched)
+      issues: write # open or update the report issue
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      # Downloads upstream's CSV and the FAA registry (about 73 MB). Both are
+      # read as data.
+      - name: Refresh the list
+        working-directory: backend
+        run: |
+          set -o pipefail
+          npm run notable:refresh -- --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/refresh.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The snapshot test fails on purpose when a reviewed celebrity's row
+      # changed upstream. That belongs in the report, not in a red run.
+      - name: Run the notable tests against the new snapshot
+        working-directory: backend
+        run: |
+          if npx vitest run test/notable.test.ts test/notable.refresh.test.ts > "$RUNNER_TEMP/tests.log" 2>&1; then
+            echo "TESTS=passed" >> "$GITHUB_ENV"
+          else
+            echo "TESTS=FAILED (see the run log; expected when a reviewed celebrity changed upstream)" >> "$GITHUB_ENV"
+            tail -n 40 "$RUNNER_TEMP/tests.log"
+          fi
+
+      - name: Push the branch and open the report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMPARE_URL: ${{ github.server_url }}/${{ github.repository }}/compare/main...automation/notable-refresh?expand=1
+        run: |
+          changed=false
+          if ! git diff --quiet -- backend/data/notable-airframes.json; then changed=true; fi
+          needs_decision=false
+          if grep -qx "NEEDS_DECISION" "$RUNNER_TEMP/refresh.log"; then needs_decision=true; fi
+
+          if [ "$changed" = false ] && [ "$needs_decision" = false ]; then
+            echo "The list is unchanged and nothing needs a decision. No issue opened." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          body="$RUNNER_TEMP/issue.md"
+          if [ "$changed" = true ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -B "$BRANCH"
+            git add backend/data/notable-airframes.json
+            git commit -m "Notable: refresh the snapshot from upstream"
+            git push --force origin "$BRANCH"
+            {
+              echo "The new snapshot is on the branch \`$BRANCH\`. [Open the pull request]($COMPARE_URL) to run CI and merge it."
+              echo
+            } > "$body"
+          else
+            {
+              echo "The list itself is unchanged, so there is no branch. The rows below still need a decision."
+              echo
+            } > "$body"
+          fi
+          {
+            echo "Notable tests against the new snapshot: $TESTS. [Workflow run]($RUN_URL)."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } >> "$body"
+
+          # One open issue at a time: a later run replaces the report.
+          existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
+            --jq "[.[] | select(.title | startswith(\"$ISSUE_TITLE\"))][0].number // empty")
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body-file "$body"
+            gh issue comment "$existing" --body "Replaced with the report from $(date -u +%F)."
+          else
+            gh issue create --title "$ISSUE_TITLE, $(date -u +%F)" --body-file "$body"
+          fi
