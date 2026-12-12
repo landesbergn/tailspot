@@ -5,6 +5,22 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread (PR_LINK)
+
+- A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and fixes two launch prompts; the prompt behaviour that needs Noah's call is mocked up, not built.
+- Measured at 10,000 catches on an on-disk store (Debug build, iOS 26.5 Simulator, `LargeHangarLaunchBudgetTests`; a phone's optimized build is several times faster, the ratio is what carries over). Main-thread work at cold launch: 4,788 ms before, 721 ms after. Each return to the foreground: 2,104 ms before, 4 ms after.
+- Launch, before: two full fetches of every catch (566 + 564 ms; `RootView` and the camera screen each ran an `@Query`), the trophy diff (3,625 ms: a hash, a full `Trophies.inputs` pass and one achievement-date probe) and the press-size backfill (33 ms). After: one fetch (529 ms, the camera screen's `@Query`) and the trophy diff's hash and ledger check (192 ms). The inputs pass and the press-size scan run on a background context (`HangarBackgroundWork`) and hand back plain values.
+- Foreground, before: three full main-thread fetches (the streak re-plan twice, the forgiven-day check once), each with its own pass over the rows. After: one background read of three columns feeds the streak re-plan, the Monday recap plan and the forgiven-day check; the second re-plan only runs when the forgiven list changed.
+- The off-main trophy diff is the first diff of a launch only, and only at 500 catches or more. Smaller Hangars and every later diff (after a catch, a sheet close) are synchronous as before, so the seed still lands before a new user's first catch and a celebration is still queued by the time the reveal closes. If the background context saw a different Hangar than the screen holds (an unsaved row), the old path runs.
+- What a returning user may notice: after an update that adds trophies, the cards now appear about a second after the camera instead of together with a frozen first second.
+- Still on the main thread at launch: the camera screen's `@Query` of every catch (about three quarters of what is left). Removing it means the catch flow stops reading the whole Hangar from memory; not attempted here because another session is working in `ContentView`.
+- Not changed: `TailspotApp.init`. Opening the store took 1 to 3 ms at 10k rows; MetricKit, PostHog setup and the Challenges model do not scale with the Hangar, and PostHog has to be up before the first frame for app-open capture and the catch-rule flag.
+- New `launch_timing` event, once per cold launch: `init_ms`, `camera_ms` (init start to the camera screen's first task) and `catch_count`, so launch time by Hangar size can be read from real phones.
+- Top toast: touches now pass through it. A plane under the capsule was untappable for the 3 to 4 seconds a toast was up.
+- Restore offer: "Not now" is remembered. The full-screen offer used to return on every cold launch while the Hangar stayed empty. It now stays away for 7 days, and returns after that because the launch prompt is still the only way to restore (there is no Settings or Hangar entry point). Dismissing a failed restore is not counted as a no. New event `hangar_restore_declined`.
+- For Noah, as mockups ([Claude Design canvas](https://claude.ai/artifact/ARHnJtJY2nQ1PRgMBFXBeA)): whether the streak toast shows at launch, whether trophy cards queued at launch wait for the next catch, and where restore lives so "Not now" can be permanent.
+- Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.

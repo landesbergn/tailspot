@@ -17,6 +17,7 @@
 
 import Foundation
 import Combine
+import SwiftData
 
 /// The one-time "trophy case" recap shown on the very first seed (every
 /// earned trophy, e.g. an older install meeting the unlock machinery), so
@@ -205,6 +206,9 @@ final class TrophyUnlockCenter: ObservableObject {
     /// "an unchanged diff does 0 passes, one new catch does exactly 1" so
     /// the next per-catch cost slip fails a test instead of a big Hangar.
     private(set) var fullInputsPasses = 0
+    /// Full passes that ran on a background context (the big-Hangar launch
+    /// diff). Not counted in `fullInputsPasses`, which is main-thread work.
+    private(set) var offMainInputsPasses = 0
     #endif
 
     init(
@@ -299,18 +303,82 @@ final class TrophyUnlockCenter: ObservableObject {
     func enqueueNewUnlocks(from catches: [Catch]) {
         let token = TrophyInputsToken.of(catches, events: events, standing: standing)
         let inputs = inputsMemo.cached(for: token) ?? computeInputs(catches, token: token)
+        applyDiff(inputs: inputs, token: token, catches: catches)
+    }
+
+    /// A Hangar at least this big gets its FIRST diff of the launch computed
+    /// off the main thread (`enqueueLaunchUnlocks`). Below it the pass is a
+    /// few milliseconds and the synchronous path keeps its guarantee that
+    /// the seed lands before a brand-new user's first catch.
+    static let offMainLaunchThreshold = 500
+
+    /// The launch-time diff (the camera screen's catch-count task calls
+    /// this). Same result as `enqueueNewUnlocks`, but for a big Hangar's
+    /// first diff the full `Trophies.inputs` pass runs on a background
+    /// context instead of the main thread: at launch that pass was the
+    /// single biggest main-thread stall (about a second at 10k catches in a
+    /// Debug build), landing just as the camera came up.
+    ///
+    /// Every later diff (after a catch, a sheet close) stays synchronous:
+    /// the catch flow depends on the celebration being queued by the time
+    /// the reveal closes.
+    ///
+    /// What still runs on main here: the token hash (it reads the rows the
+    /// screens hold, so the memo matches them) and the ledger diff. If the
+    /// task is cancelled while the background pass runs (a catch landed and
+    /// the count changed), nothing is applied; the re-run handles it.
+    func enqueueLaunchUnlocks(from catches: [Catch], container: ModelContainer,
+                              settle: Duration = .milliseconds(350)) async {
+        guard previousInputs == nil, catches.count >= Self.offMainLaunchThreshold else {
+            enqueueNewUnlocks(from: catches)
+            return
+        }
+        // Let the first frames and the camera start before even the hash.
+        try? await Task.sleep(for: settle)
+        guard !Task.isCancelled else { return }
+        let token = TrophyInputsToken.of(catches, events: events, standing: standing)
+        if let hit = inputsMemo.cached(for: token) {
+            applyDiff(inputs: hit, token: token, catches: catches)
+            return
+        }
+        let events = self.events, standing = self.standing
+        let inputs = await HangarBackgroundWork.withAllCatches(in: container) { rows in
+            Trophies.inputs(from: rows, events: events, standing: standing)
+        }
+        guard !Task.isCancelled else { return }
+        // The background context reads saved rows only. If it saw a
+        // different Hangar than the screen holds (an unsaved insert), its
+        // inputs don't belong to this token: do it the old way.
+        guard inputs.totalCatches == catches.count, previousInputs == nil else {
+            enqueueNewUnlocks(from: catches)
+            return
+        }
+        inputsMemo.store(inputs, for: token)
+        #if DEBUG
+        offMainInputsPasses += 1
+        #endif
+        // No synchronous date probe at launch: each probe is another
+        // full-Hangar pass on the main thread, and its fast path (the newest
+        // catch) only matters right after a catch. Whatever is undated is
+        // parked for `finishAchievementDates`, which the caller runs next.
+        applyDiff(inputs: inputs, token: token, catches: catches, dateProbes: 0)
+    }
+
+    /// Everything after the inputs are known: dates, seed/reseed, queueing.
+    private func applyDiff(inputs: TrophyProgressInputs, token: Int, catches: [Catch],
+                           dateProbes: Int = 1) {
         // Near miss: only when the catch COUNT grew versus the previous
         // evaluation (the count task after a catch). Re-diffs at the same
         // count (post-geocode, sheet close) leave a pending card alone.
         let grewFrom = previousInputs.flatMap { inputs.totalCatches > $0.totalCatches ? $0 : nil }
         previousInputs = inputs
         if datesToken != token {
-            recordDatesWithinBudget(catches: catches, inputs: inputs, token: token)
+            recordDatesWithinBudget(catches: catches, inputs: inputs, token: token, probes: dateProbes)
         } else if !memoDatesDone, pendingDateBackfill == nil {
             // Resume an interrupted backfill (see `memoDatesDone`). Once the
             // dates are done this is skipped; until then each hit costs at
             // most one bounded probe, same as a miss.
-            recordDatesWithinBudget(catches: catches, inputs: inputs, token: token)
+            recordDatesWithinBudget(catches: catches, inputs: inputs, token: token, probes: dateProbes)
         }
         guard ledger.isSeeded else {
             TrophyUnlock.seed(inputs: inputs, roster: roster, into: ledger)
@@ -403,10 +471,11 @@ final class TrophyUnlockCenter: ObservableObject {
     /// covers every live unlock — and park the rest. Achievement dates must
     /// never block the caller: an upgrade with thousands of catches needs
     /// tens of full-Hangar passes (the 1.2.0 launch hang).
-    private func recordDatesWithinBudget(catches: [Catch], inputs: TrophyProgressInputs, token: Int) {
+    private func recordDatesWithinBudget(catches: [Catch], inputs: TrophyProgressInputs, token: Int,
+                                         probes: Int = 1) {
         let done = TrophyAchievementDates.recordMissing(
             from: catches, inputs: inputs, roster: roster, ledger: ledger,
-            events: events, maxEvaluations: 1)
+            events: events, maxEvaluations: probes)
         pendingDateBackfill = done ? nil : (catches, inputs)
         datesToken = token
         memoDatesDone = done

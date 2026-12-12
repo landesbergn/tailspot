@@ -785,7 +785,9 @@ struct ContentView: View {
                 }
                 steeringRetired = true
             }
-            unlockCenter.enqueueNewUnlocks(from: catches)
+            // The first diff of a big Hangar computes off the main thread
+            // (see `enqueueLaunchUnlocks`); every later one is synchronous.
+            await unlockCenter.enqueueLaunchUnlocks(from: catches, container: modelContext.container)
             // Upgrade/restore date backfill, off the first frame (1.2.0
             // shipped it synchronously here and hung big Hangars at launch).
             await unlockCenter.finishAchievementDates()
@@ -806,13 +808,23 @@ struct ContentView: View {
         // allowlist, so on every other install this returns immediately
         // without touching the network. Delete once it has run.
         .task {
+            LaunchTiming.cameraAppeared(catchCount: catches.count)
+            await missedCatchRepair.runIfNeeded(context: modelContext)
             // Press sizes for multi-catches made before the field existed
             // (and for restored rows, which arrive without one), so their
             // points include the multi-catch bonus the server now pays.
-            // Cheap and idempotent. Rides this task rather than its own
-            // modifier: `body` is at the type-check budget.
-            CatchBackfill.backfillPressSizes(catches, in: modelContext)
-            await missedCatchRepair.runIfNeeded(context: modelContext)
+            // Idempotent. Rides this task rather than its own modifier:
+            // `body` is at the type-check budget.
+            // The scan runs on a background context and hands back only
+            // the rows to fix (none, on almost every launch); it used to
+            // walk every catch on the main thread at launch. Nothing waits
+            // on it, so it starts a few seconds in, clear of the camera
+            // start and the launch trophy diff's own background read.
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            HangarBackgroundWork.apply(
+                await HangarBackgroundWork.pressSizeFixes(in: modelContext.container),
+                in: modelContext)
         }
         // When any primary sheet closes, re-diff the trophies. Hangar: a
         // country backfill done inside CatchDetailView can cross Mr.
@@ -1799,6 +1811,10 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        // The toast is a notice with nothing to tap, so touches go through
+        // it to the sky: a plane under the capsule stays tappable for the
+        // seconds the toast is up (it used to swallow them).
+        .allowsHitTesting(false)
         .onChange(of: streakRelay.streakLine) { _, line in
             if let line {
                 presentTopToast(.streak(line: line), duration: 4.0)

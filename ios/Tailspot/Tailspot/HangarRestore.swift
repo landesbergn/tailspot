@@ -164,8 +164,29 @@ final class HangarRestoreManager: ObservableObject {
     /// and the empty-Hangar fresh install shouldn't re-poll the server either.
     private var checkedThisLaunch = false
 
-    init(client: TailspotAccountClient = TailspotAccountClient()) {
+    private let defaults: UserDefaults
+
+    init(client: TailspotAccountClient = TailspotAccountClient(), defaults: UserDefaults = .standard) {
         self.client = client
+        self.defaults = defaults
+    }
+
+    /// When the user last said "Not now" to the offer. Persisted: the
+    /// prompt is a full-screen takeover, and before this it came back on
+    /// EVERY cold launch for as long as the Hangar stayed empty.
+    static let declinedAtKey = "tailspot.hangarRestore.declinedAt"
+    /// How long a "Not now" keeps the launch offer away. It comes back after
+    /// this because the launch prompt is still the ONLY way to restore (no
+    /// Settings or Hangar entry point yet), and a Hangar that can never be
+    /// restored is worse than a prompt once a week.
+    static let declineQuietDays = 7
+
+    /// Whether the launch check may offer, given the last "Not now".
+    nonisolated static func mayOffer(declinedAt: Date?, now: Date) -> Bool {
+        guard let declinedAt else { return true }
+        // A clock set backwards must not silence the offer forever.
+        guard declinedAt <= now else { return true }
+        return now.timeIntervalSince(declinedAt) >= Double(declineQuietDays) * 86_400
     }
 
     /// Launch check: when the local Hangar is empty and this device's
@@ -183,6 +204,12 @@ final class HangarRestoreManager: ObservableObject {
         checkedThisLaunch = true
 
         guard localCatchCount(in: context) == 0 else { return }
+        // A recent "Not now" stands: no prompt, and no server probe either.
+        guard Self.mayOffer(declinedAt: defaults.object(forKey: Self.declinedAtKey) as? Date,
+                            now: Date()) else {
+            Log.ui.info("HangarRestore: declined recently; not offering this launch")
+            return
+        }
 
         // Wait (bounded) for the launch registration to land. On a reinstall
         // the Keychain token is already there and this exits on the first
@@ -252,6 +279,7 @@ final class HangarRestoreManager: ObservableObject {
                 "server_total": .int(total),
             ])
             Log.ui.info("HangarRestore: restored \(inserted, privacy: .public) of \(total, privacy: .public) server catches")
+            defaults.removeObject(forKey: Self.declinedAtKey)
             phase = .done(restored: inserted)
         } catch {
             Log.ui.error("HangarRestore: restore failed: \(error, privacy: .public)")
@@ -259,9 +287,15 @@ final class HangarRestoreManager: ObservableObject {
         }
     }
 
-    /// "Not now" on the offer (or dismissing the failed state). The check is
-    /// latched, so the prompt stays away until the next launch.
+    /// "Not now" on the offer (or dismissing the failed state). A "Not now"
+    /// on the offer is remembered across launches (`declineQuietDays`);
+    /// dismissing a FAILED restore is not a no, so the next launch offers
+    /// again.
     func decline() {
+        if case .offer = phase {
+            defaults.set(Date(), forKey: Self.declinedAtKey)
+            Analytics.capture("hangar_restore_declined", [:])
+        }
         phase = .idle
     }
 
