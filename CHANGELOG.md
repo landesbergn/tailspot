@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Hangar scrolling on big collections (PR pending)
+## 2026-12-12 — Hangar scrolling on big collections ([PR #475](https://github.com/landesbergn/tailspot/pull/475))
 
 - A tester with thousands of catches (handle Skidplate): after a handful of military catches, scrolling back through the Catches list "tended to stutter and stop occasionally".
 - Evidence from real users: `metrickit_hang` from handle P40E (13 hangs in 21 days, up to 10 s) on builds 124 and 129, symbolicated against the Xcode Cloud archive dSYMs, puts the app frames in `HangarRecentView.body` → `derived` (the per-render cache check). Skidplate's phone sent no hang reports, so his stutter is inferred from the same code path, not seen.

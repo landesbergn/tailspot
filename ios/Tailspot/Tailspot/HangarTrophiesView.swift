@@ -104,7 +104,10 @@ struct HangarTrophiesView: View {
             let scroll = scrollActivity
             await TrophyAchievementDates.backfill(
                 from: catches, inputs: content.inputs,
-                waitForIdle: scroll.map { scroll in { await scroll.waitForIdle() } })
+                // A short settle: only hold a pass back while a list is
+                // actually moving, or tens of passes would each add the
+                // default quarter second.
+                waitForIdle: scroll.map { scroll in { await scroll.waitForIdle(settle: .milliseconds(10)) } })
         }
         // Fires each time the segment becomes visible (and once at sheet
         // open when Trophies is the remembered segment).

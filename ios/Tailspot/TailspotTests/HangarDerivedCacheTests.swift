@@ -157,6 +157,31 @@ struct HangarDerivedCacheTests {
         #expect(store.computeCount == 1)
     }
 
+    /// A refetch that returns the same catches in another order is not an
+    /// insert or delete: it must not re-derive in the render.
+    @Test func reorderedRowsDoNotRederiveInTheRender() async {
+        let a = makeCatch(icao24: "a1b2c3")
+        let b = makeCatch(icao24: "d4e5f6")
+        let scroll = HangarScrollActivity()
+        scroll.setScrolling(true, id: "recent")
+        let store = HangarDerivedStore<Int>()
+        _ = derive(store, [a, b], scroll: scroll)
+        _ = derive(store, [b, a], scroll: scroll)
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(store.computeCount == 1 && store.hashCount == 1)
+        scroll.setScrolling(false, id: "recent")
+        await settle(store) { store.hashCount >= 2 }
+        #expect(store.hashCount >= 2, "checked once the scroll stopped")
+    }
+
+    @Test func fingerprintCoversIataCodes() {
+        let c = makeCatch(icao24: "a1b2c3")
+        c.originIcao = "KSFO"; c.destIcao = "KLAX"
+        let before = CatchFingerprint.of([c])
+        c.originIata = "SFO"   // the backfill's translation fill; the search index reads it
+        #expect(CatchFingerprint.of([c]) != before)
+    }
+
     /// Later writes keep being noticed: the Observation registration is
     /// renewed by each hashing pass.
     @Test func secondWriteAfterARefreshIsAlsoPickedUp() async {

@@ -73,6 +73,10 @@ enum CatchFingerprint {
         hasher.combine(c.velocityMps)
         hasher.combine(c.originIcao)
         hasher.combine(c.destIcao)
+        // The IATA display codes are filled later than the ICAO pair (the
+        // backfill's translation fill), and the search index reads them.
+        hasher.combine(c.originIata)
+        hasher.combine(c.destIata)
         hasher.combine(c.placeName)
         hasher.combine(c.country)
         hasher.combine(c.suspectReason)
@@ -208,6 +212,9 @@ final class HangarDerivedStore<Value> {
     @ObservationIgnored private var extraToken = 0
     @ObservationIgnored private var fingerprint = 0
     @ObservationIgnored private var stale = false
+    /// The store is stale only because a context saved (no hashed field is
+    /// known to have changed).
+    @ObservationIgnored private var saveOnly = false
     @ObservationIgnored private var isActive = true
     @ObservationIgnored private var scroll: HangarScrollActivity?
     @ObservationIgnored private var hash: ([Catch]) -> Int = CatchFingerprint.of
@@ -255,6 +262,17 @@ final class HangarDerivedStore<Value> {
             if stale, isActive, becameActive || refreshTask == nil { scheduleRefresh() }
             return value
         }
+        if let value, extraToken == self.extraToken, Self.sameMembers(catches, rows) {
+            // The same catches in another order: a refetch is free to
+            // reorder rows that tie on the sort key (one multi-catch press
+            // shares a `caughtAt`). Nothing was inserted or deleted, so
+            // this waits like a field write does.
+            rows = catches
+            stale = true
+            saveOnly = false
+            if isActive, becameActive || refreshTask == nil { scheduleRefresh() }
+            return value
+        }
         // First use, an insert or delete, or a changed extra input: now.
         refreshTask?.cancel()
         refreshTask = nil
@@ -278,12 +296,20 @@ final class HangarDerivedStore<Value> {
         return true
     }
 
+    /// Same objects, any order. Only reached when `sameRows` said no.
+    private static func sameMembers(_ a: [Catch], _ b: [Catch]) -> Bool {
+        guard a.count == b.count else { return false }
+        let members = Set(b.map(ObjectIdentifier.init))
+        return a.allSatisfy { members.contains(ObjectIdentifier($0)) }
+    }
+
     private func recompute(_ catches: [Catch], fingerprint: Int) -> Value {
         guard let compute else { preconditionFailure("value(for:) sets compute first") }
         let fresh = compute(catches, fingerprint)
         self.fingerprint = fingerprint
         value = fresh
         stale = false
+        saveOnly = false
         computeCount += 1
         return fresh
     }
@@ -305,15 +331,32 @@ final class HangarDerivedStore<Value> {
     private func markStale(generation: Int? = nil) {
         if let generation, generation != trackingGeneration { return }
         guard value != nil else { return }
+        let wasStale = stale
         stale = true
-        if isActive, refreshTask == nil { scheduleRefresh() }
+        if generation != nil {
+            // A hashed field changed for certain: don't let an earlier
+            // save-only check keep this waiting on its long settle.
+            let upgrade = saveOnly
+            saveOnly = false
+            if isActive, refreshTask == nil || upgrade { scheduleRefresh() }
+        } else {
+            if !wasStale { saveOnly = true }
+            if isActive, refreshTask == nil { scheduleRefresh() }
+        }
     }
+
+    /// How long the lists must rest before a re-check that only a context
+    /// save asked for. Most saves touch nothing a page reads (an upload
+    /// stamp), and the check is a pass over every catch, so it waits for a
+    /// real pause instead of the gap between two flicks.
+    static var saveOnlySettle: Duration { .seconds(2) }
 
     private func scheduleRefresh() {
         refreshTask?.cancel()
+        let settle: Duration = saveOnly ? Self.saveOnlySettle : .milliseconds(250)
         refreshTask = Task { [weak self, scroll] in
             if let scroll {
-                await scroll.waitForIdle()
+                await scroll.waitForIdle(settle: settle)
             } else {
                 await Task.yield()
             }
@@ -338,6 +381,7 @@ final class HangarDerivedStore<Value> {
         let now = trackedHash(rows)
         guard now != fingerprint else {
             stale = false
+            saveOnly = false
             return
         }
         _ = recompute(rows, fingerprint: now)
