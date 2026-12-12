@@ -165,6 +165,9 @@ final class HangarRestoreManager: ObservableObject {
     private var checkedThisLaunch = false
 
     private let defaults: UserDefaults
+    /// The user tapped Restore this launch. A later "Not now" (after a
+    /// failure and a retry) is then not a refusal to remember.
+    private var restoreAttempted = false
 
     init(client: TailspotAccountClient = TailspotAccountClient(), defaults: UserDefaults = .standard) {
         self.client = client
@@ -245,6 +248,7 @@ final class HangarRestoreManager: ObservableObject {
     /// Safe to re-run: the uuid plan makes a second pass a no-op.
     func restore(context: ModelContext, unlockCenter: TrophyUnlockCenter) async {
         guard case .offer(let offeredTotal) = phase else { return }
+        restoreAttempted = true
         phase = .restoring
 
         do {
@@ -289,10 +293,11 @@ final class HangarRestoreManager: ObservableObject {
 
     /// "Not now" on the offer (or dismissing the failed state). A "Not now"
     /// on the offer is remembered across launches (`declineQuietDays`);
-    /// dismissing a FAILED restore is not a no, so the next launch offers
-    /// again.
+    /// dismissing a FAILED restore is not a no, and neither is backing out
+    /// after "Try again" (the user asked for their catches this launch), so
+    /// in both cases the next launch offers again.
     func decline() {
-        if case .offer = phase {
+        if case .offer = phase, !restoreAttempted {
             defaults.set(Date(), forKey: Self.declinedAtKey)
             Analytics.capture("hangar_restore_declined", [:])
         }

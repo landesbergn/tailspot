@@ -333,9 +333,19 @@ final class TrophyUnlockCenter: ObservableObject {
             enqueueNewUnlocks(from: catches)
             return
         }
+        // The rows are held across two suspensions below. A Hangar delete
+        // in between changes the count, which cancels this task, but the
+        // continuation can run before the cancellation arrives, and a
+        // deleted row's properties can't be read. So check the rows
+        // themselves after each wait. (Rows with no context are test
+        // fixtures; they have nothing to leave.)
+        let attached = catches.filter { $0.modelContext != nil }
+        func rowsStillValid() -> Bool {
+            !Task.isCancelled && !attached.contains(where: CatchUploader.isGone)
+        }
         // Let the first frames and the camera start before even the hash.
         try? await Task.sleep(for: settle)
-        guard !Task.isCancelled else { return }
+        guard rowsStillValid() else { return }
         let token = TrophyInputsToken.of(catches, events: events, standing: standing)
         if let hit = inputsMemo.cached(for: token) {
             applyDiff(inputs: hit, token: token, catches: catches)
@@ -345,7 +355,7 @@ final class TrophyUnlockCenter: ObservableObject {
         let inputs = await HangarBackgroundWork.withAllCatches(in: container) { rows in
             Trophies.inputs(from: rows, events: events, standing: standing)
         }
-        guard !Task.isCancelled else { return }
+        guard rowsStillValid() else { return }
         // The background context reads saved rows only. If it saw a
         // different Hangar than the screen holds (an unsaved insert), its
         // inputs don't belong to this token: do it the old way.

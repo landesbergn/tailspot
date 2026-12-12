@@ -41,9 +41,17 @@ struct LargeHangarLaunchBudgetTests {
     /// ~300 days, a spread of typecodes, countries and operators.
     private static let storeURL: URL = makeStore(count: rowCount)
 
+    /// One folder for every store this suite writes, emptied at the start
+    /// of each run so fixtures don't pile up in the simulator.
+    private static let storeRoot: URL = {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tailspot-launch-budget", isDirectory: true)
+        try? FileManager.default.removeItem(at: root)
+        return root
+    }()
+
     private static func makeStore(count: Int) -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tailspot-launch-budget-\(UUID().uuidString)", isDirectory: true)
+        let dir = storeRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("hangar.store")
         var rng = SeededRNG(state: 0x1A0C_4BAD)

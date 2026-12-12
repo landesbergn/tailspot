@@ -145,12 +145,16 @@ nonisolated enum HangarBackgroundWork {
     @MainActor
     static func apply(_ fixes: [PressSizeFix], in context: ModelContext) {
         guard !fixes.isEmpty else { return }
+        // Fetch the rows by id instead of `context.model(for:)`: that call
+        // hands back an object even for a row deleted while the scan ran,
+        // and reading a property of one traps. A fetch just leaves it out.
+        let sizes = Dictionary(fixes.map { ($0.id, $0.size) }, uniquingKeysWith: max)
+        let ids = Set(sizes.keys)
+        let descriptor = FetchDescriptor<Catch>(predicate: #Predicate { ids.contains($0.persistentModelID) })
         var changed = false
-        for fix in fixes {
-            guard let row = context.model(for: fix.id) as? Catch,
-                  !row.isDeleted, row.modelContext != nil,
-                  (row.pressSize ?? 1) < fix.size else { continue }
-            row.pressSize = fix.size
+        for row in (try? context.fetch(descriptor)) ?? [] {
+            guard let size = sizes[row.persistentModelID], (row.pressSize ?? 1) < size else { continue }
+            row.pressSize = size
             changed = true
         }
         if changed { try? context.save() }

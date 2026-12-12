@@ -24,6 +24,10 @@ enum LaunchTiming {
     private static var initMs: Int?
     private static var reported = false
 
+    /// Onboarding is on screen: the time to the camera is then the time the
+    /// user spent reading, not a launch time, so this launch reports nothing.
+    static func onboardingShown() { reported = true }
+
     static func appInitBegan() { started = ContinuousClock.now }
 
     static func appInitEnded() {

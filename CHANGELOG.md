@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread (PR_LINK)
+## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
 - A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and fixes two launch prompts; the prompt behaviour that needs Noah's call is mocked up, not built.
 - Measured at 10,000 catches on an on-disk store (Debug build, iOS 26.5 Simulator, `LargeHangarLaunchBudgetTests`; a phone's optimized build is several times faster, the ratio is what carries over). Main-thread work at cold launch: 4,788 ms before, 721 ms after. Each return to the foreground: 2,104 ms before, 4 ms after.
@@ -19,6 +19,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Top toast: touches now pass through it. A plane under the capsule was untappable for the 3 to 4 seconds a toast was up.
 - Restore offer: "Not now" is remembered. The full-screen offer used to return on every cold launch while the Hangar stayed empty. It now stays away for 7 days, and returns after that because the launch prompt is still the only way to restore (there is no Settings or Hangar entry point). Dismissing a failed restore is not counted as a no. New event `hangar_restore_declined`.
 - For Noah, as mockups ([Claude Design canvas](https://claude.ai/artifact/ARHnJtJY2nQ1PRgMBFXBeA)): whether the streak toast shows at launch, whether trophy cards queued at launch wait for the next catch, and where restore lives so "Not now" can be permanent.
+- Code review found two crashes in the new background paths, both fixed before merge: a press-size fix applied to a row deleted while the scan ran, and the launch diff reading rows it held across a wait. Fixes are now fetched by id, and the diff re-checks its rows after each wait.
+- A second full run measured 4,988 → 880 ms at launch and 2,066 → 15 ms per foreground; the Mac was under load from other builds both times.
 - Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
 
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))

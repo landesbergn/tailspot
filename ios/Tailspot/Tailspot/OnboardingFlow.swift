@@ -114,6 +114,7 @@ struct RootView: View {
             if !completed, hasExistingCatches {
                 completed = true
             }
+            if !completed { LaunchTiming.onboardingShown() }
         }
     }
 }
