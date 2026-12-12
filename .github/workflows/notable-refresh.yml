@@ -19,9 +19,9 @@ name: Notable list refresh
 # It never fails silently: a failed download or a refused refresh fails the
 # run, and GitHub emails the repo owner about a failed scheduled run.
 #
-# A pull request that touches the refresh code runs the same command as a dry
-# run (report in the job summary, nothing pushed), so a change that breaks the
-# monthly run is seen before it merges.
+# A pull request that touches the code the refresh runs gets the same command
+# as a dry run (report in the job summary, nothing pushed), so a change that
+# breaks the monthly run is seen before it merges.
 
 on:
   schedule:
@@ -31,8 +31,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/notable-refresh.yml"
-      - "backend/src/notable/refresh.ts"
-      - "backend/src/notable/registryAudit.ts"
+      - "backend/src/notable/**"
+      - "backend/src/ingest/faa.ts"
+      - "backend/src/ingest/typecodeMap.ts"
 
 # Least privilege by default; only the job that pushes asks for more, and it
 # never runs on a pull request.

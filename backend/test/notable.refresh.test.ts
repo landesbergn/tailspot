@@ -198,7 +198,7 @@ describe("refresh", () => {
     ]);
     const after = new Map([
       ["a00001", makeNotable("business", "New Name")],
-      ["a00003", makeNotable("team", "A | Team")],
+      ["a00003", makeNotable("team", "A | <b>[Team](x)")],
       ["a1008d", makeNotable("special", "Erickson Air-Crane")],
     ]);
     const result: RefreshResult = {
@@ -212,7 +212,7 @@ describe("refresh", () => {
     expect(report).toContain("| Added by upstream | 1 |");
     expect(report).toContain("| Removed by upstream | 1 |");
     expect(report).toContain("| Business jet · Old Name | Business jet · New Name |");
-    expect(report).toContain("A \\| Team");
+    expect(report).toContain("A \\| &lt;b&gt;\\[Team\\](x)");
     expect(report).toContain("| a00002 | Special mission · Gone Soon |");
     expect(report).toContain("N164AC");
     expect(report).toContain('"a1008d": "N164AC|DRONE|WAYMAN MARK A",');

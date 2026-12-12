@@ -170,7 +170,12 @@ function describe(n: Notable | undefined): string {
 }
 
 function table(head: string[], rows: string[][]): string {
-  const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
+  // Upstream is community-edited: no cell may plant HTML, a link or an image.
+  const cell = (text: string) =>
+    oneLine(text)
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/([\[\]|])/g, "\\$1");
   const shown = rows.slice(0, REPORT_LIST_LIMIT);
   const lines = [
     `| ${head.join(" | ")} |`,
