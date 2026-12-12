@@ -175,7 +175,7 @@ function table(head: string[], rows: string[][]): string {
     oneLine(text)
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/([\[\]|])/g, "\\$1");
+      .replace(/([\\\[\]|])/g, "\\$1");
   const shown = rows.slice(0, REPORT_LIST_LIMIT);
   const lines = [
     `| ${head.join(" | ")} |`,

@@ -182,6 +182,17 @@ describe("refresh", () => {
     expect(acceptedLine(mismatch[0])).toBe('  "a1008d": "N164AC|DRONE|WAYMAN MARK A",');
   });
 
+  it("escapes a backslash in a table cell, so it cannot undo the escape after it", () => {
+    const result: RefreshResult = {
+      before: new Map(),
+      after: new Map([["a00003", makeNotable("team", "A \\| B")]]),
+      upstream: new Map(),
+      mismatches: [],
+      faaChecked: 0,
+    };
+    expect(renderReport(result, "2026-12-12")).toContain("A \\\\\\| B");
+  });
+
   it("keeps a hostile operator on one comment line", () => {
     const evil = { ...mismatch[0], upstream: upstream({ operator: "x */\nprocess.exit()" }) };
     const line = exclusionLine(evil, "2026-12-12");
