@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
-# bin/deploy [--no-build] [--no-launch] [--dry-run]
+# bin/deploy [--no-build] [--no-launch] [--no-optimize] [--dry-run]
 #
 # Build the Tailspot iOS app for Noah's iPhone, install it over the
 # CoreDevice wireless link, and launch the app. Idempotently ensures
 # bin/log-start is running so device-side logs are captured to
 # $TAILSPOT_LOG_FILE for bin/log-tail to inspect.
+#
+# The build is the Debug configuration (wrench panel and every other
+# `#if DEBUG` tool included) with the compiler's optimizer turned ON, so the
+# app runs about as fast as a TestFlight or App Store build. Unoptimized,
+# the catch-photo bracket snap took ~1.9 s on Noah's phone against ~0.4 s
+# for real users (PostHog, 30 days to 2026-12-11), and field tests felt
+# slow for a reason no user sees. The cost is a longer compile and
+# unreliable line-by-line stepping in a debugger; --no-optimize restores
+# the stock unoptimized Debug build for a debugger session.
 #
 # Exits non-zero on any step failure; stderr is preserved.
 
@@ -15,11 +24,13 @@ source "$here/tools/deploy/config.sh"
 
 do_build=1
 do_launch=1
+do_optimize=1
 dry_run=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-build) do_build=0; shift ;;
     --no-launch) do_launch=0; shift ;;
+    --no-optimize) do_optimize=0; shift ;;
     --dry-run) dry_run=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -77,11 +88,19 @@ app_path="$TAILSPOT_BUILD_DIR/Build/Products/Debug-iphoneos/Tailspot.app"
 
 # Step 1: build (optional).
 if [ "$do_build" -eq 1 ]; then
+  # Settings given on the command line override the project's Debug
+  # configuration for this build only; the project file, the tests and CI
+  # keep the stock unoptimized Debug.
+  optimize_settings=()
+  if [ "$do_optimize" -eq 1 ]; then
+    optimize_settings=(SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=s)
+  fi
   run xcodebuild build \
     -project "$here/$TAILSPOT_PROJECT" \
     -scheme "$TAILSPOT_SCHEME" \
     -destination "platform=iOS,id=$TAILSPOT_DEVICE_ID" \
-    -derivedDataPath "$TAILSPOT_BUILD_DIR"
+    -derivedDataPath "$TAILSPOT_BUILD_DIR" \
+    ${optimize_settings[@]+"${optimize_settings[@]}"}
 fi
 
 if [ "$dry_run" -eq 0 ] && [ ! -d "$app_path" ]; then

@@ -46,6 +46,13 @@
 //      2026-08-27 eval — see `maxSnapRadiusPixels`).
 //    - Choose the detection NEAREST the prediction, not the most
 //      confident — at airports several real planes can be in frame.
+//    - SPECK pass (only when both detector passes found nothing): most
+//      catches are a distant plane a few px wide, under the detector's
+//      floor. `SkySpeckFinder` looks near the prediction for one small,
+//      isolated, high-contrast blob on smooth sky and abstains otherwise
+//      (2026-11 eval). A speck snap moves the bracket but is NOT detector
+//      evidence: `Snap.source` keeps the two apart so the L4 gate still
+//      reads only what the model saw.
 //
 //  Known limitation (verified in the eval, accepted): at an airport with
 //  background aircraft in view, the nearest detection can be a parked
@@ -133,8 +140,30 @@ nonisolated enum CatchPhotoSnapper {
         let screenPoint: CGPoint?
         let searched: Bool
         let photoWidthPx: Double?
+        /// Which stage produced `screenPoint`; nil when there is none.
+        var source: Source? = nil
+        /// The prediction the search started from, normalized 0…1 in the
+        /// upright photo: the same space as `Catch.photoFocus`. Recorded
+        /// so an offline replay can start where the phone did.
+        var predictedNormalized: CGPoint? = nil
+        /// Why the speck stage gave no answer; nil when it answered or
+        /// never ran (the detector snapped, or nothing was searched).
+        var speckAbstain: SkySpeckFinder.Abstain? = nil
+        /// What the speck stage's per-blob gates dropped, when it ran.
+        var speckRejections: SkySpeckFinder.Rejections? = nil
+
+        /// True only when the YOLOX detector itself saw a plane. A speck
+        /// snap corrects the bracket but doesn't count as model evidence.
+        var detectorSawPlane: Bool { screenPoint != nil && source == .detector }
 
         static let notSearched = Snap(screenPoint: nil, searched: false, photoWidthPx: nil)
+    }
+
+    /// The stage that found the snap point. Raw values are the
+    /// `catch_photo_snap.source` telemetry strings.
+    enum Source: String, Sendable {
+        case detector
+        case speck
     }
 
     /// Full pipeline for the catch path: decode the captured JPEG,
@@ -153,12 +182,31 @@ nonisolated enum CatchPhotoSnapper {
               screenSize.width > 0, screenSize.height > 0 else { return .notSearched }
         let transform = AspectFillTransform(screenSize: screenSize, photoSize: photoSize)
         let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
-        let snappedPhoto = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
+        let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
         return Snap(
-            screenPoint: snappedPhoto.map(transform.screenPoint(fromPhotoPoint:)),
+            screenPoint: found.point.map(transform.screenPoint(fromPhotoPoint:)),
             searched: true,
-            photoWidthPx: Double(photoSize.width)
+            photoWidthPx: Double(photoSize.width),
+            source: found.source,
+            predictedNormalized: CGPoint(x: predictedPhoto.x / photoSize.width,
+                                         y: predictedPhoto.y / photoSize.height),
+            speckAbstain: found.speck?.abstain,
+            speckRejections: found.speck?.rejections
         )
+    }
+
+    /// Both stages in order: the detector search, then — only when it
+    /// found nothing — the sky-speck finder. Photo-pixel space, upright.
+    /// `speck` is that stage's full result, nil when it never ran.
+    static func snapPoint(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint
+    ) -> (point: CGPoint?, source: Source?, speck: SkySpeckFinder.Search?) {
+        if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted) {
+            return (hit, .detector, nil)
+        }
+        let speck = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted)
+        return (speck.point, speck.point == nil ? nil : .speck, speck)
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers

@@ -54,6 +54,14 @@ paired iPhone. No PR, no CI wait, no review. Use it constantly — it's the only
 ring with a fast feedback loop, so as much correctness as possible should be
 established here.
 
+The build is the Debug configuration, so the wrench panel and the other
+`#if DEBUG` tools are there, but `bin/deploy` turns the compiler's optimizer on
+(`SWIFT_OPTIMIZATION_LEVEL=-O`, passed on the command line; the project file is
+untouched). Unoptimized, the catch-photo bracket snap ran about five times
+slower on the phone than in a store build, which made field tests feel slow for
+a reason no user sees. Pass `--no-optimize` when you need to step through code
+in a debugger. Either way these builds report `$app_build` "1.0" in PostHog.
+
 The Simulator can't provide GPS, compass, or camera, so anything touching the
 identify path **must** be tested on the phone.
 
