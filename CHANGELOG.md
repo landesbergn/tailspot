@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Air Force One scores as Legendary (scoring v13) (PR_LINK)
+
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 points each: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
+- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type + 250 notable + 125 guess).
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.

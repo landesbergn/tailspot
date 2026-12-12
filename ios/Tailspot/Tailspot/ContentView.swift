@@ -3817,7 +3817,7 @@ struct ContentView: View {
         // Same derivations as `Catch.resolvedRarity` / `resolvedType`:
         // typecode is authoritative; no typecode → conservative `.common`
         // plus the string classifier for the type bucket.
-        let rarity = AircraftNaming.rarity(forTypecode: typecode) ?? .common
+        let rarity = AircraftNaming.rarity(forTypecode: typecode, icao24: aircraft.icao24) ?? .common
         let type = AircraftNaming.aircraftType(forTypecode: typecode)
             ?? AircraftClassifier.classify(
                 manufacturer: metadata?.manufacturerName,

@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { LEGENDARY_AIRFRAMES, isLegendaryAirframe } from "../src/catches/legendaryAirframes.js";
 import {
   FIRST_OF_TYPE_BONUS_FRACTION,
   GUESS_BONUS_FRACTIONS,
@@ -120,5 +121,24 @@ describe("bonus parity (backend ↔ canonical scoring-bonuses.json)", () => {
       expect(multiCatchBonus(base, 3)).toBe(Math.round(base * bonuses.multiCatchTriple));
       expect(multiCatchBonus(base, 5)).toBe(Math.round(base * bonuses.multiCatchTriple));
     }
+  });
+});
+
+describe("Legendary airframes parity (backend ↔ canonical legendary-airframes.json)", () => {
+  const listPath = resolve(here, "../../ios/Tailspot/Tailspot/legendary-airframes.json");
+  const list = JSON.parse(readFileSync(listPath, "utf8")) as string[];
+
+  it("the backend list is exactly the canonical file", () => {
+    expect([...LEGENDARY_AIRFRAMES].sort()).toEqual([...list].sort());
+  });
+
+  it("every entry is a lowercase ICAO hex, listed once", () => {
+    for (const hex of list) expect(hex).toMatch(/^[0-9a-f]{6}$/);
+    expect(new Set(list).size).toBe(list.length);
+  });
+
+  it("matches whatever the case or padding of the hex", () => {
+    expect(isLegendaryAirframe(" AF83F3 ")).toBe(true);
+    expect(isLegendaryAirframe("a00001")).toBe(false);
   });
 });
