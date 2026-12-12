@@ -585,6 +585,10 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // Any verification gap — no resolver wired, no callsign, no route on file,
     // resolver failure — scores the guess incorrect and NEVER blocks the catch.
     let guessCorrect = false;
+    // Emitted after the insert, and only for a fresh one: a replayed upload
+    // re-verifies against today's filing but scores nothing, and would
+    // inflate the mismatch count.
+    let routeGuessLine: { line: Record<string, unknown>; mismatch: boolean } | undefined;
     if (guess?.kind === "type") {
       guessCorrect = resolvedTypecode !== null && guess.value === resolvedTypecode.toUpperCase();
     } else if (guess?.kind === "route") {
@@ -637,8 +641,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
         hadPosition: routePlane !== undefined,
         hadTrack: routePlane?.trackDeg != null,
       };
-      if (mismatch) request.log.warn(line, "route guess verdict mismatch");
-      else request.log.info(line, "route guess verdict");
+      routeGuessLine = { line, mismatch: mismatch === true };
     }
 
     // The catch's own moment picks the guess-bonus era (the 2026-08-13 route
@@ -696,6 +699,14 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       validation,
       notable,
     });
+
+    if (routeGuessLine && !duplicate) {
+      if (routeGuessLine.mismatch) {
+        request.log.warn(routeGuessLine.line, "route guess verdict mismatch");
+      } else {
+        request.log.info(routeGuessLine.line, "route guess verdict");
+      }
+    }
 
     // Post-upload side effects, scheduled AFTER the reply. A replay (the same
     // catchUuid twice) changes nothing about the standings, so only a fresh

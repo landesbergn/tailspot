@@ -783,9 +783,11 @@ describe("route guess verified against candidate legs", () => {
     });
     await db.insert(registry).values({ icao24: "aaaaaa", typecode: "B738", source: "faa" });
     const asked: unknown[] = [];
+    const logLines: Array<Record<string, unknown>> = [];
     const app = await buildApp({
       identityStore: new DrizzleIdentityStore(db),
       catchStore: new DrizzleCatchStore(db),
+      logStream: { write: (line: string) => logLines.push(JSON.parse(line)) },
       routeResolver: {
         // What a position-only resolve says near a shared endpoint.
         resolve: async () => null,
@@ -822,6 +824,39 @@ describe("route guess verified against candidate legs", () => {
       "UAL123",
       expect.objectContaining({ latitude: AC.lat, longitude: AC.lon }),
     ]);
+
+    // The verdict log: one line per FRESH route guess. `mismatch` is null
+    // when the app sent no verdict of its own; a disagreement warns; a
+    // replayed upload logs nothing.
+    const verdicts = () => logLines.filter((l) => String(l.msg).startsWith("route guess verdict"));
+    expect(verdicts().map((l) => [l.msg, l.outcome, l.mismatch])).toEqual([
+      ["route guess verdict", "match", null],
+      ["route guess verdict", "match", null],
+      ["route guess verdict", "no_match", null],
+    ]);
+    const disagree = {
+      ...catchBody("aaaaaa", "cccc4444-4444-4444-8444-444444444444"),
+      guess: { kind: "route", value: "KLAX", localCorrect: true },
+    };
+    const send = () =>
+      app.inject({
+        method: "POST",
+        url: "/v1/catches",
+        headers: { authorization: `Bearer ${token}` },
+        payload: disagree,
+      });
+    expect((await send()).statusCode).toBe(201);
+    expect((await send()).statusCode).toBe(200); // replay
+    expect(verdicts()).toHaveLength(4);
+    expect(verdicts()[3]).toMatchObject({
+      msg: "route guess verdict mismatch",
+      level: 40,
+      serverCorrect: false,
+      localCorrect: true,
+      mismatch: true,
+      hadPosition: true,
+      hadTrack: false,
+    });
     await app.close();
   });
 });

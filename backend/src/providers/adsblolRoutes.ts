@@ -81,6 +81,8 @@ const DEFAULT_TIMEOUT_MS = 4000;
 const DEFAULT_TTL_MS = 30 * 60_000;
 /** Negative cache: re-check "no route" callsigns occasionally (data syncs in). */
 const DEFAULT_NEGATIVE_TTL_MS = 10 * 60_000;
+/** Longest a `resolve` waits on a lookup already in flight for its callsign. */
+const DEFAULT_IN_FLIGHT_WAIT_MS = 2000;
 /** Max concurrent per-callsign route GETs (be polite to adsb.lol). */
 const ROUTE_CONCURRENCY = 8;
 /** Route-cache ceiling. Entries are a few hundred bytes; 20k ≈ a few MB, far
@@ -262,6 +264,8 @@ export interface AdsbLolRouteServiceOptions {
   negativeTtlMs?: number;
   /** Max cached callsigns before eviction (tests shrink it). */
   maxCacheEntries?: number;
+  /** Longest `resolve` waits on a lookup another caller already started. */
+  inFlightWaitMs?: number;
   /** Best-effort error sink; lookups never surface to the request path. */
   onError?: (err: unknown) => void;
 }
@@ -275,6 +279,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
   private readonly ttlMs: number;
   private readonly negativeTtlMs: number;
   private readonly maxCacheEntries: number;
+  private readonly inFlightWaitMs: number;
   private readonly onError: (err: unknown) => void;
   private readonly cache = new Map<string, CacheEntry>();
   /** Callsigns with a lookup in flight, each with a promise that settles when
@@ -295,6 +300,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
     this.ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
     this.negativeTtlMs = opts.negativeTtlMs ?? DEFAULT_NEGATIVE_TTL_MS;
     this.maxCacheEntries = opts.maxCacheEntries ?? DEFAULT_MAX_CACHE_ENTRIES;
+    this.inFlightWaitMs = opts.inFlightWaitMs ?? DEFAULT_IN_FLIGHT_WAIT_MS;
     this.onError = opts.onError ?? (() => {});
   }
 
@@ -463,8 +469,17 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
     const hit = this.lookupCache(callsign);
     if (hit !== undefined) return hit;
     const pending = this.inFlight.get(callsign);
-    if (pending) await pending.done;
-    else await this.prefetch([{ callsign, lat: 0, lng: 0 }]);
+    if (pending) {
+      // Bounded: the in-flight lookup can run two upstream timeouts back to
+      // back, and a caller here (the Hangar backfill) should get "nothing
+      // yet" rather than hang behind it.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cap = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, this.inFlightWaitMs);
+      });
+      await Promise.race([pending.done, cap]);
+      clearTimeout(timer);
+    } else await this.prefetch([{ callsign, lat: 0, lng: 0 }]);
     return this.lookupCache(callsign);
   }
 
@@ -570,6 +585,11 @@ function plausibleRoutes(parsed: ParsedRoute, plane: TrackedPlane | undefined): 
       if (!plane) return parsed.legs.map((leg) => leg.route);
       const picked = pickLeg(parsed.legs, plane);
       if (picked) return [picked.route];
+      // Widen only when there was no track to pick with (builds that do not
+      // upload one). With a track, an undecided pick is the same "no route"
+      // the app was given, and widening could pay a chip the app showed as
+      // wrong.
+      if (plane.trackDeg != null) return [];
       const p = { lat: plane.latitude, lon: plane.longitude };
       return parsed.legs.filter((leg) => isOnCorridor(p, leg.from, leg.to)).map((l) => l.route);
     }

@@ -974,6 +974,25 @@ describe("route confidence on the wire (enrich / resolve)", () => {
     expect(await pending).toBeNull();
   });
 
+  it("resolve() stops waiting on a slow in-flight lookup and answers null", async () => {
+    const fetchFn = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    const svc = new AdsbLolRouteService({
+      baseUrl: "https://example.test",
+      fetchFn,
+      inFlightWaitMs: 20,
+    });
+    svc.enrich([planeAt("SWA1234", 35.8, -120.4, 140)]);
+    expect(await svc.resolve("SWA1234")).toBeNull();
+  });
+
+  it("candidates() does not widen when a track was given and the pick is still undecided", async () => {
+    const svc = await warm(UAL1375_ROW);
+    // Next to SFO, tracking due north: points cleanly at neither leg.
+    expect(
+      await svc.candidates("UAL1375", { latitude: 37.5, longitude: -121.96, trackDeg: 180 }),
+    ).toEqual([]);
+  });
+
   it("candidates() offers every leg the position allows when the pick is ambiguous", async () => {
     const svc = await warm(UAL1375_ROW);
     // Next to SFO with no track: resolve() will not choose between arriving
