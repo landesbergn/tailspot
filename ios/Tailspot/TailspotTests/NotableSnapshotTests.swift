@@ -381,11 +381,14 @@ struct NotableSnapshotTests {
         return container
     }
 
-    private func catchesScreen(query: String = "") -> some View {
+    private func catchesScreen(
+        query: String = "",
+        filters: HangarGrouping.SearchFilters = HangarGrouping.SearchFilters()
+    ) -> some View {
         NavigationStack {
             VStack(spacing: 0) {
                 HangarSegmentedSwitcher(selection: .constant(.recent))
-                HangarRecentView(initialQuery: query)
+                HangarRecentView(initialQuery: query, initialFilters: filters)
             }
             .background(Brand.Color.bgPrimary)
         }
@@ -400,6 +403,48 @@ struct NotableSnapshotTests {
                      "notable_catches_search_by_name")
         await hosted(catchesScreen(query: "notable").modelContainer(try hangar(notableCount: 0)),
                      "notable_catches_word_empty")
+        // Filters: one on, several on, and several at a large text size.
+        await hosted(catchesScreen(filters: .init(notableOnly: true))
+            .modelContainer(try hangar(notableCount: 3)), "catches_filter_notable_on")
+        await hosted(catchesScreen(filters: .init(tier: .common, maker: "Boeing"))
+            .modelContainer(try hangar(notableCount: 3)), "catches_filter_two_on")
+        await hosted(catchesScreen(filters: .init(notableOnly: true, tier: .legendary, maker: "Boeing"))
+            .dynamicTypeSize(.accessibility1)
+            .modelContainer(try hangar(notableCount: 3)), "catches_filter_ax1")
+    }
+
+    /// The filter sheet on its own, at the sizes it opens to.
+    @Test func renderFilterSheet() async throws {
+        typealias Option = HangarGrouping.FilterOption
+        let options = HangarGrouping.SearchOptions(
+            notableCount: 12,
+            tiers: [
+                Option(value: .legendary, count: 4), Option(value: .epic, count: 21),
+                Option(value: .rare, count: 96), Option(value: .uncommon, count: 180),
+                Option(value: .common, count: 476),
+            ],
+            makers: [
+                Option(value: "Boeing", count: 312), Option(value: "Airbus", count: 241),
+                Option(value: "Embraer", count: 64), Option(value: "Cessna", count: 41),
+                Option(value: "Bombardier", count: 33), Option(value: "Gulfstream", count: 19),
+                Option(value: "McDonnell Douglas", count: 9), Option(value: "Pilatus", count: 7),
+            ],
+            airlines: [
+                Option(value: "Southwest Airlines", count: 142), Option(value: "United Airlines", count: 118),
+                Option(value: "Alaska Airlines", count: 77), Option(value: "Private", count: 70),
+                Option(value: "Delta Air Lines", count: 58), Option(value: "FedEx", count: 31),
+                Option(value: "Operator unknown", count: 22), Option(value: "Lufthansa", count: 4),
+            ]
+        )
+        func sheet(_ filters: HangarGrouping.SearchFilters, count: Int) -> some View {
+            HangarFilterSheet(options: options, filters: .constant(filters), resultCount: count)
+        }
+        await hosted(sheet(.init(), count: 777), "filter_sheet_rest")
+        await hosted(sheet(.init(tier: .epic, maker: "Boeing"), count: 3), "filter_sheet_two_on")
+        await hosted(sheet(.init(notableOnly: true, maker: "Pilatus"), count: 0),
+                     "filter_sheet_medium", size: CGSize(width: 393, height: 440))
+        await hosted(sheet(.init(tier: .epic), count: 21).dynamicTypeSize(.accessibility1),
+                     "filter_sheet_ax1")
     }
 }
 #endif
