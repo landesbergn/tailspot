@@ -31,15 +31,17 @@
 //      scale by photoWidth / 1080.
 //    - COARSE pass (only when the photo is meaningfully wider than the
 //      1080 reference AND the fine pass found nothing): downscale the
-//      whole photo to 1080 wide and run the original eval-calibrated
-//      9-tile policy there — literally the validated 1080 behavior, which
-//      restores the wide angular coverage the fine ring loses at native
-//      resolution (±800 native px is only ~26 % of a 3024 px frame). A
-//      coarse hit is then REFINED with one native crop at the hit so the
-//      returned center is native-precise; if the native crop can't
-//      confirm (e.g. a big plane exceeding the per-crop size gate), the
-//      coarse center itself is returned — it already passed the
-//      calibrated gates.
+//      whole photo to 1080 wide and run ONE 640 px crop centered on the
+//      prediction. This is the pass that sees planes too big for the
+//      fine pass's per-crop size gate. It used to run the full 9-tile
+//      ring; since the snap radius came down to 300 px the center crop
+//      (±320 px) already holds every center the radius accepts, and in
+//      the 2026-12 replay the 8 outer tiles never found a plane the
+//      center crop missed (see `coarseSearchCenters`). A coarse hit is
+//      then REFINED with one native crop at the hit so the returned
+//      center is native-precise; if the native crop can't confirm (e.g.
+//      a big plane exceeding the per-crop size gate), the coarse center
+//      itself is returned — it already passed the calibrated gates.
 //    - Gates per crop: confidence ≥ 0.25 (tuned on the labeled corpus —
 //      see `confidenceFloor`), box side ≤ ⅓ crop (kills the giant-FP
 //      class), snap radius ≤ 300 reference px (tightened from 700 by the
@@ -57,6 +59,12 @@
 //  Known limitation (verified in the eval, accepted): at an airport with
 //  background aircraft in view, the nearest detection can be a parked
 //  plane rather than the caught one.
+//
+//  Cost: the model passes are nearly all of it (2026-12 profile: one pass
+//  ≈ 28 ms on a Mac, decode + upright redraw ≈ 50 ms, the coarse
+//  downscale ≈ 23 ms, the speck stage ≈ 17 ms). A miss costs 9 fine
+//  passes + 1 coarse pass. A multi-plane press decodes the JPEG and
+//  builds the coarse image once and shares them (`snapOutcomes`).
 //
 //  Threading: everything here is pure CPU/ANE work on immutable inputs —
 //  `nonisolated`, called from a detached task off the MainActor catch
@@ -151,6 +159,10 @@ nonisolated enum CatchPhotoSnapper {
         var speckAbstain: SkySpeckFinder.Abstain? = nil
         /// What the speck stage's per-blob gates dropped, when it ran.
         var speckRejections: SkySpeckFinder.Rejections? = nil
+        /// Model passes this target's detector search ran (0 when nothing
+        /// was searched). The passes are the cost of a snap, so this is
+        /// the number to watch when the search changes.
+        var detectorPasses: Int = 0
 
         /// True only when the YOLOX detector itself saw a plane. A speck
         /// snap corrects the bracket but doesn't count as model evidence.
@@ -166,33 +178,85 @@ nonisolated enum CatchPhotoSnapper {
         case speck
     }
 
-    /// Full pipeline for the catch path: decode the captured JPEG,
-    /// normalize orientation, map the predicted SCREEN position into photo
-    /// pixels, search, and map the snapped point back to screen space so
-    /// the existing `CatchPhotoComposer.BracketOverlay` API is unchanged.
+    /// Full pipeline for the catch path, one target: see `snapOutcomes`.
     static func snapOutcome(
         jpegData: Data,
         predictedScreen: CGPoint,
         screenSize: CGSize
     ) -> Snap {
+        snapOutcomes(jpegData: jpegData, predictedScreens: [predictedScreen],
+                     screenSize: screenSize)[0]
+    }
+
+    /// Full pipeline for the catch path: decode the captured JPEG,
+    /// normalize orientation, then for each target map its predicted
+    /// SCREEN position into photo pixels, search, and map the snapped
+    /// point back to screen space so the existing
+    /// `CatchPhotoComposer.BracketOverlay` API is unchanged. One `Snap`
+    /// per prediction, in order.
+    ///
+    /// The decode, the upright redraw and the coarse downscale depend only
+    /// on the photo, so a multi-plane press pays for them once here
+    /// instead of once per target. Each target's search is otherwise
+    /// independent: the answers equal one `snapOutcome` call per target.
+    static func snapOutcomes(
+        jpegData: Data,
+        predictedScreens: [CGPoint],
+        screenSize: CGSize
+    ) -> [Snap] {
+        guard !predictedScreens.isEmpty else { return [] }
+        let notSearched = [Snap](repeating: .notSearched, count: predictedScreens.count)
         guard let image = UIImage(data: jpegData),
-              let cgImage = uprightCGImage(from: image) else { return .notSearched }
+              let cgImage = uprightCGImage(from: image) else { return notSearched }
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
         guard photoSize.width > 0, photoSize.height > 0,
-              screenSize.width > 0, screenSize.height > 0 else { return .notSearched }
+              screenSize.width > 0, screenSize.height > 0 else { return notSearched }
         let transform = AspectFillTransform(screenSize: screenSize, photoSize: photoSize)
-        let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
-        let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto)
-        return Snap(
-            screenPoint: found.point.map(transform.screenPoint(fromPhotoPoint:)),
-            searched: true,
-            photoWidthPx: Double(photoSize.width),
-            source: found.source,
-            predictedNormalized: CGPoint(x: predictedPhoto.x / photoSize.width,
-                                         y: predictedPhoto.y / photoSize.height),
-            speckAbstain: found.speck?.abstain,
-            speckRejections: found.speck?.rejections
-        )
+        var coarse = CoarseImage()
+        return predictedScreens.map { predictedScreen in
+            let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
+            let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto,
+                                  coarse: &coarse)
+            return Snap(
+                screenPoint: found.point.map(transform.screenPoint(fromPhotoPoint:)),
+                searched: true,
+                photoWidthPx: Double(photoSize.width),
+                source: found.source,
+                predictedNormalized: CGPoint(x: predictedPhoto.x / photoSize.width,
+                                             y: predictedPhoto.y / photoSize.height),
+                speckAbstain: found.speck?.abstain,
+                speckRejections: found.speck?.rejections,
+                detectorPasses: found.detectorPasses
+            )
+        }
+    }
+
+    /// The photo downscaled to the 1080 reference width for the coarse
+    /// pass: built the first time a target's fine pass misses, then
+    /// reused by every later target of the same photo.
+    struct CoarseImage {
+        private var built = false
+        private var image: CGImage?
+        /// How many times the downscale actually ran (0 or 1).
+        private(set) var builds = 0
+
+        mutating func image(from cgImage: CGImage) -> CGImage? {
+            if !built {
+                image = CatchPhotoSnapper.downscaled(cgImage, toWidth: referenceWidthPixels)
+                built = true
+                builds += 1
+            }
+            return image
+        }
+    }
+
+    /// One target's search result in photo pixels.
+    struct PhotoSearch {
+        var point: CGPoint?
+        var source: Source?
+        /// The speck stage's full result, nil when it never ran.
+        var speck: SkySpeckFinder.Search?
+        var detectorPasses = 0
     }
 
     /// Both stages in order: the detector search, then — only when it
@@ -202,11 +266,26 @@ nonisolated enum CatchPhotoSnapper {
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint
     ) -> (point: CGPoint?, source: Source?, speck: SkySpeckFinder.Search?) {
-        if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted) {
-            return (hit, .detector, nil)
+        var coarse = CoarseImage()
+        let found = snapPoint(in: cgImage, predictedPhotoPoint: predicted, coarse: &coarse)
+        return (found.point, found.source, found.speck)
+    }
+
+    /// `snapPoint` for one target of a photo whose coarse image is shared
+    /// across targets.
+    static func snapPoint(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        coarse: inout CoarseImage
+    ) -> PhotoSearch {
+        var passes = 0
+        if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted,
+                                       coarse: &coarse, passes: &passes) {
+            return PhotoSearch(point: hit, source: .detector, detectorPasses: passes)
         }
         let speck = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted)
-        return (speck.point, speck.point == nil ? nil : .speck, speck)
+        return PhotoSearch(point: speck.point, source: speck.point == nil ? nil : .speck,
+                           speck: speck, detectorPasses: passes)
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers
@@ -243,21 +322,37 @@ nonisolated enum CatchPhotoSnapper {
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint
     ) -> CGPoint? {
+        var coarse = CoarseImage()
+        var passes = 0
+        return snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted,
+                                 coarse: &coarse, passes: &passes)
+    }
+
+    /// The detector search with the photo's shared coarse image; `passes`
+    /// counts the model passes it ran.
+    static func snappedPhotoPoint(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        coarse coarseImage: inout CoarseImage,
+        passes: inout Int
+    ) -> CGPoint? {
         guard let detector = Self.detector else { return nil }
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
         let scale = resolutionScale(photoWidth: photoSize.width)
 
         if let fine = ringSearch(
             detector: detector, cgImage: cgImage, photoSize: photoSize,
+            centers: searchCenters(around: predicted),
             predicted: predicted,
             centerAcceptRadius: centerAcceptRadiusPixels * scale,
-            snapRadius: maxSnapRadiusPixels * scale
+            snapRadius: maxSnapRadiusPixels * scale,
+            passes: &passes
         ) {
             return fine
         }
 
         guard scale >= coarsePassMinScale,
-              let coarse = downscaled(cgImage, toWidth: referenceWidthPixels)
+              let coarse = coarseImage.image(from: cgImage)
         else { return nil }
         let coarseScale = CGFloat(coarse.width) / photoSize.width
         let coarseSize = CGSize(width: coarse.width, height: coarse.height)
@@ -265,9 +360,11 @@ nonisolated enum CatchPhotoSnapper {
                                       y: predicted.y * coarseScale)
         guard let coarseHit = ringSearch(
             detector: detector, cgImage: coarse, photoSize: coarseSize,
+            centers: coarseSearchCenters(around: predictedCoarse),
             predicted: predictedCoarse,
             centerAcceptRadius: centerAcceptRadiusPixels,
-            snapRadius: maxSnapRadiusPixels
+            snapRadius: maxSnapRadiusPixels,
+            passes: &passes
         ) else { return nil }
 
         // Native refine: one crop at the coarse hit for a native-precise
@@ -277,6 +374,7 @@ nonisolated enum CatchPhotoSnapper {
                                    y: coarseHit.y / coarseScale)
         let side = CGFloat(AirplaneDetector.inputSide)
         let rect = AirplaneDetector.cropRect(center: coarseNative, side: side, in: photoSize)
+        passes += 1
         let refined = choose(
             from: detector.detect(in: cgImage, cropRect: rect).filter(passesGates),
             predicted: coarseNative,
@@ -285,24 +383,27 @@ nonisolated enum CatchPhotoSnapper {
         return refined.map { midpoint(of: $0.rect) } ?? coarseNative
     }
 
-    /// Center + 8-ring crop search; nearest gated detection within
-    /// `snapRadius` wins, with an early exit when the center crop already
-    /// holds a hit within `centerAcceptRadius`.
+    /// Crop search over `centers` (the prediction first); nearest gated
+    /// detection within `snapRadius` wins, with an early exit when the
+    /// first crop already holds a hit within `centerAcceptRadius`.
     private static func ringSearch(
         detector: AirplaneDetector,
         cgImage: CGImage,
         photoSize: CGSize,
+        centers: [CGPoint],
         predicted: CGPoint,
         centerAcceptRadius: CGFloat,
-        snapRadius: CGFloat
+        snapRadius: CGFloat,
+        passes: inout Int
     ) -> CGPoint? {
         let side = CGFloat(AirplaneDetector.inputSide)
         var hits: [Detection] = []
-        for (index, center) in searchCenters(around: predicted).enumerated() {
+        for (index, center) in centers.enumerated() {
             // Skip ring tiles that fall entirely outside the photo.
             guard center.x > -side / 2, center.x < photoSize.width + side / 2,
                   center.y > -side / 2, center.y < photoSize.height + side / 2 else { continue }
             let rect = AirplaneDetector.cropRect(center: center, side: side, in: photoSize)
+            passes += 1
             hits += detector.detect(in: cgImage, cropRect: rect).filter(passesGates)
 
             if index == 0,
@@ -344,6 +445,23 @@ nonisolated enum CatchPhotoSnapper {
             CGPoint(x: p.x - o, y: p.y - o), CGPoint(x: p.x + o, y: p.y - o),
             CGPoint(x: p.x - o, y: p.y + o), CGPoint(x: p.x + o, y: p.y + o),
         ]
+    }
+
+    /// Crop centers for the coarse pass: the prediction only.
+    ///
+    /// In the 1080-wide coarse image the snap radius (300 px) fits inside
+    /// one 640 px crop centered on the prediction (±320 px), and a crop
+    /// pushed inward by a photo edge still covers all of the radius that
+    /// is inside the photo. So the 8 outer tiles the coarse pass used to
+    /// run could only matter by re-detecting, with different framing, an
+    /// object the center crop also holds. The 2026-12 replay (August
+    /// labeled set + November holdout, 703 photos, old code against new;
+    /// numbers in the CHANGELOG) found one photo where they did: an outer
+    /// tile snapped the bracket onto a streetlight head the center crop
+    /// had rejected. Every other answer was the same point, and dropping
+    /// the tiles takes a detector miss from 18 passes to 10.
+    static func coarseSearchCenters(around p: CGPoint) -> [CGPoint] {
+        [p]
     }
 
     /// Confidence + size gates. The size cap rejects the "giant blurry

@@ -590,11 +590,14 @@ nonisolated enum CatchTelemetry {
     /// "multi" (a multi-catch built at pipeline end: every build before
     /// that, and the fallback since), or "none" (nothing presented). `snapMs`/`composeMs` are nil
     /// when that stage didn't run (no photo / multi-target snap skip);
+    /// `snapPasses` is the detector model passes behind `snapMs`, summed
+    /// over the press's targets (the passes are nearly all of the snap's cost);
     /// `presentMs` is tap→reveal-on-screen, `totalMs` tap→pipeline-done.
     @MainActor static func firePipelineTiming(
         mode: String,
         shutterMs: Int,
         snapMs: Int?,
+        snapPasses: Int? = nil,
         composeMs: Int?,
         presentMs: Int,
         totalMs: Int,
@@ -607,6 +610,7 @@ nonisolated enum CatchTelemetry {
             "total_ms": .int(totalMs),
         ]
         if let snapMs { props["snap_ms"] = .int(snapMs) }
+        if let snapPasses { props["snap_passes"] = .int(snapPasses) }
         if let composeMs { props["compose_ms"] = .int(composeMs) }
         // Catch-mode A/B (2026-09-02) — the D1·2 condition is "timing
         // unchanged vs. the shipped model", so the two must be separable.

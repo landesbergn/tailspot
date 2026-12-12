@@ -166,3 +166,141 @@ struct CatchPhotoSnapperResolutionTests {
         }.cgImage!
     }
 }
+
+/// The 2026-12 snap-speed change: the coarse pass runs one crop instead of
+/// nine, and a multi-plane press decodes and downscales the photo once.
+/// These pin the reasoning the trim rests on and the sharing itself; the
+/// "no bracket moved" evidence is the offline replay in the CHANGELOG.
+@Suite("CatchPhotoSnapper search cost")
+struct CatchPhotoSnapperSearchCostTests {
+
+    @Test func coarsePassSearchesOnlyThePredictionCrop() {
+        let p = CGPoint(x: 400, y: 900)
+        #expect(CatchPhotoSnapper.coarseSearchCenters(around: p) == [p])
+    }
+
+    /// Why one crop is enough: in the 1080-wide coarse image, every point
+    /// a snap may land on (inside the photo, within the snap radius of the
+    /// prediction) is inside the crop centered on the prediction, also
+    /// when a photo edge pushes that crop inward. Raise the radius past
+    /// half a crop and this fails, which is the moment the outer tiles
+    /// are needed again.
+    @Test func predictionCropCoversTheWholeSnapRadius() {
+        let side = CGFloat(AirplaneDetector.inputSide)
+        let radius = CatchPhotoSnapper.maxSnapRadiusPixels
+        #expect(radius <= side / 2)
+        for coarseSize in [CGSize(width: 1080, height: 1920), CGSize(width: 1080, height: 1440)] {
+            for px in stride(from: CGFloat(0), through: coarseSize.width, by: 90) {
+                for py in stride(from: CGFloat(0), through: coarseSize.height, by: 96) {
+                    let predicted = CGPoint(x: px, y: py)
+                    let crop = AirplaneDetector.cropRect(center: predicted, side: side, in: coarseSize)
+                    for angle in stride(from: 0.0, to: 2 * Double.pi, by: Double.pi / 8) {
+                        let point = CGPoint(x: px + radius * CGFloat(cos(angle)),
+                                            y: py + radius * CGFloat(sin(angle)))
+                        guard point.x >= 0, point.x <= coarseSize.width,
+                              point.y >= 0, point.y <= coarseSize.height else { continue }
+                        #expect(crop.insetBy(dx: -0.001, dy: -0.001).contains(point),
+                                "\(point) is within the radius of \(predicted) but outside its crop")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func coarseImageIsBuiltOnceAndReused() throws {
+        let photo = solidCGImage(width: 2268, height: 4032)
+        var coarse = CatchPhotoSnapper.CoarseImage()
+        #expect(coarse.builds == 0)
+        let firstBuilt = coarse.image(from: photo)
+        let secondBuilt = coarse.image(from: photo)
+        let first = try #require(firstBuilt)
+        let second = try #require(secondBuilt)
+        #expect(first.width == 1080)
+        #expect(first === second)
+        #expect(coarse.builds == 1)
+    }
+
+    /// A detector miss on a photo wide enough for the coarse pass costs
+    /// the 9-crop fine ring plus ONE coarse crop (it was 9 + 9).
+    @Test func aMissCostsTenPassesNotEighteen() {
+        let jpeg = plainSkyJPEG(width: 1440, height: 2560)
+        let snap = CatchPhotoSnapper.snapOutcome(
+            jpegData: jpeg, predictedScreen: CGPoint(x: 180, y: 320),
+            screenSize: CGSize(width: 360, height: 640))
+        #expect(snap.searched)
+        #expect(snap.screenPoint == nil)
+        // No model in the bundle means no passes at all; with it, ten.
+        #expect(snap.detectorPasses == (AirplaneDetector() == nil ? 0 : 10))
+    }
+
+    /// One decode for the whole press must not change any target's answer:
+    /// each snap equals what a separate single-target call returns. The
+    /// photo is tiny so every ring tile falls outside it and each search
+    /// is a single model pass (the suite pays for passes on the CPU).
+    @Test func sharedDecodeGivesEachTargetItsOwnSingleCallAnswer() throws {
+        let jpeg = plainSkyJPEG(width: 200, height: 200, speckAt: CGPoint(x: 60, y: 70))
+        let screen = CGSize(width: 100, height: 100)
+        let targets = [CGPoint(x: 32, y: 36), CGPoint(x: 70, y: 60), CGPoint(x: 25, y: 75)]
+        let together = CatchPhotoSnapper.snapOutcomes(
+            jpegData: jpeg, predictedScreens: targets, screenSize: screen)
+        #expect(together.count == targets.count)
+        for (target, shared) in zip(targets, together) {
+            let alone = CatchPhotoSnapper.snapOutcome(
+                jpegData: jpeg, predictedScreen: target, screenSize: screen)
+            #expect(shared.screenPoint == alone.screenPoint)
+            #expect(shared.source == alone.source)
+            #expect(shared.searched == alone.searched)
+            #expect(shared.photoWidthPx == alone.photoWidthPx)
+            #expect(shared.predictedNormalized == alone.predictedNormalized)
+            #expect(shared.speckAbstain == alone.speckAbstain)
+            #expect(shared.detectorPasses == alone.detectorPasses)
+            #expect(shared.detectorPasses <= 1)
+            // Each target started from its own point of the one photo.
+            let start = try #require(shared.predictedNormalized)
+            #expect(abs(start.x - target.x / screen.width) < 0.001)
+            #expect(abs(start.y - target.y / screen.height) < 0.001)
+        }
+    }
+
+    @Test func noTargetsAndUnreadablePhotosAreHandled() {
+        let screen = CGSize(width: 360, height: 640)
+        #expect(CatchPhotoSnapper.snapOutcomes(
+            jpegData: plainSkyJPEG(width: 1080, height: 1920),
+            predictedScreens: [], screenSize: screen).isEmpty)
+        let garbage = CatchPhotoSnapper.snapOutcomes(
+            jpegData: Data([1, 2, 3]),
+            predictedScreens: [CGPoint(x: 10, y: 10), CGPoint(x: 50, y: 50)],
+            screenSize: screen)
+        #expect(garbage.count == 2)
+        #expect(garbage.allSatisfy { !$0.searched && $0.screenPoint == nil && $0.detectorPasses == 0 })
+    }
+
+    private func plainSkyJPEG(width: Int, height: Int, speckAt: CGPoint? = nil) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: width, height: height)
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(
+            withCompressionQuality: 0.95
+        ) { ctx in
+            UIColor(red: 0.3, green: 0.5, blue: 0.85, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            if let speckAt {
+                UIColor(white: 0.97, alpha: 1).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: speckAt.x - 3, y: speckAt.y - 2,
+                                                     width: 6, height: 4))
+            }
+        }
+    }
+
+    private func solidCGImage(width: Int, height: Int) -> CGImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: width, height: height)
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }.cgImage!
+    }
+}
