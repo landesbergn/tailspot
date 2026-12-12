@@ -166,26 +166,33 @@ enum HangarGrouping {
         _ rows: [HangarRow], index: [SearchEntry], query: String,
         filters: SearchFilters = SearchFilters()
     ) -> [HangarRow] {
-        let terms = query
+        guard !query.allSatisfy(\.isWhitespace) || filters.isActive else { return rows }
+        let matchers = matchers(query: query, filters: filters)
+        return zip(rows, index).compactMap { row, entry in
+            matchers.allSatisfy { $0(entry) } ? row : nil
+        }
+    }
+
+    private static func matchers(
+        query: String, filters: SearchFilters
+    ) -> [(SearchEntry) -> Bool] {
+        var matchers: [(SearchEntry) -> Bool] = query
             .split(whereSeparator: \.isWhitespace)
             .map { fold(String($0)) }
-        guard !terms.isEmpty || filters.isActive else { return rows }
-        var matchers: [(SearchEntry) -> Bool] = terms.map { term in
-            if let tier = Rarity(rawValue: term) {
-                return { $0.rarity == tier }
+            .map { term in
+                if let tier = Rarity(rawValue: term) {
+                    return { $0.rarity == tier }
+                }
+                if term == notableTerm {
+                    return { $0.isNotablePlane }
+                }
+                return { $0.text.contains(term) }
             }
-            if term == notableTerm {
-                return { $0.isNotablePlane }
-            }
-            return { $0.text.contains(term) }
-        }
         if filters.notableOnly { matchers.append { $0.isNotablePlane } }
         if let tier = filters.tier { matchers.append { $0.rarity == tier } }
         if let maker = filters.maker { matchers.append { $0.maker == maker } }
         if let airline = filters.airline { matchers.append { $0.airline == airline } }
-        return zip(rows, index).compactMap { row, entry in
-            matchers.allSatisfy { $0(entry) } ? row : nil
-        }
+        return matchers
     }
 
     /// Convenience for callers without a memo (tests).
@@ -274,6 +281,51 @@ enum HangarGrouping {
             tiers: tiers.count >= 2 ? tiers : [],
             makers: ranked(makerCounts),
             airlines: ranked(airlineCounts)
+        )
+    }
+
+    /// What the open sheet shows: `base` with every count narrowed to
+    /// what picking that value would leave, given the typed text and the
+    /// filters in the OTHER groups. A value with nothing left drops out,
+    /// except the one that is picked (so it can be tapped off). A group
+    /// ignores its own pick, so its other values stay there to switch to.
+    static func narrowedOptions(
+        _ base: SearchOptions, index: [SearchEntry], query: String, filters: SearchFilters
+    ) -> SearchOptions {
+        func entries(without clear: (inout SearchFilters) -> Void) -> [SearchEntry] {
+            var others = filters
+            clear(&others)
+            let matchers = matchers(query: query, filters: others)
+            return matchers.isEmpty ? index : index.filter { e in matchers.allSatisfy { $0(e) } }
+        }
+        func narrowed<V: Hashable>(
+            _ group: [FilterOption<V>], picked: V?, counts: [V: Int], resort: Bool
+        ) -> [FilterOption<V>] {
+            let kept = group.compactMap { option -> FilterOption<V>? in
+                let count = counts[option.value] ?? 0
+                guard count > 0 || option.value == picked else { return nil }
+                return FilterOption(value: option.value, count: count)
+            }
+            // The sort is stable, so ties keep the base order.
+            return resort ? kept.sorted { $0.count > $1.count } : kept
+        }
+        func tally<V: Hashable>(_ entries: [SearchEntry], _ value: (SearchEntry) -> V?) -> [V: Int] {
+            var counts: [V: Int] = [:]
+            for entry in entries {
+                if let v = value(entry) { counts[v, default: 0] += 1 }
+            }
+            return counts
+        }
+        let notable = base.notableCount == 0 ? 0
+            : entries { $0.notableOnly = false }.count { $0.isNotablePlane }
+        return SearchOptions(
+            notableCount: notable,
+            tiers: narrowed(base.tiers, picked: filters.tier,
+                            counts: tally(entries { $0.tier = nil }) { $0.rarity }, resort: false),
+            makers: narrowed(base.makers, picked: filters.maker,
+                             counts: tally(entries { $0.maker = nil }) { $0.maker }, resort: true),
+            airlines: narrowed(base.airlines, picked: filters.airline,
+                               counts: tally(entries { $0.airline = nil }) { $0.airline }, resort: true)
         )
     }
 

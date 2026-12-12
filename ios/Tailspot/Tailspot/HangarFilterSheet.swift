@@ -6,6 +6,8 @@
 //  the search field (HangarRecentView). Four groups of chips: Notable,
 //  Tier, Maker, Airline. One value per group; filters apply as they are
 //  tapped, and the button at the bottom says how many catches are left.
+//  Picking a value updates the counts in the other groups and drops the
+//  values that would leave nothing.
 //
 //  Maker and Airline show the most-caught values, with "All N" opening
 //  the full list.
@@ -14,6 +16,8 @@
 import SwiftUI
 
 struct HangarFilterSheet: View {
+    /// Already narrowed (HangarGrouping.narrowedOptions): each count is
+    /// what picking that value would leave.
     let options: HangarGrouping.SearchOptions
     @Binding var filters: HangarGrouping.SearchFilters
     /// How many catches the list shows with the current filters and typed
@@ -36,7 +40,9 @@ struct HangarFilterSheet: View {
                 header
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if options.notableCount > 0 {
+                        // Stays while it is on, even with nothing left, so it
+                        // can be tapped off.
+                        if options.notableCount > 0 || filters.notableOnly {
                             group("Notable") {
                                 FilterSheetChip(
                                     title: "Notable planes", count: options.notableCount,

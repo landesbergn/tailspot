@@ -237,6 +237,46 @@ struct HangarSearchTests {
         #expect(one.isEmpty)
     }
 
+    private func narrowed(_ rows: [HangarRow], _ filters: Filters, query: String = "") -> Options {
+        let index = HangarGrouping.searchIndex(for: rows)
+        return HangarGrouping.narrowedOptions(
+            HangarGrouping.searchOptions(for: index), index: index, query: query, filters: filters)
+    }
+
+    @Test func pickingAValueNarrowsTheOtherGroups() {
+        // fixture: SWA B738, DAL A321, DAL B739.
+        #expect(narrowed(fixture, Filters()) == options(fixture))
+        let boeing = narrowed(fixture, Filters(maker: "Boeing"))
+        #expect(boeing.airlines == [
+            .init(value: "Delta Air Lines", count: 1), .init(value: "Southwest Airlines", count: 1),
+        ])
+        // Its own group keeps every value, to switch to.
+        #expect(boeing.makers == options(fixture).makers)
+        // A value with nothing left drops out; the rest re-rank.
+        let swa = narrowed(fixture, Filters(airline: "Southwest Airlines"))
+        #expect(swa.makers == [.init(value: "Boeing", count: 1)])
+        let airbus = narrowed(fixture, Filters(maker: "Airbus"))
+        #expect(airbus.airlines == [.init(value: "Delta Air Lines", count: 1)])
+    }
+
+    @Test func typedTextNarrowsEveryGroup() {
+        let o = narrowed(fixture, Filters(), query: "oakland")
+        #expect(o.makers == [.init(value: "Boeing", count: 1)])
+        #expect(o.airlines == [.init(value: "Southwest Airlines", count: 1)])
+    }
+
+    @Test func pickedValueStaysEvenWithNothingLeft() {
+        // Airbus and Southwest never meet, but both stay to be tapped off.
+        let o = narrowed(fixture, Filters(maker: "Airbus", airline: "Southwest Airlines"))
+        #expect(o.makers == [.init(value: "Airbus", count: 0), .init(value: "Boeing", count: 1)]
+            || o.makers == [.init(value: "Boeing", count: 1), .init(value: "Airbus", count: 0)])
+        #expect(o.airlines.contains(.init(value: "Southwest Airlines", count: 0)))
+        #expect(o.airlines.contains(.init(value: "Delta Air Lines", count: 1)))
+        // Tiers narrow too.
+        let t = narrowed(tierFixture, Filters(tier: .epic), query: "zzz")
+        #expect(t.tiers == [.init(value: .epic, count: 0)])
+    }
+
     @Test func filterTheSheetNoLongerOffersIsDropped() {
         let offered = Options(
             notableCount: 0,

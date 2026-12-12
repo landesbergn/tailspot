@@ -138,7 +138,11 @@ struct HangarRecentView: View {
             if kept != filters { filters = kept }
         }
         .sheet(isPresented: $showsFilterSheet) {
-            HangarFilterSheet(options: options, filters: $filters, resultCount: rows.count)
+            HangarFilterSheet(
+                options: HangarGrouping.narrowedOptions(
+                    options, index: searchIndex, query: query, filters: activeFilters),
+                filters: $filters, resultCount: rows.count
+            )
         }
         .alert(
             deleteAlertTitle,
