@@ -128,14 +128,19 @@ enum HangarGrouping {
     /// many cards; below that, scanning beats typing.
     static let searchMinRows = 6
 
-    /// What `search` matches one row against: its folded card text and
-    /// its rarity tier. Built once per Hangar change (callers memoize it),
-    /// never per keystroke.
+    /// What `search` matches one row against: its folded card text, its
+    /// rarity tier, and the maker and airline the card shows. Built once
+    /// per Hangar change (callers memoize it), never per keystroke.
     struct SearchEntry {
         let text: String
         let rarity: Rarity
         /// The row is a notable airframe (the server's flag).
         var isNotablePlane: Bool = false
+        /// "Boeing", "Airbus". nil when the type isn't known.
+        var maker: String?
+        /// The card's operator label, so "Private" and "Operator unknown"
+        /// are values too.
+        var airline: String = ""
     }
 
     /// The search word that means "notable airframes only", like a tier
@@ -155,8 +160,8 @@ enum HangarGrouping {
     ///
     /// `index` must be `searchIndex(for: rows)`.
     ///
-    /// `filters` are the chips under the field. They narrow the same way
-    /// the words "notable" and a tier name do, on top of whatever is typed.
+    /// `filters` come from the filter sheet. They narrow on top of
+    /// whatever is typed.
     static func search(
         _ rows: [HangarRow], index: [SearchEntry], query: String,
         filters: SearchFilters = SearchFilters()
@@ -176,6 +181,8 @@ enum HangarGrouping {
         }
         if filters.notableOnly { matchers.append { $0.isNotablePlane } }
         if let tier = filters.tier { matchers.append { $0.rarity == tier } }
+        if let maker = filters.maker { matchers.append { $0.maker == maker } }
+        if let airline = filters.airline { matchers.append { $0.airline == airline } }
         return zip(rows, index).compactMap { row, entry in
             matchers.allSatisfy { $0(entry) } ? row : nil
         }
@@ -188,43 +195,85 @@ enum HangarGrouping {
         search(rows, index: searchIndex(for: rows), query: query, filters: filters)
     }
 
-    /// The filter chips under the search field: notable planes only, and
-    /// at most one tier.
+    /// What the filter sheet has switched on: notable planes only, and at
+    /// most one tier, one maker and one airline.
     struct SearchFilters: Equatable {
         var notableOnly = false
         var tier: Rarity?
+        var maker: String?
+        var airline: String?
 
-        var isActive: Bool { notableOnly || tier != nil }
+        var isActive: Bool { activeCount > 0 }
 
-        /// Drops any filter whose chip is no longer offered, so deleting
-        /// the last notable catch can't leave an invisible filter hiding
-        /// cards.
-        func limited(to chips: SearchChips) -> SearchFilters {
+        /// The number on the filter button.
+        var activeCount: Int {
+            (notableOnly ? 1 : 0) + (tier == nil ? 0 : 1)
+                + (maker == nil ? 0 : 1) + (airline == nil ? 0 : 1)
+        }
+
+        /// Drops any filter the Hangar no longer offers, so deleting the
+        /// last notable catch can't leave an invisible filter hiding cards.
+        func limited(to options: SearchOptions) -> SearchFilters {
             SearchFilters(
-                notableOnly: notableOnly && chips.notable,
-                tier: tier.flatMap { chips.tiers.contains($0) ? $0 : nil }
+                notableOnly: notableOnly && options.notableCount > 0,
+                tier: tier.flatMap { t in options.tiers.contains { $0.value == t } ? t : nil },
+                maker: maker.flatMap { m in options.makers.contains { $0.value == m } ? m : nil },
+                airline: airline.flatMap { a in options.airlines.contains { $0.value == a } ? a : nil }
             )
         }
     }
 
-    /// Which chips the Hangar offers. A chip only exists when tapping it
-    /// would show something: Notable once a notable plane is caught, tiers
-    /// once the Hangar holds at least two of them (with one tier a tier
-    /// chip would filter nothing), rarest first.
-    struct SearchChips: Equatable {
-        var notable = false
-        var tiers: [Rarity] = []
-
-        var isEmpty: Bool { !notable && tiers.isEmpty }
+    /// One value the sheet offers and how many cards it would keep.
+    struct FilterOption<Value: Hashable>: Equatable {
+        let value: Value
+        let count: Int
     }
 
-    static func searchChips(for index: [SearchEntry]) -> SearchChips {
-        let held = Rarity.allCases.reversed().filter { tier in
-            index.contains { $0.rarity == tier }
+    /// What the filter sheet offers. A value only exists when picking it
+    /// would show something and hide something: Notable once a notable
+    /// plane is caught, and a group (tiers, makers, airlines) once the
+    /// Hangar holds at least two values of it. Tiers run rarest first;
+    /// makers and airlines run most-caught first.
+    struct SearchOptions: Equatable {
+        var notableCount = 0
+        var tiers: [FilterOption<Rarity>] = []
+        var makers: [FilterOption<String>] = []
+        var airlines: [FilterOption<String>] = []
+
+        var isEmpty: Bool {
+            notableCount == 0 && tiers.isEmpty && makers.isEmpty && airlines.isEmpty
         }
-        return SearchChips(
-            notable: index.contains { $0.isNotablePlane },
-            tiers: held.count >= 2 ? Array(held) : []
+    }
+
+    static func searchOptions(for index: [SearchEntry]) -> SearchOptions {
+        var tierCounts: [Rarity: Int] = [:]
+        var makerCounts: [String: Int] = [:]
+        var airlineCounts: [String: Int] = [:]
+        var notable = 0
+        for entry in index {
+            tierCounts[entry.rarity, default: 0] += 1
+            if let maker = entry.maker { makerCounts[maker, default: 0] += 1 }
+            if !entry.airline.isEmpty { airlineCounts[entry.airline, default: 0] += 1 }
+            if entry.isNotablePlane { notable += 1 }
+        }
+        func ranked(_ counts: [String: Int]) -> [FilterOption<String>] {
+            guard counts.count >= 2 else { return [] }
+            return counts
+                .map { FilterOption(value: $0.key, count: $0.value) }
+                .sorted {
+                    $0.count != $1.count
+                        ? $0.count > $1.count
+                        : $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending
+                }
+        }
+        let tiers = Rarity.allCases.reversed().compactMap { tier in
+            tierCounts[tier].map { FilterOption(value: tier, count: $0) }
+        }
+        return SearchOptions(
+            notableCount: notable,
+            tiers: tiers.count >= 2 ? tiers : [],
+            makers: ranked(makerCounts),
+            airlines: ranked(airlineCounts)
         )
     }
 
@@ -233,14 +282,16 @@ enum HangarGrouping {
         rows.map { row in
             let c = row.mostRecent
             let notable = row.notableInfo
+            let airline = Airlines.operatorLabel(operatorName: c.operatorName, callsign: c.callsign)
+            let name = AircraftNaming.canonical(
+                typecode: c.typecode, manufacturer: c.manufacturer, model: c.model
+            )
             let fields: [String?] = [
                 c.callsign,
                 c.registration,
                 row.icao24,
-                Airlines.operatorLabel(operatorName: c.operatorName, callsign: c.callsign),
-                AircraftNaming.canonical(
-                    typecode: c.typecode, manufacturer: c.manufacturer, model: c.model
-                ).displayName,
+                airline,
+                name.displayName,
                 c.typecode,
                 c.placeName,
                 c.originIata, c.originIcao, c.destIata, c.destIcao,
@@ -248,10 +299,13 @@ enum HangarGrouping {
                 // category ("warriors", "team plane").
                 notable?.name, notable?.label, notable?.kind,
             ]
+            let maker = name.make?.trimmingCharacters(in: .whitespacesAndNewlines)
             return SearchEntry(
                 text: fold(fields.compactMap { $0 }.joined(separator: " ")),
                 rarity: row.rarity,
-                isNotablePlane: notable != nil
+                isNotablePlane: notable != nil,
+                maker: maker?.isEmpty == false ? maker : nil,
+                airline: airline
             )
         }
     }

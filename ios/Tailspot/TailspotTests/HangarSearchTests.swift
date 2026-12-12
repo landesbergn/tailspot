@@ -147,27 +147,32 @@ struct HangarSearchTests {
         #expect(HangarGrouping.search(r, query: "montreal").count == 1)
     }
 
-    // MARK: Filter chips
+    // MARK: Filter sheet
 
     private typealias Filters = HangarGrouping.SearchFilters
+    private typealias Options = HangarGrouping.SearchOptions
 
-    private func chipCallsigns(_ filters: Filters, query: String = "") -> [String] {
+    private func options(_ rows: [HangarRow]) -> Options {
+        HangarGrouping.searchOptions(for: HangarGrouping.searchIndex(for: rows))
+    }
+
+    private func filteredCallsigns(_ filters: Filters, query: String = "") -> [String] {
         HangarGrouping.search(tierFixture, query: query, filters: filters)
             .compactMap { $0.mostRecent.callsign }
     }
 
-    @Test func tierChipFiltersLikeTheTierWord() {
-        #expect(chipCallsigns(Filters(tier: .epic)) == ["RCH872"])
-        #expect(chipCallsigns(Filters(tier: .common)) == ["SWA4244", "N4521C"])
-        #expect(chipCallsigns(Filters()) == ["RCH872", "GEC8160", "SWA4244", "N4521C"])
+    @Test func tierFilterWorksLikeTheTierWord() {
+        #expect(filteredCallsigns(Filters(tier: .epic)) == ["RCH872"])
+        #expect(filteredCallsigns(Filters(tier: .common)) == ["SWA4244", "N4521C"])
+        #expect(filteredCallsigns(Filters()) == ["RCH872", "GEC8160", "SWA4244", "N4521C"])
     }
 
-    @Test func chipCombinesWithTypedText() {
-        #expect(chipCallsigns(Filters(tier: .common), query: "boeing") == ["SWA4244"])
-        #expect(chipCallsigns(Filters(tier: .rare), query: "cessna").isEmpty)
+    @Test func filterCombinesWithTypedText() {
+        #expect(filteredCallsigns(Filters(tier: .common), query: "boeing") == ["SWA4244"])
+        #expect(filteredCallsigns(Filters(tier: .rare), query: "cessna").isEmpty)
     }
 
-    @Test func notableChipKeepsOnlyNotableRows() {
+    @Test func notableFilterKeepsOnlyNotableRows() {
         let now = Date()
         let star = makeCatch(icao: "n1", callsign: "DAL8935", typecode: "B752", caughtAt: now)
         star.setNotable(NotablePlane(kind: "team", label: "Team plane", name: "Golden State Warriors"))
@@ -180,23 +185,89 @@ struct HangarSearchTests {
             .map(\.icao24) == ["n1"])
         // Notable plus a tier it isn't in: nothing.
         #expect(HangarGrouping.search(r, query: "", filters: Filters(notableOnly: true, tier: .epic)).isEmpty)
-        #expect(HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: r)).notable)
+        #expect(options(r).notableCount == 1)
     }
 
-    @Test func chipsOnlyOfferWhatTheHangarHolds() {
+    @Test func makerFilterMatchesTheWholeMakerName() {
+        // fixture: two Boeings (B738, B739) and one Airbus (A321).
+        let boeing = HangarGrouping.search(fixture, query: "", filters: Filters(maker: "Boeing"))
+        #expect(boeing.compactMap { $0.mostRecent.callsign } == ["SWA4244", "DAL15"])
+        let airbus = HangarGrouping.search(fixture, query: "", filters: Filters(maker: "Airbus"))
+        #expect(airbus.compactMap { $0.mostRecent.callsign } == ["DAL972"])
+        // Exact value, not a substring like typed text.
+        #expect(HangarGrouping.search(fixture, query: "", filters: Filters(maker: "Boe")).isEmpty)
+    }
+
+    @Test func airlineFilterUsesTheCardsOperatorLabel() {
+        let delta = HangarGrouping.search(fixture, query: "", filters: Filters(airline: "Delta Air Lines"))
+        #expect(delta.compactMap { $0.mostRecent.callsign } == ["DAL972", "DAL15"])
+        // Maker and airline together.
+        let both = HangarGrouping.search(
+            fixture, query: "", filters: Filters(maker: "Boeing", airline: "Delta Air Lines"))
+        #expect(both.compactMap { $0.mostRecent.callsign } == ["DAL15"])
+        // A GA callsign with no operator shows "Private" on the card, so
+        // that is its airline value.
+        let ga = rows([makeCatch(icao: "g1", callsign: "N4521C", typecode: "C172")])
+        #expect(HangarGrouping.searchIndex(for: ga).first?.airline == "Private")
+    }
+
+    @Test func optionsOnlyOfferWhatTheHangarHolds() {
         // The fixture holds three tiers: epic, rare, common. Rarest first.
-        let chips = HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: tierFixture))
-        #expect(chips.tiers == [.epic, .rare, .common])
-        #expect(!chips.notable)
-        // One tier only: a tier chip would filter nothing, so none show.
-        let oneTier = HangarGrouping.searchChips(for: HangarGrouping.searchIndex(for: fixture))
-        #expect(oneTier.isEmpty)
+        let o = options(tierFixture)
+        #expect(o.tiers.map(\.value) == [.epic, .rare, .common])
+        #expect(o.tiers.map(\.count) == [1, 1, 2])
+        #expect(o.notableCount == 0)
+        // One tier only: a tier filter would hide nothing, so none show.
+        #expect(options(fixture).tiers.isEmpty)
     }
 
-    @Test func filterWithoutItsChipIsDropped() {
-        let chips = HangarGrouping.SearchChips(notable: false, tiers: [.epic, .common])
-        #expect(Filters(notableOnly: true, tier: .rare).limited(to: chips) == Filters())
-        #expect(Filters(notableOnly: true, tier: .epic).limited(to: chips) == Filters(tier: .epic))
+    @Test func makersAndAirlinesRunMostCaughtFirstWithCounts() {
+        let o = options(fixture)
+        #expect(o.makers == [.init(value: "Boeing", count: 2), .init(value: "Airbus", count: 1)])
+        #expect(o.airlines == [
+            .init(value: "Delta Air Lines", count: 2), .init(value: "Southwest Airlines", count: 1),
+        ])
+        // A Hangar of one maker and one airline offers neither group.
+        let one = options(rows([
+            makeCatch(icao: "d1", callsign: "DAL1", operatorName: "Delta Air Lines", typecode: "B738"),
+            makeCatch(icao: "d2", callsign: "DAL2", operatorName: "Delta Air Lines", typecode: "B739"),
+        ]))
+        #expect(one.makers.isEmpty)
+        #expect(one.airlines.isEmpty)
+        #expect(one.isEmpty)
+    }
+
+    @Test func filterTheSheetNoLongerOffersIsDropped() {
+        let offered = Options(
+            notableCount: 0,
+            tiers: [.init(value: .epic, count: 1), .init(value: .common, count: 3)],
+            makers: [.init(value: "Boeing", count: 3), .init(value: "Airbus", count: 1)]
+        )
+        #expect(Filters(notableOnly: true, tier: .rare, maker: "Cessna", airline: "Delta Air Lines")
+            .limited(to: offered) == Filters())
+        #expect(Filters(notableOnly: true, tier: .epic, maker: "Boeing").limited(to: offered)
+            == Filters(tier: .epic, maker: "Boeing"))
+    }
+
+    @Test func activeCountIsOnePerGroup() {
+        #expect(Filters().activeCount == 0)
+        #expect(!Filters().isActive)
+        #expect(Filters(notableOnly: true, tier: .epic, maker: "Boeing", airline: "Private").activeCount == 4)
+    }
+
+    @Test func sheetShowsTopValuesPlusThePickedOne() {
+        let all = (1...9).map { HangarGrouping.FilterOption(value: "Maker \($0)", count: 10 - $0) }
+        #expect(HangarFilterSheet.shownValues(all, selected: nil).map(\.value)
+            == (1...6).map { "Maker \($0)" })
+        // A value picked from the full list still shows as a chip.
+        #expect(HangarFilterSheet.shownValues(all, selected: "Maker 9").map(\.value).last == "Maker 9")
+        #expect(HangarFilterSheet.shownValues(all, selected: "Maker 2").count == 6)
+    }
+
+    @Test func showButtonCountsCatches() {
+        #expect(HangarFilterSheet.showTitle(count: 0) == "No catches match")
+        #expect(HangarFilterSheet.showTitle(count: 1) == "Show 1 catch")
+        #expect(HangarFilterSheet.showTitle(count: 12) == "Show 12 catches")
     }
 
     @Test func emptyMessageNamesTheFilters() {
