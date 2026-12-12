@@ -24,6 +24,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
+import { isLegendaryAirframe } from "../catches/legendaryAirframes.js";
 import {
   CURRENT_SCORING_VERSION,
   type GuessKind,
@@ -660,6 +661,10 @@ export class DrizzleCatchStore implements CatchStore {
         .limit(1),
     );
     const typecode = regRows[0]?.typecode ?? null;
+    // A few individual airframes are Legendary whatever their type (Air Force
+    // One is an Epic 747-8 by typecode), and even when the registry has no
+    // typecode for them.
+    if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
     if (!typecode) return { typecode: null, rarity: null };
 
     const tcRows = await withDbRetry(() =>

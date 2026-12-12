@@ -118,6 +118,72 @@ describe("rescoreCatches", () => {
     expect(after[0].scoringVersion).toBe(CURRENT_SCORING_VERSION);
   });
 
+  describe("Legendary airframes (scoring v13)", () => {
+    // The 747-8 two players caught as AF1 on 2026-12-12.
+    const AF1 = "af83f3";
+
+    beforeEach(async () => {
+      await db.insert(typecodes).values([
+        {
+          typecode: "B748",
+          manufacturer: "Boeing",
+          model: "747-8",
+          type: "wide",
+          rarity: "epic",
+        },
+      ]);
+    });
+
+    it("lifts a past Air Force One catch from Epic to Legendary, bonuses scaling with it", async () => {
+      await db.insert(registry).values([{ icao24: AF1, typecode: "B748", source: "faa" }]);
+      // As scored on the day: 100 base + 50 first-of-type + 25 type guess + 50 notable.
+      const id = await insertCatch({
+        icao24: AF1,
+        typecode: "B748",
+        rarity: "epic",
+        points: 225,
+        scoringVersion: 12,
+        firstOfType: true,
+        guessKind: "type",
+        guessCorrect: true,
+        caughtAt: new Date("2026-12-12T18:31:28Z"),
+      });
+      await db
+        .update(catches)
+        .set({ notableKind: "government", notableName: "US Government" })
+        .where(eq(catches.id, id));
+
+      const report = await rescoreCatches(db, {});
+      expect(report.transitions).toEqual([
+        { from: "epic", to: "legendary", catches: 1, pointsDelta: 900 },
+      ]);
+      const after = await db.select().from(catches).where(eq(catches.id, id));
+      // 500 base + 250 first-of-type + 125 type guess + 250 notable.
+      expect(after[0].points).toBe(1125);
+      expect(after[0].rarity).toBe("legendary");
+      expect(after[0].typecode).toBe("B748");
+      expect(after[0].scoringVersion).toBe(CURRENT_SCORING_VERSION);
+    });
+
+    it("is Legendary even when the registry has no typecode for the airframe", async () => {
+      const id = await insertCatch({ icao24: AF1, points: 10, scoringVersion: 12 });
+      await rescoreCatches(db, {});
+      const after = await db.select().from(catches).where(eq(catches.id, id));
+      expect(after[0].points).toBe(500);
+      expect(after[0].rarity).toBe("legendary");
+      expect(after[0].typecode).toBeNull();
+    });
+
+    it("leaves another airframe of the same type at its type's tier", async () => {
+      await db.insert(registry).values([{ icao24: "ccc333", typecode: "B748", source: "faa" }]);
+      const id = await insertCatch({ icao24: "ccc333", points: 10, scoringVersion: 12 });
+      await rescoreCatches(db, {});
+      const after = await db.select().from(catches).where(eq(catches.id, id));
+      expect(after[0].points).toBe(100);
+      expect(after[0].rarity).toBe("epic");
+    });
+  });
+
   describe("multi-catch bonus (scoring v10, retroactive)", () => {
     const PRESS = new Date("2026-07-04T18:00:00Z");
 

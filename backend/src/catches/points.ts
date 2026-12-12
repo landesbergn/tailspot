@@ -31,8 +31,8 @@ export const UNKNOWN_RARITY_POINTS = 10;
  * re-score can find rows scored under an older regime and re-derive them.
  *
  * BUMP THIS when the scoring LOGIC changes — the `POINTS` ladder below, the
- * `UNKNOWN_RARITY_POINTS` floor, a bonus, or the icao24→typecode→rarity resolution chain
- * (`DrizzleCatchStore.resolveRarity`). After bumping, run `npm run rescore`
+ * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe list, or the
+ * icao24→typecode→rarity resolution chain (`DrizzleCatchStore.resolveRarity`). After bumping, run `npm run rescore`
  * (see catches/rescore.ts) to bring every older-regime catch up to the new one.
  *
  * Do NOT bump for reference-DATA growth (the registry learning a new airframe):
@@ -95,8 +95,12 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       points. Apply migration 0014 BEFORE deploying this server.
  *  12 — Sling 4 (2026-12-05, Noah's call): SLG4 common → uncommon. Reload
  *       `typecodes` (`ingest:doc8643`) BEFORE deploying, then rescore.
+ *  13 — Legendary airframes (2026-12-12, Noah's call): the presidential 747s
+ *       (the planes that fly as Air Force One) score as Legendary by hex,
+ *       whatever their typecode's tier (catches/legendaryAirframes.ts). No
+ *       data reload; deploy, then rescore so past catches float up.
  */
-export const CURRENT_SCORING_VERSION = 12;
+export const CURRENT_SCORING_VERSION = 13;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {
