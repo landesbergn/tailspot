@@ -205,7 +205,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
       notableName: "Test Person",
     });
     expect(row.scoringVersion).toBe(CURRENT_SCORING_VERSION);
-    expect(CURRENT_SCORING_VERSION).toBe(12);
+    expect(CURRENT_SCORING_VERSION).toBe(13);
   });
 
   it("POST: WITHOUT the claim a notable airframe is an ordinary catch (older app versions)", async () => {

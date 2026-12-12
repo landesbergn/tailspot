@@ -18,6 +18,13 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Tests: budget tests at 10k catches for `CatchFingerprint.of`, `TrophyInputsToken.of`, both list pages' full derivation, a plain re-render (no hash, no derive) and a write during a scroll (nothing until idle, then one pass); unit tests for the store, the scroll tracker, the single write and the persisted misses.
 - Not verified without Noah's phone: that the stutter is gone on a real big Hangar, and the release-build timings (all numbers above are Debug simulator, on a loaded Mac).
 - Looked at and left alone: PostHog session replay captures the window on the main thread about once a second. posthog-ios 3.60.1 has `screenshotModeBackgroundCapture`, which the SDK marks experimental and warns may freeze the app on first capture; pausing replay during a scroll would leave holes in recordings. Either needs a device profile and Noah's call. Also left: `WeeklyRecap.lastWeek` on open, and the Hangar's four separate `@Query` fetches.
+
+## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
+
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 points each: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
+- Needs a server deploy and a rescore to lift the two existing catches to 1,125 (500 base + 250 first-of-type, since it was each player's first 747-8, + 250 notable + 125 multi-catch). Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
+
 ## 2026-12-12 — Notable list: a refresh command and a monthly run
 
 - Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.

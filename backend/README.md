@@ -1001,7 +1001,8 @@ A deploy that raises `CURRENT_SCORING_VERSION` (`src/catches/points.ts`) is
 not finished until the rescore has run: `npm run rescore -- --dry-run`, read
 the delta, then `npm run rescore`. Version 11 (notable planes) is the
 exception: it applies to new catches only, so it needs migration 0014 and no
-rescore.
+rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
+needs no data reload: deploy, then rescore.
 
 After provisioning Postgres and setting `DATABASE_URL`, apply migrations and seed
 the metadata tables once (then on each refresh):
