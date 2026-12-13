@@ -180,6 +180,17 @@ struct ContentView: View {
     /// `assertedGraceSeconds` off-frame or the moment it leaves the
     /// data — pruned at 1 Hz in the ambient poll task, never in `body`.
     @State private var assertedPlanes: [String: Date] = [:]
+    /// Frame mode: planes the user tapped OUT of the press (2026-12-12,
+    /// reopening D7) → the last instant each was on frame. A skipped plane
+    /// is never a press member and draws the grey SKIPPED label; tapping
+    /// it again restores it. Same lifetime as an assertion (on frame +
+    /// `assertedGraceSeconds`), and every skip clears once a catch
+    /// finishes. A plane is never both asserted and skipped.
+    @State private var skippedPlanes: [String: Date] = [:]
+    /// Set at the press; the 1 Hz prune clears `skippedPlanes` once the
+    /// capture is no longer in flight (so the label doesn't relight while
+    /// the shutter is still working).
+    @State private var clearSkipsAfterCatch = false
     /// LEGACY catch mode only: the tap-pinned plane. Overrides the
     /// center-driven closest-target heuristic; tap-elsewhere clears,
     /// tap-same-plane toggles off, the plane leaving visibility clears
@@ -576,7 +587,8 @@ struct ContentView: View {
                                         style: style,
                                         legacyPinToggle: catchMode == .legacy
                                             ? { accessibilityTogglePin(icao: icao) }
-                                            : nil))
+                                            : nil,
+                                        frameToggle: { accessibilityToggleSkip(obs) }))
                                     .accessibilitySortPriority(-obs.slantDistanceMeters)
                                 }
                             }
@@ -1197,7 +1209,11 @@ struct ContentView: View {
     /// data entirely (or turns up grounded) → dropped immediately. Runs
     /// from the 1 Hz ambient poll task, never inside `body`.
     private func pruneAssertedPlanes(now: Date = Date()) {
-        guard !assertedPlanes.isEmpty else { return }
+        if clearSkipsAfterCatch, !captureInFlight {
+            clearSkipsAfterCatch = false
+            if !skippedPlanes.isEmpty { skippedPlanes = [:] }
+        }
+        guard !assertedPlanes.isEmpty || !skippedPlanes.isEmpty else { return }
         let observedByIcao = Dictionary(
             adsb.observed.map { ($0.aircraft.icao24, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -1211,23 +1227,30 @@ struct ContentView: View {
             cameraElevationDeg: motion.cameraElevationDeg,
             rollDeg: roll
         )
-        var next = assertedPlanes
-        for (icao, lastOnFrame) in assertedPlanes {
-            guard let obs = observedByIcao[icao], !obs.grounded else {
-                next.removeValue(forKey: icao)
-                continue
+        // One lifetime rule for both tap stores (tapped in, tapped out).
+        func pruned(_ planes: [String: Date]) -> [String: Date] {
+            var next = planes
+            for (icao, lastOnFrame) in planes {
+                guard let obs = observedByIcao[icao], !obs.grounded else {
+                    next.removeValue(forKey: icao)
+                    continue
+                }
+                let onFrame = arScreenSize != .zero && obs.screenPosition(
+                    basis: basis, in: arScreenSize,
+                    hfovDeg: Self.baseHfovDeg / zoom, vfovDeg: Self.baseVfovDeg / zoom
+                ) != nil
+                if onFrame {
+                    next[icao] = now
+                } else if now.timeIntervalSince(lastOnFrame) > Self.assertedGraceSeconds {
+                    next.removeValue(forKey: icao)
+                }
             }
-            let onFrame = arScreenSize != .zero && obs.screenPosition(
-                basis: basis, in: arScreenSize,
-                hfovDeg: Self.baseHfovDeg / zoom, vfovDeg: Self.baseVfovDeg / zoom
-            ) != nil
-            if onFrame {
-                next[icao] = now
-            } else if now.timeIntervalSince(lastOnFrame) > Self.assertedGraceSeconds {
-                next.removeValue(forKey: icao)
-            }
+            return next
         }
-        if next != assertedPlanes { assertedPlanes = next }
+        let nextAsserted = pruned(assertedPlanes)
+        if nextAsserted != assertedPlanes { assertedPlanes = nextAsserted }
+        let nextSkipped = pruned(skippedPlanes)
+        if nextSkipped != skippedPlanes { skippedPlanes = nextSkipped }
     }
 
     // MARK: - Per-frame selection (catch-mode funnel)
@@ -1253,9 +1276,12 @@ struct ContentView: View {
         let labelPositions: [String: CGPoint]
         /// Legacy mode: the engine's current target (pin / sticky).
         let pinned: String?
+        /// Frame mode: planes the user tapped out of the press.
+        var skipped: Set<String> = []
 
         func style(for icao: String) -> PlaneLabel.Style {
             if icao == pinned { return .pinned }
+            if skipped.contains(icao) { return .skipped }
             if bright.contains(icao) { return .chosen }
             if quiet.contains(icao) { return .quiet }
             return .faint
@@ -1313,21 +1339,25 @@ struct ContentView: View {
                         arcmin: obs.apparentSizeArcminutes,
                         isFullTier: obs.visibilityTier == .full,
                         isAsserted: asserted,
-                        isOccluded: occluded
+                        isOccluded: occluded,
+                        isSkipped: skippedPlanes[icao] != nil
                     )
                 }
             )
             // Steadied so a plane on a threshold can't flip ×2 to a single
             // catch between the look and the tap. The labels follow the
             // steadied set, so bright still means "in the press".
+            let skipped = Set(skippedPlanes.keys)
             let chosen = pressHold.steady(
-                raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now)
+                raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now,
+                excluding: skipped)
             return FrameSelection(
                 mode: Self.captureMode(for: chosen),
                 bright: Set(chosen),
                 quiet: Set(membership.overflow).subtracting(chosen),
                 labelPositions: onScreenPositions,
-                pinned: nil
+                pinned: nil,
+                skipped: skipped
             )
 
         case .legacy:
@@ -2353,6 +2383,14 @@ struct ContentView: View {
         let icaos = mode.icaos
         guard !icaos.isEmpty else { return }
         guard !captureInFlight else { return }
+
+        // Skips are spent by the press: report how many were on screen,
+        // then let the 1 Hz tick clear them once the capture is done.
+        if !skippedPlanes.isEmpty {
+            let onScreenSkips = skippedPlanes.keys.filter { positions[$0] != nil }.count
+            CatchTelemetry.firePressWithSkips(skipped: onScreenSkips, caught: icaos.count)
+            clearSkipsAfterCatch = true
+        }
 
         // Acknowledge the tap in THIS frame with an impact haptic. Keep the
         // viewfinder free of bright shutter overlays for night spotting;
@@ -4967,10 +5005,55 @@ struct ContentView: View {
         _ icao: String, at now: Date, tapPoint: CGPoint?, reason: String
     ) {
         assertedPlanes[icao] = now
+        skippedPlanes.removeValue(forKey: icao)
         recorder.recordTapPin(icao24: icao, at: now, tapPoint: tapPoint)
         Analytics.capture("tap_reveal", [
             "icao24": .string(icao), "reason": .string(reason),
         ])
+    }
+
+    /// VoiceOver's version of the tap: activation always counts as inside
+    /// the bracket.
+    private func accessibilityToggleSkip(_ obs: ObservedAircraft) {
+        applyLabelTap(obs.aircraft.icao24, obs: obs, insideBracket: true,
+                      at: Date(), tapPoint: nil)
+    }
+
+    /// A tap on or near a labeled plane in frame mode: one gesture flips a
+    /// plane in or out of the press (`resolveLabelTap` has the table).
+    /// Every outcome, including the no-ops, sends `plane_label_tap`, so the
+    /// rate of skips and of ignored taps on lit planes is readable.
+    private func applyLabelTap(
+        _ icao: String, obs: ObservedAircraft?, insideBracket: Bool,
+        at now: Date, tapPoint: CGPoint?
+    ) {
+        let pressBefore = pressHold.current
+        let outcome = resolveLabelTap(
+            isSkipped: skippedPlanes[icao] != nil,
+            isAsserted: assertedPlanes[icao] != nil,
+            isFullTier: obs?.visibilityTier == .full,
+            isFaintTier: obs?.visibilityTier == .faint,
+            isInPress: pressBefore.contains(icao),
+            insideBracket: insideBracket
+        )
+        switch outcome {
+        case .promote:
+            assertPlane(icao, at: now, tapPoint: tapPoint, reason: "faint")
+        case .restore:
+            skippedPlanes.removeValue(forKey: icao)
+        case .skip:
+            skippedPlanes[icao] = now
+        case .unassert(let thenSkip):
+            assertedPlanes.removeValue(forKey: icao)
+            if thenSkip { skippedPlanes[icao] = now }
+        case .ignored:
+            break
+        }
+        // Not written to the replay recording: the offline analyzer's
+        // simulated membership does not know about skips (it would still
+        // count a skipped plane as chosen on those ticks).
+        CatchTelemetry.fireLabelTap(
+            outcome: outcome, icao24: icao, pressSizeBefore: pressBefore.count)
     }
 
     /// The empty-sky tap's rescue, for whichever catch mode is live: the
@@ -5055,6 +5138,7 @@ struct ContentView: View {
         lockOn.unpin()
         visualConfirm.updateTarget(nil)
         assertedPlanes = [:]
+        skippedPlanes = [:]
         pressHold.reset()
         Log.ui.notice("Catch mode → \(mode.label, privacy: .public)")
     }
@@ -5130,8 +5214,10 @@ struct ContentView: View {
         // catch target — it asserts a plane the app isn't showing right.
         //   1. Tap on/near a labeled plane (≤100 px, zoom-scaled): a
         //      FAINT-tier plane promotes to bright ("I can see it"); a
-        //      bright plane is a deliberate no-op (D7 — catching is the
-        //      capture button's job).
+        //      tap inside a LIT plane's bracket skips it, and a tap on a
+        //      skipped plane restores it (2026-12-12, replacing D7's
+        //      no-op; `resolveLabelTap` has the full table). A near miss
+        //      on a lit plane is still a no-op.
         //   2. Otherwise diagnose the empty tap: `filtered` / `off-frame`
         //      planes are asserted into the frame (the rescue classes),
         //      grounded / beyond-eyeshot classes get their honest toasts,
@@ -5146,6 +5232,9 @@ struct ContentView: View {
         //      below (reveal → pin + force-lock; toasts; ripple).
         let cap = min(screenSize.width, screenSize.height) / 2
         let hitRadius = min(100 * zoom, cap)
+        // Frame mode: a tapped-in plane draws a label even while the filter
+        // hides it, so it must be hit-testable to be tapped out again.
+        let tappedIn: Set<String> = catchMode == .frame ? Set(assertedPlanes.keys) : []
         if let icao = closestTargetIcao24(
             in: visible,
             at: point,
@@ -5155,15 +5244,28 @@ struct ContentView: View {
             screenSize: screenSize,
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg,
-            lockZoneRadius: hitRadius
+            lockZoneRadius: hitRadius,
+            alsoHitTesting: tappedIn
         ) {
             switch catchMode {
             case .frame:
                 fireFirstLabelTap(via: "direct")
-                let obs = visible.first { $0.aircraft.icao24 == icao }
-                if let obs, obs.visibilityTier == .faint, assertedPlanes[icao] == nil {
-                    assertPlane(icao, at: now, tapPoint: point, reason: "faint")
-                }
+                // Is the tap inside this plane's own bracket? Taking a
+                // plane OUT needs that; a near miss stays a no-op.
+                let insideBracket = closestTargetIcao24(
+                    in: visible,
+                    at: point,
+                    phoneHeadingDeg: phoneHeadingDeg,
+                    cameraElevationDeg: cameraElevationDeg,
+                    rollDeg: rollDeg,
+                    screenSize: screenSize,
+                    hfovDeg: hfovDeg,
+                    vfovDeg: vfovDeg,
+                    lockZoneRadius: labelSkipTapRadius,
+                    alsoHitTesting: tappedIn
+                ) == icao
+                applyLabelTap(icao, obs: visible.first { $0.aircraft.icao24 == icao },
+                              insideBracket: insideBracket, at: now, tapPoint: point)
             case .legacy:
                 if icao == pinnedIcao {
                     legacyUnpin(at: now)
@@ -5792,7 +5894,9 @@ struct PlaneLabel: View {
     ///   `pinned` — LEGACY catch mode only: the tap-pinned plane, at the
     ///              shipped weight (larger than `chosen`: 140 pt box,
     ///              3.5 pt strokes) with the expanded points label.
-    enum Style: Equatable { case chosen, quiet, faint, pinned }
+    ///   `skipped` — the user tapped this plane out of the press: grey
+    ///              brackets, struck callsign, SKIPPED. Tap to restore.
+    enum Style: Equatable { case chosen, quiet, faint, pinned, skipped }
 
     let aircraft: ObservedAircraft
     let position: CGPoint
@@ -5830,14 +5934,28 @@ struct PlaneLabel: View {
         let dimFactor: Double =
             style == .faint || (style == .pinned && aircraft.visibilityTier == .faint) ? 0.35 : 1.0
 
+        let isSkipped = style == .skipped
+        // Skipped reads as "off", not as "faint": neutral grey instead of
+        // cyan, so it can't be mistaken for a plane the app left out.
+        let skippedInk = Brand.Color.textPrimary.opacity(0.8)
+
         VStack(spacing: 2) {
             LockBrackets(
                 boxSize: bracketBoxSize,
-                color: Brand.Color.cyan,
+                color: isSkipped ? Brand.Color.textPrimary : Brand.Color.cyan,
                 opacity: bracketOpacity * dimFactor,
                 lineWidth: bracketLineWidth
             )
             HStack(spacing: 4) {
+                if isSkipped {
+                    Text(callsign)
+                        .font(Brand.Font.mono(size: 9, weight: .bold))
+                        .strikethrough(true, color: skippedInk)
+                        .foregroundStyle(skippedInk)
+                    Text("· SKIPPED")
+                        .font(Brand.Font.mono(size: 8, weight: .semibold))
+                        .foregroundStyle(skippedInk)
+                } else {
                 if aircraft.aircraft.notable != nil {
                     Image(systemName: "star.fill")
                         .font(.system(size: isChosen ? 9 : 8, weight: .bold))
@@ -5854,6 +5972,7 @@ struct PlaneLabel: View {
                     Text("· \(rarity.label)")
                         .font(Brand.Font.mono(size: 8, weight: .semibold))
                         .foregroundStyle(rarity.tint)
+                }
                 }
             }
             // Opacity BEFORE the background so only the text fades; the
@@ -5879,6 +5998,7 @@ struct PlaneLabel: View {
 private struct PlaneLabelAccessibility: ViewModifier {
     let style: PlaneLabel.Style
     let legacyPinToggle: (() -> Void)?
+    var frameToggle: (() -> Void)? = nil
 
     func body(content: Content) -> some View {
         if let legacyPinToggle {
@@ -5888,6 +6008,15 @@ private struct PlaneLabelAccessibility: ViewModifier {
                 .accessibilityHint(isPinned ? "Unpins this plane."
                                             : "Pins this plane for capture.")
                 .accessibilityAction { legacyPinToggle() }
+        } else if let frameToggle, style == .chosen || style == .skipped {
+            // Frame mode: a lit plane can be skipped and a skipped one
+            // restored, the same flip a tap makes.
+            content
+                .accessibilityValue(style == .chosen ? "In capture." : "Skipped.")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(style == .chosen ? "Leaves this plane out of the capture."
+                                                    : "Puts this plane back in the capture.")
+                .accessibilityAction { frameToggle() }
         } else {
             content
                 .accessibilityValue(style == .chosen ? "In capture." : "")
