@@ -361,7 +361,9 @@ struct CardFillLayoutTests {
                 .background(RP.bg)
             return (phone, card, mount(screen, size: phone.size))
         }
-        await waitUntilSteady(mounted.map(\.2), settle: .milliseconds(3_500))
+        // Half a second past the longest reveal (3.5 s): 38 of them share one
+        // main thread, so a clock can fire late.
+        await waitUntilSteady(mounted.map(\.2), settle: .seconds(4))
         for (phone, card, hosted) in mounted {
             capture(hosted, size: phone.size, as: "fill_reveal_\(phone.tag)_\(card.rawValue)")
         }
@@ -378,10 +380,16 @@ struct CardFillLayoutTests {
             }
         }
         // Mounted together and settled together, like the reveals above.
-        let mounted = try Self.renderCases.map { phone, card in
-            (phone, card, try mountDetail(card, on: phone, fullScreen: true, photoFilename: filename))
+        // If one mount throws, the screens already up must not stay on screen
+        // under the suites that run next.
+        var mounted: [(Phone, Card, Hosted)] = []
+        defer { mounted.forEach { $0.2.window.isHidden = true } }
+        for (phone, card) in Self.renderCases {
+            mounted.append((phone, card, try mountDetail(card, on: phone, fullScreen: true,
+                                                         photoFilename: filename)))
         }
-        await waitUntilSteady(mounted.map(\.2), settle: .milliseconds(400))
+        // A full second, not the single screen's 0.4 s: 38 photos load at once.
+        await waitUntilSteady(mounted.map(\.2), settle: .seconds(1))
         for (phone, card, hosted) in mounted {
             capture(hosted, size: phone.size, as: "fill_detail_\(phone.tag)_\(card.rawValue)")
         }

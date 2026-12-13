@@ -154,12 +154,13 @@ jobs:
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO
 
-      # Only when the job failed: the toolchain and the simulators this
+      # Only when the job failed or was cancelled (a hung xcodebuild that
+      # hits the timeout ends as cancelled): the toolchain and the simulators this
       # runner image actually has, so if 'iPhone 17' is absent the log says
       # what to switch to. It used to run before the build on every run,
       # where the simulator listing alone cost ~1.5 min.
       - name: Show toolchain (on failure)
-        if: failure() && steps.scope.outputs.ios == 'true'
+        if: (failure() || cancelled()) && steps.scope.outputs.ios == 'true'
         run: |
           xcodebuild -version
           xcrun simctl list devices available | grep -i iphone || true
