@@ -753,6 +753,19 @@ names + rarity (`source: "merged"`). A code with no mapping leaves `typecode` nu
 (`source: "faa"`, raw FAA names). The lookup is a flat Map read at runtime — no
 fuzzy matching on the hot path. See **Rebuilding the typecode map** below.
 
+One model cannot be split by its code. Bombardier certified the Challenger 350
+(and 3500) as the same model as the 300, `BD-100-1A10`, so the map says `CL30`
+and the ingest then reads the row's serial number: 20501 and up is `CL35`
+(`refineTypecodeBySerial` in `src/ingest/faa.ts`).
+
+**The map only acts when the ingest runs.** It is not in the Docker image, and
+merging a map change touches nothing in production. A changed map reaches prod
+by a guarded delta (the tails whose type the change moves, built from a fresh
+`MASTER.txt`) or by a full `ingest:faa`. The full ingest overwrites every US
+row, including a type that mictronics or the live feed filled in for a model
+code the map does not know, so run `ingest:mictronics` after it and compare
+before and after. Either way, follow with `rescore --all --dry-run`.
+
 > **Download UA requirement (verified 2026-06-10):** a `GET` with curl's default
 > User-Agent **403s** at the Akamai edge; a browser UA (`Mozilla/5.0 …`) returns
 > HTTP 200 with a valid ZIP. A bare `HEAD` returns 503 (a HEAD-method quirk, not
@@ -785,6 +798,21 @@ python3 tools/build-typecode-map.py \
    `tools/data/faa_aircraft_characteristics.xlsx` (carries the ICAO designator).
 3. **DOC 8643 normalized join** — `(make, model)` against `AircraftTypes.json`.
 4. **Overrides** — a small per-code hand table for high-tail misses.
+
+**Variant letters are not prefixes.** A family rule that matches on a prefix
+will swallow a sibling with its own designator. The 737 MAX is filed as
+`737-8` / `737-9` / `737-8200` with no customer code, and the `737-8…` rule
+typed 799 caught MAXes as 737-800/900s until 2026-12. The MAX, the turbo 206
+(`T206H`, `TU206x`), the turbo and retractable 182s, the PA-46 turboprops and
+the `A36TC`/`B36TC` each have a rule ahead of their family's broad one, and
+`test/typecodeMap.test.ts` pins the committed map for all of them. Outside
+databases get these wrong too: tar1090-db types the fixed-gear `172R` as the
+172RG and the normally aspirated `182T` as a turbo, so check a disagreement
+against the FAA model string before believing either side.
+
+Regenerating currently drops ten Hughes 369 codes (`H500`) that the committed
+map carries; they were kept by hand on 2026-12-13. Diff the output against the
+committed file before replacing it.
 
 The script **validates** every emitted designator is a key in
 `AircraftTypes.json` and runs ≥20 known-pair spot-checks (fails the build on a
