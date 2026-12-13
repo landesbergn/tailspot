@@ -120,3 +120,33 @@ struct ScoringBonusesParityTests {
             base: 50, isFirstOfType: false, guessKind: .route, caughtAt: legacy) == (55, 5))
     }
 }
+
+@Suite("Legendary airframes — iOS ↔ canonical parity")
+struct LegendaryAirframesParityTests {
+
+    @Test func listMatchesCanonicalJSON() throws {
+        let url = try #require(
+            Bundle.main.url(forResource: "legendary-airframes", withExtension: "json"),
+            "legendary-airframes.json must be bundled"
+        )
+        let canonical = try JSONDecoder().decode([String].self, from: try Data(contentsOf: url))
+        // The backend's points.parity.test.ts pins its list to the SAME file.
+        #expect(Set(canonical) == AircraftNaming.legendaryAirframes)
+        #expect(canonical.count == AircraftNaming.legendaryAirframes.count)
+    }
+
+    @Test func airForceOneIsLegendaryWhateverItsTypecode() {
+        // By typecode a 747-8 is Epic; the airframe two players caught as
+        // AF1 on 2026-12-12 is Legendary, with or without a typecode.
+        #expect(AircraftNaming.rarity(forTypecode: "B748") == .epic)
+        #expect(AircraftNaming.rarity(forTypecode: "B748", icao24: "af83f3") == .legendary)
+        #expect(AircraftNaming.rarity(forTypecode: "B742", icao24: " ADFDF8 ") == .legendary)
+        #expect(AircraftNaming.rarity(forTypecode: nil, icao24: "adfdf9") == .legendary)
+    }
+
+    @Test func anotherAirframeKeepsItsTypesTier() {
+        #expect(AircraftNaming.rarity(forTypecode: "B748", icao24: "a00001") == .epic)
+        #expect(AircraftNaming.rarity(forTypecode: "B748", icao24: nil) == .epic)
+        #expect(AircraftNaming.rarity(forTypecode: nil, icao24: "a00001") == nil)
+    }
+}
