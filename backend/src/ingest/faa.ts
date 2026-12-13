@@ -165,6 +165,20 @@ export function refineTypecodeBySerial(
   return Number(s) >= CHALLENGER_350_FIRST_SERIAL ? "CL35" : typecode;
 }
 
+/**
+ * The ICAO designator the ingest stores for one MASTER row: the model-code map
+ * plus the serial-number rule. The registry drift check (`src/registry/`) calls
+ * this too, so it measures exactly what the ingest would write.
+ */
+export function ingestTypecode(
+  code: string,
+  typecodeMap: TypecodeMap | undefined,
+  modelRaw: string | undefined,
+  serial: string | undefined,
+): string | null {
+  return refineTypecodeBySerial((code && typecodeMap?.get(code)) || null, modelRaw, serial);
+}
+
 /** Build one registry row from a split MASTER line, or null to drop it. */
 function masterRowToRegistry(
   f: string[],
@@ -186,8 +200,9 @@ function masterRowToRegistry(
   const registration = nNumber ? `N${nNumber}` : null;
   // WP 1.4b: attach the ICAO designator if the model code is in the map.
   // The serial number then splits the one model the code can't (see above).
-  const typecode = refineTypecodeBySerial(
-    (code && typecodeMap?.get(code)) || null,
+  const typecode = ingestTypecode(
+    code,
+    typecodeMap,
     ref?.model,
     serialCol !== undefined ? f[serialCol] : undefined,
   );

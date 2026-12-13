@@ -30,13 +30,13 @@
  * browser User-Agent. Both inputs are read as data only.
  */
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAcftRef } from "../ingest/faa.js";
+import { MIN_FAA_ROWS, downloadFaaRegistry } from "../ingest/faaDownload.js";
 import { loadTypecodeMap } from "../ingest/typecodeMap.js";
+import { oneLine, table } from "../reportText.js";
 import { parseCsv } from "./csv.js";
 import {
   DEFAULT_NOTABLE_SNAPSHOT_PATH,
@@ -57,19 +57,11 @@ import { PLANE_ALERT_DB_CSV_URL } from "./snapshot.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-export const FAA_REGISTRY_ZIP_URL = "https://registry.faa.gov/database/ReleasableAircraft.zip";
-const BROWSER_USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
-
 /** Keep-decisions for registry mismatches: icao24 → registry signature. */
 export const REGISTRY_ACCEPTED_PATH = join(__dirname, "../../data/notable-registry-accepted.json");
 
-/** The registry has about 300,000 aircraft. Fewer means a broken download. */
-const MIN_FAA_ROWS = 200_000;
 /** Refuse to shrink the list by more than this share in one run. */
 const MAX_SHRINK = 0.1;
-/** Longest list the report prints in full. */
-const REPORT_LIST_LIMIT = 60;
 
 type UpstreamRow = UpstreamAirframe & { category: string };
 
@@ -140,18 +132,6 @@ export interface RefreshResult {
   faaChecked: number;
 }
 
-/** Free text from upstream or the registry, made safe for one line of a report or comment. */
-function oneLine(text: string): string {
-  return (
-    text
-      .replace(/[\r\n`]+/g, " ")
-      // An "@name" in a pull request body would notify a stranger on GitHub.
-      .replace(/@/g, "(at)")
-      .replace(/\*\//g, "")
-      .trim()
-  );
-}
-
 /** The EXCLUDED_AIRFRAMES line that drops a mismatch. */
 export function exclusionLine(f: RegistryFinding, today: string): string {
   const was = [f.upstream.operator, f.upstream.type].filter((s) => s !== "").join(" ");
@@ -167,23 +147,6 @@ export function acceptedLine(f: RegistryFinding): string {
 function describe(n: Notable | undefined): string {
   if (!n) return "";
   return n.name ? `${NOTABLE_LABELS[n.kind]} · ${n.name}` : NOTABLE_LABELS[n.kind];
-}
-
-function table(head: string[], rows: string[][]): string {
-  // Upstream is community-edited: no cell may plant HTML, a link or an image.
-  const cell = (text: string) =>
-    oneLine(text)
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/([\\\[\]|])/g, "\\$1");
-  const shown = rows.slice(0, REPORT_LIST_LIMIT);
-  const lines = [
-    `| ${head.join(" | ")} |`,
-    `|${head.map(() => "---").join("|")}|`,
-    ...shown.map((r) => `| ${r.map(cell).join(" | ")} |`),
-  ];
-  if (rows.length > shown.length) lines.push("", `…and ${rows.length - shown.length} more.`);
-  return lines.join("\n");
 }
 
 const CELEBRITY_CATEGORY = Object.entries(CATEGORY_KINDS).find(([, k]) => k === "celebrity")?.[0];
@@ -346,21 +309,6 @@ async function fetchText(url: string): Promise<string> {
   const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`fetch failed: HTTP ${res.status} for ${url}`);
   return res.text();
-}
-
-/** Download and unzip the FAA registry into a fresh temp directory. */
-async function downloadFaaRegistry(): Promise<string> {
-  const dir = mkdtempSync(join(tmpdir(), "faa-registry-"));
-  const res = await fetch(FAA_REGISTRY_ZIP_URL, {
-    headers: { "User-Agent": BROWSER_USER_AGENT },
-    signal: AbortSignal.timeout(10 * 60_000),
-  });
-  if (!res.ok) throw new Error(`FAA registry download failed: HTTP ${res.status}`);
-  const zip = join(dir, "ReleasableAircraft.zip");
-  writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-  // Only the two files we read, by name, into the fresh directory.
-  execFileSync("unzip", ["-o", "-q", zip, "MASTER.txt", "ACFTREF.txt", "-d", dir]);
-  return dir;
 }
 
 function argValue(args: string[], flag: string): string | undefined {

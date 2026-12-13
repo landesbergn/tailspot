@@ -821,6 +821,50 @@ MASTER.txt download is only needed for the tail-weighted number — omit `--mast
 to skip it). `MASTER.txt`/`ACFTREF.txt` are **never committed**; only the
 generated map is.
 
+### Registry lookup drift (`npm run registry:drift`)
+
+The FAA lookup is per model code, so one wrong entry mistypes every plane filed
+under it. This check finds the next mistake of the 737 MAX kind (the 2026-12
+audit's finding, done by hand) without the production database:
+
+```sh
+npm run registry:drift                                   # downloads the FAA registry and tar1090-db
+npm run registry:drift -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
+npm run registry:drift -- --report report.md --limit all # write the report; list every finding
+```
+
+For every US plane in `MASTER.txt` it computes the type the ingest would store
+(`ingestTypecode` in `src/ingest/faa.ts`: the map plus the serial rule) and
+looks up tar1090-db's type for the same hex
+(`wiedehopf/tar1090-db`, branch `csv`, `aircraft.csv.gz`, semicolon-separated:
+`icao24;registration;typecode;flags;description;…`). Planes are grouped by FAA
+`MFR MDL CODE`. A code is a **finding** when at least 5 of its planes have a
+tar1090 type, tar1090's most common type holds at least 80% of them, and it
+differs from ours (an unmapped code counts as different). The report gives, per
+code: planes, how many tar1090 types, how many planes agree, and the majority
+type with its share. Exit code is 0 whenever it ran; it prints `FINDINGS` on a
+line of its own when there is at least one (the workflow greps for it). A
+failed or truncated download exits non-zero.
+
+**tar1090 is sometimes the wrong one** (it reads the R in `172R` as retractable
+gear, and the T in `182T` as turbo). Decide from the FAA model string, which is
+the authority on what the aircraft is. If ours is wrong, fix
+`tools/build-typecode-map.py`, regenerate the map and extend
+`test/typecodeMap.test.ts`. If tar1090 is wrong, add a line to
+`data/registry-drift-accepted.json`, keyed by model code, with our type, their
+type and a one-line reason. The line stays quiet only while both types still
+match: if either side's type for that code changes it is reported again, and
+the report lists lines that no longer describe anything.
+
+`.github/workflows/registry-drift.yml` runs it every Monday and opens or
+replaces one issue titled "Registry lookup drift" when there are findings. On a
+pull request that touches the map, its build script, `src/registry/**` or
+`src/ingest/faa.ts`, it runs as a dry run, writes the report to the job summary
+and fails the job if there are findings, so a map change cannot reintroduce a
+mistake quietly. It cannot see a wrong type that tar1090 shares, a code where
+tar1090 has no 80% majority, codes with fewer than five typed planes, or
+anything outside the US.
+
 ## Operator tools
 
 ### Disabling a device (`npm run device:disable`)
