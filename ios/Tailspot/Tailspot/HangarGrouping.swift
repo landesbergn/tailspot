@@ -409,6 +409,11 @@ enum HangarGrouping {
         }
         var ids = Set<String>()
         for row in rows {
+            // The server's flag wins once it has answered (ServerScore.swift).
+            if row.mostRecent.hasServerScore, let server = row.mostRecent.serverFirstOfType {
+                if server { ids.insert(row.icao24) }
+                continue
+            }
             guard let tc = row.mostRecent.typecode?.nonEmpty,
                   let first = earliest[tc], first >= row.mostRecent.caughtAt
             else { continue }

@@ -14,12 +14,32 @@
 //  Differences from the animated reveal, all deliberate:
 //   - No entry number (the historical entry position isn't stored).
 //   - No duplicate branch (the Hangar shows one row per airframe).
-//   - The ledger re-derives points from the CURRENT scoring table (same
-//     philosophy as `Catch.resolvedRarity` — re-tiering corrects old
-//     catches on read); FIRST OF TYPE is the historical fact passed in.
+//   - The ledger shows the SERVER'S total once it has answered, with the
+//     breakdown lines fitted to it (`PointsLedger`, ServerScore.swift);
+//     before that, the phone's own derivation. FIRST OF TYPE is the fact
+//     passed in (the server's flag when it has one).
 //
 
 import SwiftUI
+
+/// One `PointsLedger` line in the reveal's ledger vocabulary: the tier name
+/// for the base, gold for the collection bonuses, muted for a guess (the
+/// reveal's own colors and labels).
+func pointsLedgerRow(_ line: PointsLedger.Line, rarity: Rarity, caughtAt: Date?,
+                     accent: Color, scale: CGFloat) -> some View {
+    let label: String
+    let color: Color
+    switch line.kind {
+    case .base: label = rarity.label.uppercased(); color = accent
+    case .firstOfType: label = "FIRST OF TYPE"; color = RP.gold
+    case .multiCatch(let size): label = ScoringBonuses.multiCatchLabel(pressSize: size); color = RP.gold
+    case .notable: label = "NOTABLE PLANE"; color = RP.gold
+    case .guess(let kind):
+        label = ScoringBonuses.guessLabel(kind: kind, caughtAt: caughtAt ?? Date())
+        color = RP.muted
+    }
+    return ledgerRow(label, "+\(line.points)", color, 1, scale: scale)
+}
 
 struct SettledCatchCard: View {
     let plane: CardPlane
@@ -56,14 +76,9 @@ struct SettledCatchCard: View {
     /// and every fixed render), the card is exactly what it was.
     var fillsHeight: Bool = false
 
-    private var base: Int { plane.rarity.basePoints }
-    private var bonus: Int { isFirstOfType ? ScoringBonuses.firstOfTypeBonus(base: base) : 0 }
-    private var multiCatchBonus: Int {
-        ScoringBonuses.multiCatchBonus(base: base, pressSize: plane.pressSize)
-    }
-    private var notableBonus: Int {
-        plane.notable != nil ? ScoringBonuses.notableBonus(base: base) : 0
-    }
+    /// The ledger: the server's total and the lines that add up to it once
+    /// the server has answered, else the phone's own sum (ServerScore.swift).
+    private var ledger: PointsLedger { plane.ledger(isFirstOfType: isFirstOfType) }
 
     @Environment(\.cardSwipeGuard) private var swipeGuard
 
@@ -178,19 +193,13 @@ struct SettledCatchCard: View {
 
                 VStack(spacing: 8 * scale) {
                     Rectangle().fill(RP.rule).frame(height: 1).padding(.top, 4 * scale)
-                    ledgerRow(plane.rarity.label.uppercased(), "+\(base)", accent, 1, scale: scale)
-                    if bonus > 0 {
-                        ledgerRow("FIRST OF TYPE", "+\(bonus)", RP.gold, 1, scale: scale)
-                    }
-                    if multiCatchBonus > 0 {
-                        ledgerRow(ScoringBonuses.multiCatchLabel(pressSize: plane.pressSize),
-                                  "+\(multiCatchBonus)", RP.gold, 1, scale: scale)
-                    }
-                    if notableBonus > 0 {
-                        ledgerRow("NOTABLE PLANE", "+\(notableBonus)", RP.gold, 1, scale: scale)
+                    let fitted = ledger
+                    ForEach(Array(fitted.lines.enumerated()), id: \.offset) { _, line in
+                        pointsLedgerRow(line, rarity: plane.rarity, caughtAt: plane.caughtAt,
+                                        accent: accent, scale: scale)
                     }
                     Rectangle().fill(RP.rule).frame(height: 1)
-                    ledgerRow("TOTAL", "+\(base + bonus + multiCatchBonus + notableBonus)", accent, 1, scale: scale, big: true)
+                    ledgerRow("TOTAL", "+\(fitted.total)", accent, 1, scale: scale, big: true)
                 }
             }
             .padding(.horizontal, hPad)

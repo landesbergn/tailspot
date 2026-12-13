@@ -199,6 +199,14 @@ struct TailspotApp: App {
                     Task(priority: .background) {
                         await GuessRecreditSweep().runIfNeeded(container: container)
                     }
+                    // Cards follow the server: re-read its answer for every
+                    // uploaded catch, at most once a day and once after an
+                    // update (ServerScore.swift). After the upload above so
+                    // fresh catches are on the list. Its own Task: never
+                    // holds up the steps below, and stops quietly on errors.
+                    Task(priority: .utility) {
+                        await ServerScoreReconcileManager().runIfDue(container: container)
+                    }
                     // Retry any Hangar deletes that didn't reach the server —
                     // in its own Task, so a slow network can't hold up the
                     // reminder re-plan and challenge refresh below.

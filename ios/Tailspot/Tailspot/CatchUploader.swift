@@ -217,6 +217,15 @@ class CatchUploader {
         row.applyNotable(response.notable)
     }
 
+    /// Store the reply's answer for this catch (`Catch.applyServerScore`).
+    /// A reply showing a press of two or more means the server just raised
+    /// the points of the press's earlier rows, whose stored answers are
+    /// now stale: ask the reconcile pass to run at the next foreground.
+    static func applyServerScore(_ row: Catch, with response: UploadCatchResponse) {
+        row.applyServerScore(ServerScore(response))
+        if (response.pressSize ?? 1) > 1 { ServerScoreReconcileManager.request() }
+    }
+
     private let client: TailspotAccountClient
 
     init(client: TailspotAccountClient = TailspotAccountClient()) {
@@ -356,6 +365,9 @@ class CatchUploader {
                     // the server has accepted this catch.
                     catchRow.uploadedAt = Date()
                     Self.reconcileNotable(catchRow, with: response)
+                    // The card follows the server from here on (type, tier,
+                    // total; ServerScore.swift).
+                    Self.applyServerScore(catchRow, with: response)
                     successCount += 1
                     Log.ui.info(
                         "CatchUploader: uploaded \(catchRow.icao24, privacy: .public) pts=\(response.points, privacy: .public) dup=\(response.duplicate, privacy: .public)"

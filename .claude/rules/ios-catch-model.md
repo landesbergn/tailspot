@@ -23,8 +23,18 @@ stays JSON-only and additive (no SwiftData migration), and old blobs must keep
 decoding (absent key → nil). `CatchDetailView` is a frozen-moment view: it may
 backfill nil-only airframe fields (registration, typecode, manufacturer,
 model, placeName, operator) but never overwrites recorded values or backfills
-moment data. Deliberate exceptions: `Catch.resolvedRarity` re-derives live
-(re-tiering corrects old catches on read); a fully-nil route heals via
+moment data. Deliberate exceptions: the server's answer for a catch wins
+over the phone's (cards follow the server, ServerScore.swift):
+`Catch.applyServerScore` is the one writer of the `server*` fields (upload
+reply, the daily `ServerScoreReconcile` pass over `GET /v1/catches`, Hangar
+restore), and when the server's typecode differs it REWRITES `typecode`,
+`model` and `manufacturer` from the bundled table for the server's typecode
+(the phone's originals kept once in `phoneTypecode`/`phoneModel`/
+`phoneManufacturer`). `Catch.resolvedRarity` returns the server's tier once
+`serverSyncedAt` is set, and re-derives live from the bundled table before
+that; card points come from `Catch.pointsLedger` / `CardPlane.ledger`, whose
+total is the server's and whose lines are fitted to it. Further exceptions:
+a fully-nil route heals via
 `CatchBackfill`'s per-callsign `GET /v1/routes` lookup, which sends a position
 so the server can pick the right leg of a multi-leg filing and reject a stale
 one (a one-sided as-observed route is moment data and is never touched); and a

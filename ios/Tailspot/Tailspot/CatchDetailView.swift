@@ -303,9 +303,15 @@ struct CatchDetailView: View {
             originName: shown.originName,
             destName: shown.destName,
             isFirstOfType: wasFirstOfType,
-            pressSize: shown.pressSize ?? 1,
+            // The points come from the server once it has answered
+            // (ServerScore.swift): its guess verdict, press size and total.
+            guessKind: shown.creditedGuessKind,
+            guessBonusPoints: shown.creditedGuessBonus,
+            pressSize: shown.scoredPressSize,
             notable: shown.notableInfo,
-            icao24: shown.icao24
+            icao24: shown.icao24,
+            serverPoints: shown.syncedServerPoints,
+            caughtAt: shown.caughtAt
         )
     }
 
@@ -336,7 +342,9 @@ struct CatchDetailView: View {
     /// Historical first-of-type: no catch of this typecode predates the
     /// shown catch. Mirrors the +50% the backend awarded at catch time
     /// (re-derived, like `resolvedRarity` — no stored flag needed).
+    /// The server's flag wins once it has answered (ServerScore.swift).
     private var wasFirstOfType: Bool {
+        if shown.hasServerScore, let server = shown.serverFirstOfType { return server }
         guard let tc = shown.typecode else { return false }
         return !allCatches.contains { $0.typecode == tc && $0.caughtAt < shown.caughtAt }
     }

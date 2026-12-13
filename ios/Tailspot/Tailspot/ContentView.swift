@@ -3796,25 +3796,18 @@ struct ContentView: View {
             ?? row.displayDest
         // First-of-type: no *other* Hangar row shares this typecode. Display
         // only — the reveal ledger mirrors what the backend awards.
-        let isFirstOfType = firstOfType ?? row.typecode.map { tc in
+        // Server first (ServerScore.swift): at the reveal the reply hasn't
+        // landed, so these are the phone's own values; a re-render after
+        // the reply follows the server.
+        let isFirstOfType = row.firstOfTypeShown(local: firstOfType ?? row.typecode.map { tc in
             !catches.contains { $0 !== row && $0.typecode == tc }
-        } ?? false
+        } ?? false)
         // Guess bonus (game-layer PR3; route-only per Noah 2026-07-09): a
         // "25% ROUTE BONUS +N" line only for a CORRECT call (wrong/skipped/
-        // no-round → nil kind → no line). The amount derives live off the
-        // current base like firstOfType, so it re-tiers on read. Server
-        // re-verifies at upload and is authoritative.
-        let guessKind: GuessKind? = (row.guessCorrect == true)
-            ? row.guessKind.flatMap(GuessKind.init(rawValue:))
-            : nil
-        let guessBonusPoints = guessKind.map {
-            // The row's own caughtAt picks the fraction era (the 2026-08-13
-            // route re-balance is going-forward only) — a pre-cutover catch
-            // re-tiers at its legacy +10%, mirroring the server's award.
-            ScoringBonuses.guessBonus(
-                base: row.resolvedRarity.basePoints, kind: $0, caughtAt: row.caughtAt
-            )
-        } ?? 0
+        // no-round → nil kind → no line). The amount derives off the row's
+        // tier and its own caughtAt (the fraction era), like firstOfType.
+        let guessKind = row.creditedGuessKind
+        let guessBonusPoints = row.creditedGuessBonus
         return CardPlane(
             callsign: Callsign.cardIdentifier(callsign: row.callsign, registration: row.registration),
             model: canonical.displayName ?? row.model,
@@ -3837,11 +3830,13 @@ struct ContentView: View {
             isFirstOfType: isFirstOfType,
             guessKind: guessKind,
             guessBonusPoints: guessBonusPoints,
-            pressSize: row.pressSize ?? 1,
+            pressSize: row.scoredPressSize,
             // The row's own flag only, never the live feed: a catch that
             // was not recorded (or not paid) as notable shows no plate.
             notable: row.notableInfo,
-            icao24: row.icao24
+            icao24: row.icao24,
+            serverPoints: row.syncedServerPoints,
+            caughtAt: row.caughtAt
         )
     }
 
@@ -4490,6 +4485,7 @@ struct ContentView: View {
                 }
                 #if DEBUG
                 debugSection("STREAK") { streakDebugRow }
+                debugSection("CARDS VS LEADERBOARD") { CardPointsSyncRow() }
                 #endif
                 debugSection("SWITCHES") {
                     VStack(alignment: .leading, spacing: 10) {
