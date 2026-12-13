@@ -63,6 +63,18 @@ Git history + PLAN.md §9 remain the authoritative record.
 - A second full run measured 4,988 → 880 ms at launch and 2,066 → 15 ms per foreground; the Mac was under load from other builds both times.
 - Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
 
+## 2026-12-12 — Bracket snap: fewer model passes, same answers ([PR #480](https://github.com/landesbergn/tailspot/pull/480))
+
+- Noah, 2026-12-10: can the catch-photo bracket snap be faster? About three quarters of catches are planes too small for the detector, so the usual catch paid the worst case: 18 model passes.
+- Where the time goes (Mac, optimized build of the app's own snapper, sensor-sized 2268×4032 stills): one model pass is about 28 ms and 25 ms of that is the model itself. A detector miss was 604 ms: 18 passes 518 ms, JPEG decode and upright redraw 43 ms, coarse downscale 23 ms, speck stage 17 ms. Not measured on a phone.
+- Change 1: the coarse pass runs one crop on the prediction instead of nine. Since the snap radius came down to 300 px in August, that one 640 px crop already holds every point a snap may land on. A detector miss is now 10 passes.
+- Change 2: a multi-plane press decodes the JPEG and builds the coarse image once and shares them (`CatchPhotoSnapper.snapOutcomes`). It did both once per target.
+- After: one target, detector miss 604 → 368 ms. Three targets, all missing, 1,810 → 965 ms. `catch_pipeline_timing` gains `snap_passes` so the field numbers can be read against the pass count.
+- Backtest, old code against new, on the 252 August labeled photos and the 451 November holdout photos with the saved bracket painted out (the app searches the still before the bracket is drawn):
+  - Starting where each catch started: 702 of 703 give the identical point. The one that differs is a streetlight head the old outer tile snapped to (the plane is 900 px away); the new code leaves it unsnapped.
+  - Starting 60 to 330 reference px away, two starts per photo: 1,403 of 1,406 identical, 1 moves under 3 px, 2 differ. In one the old code snapped to a utility-pole crossarm and the new code does not. In the other the old outer tile found a real small plane the single crop misses; the speck stage then puts the bracket 7 px from the same spot. The bracket is right, but that catch no longer counts as detector evidence for the plane-in-photo check.
+- Not shipped, measured for Noah: asking the speck stage right after the first detector crop finds nothing. It cuts the average from 7.7 passes to 5.3, but on one holdout photo it snaps to a gull instead of the airliner the detector finds, and it turns some detector snaps into speck snaps, which the plane-in-photo check does not count.
+- The replay tool leaked memory and took Noah's Mac down on 12-10 and 12-11. It now runs 100 photos per process, one process at a time, with a 3 GB kill switch. Harness and results: `~/code/tailspot_utils/snap-speed-2026-12/`.
 ## 2026-12-12 — 1.3.1 train opened
 
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.

@@ -2704,6 +2704,7 @@ struct ContentView: View {
             }
             let now = Date()
             var snapMs: Int? = nil
+            var snapPasses: Int? = nil
             var composeMs: Int? = nil
 
             // Bracket snap (D4·2 — catch-time-only assignment, 2026-08-28):
@@ -2744,7 +2745,7 @@ struct ContentView: View {
             // moves the bracket; only the detector counts as L4 evidence.
             // The legacy rule snaps single catches only, as shipped: a
             // multi-catch there is a zone cluster, and per-target searches
-            // (each up to ~19 CoreML passes, sequential) would slow the
+            // (each up to ~11 CoreML passes, sequential) would slow the
             // reveal for every flag-off user.
             let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
@@ -2758,24 +2759,26 @@ struct ContentView: View {
                         .first { $0.aircraft.icao24 == icao }?.aircraft.altitudeMeters
                     return predicted.map { (icao, $0, altitude) }
                 }
-                // Detached: each search is up to ~19 CoreML passes (fine
-                // ring + coarse ring + refine) plus a 12 MP resample; never
-                // on the MainActor. Sequential inside the one task — CoreML
-                // serializes on the ANE anyway.
+                // Detached: each search is up to ~11 CoreML passes (fine
+                // ring + coarse crop + refine), after one decode and at
+                // most one resample of the still shared by every target;
+                // never on the MainActor. Sequential inside the one task —
+                // CoreML serializes on the ANE anyway.
                 let snapStart = Date()
                 let outcomes = await Task.detached(priority: .userInitiated) {
                     () -> [(icao: String, predicted: CGPoint, snap: CatchPhotoSnapper.Snap)] in
-                    predictions.map { p in
-                        (p.icao, p.predicted, CatchPhotoSnapper.snapOutcome(
-                            jpegData: data,
-                            predictedScreen: p.predicted,
-                            screenSize: screenSize,
-                            zoom: pressZoom,
-                            targetAltitudeMeters: p.altitude
-                        ))
-                    }
+                    let snaps = CatchPhotoSnapper.snapOutcomes(
+                        jpegData: data,
+                        targets: predictions.map {
+                            .init(predictedScreen: $0.predicted, altitudeMeters: $0.altitude)
+                        },
+                        screenSize: screenSize,
+                        zoom: pressZoom
+                    )
+                    return zip(predictions, snaps).map { ($0.icao, $0.predicted, $1) }
                 }.value
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
+                snapPasses = outcomes.reduce(0) { $0 + $1.snap.detectorPasses }
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
                                snapped: $0.snap.screenPoint,
@@ -3391,6 +3394,7 @@ struct ContentView: View {
                 mode: revealMode,
                 shutterMs: shutterMs,
                 snapMs: snapMs,
+                snapPasses: snapPasses,
                 composeMs: composeMs,
                 presentMs: presentMs,
                 totalMs: Int(Date().timeIntervalSince(tapAt) * 1000),
