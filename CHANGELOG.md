@@ -98,6 +98,15 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
 - No schema change and no migration. Merged and the backend deployed 2026-12-12 on Noah's go (Fly v75): `/v1/aircraft` routes carry `confidence` and `check` in production. The quiz gate and metro exclusion reach players with the next 1.3.1 build; until then apps ignore the new fields and get only the upload re-check fix.
 
+## 2026-12-13 — CI: compiled code is reused between iOS test runs ([PR #494](https://github.com/landesbergn/tailspot/pull/494))
+
+- Every iOS run compiled the app, the tests and the PostHog packages from scratch: about 5.7 min on a 3-core runner. `tests.yml` now turns on Xcode's compilation cache (`COMPILATION_CACHE_ENABLE_CACHING`) and keeps it, with the cloned packages, in the Actions cache.
+- Runs on `main` save the cache after a green run; PR runs only read it. The cache is looked up by a hash of each compile's inputs, so a changed file compiles as usual. It starts over on `main` when it passes 1.5 GB (a bigger cache takes longer to restore than it saves), and a restore that fails part-way is cleared before the build.
+- Measured on the same code the same afternoon: 30.1 min for the run that filled the cache, 22.7 and 19.1 min for the next two runs that read it (406 cache hits, no misses). Uncached runs that day took 27 to 29 min. The compile went from about 6.7 min to 2.9 min; restoring the cache costs 1.2 to 1.8 min of that back.
+- Locally a clean build goes from 74 s to 11 s. The cache only hits when the build paths match the run that filled it.
+- One run failed while testing this: the runner could not download the cache or fetch PostHog from GitHub. A network fault on that runner; a re-run passed.
+- Seen and left alone: with the compile cached, the slowest parts of the build step are the asset catalog compile (about 2.4 min of waiting) and the wait for the simulator after the build (1.7 to 7.8 min). Those are next if CI time matters again.
+
 ## 2026-12-12 — CI: two waits removed from the iOS test job ([PR #486](https://github.com/landesbergn/tailspot/pull/486))
 
 - Noah: with four sessions open, every merge makes the other PRs re-run a 23-minute iOS job. Measured the last green run on main: about 4 min of setup before the build starts, 7 min of package fetch and build, 11 min of tests.
