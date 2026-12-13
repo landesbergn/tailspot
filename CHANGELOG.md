@@ -5,13 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14)
+## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14) ([PR #483](https://github.com/landesbergn/tailspot/pull/483))
 
 - Noah asked whether Air Force Two had the same treatment as Air Force One. It did not, and it cannot be done by airframe: AF2 is whichever plane carries the Vice President. His call: go by callsign.
 - A catch whose own callsign is exactly `AF1` or `AF2` is Legendary whatever plane flew it. Server: `scoreCatch` now takes the catch's callsign and `isLegendaryCallsign` (`backend/src/catches/legendaryAirframes.ts`) lifts the tier; upload, rescore, press reconcile and guess re-credit all pass it. App: `AircraftNaming.rarity(forTypecode:icao24:callsign:)` on the catch card, reveal and Hangar. One canonical list, `legendary-callsigns.json`, pinned by parity tests on both sides.
 - Only the tier changes, as with Air Force One: typecode and first-of-type are untouched, other bonuses scale with the Legendary base. The live label before a catch still shows the type's tier.
 - Also notable by callsign (Noah: "AF2 should also be notable"). A plane flying as AF1 or AF2 carries the notable flag on the live feed, named "Air Force One" or "Air Force Two", and a claimed upload is confirmed by callsign (`backend/src/notable/callsigns.ts`). Server only; the app already reads the flag from the feed. Going forward only, so past catches are not flagged.
-- Needs a server deploy and a rescore, then an app build for the Legendary card. Not done yet.
+- Merged, deployed and rescored the same day. The rescore changed no points: no one had caught AF2, and the two AF1 catches were already Legendary. A 1.3.1 TestFlight build was started for the Legendary card. Not yet seen against a real AF2 flight.
 
 ## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
