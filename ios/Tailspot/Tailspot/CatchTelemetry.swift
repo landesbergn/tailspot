@@ -87,6 +87,13 @@ import Foundation
 nonisolated enum CatchTelemetry {
 
     static let performedEvent = "catch_performed"
+    /// A tap on or near a labeled plane under the frame rule (2026-12-12):
+    /// `outcome` is skip / restore / unassert / unassert_skip / promote /
+    /// ignored_near_miss / ignored_not_in_press. The skip rate, and how
+    /// often a tap on a lit plane still does nothing, both read off this.
+    static let labelTapEvent = "plane_label_tap"
+    /// A press made while one or more skipped planes were on screen.
+    static let pressWithSkipsEvent = "catch_press_with_skips"
     static let uploadedEvent = "catch_uploaded"
     static let deletedEvent = "catch_deleted"
     // Gate-positive shadow streams. Names remain for dashboard continuity
@@ -626,6 +633,24 @@ nonisolated enum CatchTelemetry {
     }
 
     // MARK: - Fire wrappers (read MainActor-isolated `Catch`, then capture)
+
+    static func labelTapProperties(
+        outcome: LabelTapOutcome, icao24: String, pressSizeBefore: Int
+    ) -> [String: AnalyticsValue] {
+        ["outcome": .string(outcome.name), "icao24": .string(icao24),
+         "press_size_before": .int(pressSizeBefore)]
+    }
+
+    static func fireLabelTap(outcome: LabelTapOutcome, icao24: String, pressSizeBefore: Int) {
+        Analytics.capture(labelTapEvent, labelTapProperties(
+            outcome: outcome, icao24: icao24, pressSizeBefore: pressSizeBefore))
+    }
+
+    static func firePressWithSkips(skipped: Int, caught: Int) {
+        Analytics.capture(pressWithSkipsEvent, [
+            "skipped_count": .int(skipped), "caught_count": .int(caught),
+        ])
+    }
 
     @MainActor static func firePerformed(
         _ row: Catch,

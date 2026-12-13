@@ -19,6 +19,17 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Review fixes (2026-12-13): the two-part apply, the identity-unproven guard, the serial-rule review, the brake count, the serial check under decisions, ambiguous FAA hexes, the plan-to-apply race, zoned `changeDate`, and the workflow's proxy check, issue-size cut and report artifact.
 - Not applied to prod. Order: snapshot, migration 0015, deploy, `rescore --all --dry-run` Δ 0, migration 0016, `registry:import --dry-run --allow-large` reviewed by Noah, then apply with `--allow-large` (runbook in backend/README.md).
 
+## 2026-12-12 — Tap a lit plane to skip it ([PR #482](https://github.com/landesbergn/tailspot/pull/482))
+
+- A tester could not keep tree-covered planes out of a multi-catch, and neither could Noah. Nothing could take a plane out of a press: tapping a lit plane was a deliberate no-op (decision D7 of the frame-is-the-catch plan), and a stray tap could add a plane with no undo.
+- Noah saw four options as mockups on real screens (Claude Design canvas "Multi-catch: keeping a plane out") and picked the before-the-shutter one. D7 is reopened and replaced; the plan doc records the decision and what was not built.
+- Tap inside a lit plane's bracket and it is skipped: grey brackets, struck callsign, SKIPPED, and the ×N badge drops. Tap it again and it is back. With more than three planes in view, the next one steps up into the free slot. One plane left is a single catch; none left greys the button.
+- A plane you tapped in can be tapped out again: a promoted faint plane goes back to faint, a rescued hidden plane back to hidden.
+- A skip lasts while the plane is on screen plus 15 seconds, and all skips clear after a catch. Taking a plane out needs a tap within 70 pt of its label; a near miss still does nothing.
+- VoiceOver: a lit or skipped label is a button that makes the same flip.
+- New events: `plane_label_tap` (with `outcome`, including the taps that still do nothing) and `catch_press_with_skips`.
+- Frame catch rule only. Nothing changes after the shutter: removing a caught plane is still a Hangar delete. No SwiftData or server change.
+
 ## 2026-12-13 — Dated registry entries: corrections re-type past catches, changes never do (scoring v15) ([PR #496](https://github.com/landesbergn/tailspot/pull/496))
 
 - Why: the registry had one undated row per hex, and every rescore re-read it, so a hex or registration that moved to another aircraft (c013c3 / C-FHMO: Bell 206, then an Air Canada A220) would re-type every past catch of it. Noah's rule (2026-12-13): a correction (same aircraft, wrong data, e.g. N901DM stored as `PA46`, really a `P46T`) re-scores past catches, up or down; a change never does.
@@ -102,7 +113,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - Every iOS run compiled the app, the tests and the PostHog packages from scratch: about 5.7 min on a 3-core runner. `tests.yml` now turns on Xcode's compilation cache (`COMPILATION_CACHE_ENABLE_CACHING`) and keeps it, with the cloned packages, in the Actions cache.
 - Runs on `main` save the cache after a green run; PR runs only read it. The cache is looked up by a hash of each compile's inputs, so a changed file compiles as usual. It starts over on `main` when it passes 1.5 GB (a bigger cache takes longer to restore than it saves), and a restore that fails part-way is cleared before the build.
-- Measured on the same code the same afternoon: 30.1 min for the run that filled the cache, 22.7 and 19.1 min for the next two runs that read it (406 cache hits, no misses). Uncached runs that day took 27 to 29 min. The compile went from about 6.7 min to 2.9 min; restoring the cache costs 1.2 to 1.8 min of that back.
+- Measured on the same code the same afternoon: 30.1 min for the run that filled the cache, 22.7, 19.1 and 22.3 min for the next three runs that read it (406 cache hits, no misses). Uncached runs that day took 27 to 29 min. The compile went from about 6.7 min to 2.9 min; restoring the cache costs 1.2 to 1.8 min of that back.
 - Locally a clean build goes from 74 s to 11 s. The cache only hits when the build paths match the run that filled it.
 - One run failed while testing this: the runner could not download the cache or fetch PostHog from GitHub. A network fault on that runner; a re-run passed.
 - Seen and left alone: with the compile cached, the slowest parts of the build step are the asset catalog compile (about 2.4 min of waiting) and the wait for the simulator after the build (1.7 to 7.8 min). Those are next if CI time matters again.
