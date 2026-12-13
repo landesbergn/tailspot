@@ -9,7 +9,7 @@ import {
 import { PrivatePointsScorer } from "./challenges/scorer.js";
 import { type ChallengeStore, DrizzleChallengeStore } from "./challenges/store.js";
 import { registerCompression } from "./compression.js";
-import { getDb } from "./db/client.js";
+import { type Database, getDb } from "./db/client.js";
 import { installErrorHandler } from "./errorHandler.js";
 import { RateLimiter } from "./identity/rateLimiter.js";
 import {
@@ -49,6 +49,7 @@ import {
 } from "./providers/index.js";
 import { UpstreamBudget } from "./providers/upstreamBudget.js";
 import { type ApnsTransport, Http2ApnsTransport, createApnsTransport } from "./push/apns.js";
+import { makeFeedStamper } from "./registry/feedStamp.js";
 import { serializeRequest } from "./requestLog.js";
 import { registerAircraftRoute } from "./routes/aircraft.js";
 import { registerCatchesRoute } from "./routes/catches.js";
@@ -93,6 +94,16 @@ export interface BuildAppOptions {
    * DB-less route tests so they never touch Postgres.
    */
   onFreshSnapshot?: Parameters<typeof registerAircraftRoute>[1]["onFreshSnapshot"];
+  /**
+   * Registry-stamped feed (`REGISTRY_FEED_TYPES=1`): /v1/aircraft carries the
+   * registry's typecode/registration wherever the registry has one. Read once
+   * at construction; tests pass a boolean. Default off.
+   */
+  registryFeedTypes?: boolean;
+  /** Database the feed stamp reads (tests inject PGlite). Default: the production handle. */
+  feedStampDb?: () => Database;
+  /** Feed-stamp lookup timeout, ms (tests). Default 250. */
+  feedStampTimeoutMs?: number;
   /**
    * Origin → destination route enricher (tests inject a fake or omit). Production
    * defaults to the adsb.lol routeset lookup when the adsb.lol provider is
@@ -593,6 +604,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           app.log.warn({ err }, "opportunistic registry enrich failed"),
         )
       : undefined);
+  // Registry-stamped feed (off unless REGISTRY_FEED_TYPES=1): the registry's
+  // typecode/registration replace the feed's before a snapshot is cached.
+  // Needs a database: without DATABASE_URL (and no injected handle) it stays off.
+  const feedStampDb = options.feedStampDb ?? (process.env.DATABASE_URL ? getDb : undefined);
+  const stampSnapshot =
+    (options.registryFeedTypes ?? process.env.REGISTRY_FEED_TYPES === "1") && feedStampDb
+      ? makeFeedStamper({
+          getDb: feedStampDb,
+          timeoutMs: options.feedStampTimeoutMs,
+          onStats: (stats) => app.log.info(stats, "position feed registry stamp"),
+          onWarn: (err) =>
+            app.log.warn({ err }, "registry feed stamp skipped; serving the feed unstamped"),
+        })
+      : undefined;
   // Opportunistic origin → destination enrichment: adsb.lol carries route only
   // via a separate routeset POST, so each served snapshot is passed through a
   // per-callsign-cached lookup that attaches `route` without blocking the
@@ -675,6 +700,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     cacheConfig,
     now: options.now,
     onFreshSnapshot,
+    stampSnapshot,
     routeEnricher,
     notable: notableDirectory,
     // One info line per genuine upstream fetch (≤ 1 per tile per 10 s): which

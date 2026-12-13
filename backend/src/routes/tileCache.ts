@@ -204,6 +204,15 @@ export class TileCache {
     private readonly onUpstreamFetch?: (event: UpstreamFetchEvent) => void,
     /** Optional upstream request cap. Omitted → every refresh fetches (tests). */
     private readonly throttle?: TileCacheThrottle,
+    /**
+     * Optional rewrite of a fresh snapshot before it is cached and served
+     * (the registry-stamped feed, registry/feedStamp.ts). Runs once per
+     * genuine upstream fetch inside the single-flight, AFTER `onFreshSnapshot`
+     * has seen the original, and must return a snapshot without mutating its
+     * input. Must never reject (a rejection is swallowed and the original is
+     * served). Omitted → the snapshot is cached exactly as fetched.
+     */
+    private readonly stampSnapshot?: (snapshot: ProviderSnapshot) => Promise<ProviderSnapshot>,
   ) {
     // Merge defaults, ignoring explicit `undefined` overrides (env-derived
     // config passes undefined for unset vars — those must NOT clobber defaults).
@@ -331,7 +340,24 @@ export class TileCache {
       // (and the composite stamps its member); this only covers a provider
       // that didn't, so the name is never missing downstream.
       const provider = raw.provider ?? this.provider.name;
-      const snapshot = raw.provider === undefined ? { ...raw, provider } : raw;
+      const fetched = raw.provider === undefined ? { ...raw, provider } : raw;
+      let snapshot = fetched;
+      let enrichFired = false;
+      if (this.stampSnapshot) {
+        // The enrich sink records what the feed said, so it sees the original
+        // before the stamp rewrites anything (the stamp works on copies too).
+        enrichFired = true;
+        try {
+          this.onFreshSnapshot?.(fetched);
+        } catch {
+          /* swallow: background enrichment must not affect the served response */
+        }
+        try {
+          snapshot = await this.stampSnapshot(fetched);
+        } catch {
+          snapshot = fetched;
+        }
+      }
       this.store(key, snapshot);
       try {
         this.onUpstreamFetch?.({
@@ -346,7 +372,7 @@ export class TileCache {
       }
       // Opportunistic registry enrichment — best-effort, never breaks the fetch.
       try {
-        this.onFreshSnapshot?.(snapshot);
+        if (!enrichFired) this.onFreshSnapshot?.(snapshot);
       } catch {
         /* swallow: background enrichment must not affect the served response */
       }

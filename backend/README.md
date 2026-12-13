@@ -175,6 +175,15 @@ Every JSON response over 1 KB is gzipped when the client sends
 `Accept-Encoding: gzip` (URLSession always does). The aircraft list shrinks
 about 5×.
 
+### Registry-stamped feed (`REGISTRY_FEED_TYPES=1`)
+
+The phone shows a caught plane's type from `GET /v1/aircraft`, while the server scores the catch from its `registry` table, and the two can disagree. With the switch on, the registry is the one answer: before a fresh snapshot is cached, each aircraft whose icao24 the registry knows gets the registry's `typecode` and `registration` (`src/registry/feedStamp.ts`). A null or blank registry value never blanks a feed value; where the registry has nothing the feed's value passes through, and the existing enrich sink still saves it into the registry. Old app versions follow with no change, because phones save whatever the feed carries. The wire shape is unchanged. `category` (the emitter category the plane broadcasts) is not derived from the type and is left alone; there is no other type-derived field.
+
+- **Where it runs:** once per genuine upstream fetch, inside the tile cache's single flight, in one batched `select … where icao24 in (…)`. Cache hits and stale serves do no DB work: the stamped snapshot is what is cached. `notable` and `route` are attached afterwards, on every serve, as before. The enrich sink gets the feed's original values (it runs before the stamp, and the stamp works on copies).
+- **Failure behaviour:** the lookup is awaited, but capped at 250 ms. A DB error, a missing `DATABASE_URL`, or a slow query serves that snapshot unstamped (it stays unstamped until its tile refetches, about 10 s later) and logs one `registry feed stamp skipped` warning per minute. It cannot fail a feed response. A timed-out query keeps running in the background and its result is dropped.
+- **Watching it:** each fetch logs `position feed registry stamp` with `seen`, `replaced` (feed had a different type), `filled` (feed had none), `unchanged`, `registrationsStamped` and `skipped`. `replaced` is the disagreement between the feed and the registry.
+- **Order for turning it on:** only after the registry backlog fix is applied in production (the 2026-12-12 audit found 1,457 caught airframes whose registry type differs from tar1090-db, 799 of them 737 MAX airframes typed as 737-800/900). Until then the registry holds known-wrong types, and turning this on would put them on cards. Deploy the code with the switch off, apply the fix, set `REGISTRY_FEED_TYPES=1` (`fly secrets set`, or the env in `fly.toml`) and watch `replaced` in the logs. Turn it off the same way; no data is changed either way.
+
 ### Notable planes (`notable` on `/v1/aircraft` and `/v1/catches`)
 
 Some individual airframes are worth more than their type: a head-of-state
@@ -624,6 +633,7 @@ stub session.
 | `SITE_PROBE_URLS` | tailspot.app home + AASA file | Comma-separated URLs the API probes every 60 s for the website-down alert. `off` disables. |
 | `DATABASE_URL` | — | Postgres connection string. Required for `/v1/metadata` and the ingest jobs; read lazily (the position-only endpoints don't need it). |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
+| `REGISTRY_FEED_TYPES` | — (off) | `1` makes `/v1/aircraft` carry the registry's `typecode` and `registration` instead of the outside feed's, wherever the registry has a non-null value; see "Registry-stamped feed" below. Anything else leaves the feed exactly as fetched. Read once at startup; needs `DATABASE_URL`. |
 | `CHALLENGES_ENABLED` | — (off) | `true` turns the Challenges routes on. Anything else: every challenge route except `GET /v1/challenges/config` answers 404 (the kill switch). Read once at startup. |
 | `CHALLENGES_AVAILABILITY` | `testflight` | `testflight` or `public` — what `/v1/challenges/config` reports so the landing page can say "TestFlight only" during the soak. |
 | `CHALLENGES_MIN_BUILD` | `0` | Minimum client `CFBundleVersion` for Challenges, reported by `/config`; the app shows "update Tailspot" below it. |
