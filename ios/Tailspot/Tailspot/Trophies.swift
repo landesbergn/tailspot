@@ -824,7 +824,8 @@ nonisolated enum Trophies {
             rowsPerInstant[c.caughtAt, default: 0] += 1
             let key = CardSets.matchKey(for: c)
             let strings = KeyStrings(typecode: key.typecode, rawModel: key.rawModelLowercased,
-                                     canonical: key.canonicalLowercased)
+                                     canonical: key.canonicalLowercased,
+                                     listedAirframe: key.listedAirframe)
             if let existing = keyGroupIndex[strings] {
                 groupOfCatch.append(existing)
             } else {
@@ -995,6 +996,8 @@ nonisolated enum Trophies {
         let typecode: String?
         let rawModel: String
         let canonical: String
+        /// See `CardSets.CatchMatchKey.listedAirframe`: nil for ordinary planes.
+        let listedAirframe: String?
     }
 
     /// Modern airframes whose names hit a "Vintage & warbirds" token: the
