@@ -170,4 +170,103 @@ describe("makeFeedStamper", () => {
     expect(await stamp(input)).toBe(input);
     expect(called).toBe(false);
   });
+
+  /** A fake handle whose lookups the test settles by hand. */
+  function manualDb() {
+    const pending: ((rows: unknown[]) => void)[] = [];
+    const failing: ((err: Error) => void)[] = [];
+    let started = 0;
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: () => {
+            started += 1;
+            return new Promise((resolve, reject) => {
+              pending.push(resolve);
+              failing.push(reject);
+            });
+          },
+        }),
+      }),
+    } as unknown as Database;
+    return {
+      db,
+      started: () => started,
+      resolve: (rows: unknown[]) => pending.shift()?.(rows),
+      fail: (e: Error) => failing.shift()?.(e),
+    };
+  }
+
+  it("allows one lookup in flight: a lookup that never resolves starts no further queries", async () => {
+    const m = manualDb();
+    let t = 0;
+    const seen: FeedStampStats[] = [];
+    const stamp = makeFeedStamper({
+      getDb: () => m.db,
+      timeoutMs: 10,
+      cooldownMs: 1_000,
+      now: () => t,
+      onStats: (x) => seen.push(x),
+    });
+    const input = snap([ac({ icao24: "a00001", typecode: "B738" })]);
+    expect(await stamp(input)).toBe(input); // times out, query left hanging
+    expect(m.started()).toBe(1);
+    // Even after the cool-down passes, the hung query still holds the slot.
+    t += 5_000;
+    for (let i = 0; i < 5; i++) expect(await stamp(input)).toBe(input);
+    expect(m.started()).toBe(1);
+    expect(seen.every((x) => x.skipped)).toBe(true);
+    // It finally settles; with the cool-down over, stamping resumes.
+    m.resolve([]);
+    await new Promise((r) => setTimeout(r, 0));
+    const next = stamp(input);
+    await new Promise((r) => setTimeout(r, 0));
+    m.resolve([{ icao24: "a00001", typecode: "B38M", registration: null }]);
+    expect((await next).aircraft[0].typecode).toBe("B38M");
+    expect(m.started()).toBe(2);
+  });
+
+  it("pauses lookups for the cool-down after a timeout, then resumes", async () => {
+    const m = manualDb();
+    let t = 0;
+    const stamp = makeFeedStamper({
+      getDb: () => m.db,
+      timeoutMs: 10,
+      cooldownMs: 30_000,
+      now: () => t,
+    });
+    const input = snap([ac({ icao24: "a00001", typecode: "B738" })]);
+    await stamp(input); // timeout at t=0
+    m.resolve([]); // the query settles, freeing the slot
+    await new Promise((r) => setTimeout(r, 0));
+    t = 29_000;
+    expect(await stamp(input)).toBe(input); // still cooling down
+    expect(m.started()).toBe(1);
+    t = 31_000;
+    const next = stamp(input);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.started()).toBe(2);
+    m.resolve([{ icao24: "a00001", typecode: "B38M", registration: null }]);
+    expect((await next).aircraft[0].typecode).toBe("B38M");
+  });
+
+  it("an error starts the cool-down too", async () => {
+    const m = manualDb();
+    let t = 0;
+    const stamp = makeFeedStamper({ getDb: () => m.db, cooldownMs: 30_000, now: () => t });
+    const input = snap([ac({ icao24: "a00001", typecode: "B738" })]);
+    const first = stamp(input);
+    await new Promise((r) => setTimeout(r, 0));
+    m.fail(new Error("boom"));
+    expect(await first).toBe(input);
+    t = 1_000;
+    expect(await stamp(input)).toBe(input);
+    expect(m.started()).toBe(1);
+    t = 31_000;
+    const again = stamp(input);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.started()).toBe(2);
+    m.resolve([]);
+    await again;
+  });
 });

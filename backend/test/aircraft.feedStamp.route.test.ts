@@ -178,4 +178,27 @@ describe("GET /v1/aircraft with the registry-stamped feed", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json<ProviderSnapshot>().aircraft[0].typecode).toBe("B738");
   });
+
+  it("upstreamMs in the fetch log excludes the stamp time", async () => {
+    let nowMs = 1_700_000_000_000;
+    const events: { upstreamMs?: number }[] = [];
+    const provider = new Stub();
+    const a = await build(
+      provider,
+      {
+        registryFeedTypes: true,
+        // The stamp's DB handle advances the clock, as a slow lookup would.
+        feedStampDb: () => {
+          nowMs += 200;
+          return db;
+        },
+      },
+      () => nowMs,
+    );
+    a.log.info = ((obj: unknown, msg?: string) => {
+      if (msg === "position feed fetched") events.push(obj as { upstreamMs?: number });
+    }) as typeof a.log.info;
+    await get(a);
+    expect(events[0]?.upstreamMs).toBe(0);
+  });
 });

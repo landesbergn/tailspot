@@ -5,11 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-13 — Feed types come from the registry, behind a switch (branch `registry/feed-type`)
+## 2026-12-13 — Feed types come from the registry, behind a switch ([PR #497](https://github.com/landesbergn/tailspot/pull/497))
 
 - Why: the phone shows a caught plane's type from `GET /v1/aircraft`, which carries the outside network's community type. The server scores the same catch from its own `registry` table, so a card and the leaderboard could disagree. Decision: the registry is the one answer.
 - With `REGISTRY_FEED_TYPES=1`, each fresh upstream snapshot has its `typecode` and `registration` replaced by the registry's value wherever the registry has a non-null one (`src/registry/feedStamp.ts`). Anything the registry lacks passes through and is still saved into the registry by the enrich sink, which sees the feed's original values. Old apps follow with no change. The wire shape is the same; `category` is not type-derived and is left alone.
-- One batched query per upstream fetch, inside the single flight, capped at 250 ms. A DB error or timeout serves the snapshot unstamped with one warning a minute. Cache hits do no DB work. Each fetch logs `position feed registry stamp` counts (seen, replaced, filled, unchanged) so the feed-versus-registry disagreement can be watched.
+- One batched query per upstream fetch, inside the single flight, capped at 250 ms. A DB error or timeout serves the snapshot unstamped with one warning a minute; at most one lookup runs at a time and a failure pauses lookups for 30 s, so a slow database cannot fill the shared connection pool. Cache hits do no DB work. Each fetch logs `position feed registry stamp` counts (seen, replaced, filled, unchanged) so the feed-versus-registry disagreement can be watched.
 - Off by default and byte-for-byte unchanged when off. It must not be turned on until the registry backlog fix (the 2026-12-12 audit's wrong types) is applied in production, or those types go onto cards.
 
 ## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot ([PR #487](https://github.com/landesbergn/tailspot/pull/487))

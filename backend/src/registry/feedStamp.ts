@@ -39,8 +39,10 @@ export interface FeedStampStats {
   unchanged: number;
   /** Aircraft whose registration was replaced or filled from the registry. */
   registrationsStamped: number;
-  /** True when the pass was skipped (DB error or timeout) and the snapshot is unstamped. */
+  /** True when the pass was skipped (DB error, timeout, a lookup still in flight, or cool-down) and the snapshot is unstamped. */
   skipped: boolean;
+  /** Wall time the pass took, ms (the wait a cache miss paid for the stamp). */
+  stampMs: number;
 }
 
 export interface FeedStamperOptions {
@@ -54,6 +56,13 @@ export interface FeedStamperOptions {
   onWarn?: (err: unknown) => void;
   /** Minimum gap between warnings (ms). Default 60 s. */
   warnEveryMs?: number;
+  /**
+   * After a timeout or error, no lookup is started for this long (ms) and
+   * snapshots are served unstamped. Default 30 s. Together with the
+   * one-lookup-at-a-time rule this keeps a slow database from accumulating
+   * abandoned queries on the shared connection pool.
+   */
+  cooldownMs?: number;
   /** Injectable clock (unix ms) for the warning rate limit. */
   now?: () => number;
 }
@@ -88,6 +97,7 @@ export function stampSnapshot(
     unchanged: 0,
     registrationsStamped: 0,
     skipped: false,
+    stampMs: 0,
   };
   const aircraft: NormalizedAircraft[] = snapshot.aircraft.map((ac) => {
     const row = rows.get(ac.icao24);
@@ -122,14 +132,24 @@ export function makeFeedStamper(
   opts: FeedStamperOptions,
 ): (snapshot: ProviderSnapshot) => Promise<ProviderSnapshot> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_STAMP_TIMEOUT_MS;
+  const cooldownMs = opts.cooldownMs ?? 30_000;
   const now = opts.now ?? Date.now;
   const warnEveryMs = opts.warnEveryMs ?? 60_000;
   let lastWarnAt = Number.NEGATIVE_INFINITY;
+  // A timed-out query cannot be cancelled, so it keeps its pool connection
+  // until the database answers (or the statement timeout fires). At most one
+  // lookup is ever outstanding, and a failure pauses lookups for a while.
+  let inFlight = false;
+  let coolUntil = Number.NEGATIVE_INFINITY;
 
-  const skip = (snapshot: ProviderSnapshot, err: unknown): ProviderSnapshot => {
+  const skip = (
+    snapshot: ProviderSnapshot,
+    err: unknown | undefined,
+    startedMs: number,
+  ): ProviderSnapshot => {
     try {
       const t = now();
-      if (t - lastWarnAt >= warnEveryMs) {
+      if (err !== undefined && t - lastWarnAt >= warnEveryMs) {
         lastWarnAt = t;
         opts.onWarn?.(err);
       }
@@ -140,6 +160,7 @@ export function makeFeedStamper(
         unchanged: snapshot.aircraft.length,
         registrationsStamped: 0,
         skipped: true,
+        stampMs: t - startedMs,
       });
     } catch {
       /* a broken log sink must not affect the feed */
@@ -149,9 +170,13 @@ export function makeFeedStamper(
 
   return async (snapshot) => {
     if (snapshot.aircraft.length === 0) return snapshot;
+    const startedMs = now();
+    // Previous lookup still running, or cooling down after a failure: no query.
+    if (inFlight || startedMs < coolUntil) return skip(snapshot, undefined, startedMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const icaos = [...new Set(snapshot.aircraft.map((a) => a.icao24))];
+      inFlight = true;
       const lookup = (async () => {
         const found = await opts
           .getDb()
@@ -164,14 +189,19 @@ export function makeFeedStamper(
           .where(inArray(registry.icao24, icaos));
         return new Map(found.map((r) => [r.icao24, r]));
       })();
-      // A timed-out query keeps running in the background; its result (or
-      // late rejection) is ignored.
-      lookup.catch(() => {});
+      // Settling (success, error, or long after a timeout) frees the slot. A
+      // timed-out query's result or late rejection is otherwise ignored.
+      lookup
+        .finally(() => {
+          inFlight = false;
+        })
+        .catch(() => {});
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new StampTimeoutError(timeoutMs)), timeoutMs);
       });
       const rows = await Promise.race([lookup, timeout]);
       const stamped = stampSnapshot(snapshot, rows);
+      stamped.stats.stampMs = now() - startedMs;
       try {
         opts.onStats?.(stamped.stats);
       } catch {
@@ -179,7 +209,8 @@ export function makeFeedStamper(
       }
       return stamped.snapshot;
     } catch (err) {
-      return skip(snapshot, err);
+      coolUntil = now() + cooldownMs;
+      return skip(snapshot, err, startedMs);
     } finally {
       if (timer) clearTimeout(timer);
     }

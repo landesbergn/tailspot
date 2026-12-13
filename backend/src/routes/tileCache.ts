@@ -336,6 +336,8 @@ export class TileCache {
       }
       const startedMs = this.now();
       const raw = await this.provider.aircraftInBbox(this.tileBbox(bbox));
+      // Provider latency, taken now so the stamp below is not counted in it.
+      const upstreamMs = this.now() - startedMs;
       // Every served snapshot names its feed. Real adapters stamp themselves
       // (and the composite stamps its member); this only covers a provider
       // that didn't, so the name is never missing downstream.
@@ -365,7 +367,7 @@ export class TileCache {
           tile: key,
           aircraft: snapshot.aircraft.length,
           fetchedAt: snapshot.fetchedAt,
-          upstreamMs: this.now() - startedMs,
+          upstreamMs,
         });
       } catch {
         /* swallow: a broken log sink must not affect the served response */
