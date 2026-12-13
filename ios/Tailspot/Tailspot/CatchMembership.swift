@@ -358,7 +358,8 @@ func closestTargetIcao24(
     screenSize: CGSize,
     hfovDeg: Double = 56,
     vfovDeg: Double = 72,
-    lockZoneRadius: CGFloat = 80
+    lockZoneRadius: CGFloat = 80,
+    alsoHitTesting: Set<String> = []
 ) -> String? {
     let anchor = point ?? CGPoint(x: screenSize.width / 2, y: screenSize.height / 2)
     // Build the camera basis once and reuse — keeps hit-test geometry
@@ -370,7 +371,12 @@ func closestTargetIcao24(
     var bestIcao: String? = nil
     var bestDist: CGFloat = .infinity
 
-    for obs in observed where obs.isLikelyVisibleToObserver {
+    // `alsoHitTesting`: planes that draw a label although the filter hides
+    // them (a tapped-in rescue). Without it a tap on such a label would
+    // miss and re-run the empty-sky rescue on the same plane, so it could
+    // never be tapped out again.
+    for obs in observed
+    where obs.isLikelyVisibleToObserver || alsoHitTesting.contains(obs.aircraft.icao24) {
         guard let pos = obs.screenPosition(
             basis: basis,
             in: screenSize,

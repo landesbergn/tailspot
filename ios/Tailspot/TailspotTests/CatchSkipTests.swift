@@ -179,3 +179,34 @@ struct LabelTapTests {
         #expect(LabelTapOutcome.ignored(reason: "near_miss").name == "ignored_near_miss")
     }
 }
+
+@MainActor
+@Suite("Catch skip: hit-testing a tapped-in plane")
+struct TappedInHitTestTests {
+    /// A plane just below the horizon: the filter hides it, but once tapped
+    /// in it draws a label, and that label must be hittable to tap it out.
+    private func hiddenPlane() -> ObservedAircraft {
+        ObservedAircraft(
+            aircraft: Aircraft(
+                icao24: "abc123", callsign: "N512AB", originCountry: "United States",
+                longitude: -122.3, latitude: 37.7, altitudeMeters: 300,
+                velocityMps: 60, trackDeg: 90, onGround: false, positionTimestamp: nil,
+                typecode: "C172", notable: nil),
+            bearingDeg: 10, elevationDeg: -1,
+            groundDistanceMeters: 9_000, slantDistanceMeters: 9_001)
+    }
+
+    @Test func aHiddenTappedInPlaneIsHitOnlyWhenNamed() {
+        let obs = hiddenPlane()
+        #expect(obs.visibilityTier == .hidden)
+        let size = CGSize(width: 393, height: 852)
+        func hit(_ extra: Set<String>) -> String? {
+            closestTargetIcao24(
+                in: [obs], at: CGPoint(x: size.width / 2, y: size.height / 2),
+                phoneHeadingDeg: 10, cameraElevationDeg: -1,
+                screenSize: size, lockZoneRadius: 70, alsoHitTesting: extra)
+        }
+        #expect(hit([]) == nil)
+        #expect(hit(["abc123"]) == "abc123")
+    }
+}

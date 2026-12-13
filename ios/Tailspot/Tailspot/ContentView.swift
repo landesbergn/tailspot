@@ -4984,6 +4984,9 @@ struct ContentView: View {
         case .ignored:
             break
         }
+        // Not written to the replay recording: the offline analyzer's
+        // simulated membership does not know about skips (it would still
+        // count a skipped plane as chosen on those ticks).
         CatchTelemetry.fireLabelTap(
             outcome: outcome, icao24: icao, pressSizeBefore: pressBefore.count)
     }
@@ -5164,6 +5167,9 @@ struct ContentView: View {
         //      below (reveal → pin + force-lock; toasts; ripple).
         let cap = min(screenSize.width, screenSize.height) / 2
         let hitRadius = min(100 * zoom, cap)
+        // Frame mode: a tapped-in plane draws a label even while the filter
+        // hides it, so it must be hit-testable to be tapped out again.
+        let tappedIn: Set<String> = catchMode == .frame ? Set(assertedPlanes.keys) : []
         if let icao = closestTargetIcao24(
             in: visible,
             at: point,
@@ -5173,7 +5179,8 @@ struct ContentView: View {
             screenSize: screenSize,
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg,
-            lockZoneRadius: hitRadius
+            lockZoneRadius: hitRadius,
+            alsoHitTesting: tappedIn
         ) {
             switch catchMode {
             case .frame:
@@ -5189,7 +5196,8 @@ struct ContentView: View {
                     screenSize: screenSize,
                     hfovDeg: hfovDeg,
                     vfovDeg: vfovDeg,
-                    lockZoneRadius: labelSkipTapRadius
+                    lockZoneRadius: labelSkipTapRadius,
+                    alsoHitTesting: tappedIn
                 ) == icao
                 applyLabelTap(icao, obs: visible.first { $0.aircraft.icao24 == icao },
                               insideBracket: insideBracket, at: now, tapPoint: point)
