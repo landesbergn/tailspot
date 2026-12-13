@@ -130,6 +130,49 @@ jobs:
         if: steps.scope.outputs.ios == 'true'
         run: nohup xcrun simctl boot 'iPhone 17' >/dev/null 2>&1 &
 
+      # Build caches, so a run does not compile everything from scratch
+      # (2026-12-13: compiling the app, the tests and the PostHog packages
+      # was ~5.7 min of every run on a 3-core runner).
+      #   cas/  Xcode's compilation cache: compiler outputs stored by a hash
+      #         of their inputs, so a hit can only be the output the same
+      #         compile would have produced. A changed file misses and is
+      #         compiled as usual.
+      #   spm/  the cloned Swift packages.
+      # The cache only hits when the paths match the run that filled it,
+      # which holds on hosted runners (fixed workspace and DerivedData path).
+      # The key carries the Xcode version: bump it with the pin above.
+      #
+      # Who writes: runs on main (see "Save build caches" below). PRs only
+      # read, so a PR cannot put anything into the cache other runs use. The
+      # one exception is a run that found no cache at all, which saves one
+      # for its own branch; that only happens before main has saved its
+      # first, or after a key bump.
+      - name: Restore build caches
+        id: buildcache
+        if: steps.scope.outputs.ios == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/ci-build-cache/cas
+            ~/ci-build-cache/spm
+          key: ios-build-xcode26.6-${{ github.sha }}
+          restore-keys: |
+            ios-build-xcode26.6-
+
+      # The compilation cache only grows: every changed file adds outputs
+      # and nothing removes old ones. When a run on main restores more than
+      # 3 GB, it starts over, compiles cold once, and saves a small cache.
+      # PR runs never do this, so a PR never pays the cold build.
+      - name: Start the compilation cache over when it is too big
+        if: steps.scope.outputs.ios == 'true' && github.event_name == 'push'
+        run: |
+          kb=$(du -sk "$HOME/ci-build-cache/cas" 2>/dev/null | cut -f1)
+          echo "Compilation cache: ${kb:-0} KB"
+          if [ "${kb:-0}" -gt 3145728 ]; then
+            echo "::notice title=Compilation cache reset::Over 3 GB, so this run compiles cold and saves a fresh cache."
+            rm -rf "$HOME/ci-build-cache/cas"
+          fi
+
       # -parallel-testing-enabled NO: by default xcodebuild boots a fresh
       # *clone* of the simulator for testing, which ignores the device we
       # pre-booted above and pays the cold-boot cost again on the critical
@@ -152,7 +195,23 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -only-testing:TailspotTests \
             -parallel-testing-enabled NO \
+            -clonedSourcePackagesDirPath "$HOME/ci-build-cache/spm" \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$HOME/ci-build-cache/cas" \
             CODE_SIGNING_ALLOWED=NO
+
+      # See "Restore build caches" for who may write. Only after a green
+      # run, so a cache is never saved from a build that did not finish.
+      - name: Save build caches
+        if: >-
+          success() && steps.scope.outputs.ios == 'true' &&
+          (github.event_name == 'push' || steps.buildcache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/ci-build-cache/cas
+            ~/ci-build-cache/spm
+          key: ios-build-xcode26.6-${{ github.sha }}
 
       # Only when the job failed or was cancelled (a hung xcodebuild that
       # hits the timeout ends as cancelled): the toolchain and the simulators this
