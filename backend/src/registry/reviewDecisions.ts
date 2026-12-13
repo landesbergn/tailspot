@@ -10,7 +10,7 @@
  *     "ours":   { "registration": "C-FHMO", "typecode": "B06" },
  *     "theirs": { "source": "tar1090", "registration": "C-FHMO", "typecode": "BCS3" },
  *     "answer": "take_theirs_as_change",
- *     "changeDate": "2026-05-01",
+ *     "changeDate": "2026-05-01T00:00:00Z",
  *     "reason": "Caught flying as Air Canada 573; the mark moved to an A220.",
  *     "by": "noah",
  *     "at": "2026-12-14"
@@ -91,7 +91,11 @@ export function parseReviewDecisions(jsonText: string): Map<string, ReviewDecisi
     if (v.answer === "take_theirs_as_change") {
       if (typeof v.changeDate !== "string") throw bad('take_theirs_as_change needs a "changeDate"');
       changeDate = parseChangeDate(v.changeDate);
-      if (!changeDate) throw bad(`"changeDate" ${v.changeDate} is not a date (YYYY-MM-DD or ISO)`);
+      if (!changeDate) {
+        throw bad(
+          `"changeDate" ${v.changeDate} must be an ISO date and time with Z or an offset, e.g. 2026-05-01T00:00:00Z (a bare date or a local time is ambiguous)`,
+        );
+      }
     } else if (v.changeDate !== undefined) {
       throw bad('"changeDate" only goes with take_theirs_as_change');
     }
@@ -113,10 +117,12 @@ export function parseReviewDecisions(jsonText: string): Map<string, ReviewDecisi
   return out;
 }
 
-/** "YYYY-MM-DD" is midnight UTC; a full ISO time is taken as given. */
+/** An ISO date and time that names its zone: `Z` or `+hh:mm` / `-hh:mm`. */
+const ZONED_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
+
 function parseChangeDate(s: string): Date | undefined {
-  const text = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00Z` : s;
-  const d = new Date(text);
+  if (!ZONED_ISO.test(s)) return undefined;
+  const d = new Date(s);
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 

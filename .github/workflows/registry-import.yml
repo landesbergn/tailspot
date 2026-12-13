@@ -57,8 +57,9 @@ permissions:
 
 concurrency:
   group: registry-import-${{ github.event_name == 'pull_request' && github.head_ref || 'production' }}
-  # Never cancel a production run half way (it is one transaction, but a
-  # cancelled job leaves no report).
+  # Never cancel a production run half way (its points part is one
+  # transaction and the no-points part is safe to re-run, but a cancelled
+  # job leaves no report).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -164,6 +165,7 @@ jobs:
       # data, then writes through a proxy to the production database. Exit 3
       # is the brake: nothing written.
       - name: Import
+        id: import
         working-directory: backend
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
@@ -173,29 +175,70 @@ jobs:
           flyctl proxy 15432:5432 -a tailspot-db > "$RUNNER_TEMP/proxy.log" 2>&1 &
           proxy=$!
           trap 'kill $proxy 2>/dev/null || true' EXIT
+          open=""
           for _ in $(seq 1 30); do
-            if (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null; then break; fi
+            if ! kill -0 "$proxy" 2>/dev/null; then break; fi
+            if (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null; then open=1; break; fi
             sleep 1
           done
+          if [ -z "$open" ]; then
+            if kill -0 "$proxy" 2>/dev/null; then why="is running but port 15432 is still closed after 30 s"; else why="exited"; fi
+            echo "::error::flyctl proxy $why. Nothing was imported. Proxy log:"
+            cat "$RUNNER_TEMP/proxy.log"
+            exit 1
+          fi
           node dist/registry/importCli.js --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/import.log"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The full report, whatever its size; the issue links to it.
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registry-import-report
+          path: |
+            ${{ runner.temp }}/report.md
+            ${{ runner.temp }}/import.log
+          if-no-files-found: ignore
 
       - name: Open or replace the review-list issue
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IMPORT_OUTCOME: ${{ steps.import.outcome }}
         run: |
           if [ ! -f "$RUNNER_TEMP/import.log" ] || ! grep -qx "NEEDS_REVIEW" "$RUNNER_TEMP/import.log"; then
             echo "No review list. No issue opened." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          run_id=$(sed -n 's/^RUN_ID=//p' "$RUNNER_TEMP/import.log" | head -1)
+          # A failure here is not a failed import: say what the import did.
+          if [ "$IMPORT_OUTCOME" = "success" ]; then
+            state="The import itself COMMITTED (run id $run_id); do not re-run it to get the issue."
+          else
+            state="The import step did not succeed (refused by the brake or failed; see its log, run id $run_id)."
+          fi
+          trap 'echo "::error::Opening the review-list issue failed. $state The report is in the step summary and the registry-import-report artifact of $RUN_URL."' ERR
+          set -eE
           body="$RUNNER_TEMP/issue.md"
           {
-            echo "[Workflow run]($RUN_URL). Answer the lines in \`backend/data/registry-review-decisions.json\` by pull request; the next run applies them (backend/README.md, Daily registry import)."
+            echo "[Workflow run]($RUN_URL), run id \`$run_id\`. The full report is the **registry-import-report** artifact of that run. Answer the lines in \`backend/data/registry-review-decisions.json\` by pull request; the next run applies them (backend/README.md, Daily registry import)."
             echo
             cat "$RUNNER_TEMP/report.md"
           } > "$body"
+          # GitHub refuses an issue body over 65,536 characters: keep the
+          # summary and the first review lines, point at the artifact.
+          limit=60000
+          if [ "$(wc -c < "$body")" -gt "$limit" ]; then
+            head -c "$limit" "$body" | sed '$d' > "$body.cut"
+            {
+              echo
+              echo
+              echo "**Cut here: the report is longer than an issue can hold. The rest of the review list is in the registry-import-report artifact of [the run]($RUN_URL).**"
+            } >> "$body.cut"
+            mv "$body.cut" "$body"
+          fi
           # One open issue at a time: a later run replaces the report.
           existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
             --jq "[.[] | select(.title | startswith(\"$ISSUE_TITLE\"))][0].number // empty")

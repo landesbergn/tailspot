@@ -34,17 +34,18 @@ import {
 /**
  * Stream MASTER.txt into one FaaPlane per Mode S hex, with our type for it
  * (`ingestTypecode`, the function the ingest and the drift check call).
+ * A hex on more than one row is left out and returned in `ambiguous`.
  * Refuses a file with fewer than `minRows` data rows (a truncated download).
  */
 export async function readFaaPlanes(
   faaDir: string,
   typecodeMap: TypecodeMap,
   minRows = MIN_FAA_ROWS,
-): Promise<{ planes: Map<string, FaaPlane>; rows: number; duplicates: number }> {
+): Promise<{ planes: Map<string, FaaPlane>; rows: number; ambiguous: Set<string> }> {
   const acftRef = parseAcftRef(readFileSync(join(faaDir, "ACFTREF.txt"), "latin1"));
   const planes = new Map<string, FaaPlane>();
   let rows = 0;
-  let duplicates = 0;
+  const ambiguous = new Set<string>();
   let ix: Record<string, number> | undefined;
   const lines = createInterface({
     input: createReadStream(join(faaDir, "MASTER.txt"), { encoding: "latin1" }),
@@ -63,9 +64,12 @@ export async function readFaaPlanes(
     const f = splitFaaLine(line);
     const icao24 = (f[ix["MODE S CODE HEX"]] ?? "").toLowerCase();
     if (!/^[0-9a-f]{6}$/.test(icao24)) continue;
+    if (ambiguous.has(icao24)) continue;
     if (planes.has(icao24)) {
-      duplicates++;
-      continue; // first row wins, as a stable rule
+      // Two rows for one hex: which is the plane is not knowable here.
+      planes.delete(icao24);
+      ambiguous.add(icao24);
+      continue;
     }
     const code = f[ix["MFR MDL CODE"]] ?? "";
     const ref = acftRef.get(code);
@@ -79,12 +83,13 @@ export async function readFaaPlanes(
       manufacturerRaw: clean(ref?.manufacturer),
       modelRaw: clean(ref?.model),
       typecode: ingestTypecode(code, typecodeMap, ref?.model, serial ?? undefined),
+      typecodeWithoutSerial: ingestTypecode(code, typecodeMap, ref?.model, undefined),
     });
   }
   if (rows < minRows) {
     throw new Error(`MASTER.txt has only ${rows} rows: the FAA download looks truncated`);
   }
-  return { planes, rows, duplicates };
+  return { planes, rows, ambiguous };
 }
 
 /**

@@ -6,8 +6,10 @@
  * the download guards and the ingest:faa refusal.
  */
 
+import { appendFileSync, copyFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
 import { rescoreCatches } from "../src/catches/rescore.js";
@@ -16,13 +18,15 @@ import { catches, registry, registryChangeLog, registryHistory } from "../src/db
 import { DrizzleCatchStore } from "../src/identity/store.js";
 import { refuseNonEmptyRegistry } from "../src/ingest/faa.js";
 import { loadTypecodeMap } from "../src/ingest/typecodeMap.js";
+import { correctEntry } from "../src/registry/entries.js";
+import { applyPlan } from "../src/registry/importApply.js";
 import { runImport } from "../src/registry/importCli.js";
 import {
   loadDriftCoverage,
   readFaaPlanes,
   readTar1090Planes,
 } from "../src/registry/importInput.js";
-import type { FaaPlane, TarPlane } from "../src/registry/importPlan.js";
+import { type FaaPlane, type TarPlane, planImport } from "../src/registry/importPlan.js";
 import { NEEDS_REVIEW_MARKER } from "../src/registry/importReport.js";
 import { parseReviewDecisions } from "../src/registry/reviewDecisions.js";
 import { undoRun } from "../src/registry/undo.js";
@@ -118,7 +122,7 @@ describe("registry import against the fixture", () => {
     expect(all.changed).toBe(0);
     // A catch made after the change scores as the new aircraft.
     const fresh = await new DrizzleCatchStore(db).scoreCatch("400001", {
-      caughtAt: new Date("2026-12-14T00:00:00Z"),
+      caughtAt: new Date(Date.now() + 86_400_000),
     });
     expect(fresh.typecode).toBe("P28A");
     expect(result.rescoredPlanes.sort()).toEqual(["a01820", "ac733a"]);
@@ -171,6 +175,7 @@ describe("registry import against the fixture", () => {
     await rescoreCatches(db, { icao24s: ["ac733a"] });
     const mine = { ...sources.faa.get("ac733a") } as FaaPlane;
     mine.typecode = "PA46";
+    mine.typecodeWithoutSerial = "PA46";
     mine.modelRaw = "PA46-350P";
     sources.faa.set("ac733a", mine);
     const before = await catchOf(db, "ac733a", "2026-11-27T20:00:00Z");
@@ -267,7 +272,7 @@ describe("registry import against the fixture", () => {
           ours: { registration: "C-FHMO", typecode: "B06" },
           theirs: { source: "tar1090", registration: "C-FHMO", typecode: "BCS3" },
           answer: "take_theirs_as_change",
-          changeDate: "2026-05-01",
+          changeDate: "2026-05-01T00:00:00Z",
           reason: "Caught flying as ACA573; the mark moved to an Air Canada A220",
           by: "test",
           at: "2026-12-14",
@@ -301,6 +306,9 @@ describe("registry import against the fixture", () => {
     const dry = await undoRun(db, result.runId, { dryRun: true });
     expect(dry.applied).toBe(false);
     expect(dry.conflicts).toEqual([]);
+    // Both parts of the run are in its change log, and undo takes both back.
+    expect(result.parts.noPoints).toBeGreaterThan(0);
+    expect(result.parts.points).toBeGreaterThan(0);
     const undone = await undoRun(db, result.runId);
     expect(undone.applied).toBe(true);
     expect(undone.restored).toMatchObject({ deleted: 2, changes: 2 });
@@ -311,6 +319,125 @@ describe("registry import against the fixture", () => {
       start.cat.map((c) => [c.icao24, c.typecode, c.points, c.firstOfType]),
     );
     await expect(undoRun(db, result.runId)).rejects.toThrow(/already been undone/);
+  });
+
+  it("splits the run: uncaught writes outside the points transaction, the rest inside", async () => {
+    const { result } = await run();
+    // No-points: the a00006 and 400002 inserts, the a00007 type fill (not
+    // caught), the serial fills of a00008 and a0000a (caught, but a serial
+    // moves no points). Points: the two caught type corrections, two changes.
+    expect(result.parts).toEqual({ noPoints: 5, points: 4 });
+    const log = await db.select().from(registryChangeLog);
+    expect(new Set(log.map((l) => l.runId))).toEqual(new Set([result.runId]));
+    expect(log).toHaveLength(result.logLines);
+    // A dry run counts the no-points part without writing it.
+    const fresh = await makeTestDb();
+    await seedRegistryImportFixture(fresh);
+    const dry = await runImport(fresh, {
+      ...sources,
+      driftCovered: coverage(),
+      now: NOW,
+      allowLarge: true,
+      dryRun: true,
+    });
+    expect(dry.result.written).toEqual(result.written);
+    expect(await fresh.select().from(registryChangeLog)).toEqual([]);
+  });
+
+  it("a plane caught between plan and apply is not corrected as uncaught; next run plans it as caught", async () => {
+    const registryNow = new Map(
+      (await db.select().from(registry)).map((r) => [r.icao24, r] as const),
+    );
+    const p = planImport({
+      registry: registryNow,
+      faa: sources.faa,
+      tar: sources.tar,
+      caught: new Map(), // planned as if nothing were caught
+      now: NOW,
+    });
+    expect(p.actions.find((a) => a.icao24 === "a00007")).toMatchObject({ caught: false });
+    await db.insert(catches).values({
+      catchUuid: "00000000-0000-4000-8000-0000000000aa",
+      deviceId: dev1,
+      icao24: "a00007",
+      typecode: null,
+      points: 0,
+      scoringVersion: CURRENT_SCORING_VERSION,
+      firstOfType: false,
+      caughtAt: new Date("2026-12-10T12:00:00Z"),
+      observerLat: 37.8,
+      observerLon: -122.3,
+    });
+    const result = await applyPlan(db, p, { runId: "race", allowLarge: true });
+    expect(result.skipped.map((s) => s.icao24)).toContain("a00007");
+    const row = (await db.select().from(registry).where(eq(registry.icao24, "a00007")))[0];
+    expect(row.typecode).toBeNull();
+    // The next run sees it caught and plans the fill (a points write).
+    const next = await run({ dryRun: true });
+    expect(next.plan.actions.find((a) => a.icao24 === "a00007")).toMatchObject({
+      caught: true,
+      fields: { typecode: "C172" },
+    });
+  });
+
+  it("a change is dated at the transaction's start; a catch at or after it is re-scored", async () => {
+    // Uploaded while the run was planning, after the change's date: scored
+    // by the old entry (C172) on upload; the change makes it a P28A.
+    await db.insert(catches).values({
+      catchUuid: "00000000-0000-4000-8000-0000000000ab",
+      deviceId: dev1,
+      icao24: "400001",
+      typecode: "C172",
+      points: 0,
+      scoringVersion: CURRENT_SCORING_VERSION,
+      firstOfType: false,
+      caughtAt: new Date(Date.now() + 3_600_000),
+      observerLat: 37.8,
+      observerLon: -122.3,
+    });
+    await rescoreCatches(db, { icao24s: ["400001"] });
+    const { result } = await run();
+    expect(result.changesAt).not.toBeNull();
+    const hist = await db
+      .select()
+      .from(registryHistory)
+      .where(eq(registryHistory.icao24, "400001"));
+    expect(hist[0].validTo.getTime()).toBe(result.changesAt?.getTime());
+    expect(result.rescoredPlanes).toContain("400001");
+    const rows = await db.select().from(catches).where(eq(catches.icao24, "400001"));
+    const byTime = rows.sort((a, b) => a.caughtAt.getTime() - b.caughtAt.getTime());
+    expect(byTime.map((c) => c.typecode)).toEqual(["C172", "P28A"]);
+  });
+
+  it("measures each review line on its own, after the commit, and says when capped", async () => {
+    const { result, report } = await run();
+    expect(result.reviewEffectsTotal).toBe(2); // a0000a 3f and c013c3 4b
+    for (const [hex, theirs] of [
+      ["a0000a", "PA46"],
+      ["c013c3", "BCS3"],
+    ] as const) {
+      // The same plane measured alone, by hand.
+      let alone = 0;
+      await db
+        .transaction(async (tx) => {
+          await correctEntry(tx, hex, { typecode: theirs });
+          const r = await rescoreCatches(tx, {
+            icao24s: [hex],
+            refreezeFirstOfType: true,
+            dryRun: true,
+          });
+          alone = r.pointsAfter - r.pointsBefore;
+          throw new Error("rollback");
+        })
+        .catch(() => {});
+      expect(result.reviewEffects.get(hex)?.pointsDelta).toBe(alone);
+    }
+    expect(report).not.toContain("(the cap)");
+    // Measuring changed nothing.
+    expect((await rescoreCatches(db, { all: true, dryRun: true })).changed).toBe(0);
+    const capped = await run({ reviewEffectLimit: 1, dryRun: true });
+    expect(capped.result.reviewEffectsMeasured).toBe(1);
+    expect(capped.report).toContain("first 1 of 2 lines (the cap)");
   });
 
   it("undo refuses, and writes nothing, when a row changed after the run", async () => {
@@ -325,6 +452,32 @@ describe("registry import against the fixture", () => {
 });
 
 describe("download guards and the old full overwrite", () => {
+  it("a hex on two MASTER.txt rows is ambiguous: left out and counted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "faa-dup-"));
+    for (const f of ["ACFTREF.txt", "MASTER.txt"]) copyFileSync(join(FIXTURES, f), join(dir, f));
+    appendFileSync(
+      join(dir, "MASTER.txt"),
+      "999XX,1                            ,2072401,AC733A    ,\n",
+    );
+    const faa = await readFaaPlanes(dir, loadTypecodeMap(), 1);
+    expect(faa.planes.has("ac733a")).toBe(false);
+    expect([...faa.ambiguous]).toEqual(["ac733a"]);
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const tar = await readTar1090Planes(join(FIXTURES, "aircraft.csv"), 1);
+    const { plan, report } = await runImport(db, {
+      faa: faa.planes,
+      faaAmbiguous: faa.ambiguous,
+      tar: tar.planes,
+      now: NOW,
+      allowLarge: true,
+      dryRun: true,
+    });
+    expect(plan.actions.find((a) => a.icao24 === "ac733a")).toBeUndefined();
+    expect(plan.counts["faa-duplicate"]).toBe(1);
+    expect(report).toMatch(/FAA hexes on more than one row, nothing written \| 1/);
+  });
+
   it("refuses truncated source files", async () => {
     await expect(readFaaPlanes(FIXTURES, loadTypecodeMap())).rejects.toThrow(/truncated/);
     await expect(readTar1090Planes(join(FIXTURES, "aircraft.csv"))).rejects.toThrow(/truncated/);

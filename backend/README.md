@@ -898,37 +898,74 @@ blank source value never overwrites a value we have.
 | 2 | We have no type or no registration, a source does | Fill it. |
 | 3a | US (hex in the FAA file), stored serial = FAA serial | Same aircraft. A different type (`ingestTypecode`) is a correction. |
 | 3b | US, stored serial set and different | Change, dated now, with the FAA values. |
-| 3c | US, no stored serial (every row before the first run) | Store the serial. Same FAA model names as stored: a type difference is our lookup's, correction. Names differ (or none stored): not caught, take the FAA values; caught with a different type, review, and write only the undisputed fields (a missing registration; never the serial or the FAA names, which would make the next run take the FAA's aircraft as ours without review). |
+| 3c | US, no stored serial (every row before the first run) | Not caught: store the serial and take the FAA values. Caught, same FAA model names as stored: store the serial; a type difference is our lookup's, correction, unless it exists only because of a serial rule (the model code alone gives our type, the serial gives another, as for the Challenger 300/350): then review. Caught, names differ or none stored: identity unproven. Write no serial and no names (stored, they would let a later run read "same serial", 3a, and re-type the catches without review), only a missing registration and, for a typeless plane, the type. With a type difference it is a review line; without one there is nothing to decide, and the report counts it as "identity unproven". |
 | 3d | US, FAA model code unmapped | Keep our type; rule 2 fills from tar1090 when we have none. |
 | 3e | US civil hex (a00001 to adf7c7) no longer in the FAA file | Leave the row alone. US military hexes follow rule 4. |
 | 3f | US, tar1090's type differs from the FAA type | FAA wins, nothing written. Review only when caught and the model code's disagreement is not in `registry-drift-accepted.json` or `registry-drift-baseline.json`. |
 | 4a | Other plane, tar1090 registration differs from ours (both set) | Change, dated now. Caught: also an information line ("changed on <date>; back-date if you know the real date"). |
 | 4b | Other plane, same registration, different type | Not caught: correction. Caught: review, nothing written. |
-| 5 | A decision in `data/registry-review-decisions.json` | Applied while its signature matches; see below. |
+| 5 | A decision in `data/registry-review-decisions.json` | Applied while its signature matches; see below. A new FAA serial (3b) still wins: the change is written and the decision reported stale. |
 
 One write per plane per run at most (a serial stored and a type corrected
-together are one write), so the change log has one line per written row.
+together are one write), so the change log has one line per written row. A
+hex on more than one MASTER.txt row is ambiguous: nothing is planned for it,
+and the report counts it.
 
-**One transaction.** A run's inserts, fills, corrections, changes, its change
-log lines and the re-score all commit together or not at all. Before writing,
-every planned row is re-read `FOR UPDATE` and must still match what the
-planner saw; a row the live feed filled in the meantime is skipped and left
-for the next run. The re-score is ONE `rescoreCatches({ icao24s,
-refreezeFirstOfType: true })` over the caught planes whose type moved in place
-(and back-dated changes), in the same pass as the writes, so the refreeze
-still sees each corrected plane's old type. A change dated now needs no
-re-score: every earlier catch resolves to the ended entry.
+**Two parts.** A run writes in two parts, both logged in the change log
+under the same run id:
 
-**Dry run.** `--dry-run` runs the very same apply and re-score inside the
-transaction and rolls it back, so its numbers (rows per kind, the points
-delta, tier moves, first-of-type grants and clears) are the apply's.
+1. **The no-points part**, first: writes that cannot move anyone's points.
+   Serial, name and registration writes on any plane, and inserts, type
+   fills and type corrections of planes nobody has caught. Short batched
+   transactions (1,000-row inserts, 500-row `UPDATE ... FROM (VALUES ...)`),
+   each with its own change-log lines and no row locks held past its own
+   statement: each UPDATE writes a row only if it still equals what the
+   planner saw, and a type write skips a plane that has been caught since
+   the plan (the next run plans it again, as caught). Idempotent, so a
+   failure half way is safe to re-run.
+2. **The points transaction**: type writes on caught planes, every change
+   and back-date, every review decision, their change-log lines and ONE
+   `rescoreCatches({ icao24s, refreezeFirstOfType: true })`, all or nothing.
+   Only these rows are re-read `FOR UPDATE`; a row that no longer matches
+   the plan is skipped and left for the next run. The re-score covers the
+   caught planes whose type moved in place and the decisions, in the same
+   pass as the writes, so the refreeze still sees each corrected plane's old
+   type. A change is dated at the transaction's start; earlier catches
+   resolve to the ended entry and need no re-score, and catches of a changed
+   hex made at or after that instant (uploaded between plan and apply) are
+   re-scored.
 
-**Brake.** A run that would correct or change more than 25 caught planes, or
+How long the points transaction holds its locks: on the first run about 900
+rows (the caught planes of the 2026-12 audit backlog, less the review lines)
+and the re-score of their catches, expected to be seconds to a few tens of
+seconds. On a normal day it is the few caught planes under the brake's 25
+plus any changes, well under a second. The no-points part of the first run
+(about 598,000 rows, mostly the first serial fills and tar1090 inserts) is
+some 1,200 short transactions, each holding its rows only for its own
+statement. The import never changes `upsertRegistryFillMissing`; the live
+feed's fill-missing writes wait at most for one batch, or for the points
+transaction on the rows it locks.
+
+The points effect of each review line ("Points if theirs") is measured after
+the commit, in its own transaction that is always rolled back: one savepoint
+per line (correct that plane, re-score it as a dry run, read the delta, roll
+back), so one line's first-of-type moves are not counted on another. At most
+200 lines are measured; the report says so when the list is longer. A failure
+there is reported and does not affect the run.
+
+**Dry run.** `--dry-run` counts the no-points part without writing it, runs
+the points transaction for real (writes, re-score, review effects) and rolls
+it back, so its numbers (rows per kind, the points delta, tier moves,
+first-of-type grants and clears) are the apply's.
+
+**Brake.** A run that would move points on more than 25 caught planes, or
 write more than 2,000 rows, is refused: exit 3, the reason printed, nothing
-written (`--max-caught`, `--max-rows` set the limits). A dry run computes the
-effect anyway and says the real run would be refused. `--allow-large` lets a
-run through. Review decisions do not count toward the caught-plane limit (a
-person answered them).
+written (`--max-caught`, `--max-rows` set the limits). The caught-plane count
+is every planned write that changes a caught plane's type (fills and inserts
+included, so a bad source release that types hundreds of typeless caught
+planes trips it) plus every change of a caught plane. Review decisions do
+not count (a person answered them). A dry run computes the effect anyway and
+says the real run would be refused. `--allow-large` lets a run through.
 
 **Failed downloads.** Both sources are read in full before the database is
 touched. A failed download, or a file shorter than the row guards
@@ -938,16 +975,19 @@ files and are accepted with `--dry-run` only.
 
 **Memory and time.** The registry (about 650,000 rows, seven columns) is read
 in 50,000-row pages; MASTER.txt and tar1090-db are streamed. Planning the
-real files takes a few seconds and under 1 GB of heap. Writes are batched
+real files takes a few seconds and about 1 GB of heap. Writes are batched
 (1,000-row inserts, 500-row `UPDATE ... FROM (VALUES ...)`); changes are row
-by row. The transaction raises its own statement timeout to 600 s.
+by row. The points transaction raises its own statement timeout to 600 s.
 
 **Change log and undo.** Every written row logs one line in
 `registry_change_log` (migration 0016): run id, time, hex, kind (`insert`,
 `fill`, `correction`, `change`, `decision`), the rule, and the row's fields
 before and after (for a change also the old and new `valid_from` and the id of
-the history row it wrote). `npm run registry:undo -- --run <id>` puts a run
-back in one transaction: deletes inserted rows, restores fields, deletes the
+the history row it wrote). Both parts of a run log under its run id, which
+the CLI prints first (`RUN_ID=...`), so a run whose points transaction failed
+after some no-points batches committed can be found and undone too.
+`npm run registry:undo -- --run <id>` puts a run back, both parts, in one
+transaction: deletes inserted rows, restores fields, deletes the
 history row a change wrote and makes the old entry current again (with its
 old start), moves a back-dated boundary back, then re-scores the caught planes
 whose type moves back (with the refreeze). Each line first checks the row
@@ -972,7 +1012,7 @@ applies it. A line:
   "ours":   { "registration": "C-FHMO", "typecode": "B06" },
   "theirs": { "source": "tar1090", "registration": "C-FHMO", "typecode": "BCS3" },
   "answer": "take_theirs_as_change",
-  "changeDate": "2026-05-01",
+  "changeDate": "2026-05-01T00:00:00Z",
   "reason": "Caught flying as ACA573; the mark moved to an Air Canada A220.",
   "by": "noah",
   "at": "2026-12-14"
@@ -981,8 +1021,9 @@ applies it. A line:
 
 - `keep_ours`: nothing is written and the line stays quiet.
 - `take_theirs`: a correction. The plane's past catches re-score to their type.
-- `take_theirs_as_change` with `changeDate` (`YYYY-MM-DD`, midnight UTC, or a
-  full ISO time; not in the future): the old entry ends then and the new one
+- `take_theirs_as_change` with `changeDate` (an ISO date and time with `Z` or
+  an offset, such as `2026-05-01T00:00:00Z`; a bare date or a local time is
+  refused as ambiguous; not in the future): the old entry ends then and the new one
   starts; catches before it keep the old aircraft, catches after it re-score.
   On a 4a information line (the change is already recorded, dated the day the
   import saw it) it back-dates the recorded change to `changeDate`.
@@ -996,6 +1037,9 @@ decision; one with no disagreement left is marked obsolete and can be deleted.
 
 Evidence to check, by rule:
 
+- **3c, serial rule** (same names, the type differs only by the serial, the
+  Note says so): check the serial against the type's serial range. If the
+  serial is the one we caught, `take_theirs`.
 - **3c** (FAA model differs from what we stored): the FAA file is the authority
   on what a US aircraft is. Compare the FAA model string with our stored names
   and type. Same airframe re-filed under a new model code: `take_theirs`. A
@@ -1036,15 +1080,22 @@ block is in the file, commented out, to enable once the repository secrets
 `REGISTRY_IMPORT_DATABASE_URL` (the production URL through the proxy, host
 `localhost`, port 15432) and `FLY_API_TOKEN` (can `fly proxy` to
 `tailspot-db`) exist. Without either it fails with a message naming the
-missing one. When `NEEDS_REVIEW` is printed it opens or replaces one issue
-titled "Registry review list" with the report.
+missing one. If `flyctl proxy` dies or the port is still closed after 30 s
+it fails before the import with the proxy's log. The full report and the
+import log are uploaded as the `registry-import-report` artifact. When
+`NEEDS_REVIEW` is printed it opens or replaces one issue titled "Registry
+review list": the report, cut to stay under GitHub's 65,536-character limit
+(the summary and the first review lines) with a link to the artifact. If the
+issue step fails, its error says whether the import committed and prints the
+run id; do not re-run a committed import to get the issue.
 
 #### First production run (runbook)
 
 The first run carries the known backlog: from the 2026-12 audit about 1,100
 caught US planes with a wrong type, and on the sanity run against the
 2026-12-11 FAA file every US row also gets its serial stored for the first
-time (about 320,000 fills that move no points). It is run by hand.
+time (about 320,000 fills that move no points, written in the no-points
+part). It is run by hand.
 
 0. Snapshot the database (`fly postgres` backup or `pg_dump`).
 1. Apply migration 0015, deploy the v15 server, run
@@ -1060,7 +1111,10 @@ time (about 320,000 fills that move no points). It is run by hand.
 4. Answer what can be answered in the decisions file (optional before the
    first run: unanswered lines simply stay on the list).
 5. `DATABASE_URL=… npm run registry:import -- --allow-large --report first-run-applied.md`.
-   Keep the run id it prints. Compare the applied report with the dry run.
+   Keep the run id it prints (`RUN_ID=...`, the first line). Compare the
+   applied report with the dry run. The no-points part runs first (about
+   1,200 short batches); the points transaction then holds locks on about
+   900 rows for the re-score.
 6. If anything is wrong: `npm run registry:undo -- --run <id> --dry-run`, then
    without `--dry-run`.
 7. Then create the two secrets and enable the schedule.

@@ -55,6 +55,8 @@ import {
 
 export interface ImportRunOptions {
   faa: ReadonlyMap<string, FaaPlane>;
+  /** Hexes on more than one MASTER.txt row (see readFaaPlanes). */
+  faaAmbiguous?: ReadonlySet<string>;
   tar: ReadonlyMap<string, TarPlane>;
   decisions?: ReadonlyMap<string, ReviewDecision>;
   driftCovered?: DriftCoverage;
@@ -65,6 +67,8 @@ export interface ImportRunOptions {
   dryRun?: boolean;
   allowLarge?: boolean;
   limits?: BrakeLimits;
+  /** Most review lines whose points effect is measured (default 200). */
+  reviewEffectLimit?: number;
 }
 
 export interface ImportRun {
@@ -88,6 +92,7 @@ export async function runImport(db: Database, opts: ImportRunOptions): Promise<I
     decisions,
     entryDates,
     driftCovered: opts.driftCovered,
+    faaAmbiguous: opts.faaAmbiguous,
     now,
   });
   const result = await applyPlan(db, plan, {
@@ -95,6 +100,7 @@ export async function runImport(db: Database, opts: ImportRunOptions): Promise<I
     dryRun: opts.dryRun,
     allowLarge: opts.allowLarge,
     limits: opts.limits,
+    reviewEffectLimit: opts.reviewEffectLimit,
   });
   const report = renderImportReport(plan, result, {
     today: now.toISOString().slice(0, 10),
@@ -164,7 +170,7 @@ async function main(): Promise<number> {
   const tarPath = argValue(args, "--tar1090") ?? (await downloadTar1090File());
   const tar = await readTar1090Planes(tarPath, minTar);
   const sources = [
-    `FAA file, ${faa.rows} rows, ${faa.planes.size} with a Mode S hex${faa.duplicates ? ` (${faa.duplicates} duplicate hexes, first kept)` : ""}`,
+    `FAA file, ${faa.rows} rows, ${faa.planes.size} unique Mode S hexes${faa.ambiguous.size ? `, ${faa.ambiguous.size} hexes on more than one row (left alone)` : ""}`,
     `tar1090-db, ${tar.rows} rows, ${tar.planes.size} with a registration or type`,
   ];
   if (minFaa !== undefined || minTar !== undefined) {
@@ -172,9 +178,15 @@ async function main(): Promise<number> {
   }
 
   const db = getDb();
+  // Printed first, so a run that fails after its no-points part committed
+  // can still be found in the change log (and undone).
+  const runId = randomUUID();
+  console.log(`RUN_ID=${runId}`);
   try {
     const run = await runImport(db, {
+      runId,
       faa: faa.planes,
+      faaAmbiguous: faa.ambiguous,
       tar: tar.planes,
       decisions,
       driftCovered,
@@ -194,6 +206,13 @@ async function main(): Promise<number> {
       return 3;
     }
     return 0;
+  } catch (err) {
+    if (!dryRun) {
+      console.error(
+        `registry:import: failed. The points transaction was rolled back; writes of the no-points part that had committed are logged under run id ${runId} (re-running the import is safe; \`npm run registry:undo -- --run ${runId}\` takes them back).`,
+      );
+    }
+    throw err;
   } finally {
     await closeDb();
   }

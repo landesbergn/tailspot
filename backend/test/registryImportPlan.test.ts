@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { ingestTypecode } from "../src/ingest/faa.js";
 import { loadTypecodeMap } from "../src/ingest/typecodeMap.js";
+import { checkBrake, inPointsPart } from "../src/registry/importApply.js";
 import {
   type CaughtInfo,
   type DriftCoverage,
@@ -369,20 +370,129 @@ describe("rule 3: US planes", () => {
     expect(p.review[0]).toMatchObject({ rule: "3c" });
   });
 
-  it("3c: names differ but the type agrees: nothing in dispute, serial and names stored", () => {
+  it("3c: caught, names differ but the type agrees: identity unproven, nothing stored", () => {
+    const p = plan({
+      registry: [our({ icao24: US, modelRaw: "OLD", typecode: "C172" })],
+      faa: [
+        faaRow({ icao24: US, registration: "N1", serial: "S1", modelRaw: "NEW", typecode: "C172" }),
+      ],
+      caught: [US],
+    });
+    // Only the missing registration; no serial, no names.
+    expect(p.actions).toHaveLength(1);
+    expect(p.actions[0].fields).toEqual({ registration: "N1" });
+    expect(p.review).toEqual([]);
+    expect(p.counts["3c-unproven"]).toBe(1);
+  });
+
+  it("3c: caught, names differ, FAA code unmapped: identity unproven, nothing stored", () => {
+    const p = plan({
+      registry: [our({ icao24: US, registration: "N1", modelRaw: "OLD", typecode: "C172" })],
+      faa: [
+        faaRow({ icao24: US, registration: "N1", serial: "S1", modelRaw: "NEW", typecode: null }),
+      ],
+      caught: [US],
+    });
+    expect(p.actions).toEqual([]);
+    expect(p.review).toEqual([]);
+    expect(p.counts["3c-unproven"]).toBe(1);
+  });
+
+  it("3c: caught, no names stored: unproven too (a typeless plane still gets its type)", () => {
+    const p = plan({
+      registry: [our({ icao24: US, registration: "N1" })],
+      faa: [
+        faaRow({ icao24: US, registration: "N1", serial: "S1", modelRaw: "NEW", typecode: "C172" }),
+      ],
+      caught: [US],
+    });
+    expect(p.actions[0].fields).toEqual({ typecode: "C172" });
+    expect(p.counts["3c-unproven"]).toBe(1);
+  });
+
+  it("3c: after an unproven run, a later map change is a review line, never a 3a correction", () => {
+    const ours = our({ icao24: US, registration: "N1", modelRaw: "OLD", typecode: "C172" });
+    const faa = faaRow({ icao24: US, registration: "N1", serial: "S1", modelRaw: "NEW" });
+    // Run 1: the code is unmapped. Nothing stored (the serial included).
+    const first = plan({ registry: [ours], faa: [{ ...faa, typecode: null }], caught: [US] });
+    expect(first.actions).toEqual([]);
+    // Run 2: the map now gives the code a different type.
+    const second = plan({ registry: [ours], faa: [{ ...faa, typecode: "C182" }], caught: [US] });
+    expect(second.actions).toEqual([]);
+    expect(second.counts["3a"]).toBeUndefined();
+    expect(second.review).toEqual([expect.objectContaining({ rule: "3c", icao24: US })]);
+  });
+
+  it("3c: uncaught, names differ: serial and names are stored (nothing to protect)", () => {
     const p = plan({
       registry: [our({ icao24: US, registration: "N1", modelRaw: "OLD", typecode: "C172" })],
       faa: [
         faaRow({ icao24: US, registration: "N1", serial: "S1", modelRaw: "NEW", typecode: "C172" }),
       ],
-      caught: [US],
     });
     expect(p.actions[0]).toMatchObject({
       kind: "correction",
       typeChanged: false,
       fields: { serial: "S1", modelRaw: "NEW" },
     });
+  });
+
+  it("3c-model: a type difference that only the serial rule makes goes to review", () => {
+    // Same names, no stored serial; the code alone gives ours (CL30), the
+    // serial rule gives CL35. Equal names do not prove the airframe here.
+    const names = { manufacturerRaw: "BOMBARDIER INC", modelRaw: "BD-100-1A10" };
+    const faa = faaRow({
+      icao24: US,
+      registration: "N1",
+      serial: "20600",
+      ...names,
+      typecode: "CL35",
+      typecodeWithoutSerial: "CL30",
+    });
+    const caught = plan({
+      registry: [our({ icao24: US, registration: "N1", ...names, typecode: "CL30" })],
+      faa: [faa],
+      caught: [US],
+    });
+    expect(caught.actions).toEqual([]);
+    expect(caught.review).toEqual([
+      expect.objectContaining({
+        rule: "3c",
+        theirs: expect.objectContaining({ typecode: "CL35" }),
+      }),
+    ]);
+    expect(caught.review[0].why).toMatch(/serial rule/);
+    expect(caught.counts["3c-serial-rule"]).toBe(1);
+    // A model-code difference not explained by the serial is still corrected.
+    const other = plan({
+      registry: [our({ icao24: US, registration: "N1", ...names, typecode: "C172" })],
+      faa: [faa],
+      caught: [US],
+    });
+    expect(other.actions[0]).toMatchObject({
+      kind: "correction",
+      rules: expect.arrayContaining(["3c-model"]),
+    });
+    // Uncaught: corrected, nothing to protect.
+    const uncaught = plan({
+      registry: [our({ icao24: US, registration: "N1", ...names, typecode: "CL30" })],
+      faa: [faa],
+    });
+    expect(uncaught.actions[0].fields.typecode).toBe("CL35");
+  });
+
+  it("an FAA hex on more than one row is ambiguous: nothing planned, counted", () => {
+    const p = planImport({
+      registry: new Map([[US, our({ icao24: US, typecode: "C172" })]]),
+      faa: new Map(),
+      tar: new Map([[US, tarRow({ icao24: US, typecode: "B738" })]]),
+      caught: new Map([[US, CAUGHT]]),
+      faaAmbiguous: new Set([US, US2]),
+      now: NOW,
+    });
+    expect(p.actions).toEqual([]);
     expect(p.review).toEqual([]);
+    expect(p.counts["faa-duplicate"]).toBe(2);
   });
 
   it("3d: an unmapped FAA model code keeps our type (and fills from tar1090 when we have none)", () => {
@@ -642,7 +752,10 @@ describe("rule 5: review decisions", () => {
   });
 
   it("take_theirs_as_change: a change at changeDate; quiet once applied", () => {
-    const decisions = decide({ answer: "take_theirs_as_change", changeDate: "2026-05-01" });
+    const decisions = decide({
+      answer: "take_theirs_as_change",
+      changeDate: "2026-05-01T00:00:00Z",
+    });
     const p = plan({ registry: [hmoOurs], tar: [hmoTar], caught: [HMO], decisions });
     expect(p.actions).toEqual([
       expect.objectContaining({
@@ -678,7 +791,7 @@ describe("rule 5: review decisions", () => {
           ours: { registration: "G-ABCD", typecode: "C172" },
           theirs: { source: "tar1090", registration: "G-WXYZ", typecode: "PA28" },
           answer: "take_theirs_as_change",
-          changeDate: "2026-10-01",
+          changeDate: "2026-10-01T00:00:00Z",
           reason: "Re-registered in October",
           by: "test",
           at: "2026-12-14",
@@ -760,11 +873,58 @@ describe("rule 5: review decisions", () => {
       registry: [hmoOurs],
       tar: [hmoTar],
       caught: [HMO],
-      decisions: decide({ answer: "take_theirs_as_change", changeDate: "2027-06-01" }),
+      decisions: decide({ answer: "take_theirs_as_change", changeDate: "2027-06-01T00:00:00Z" }),
     });
     expect(p.actions).toEqual([]);
     expect(p.decisions[0]).toMatchObject({ state: "stale", why: expect.stringMatching(/future/) });
     expect(p.review[0]).toMatchObject({ rule: "4b" });
+  });
+
+  it("a decision in force still yields to a new FAA serial: the change wins, the decision is stale", () => {
+    const line = {
+      ours: { registration: "N1", typecode: "C172" },
+      theirs: { source: "faa", registration: "N1", typecode: "C182" },
+      answer: "keep_ours",
+      reason: "checked",
+      by: "test",
+      at: "2026-12-14",
+    };
+    const decisions = parseReviewDecisions(JSON.stringify({ [US]: line }));
+    const ours = our({ icao24: US, registration: "N1", serial: "OLD1", typecode: "C172" });
+    // The decision alone: quiet, nothing written.
+    const quiet = plan({
+      registry: [ours],
+      faa: [faaRow({ icao24: US, registration: "N1", serial: "OLD1", typecode: "C182" })],
+      caught: [US],
+      decisions,
+    });
+    expect(quiet.actions).toEqual([]);
+    expect(quiet.decisions[0].state).toBe("quiet");
+    // A new serial: another airframe, a 3b change.
+    const p = plan({
+      registry: [ours],
+      faa: [faaRow({ icao24: US, registration: "N1", serial: "NEW2", typecode: "C182" })],
+      caught: [US],
+      decisions,
+    });
+    expect(p.actions).toEqual([
+      expect.objectContaining({ kind: "change", rules: ["3b"], icao24: US }),
+    ]);
+    expect(p.decisions).toEqual([expect.objectContaining({ state: "stale" })]);
+    expect(p.decisions[0].why).toMatch(/different serial/);
+  });
+
+  it("a changeDate without Z or an offset is refused with a clear message", () => {
+    const change = { ...hmoLine, answer: "take_theirs_as_change" };
+    for (const bad of ["2026-05-01", "2026-05-01T00:00:00", "May 1 2026"]) {
+      expect(() =>
+        parseReviewDecisions(JSON.stringify({ [HMO]: { ...change, changeDate: bad } })),
+      ).toThrow(/Z or an offset/);
+    }
+    for (const ok of ["2026-05-01T00:00:00Z", "2026-05-01T08:00:00+08:00", "2026-05-01T00:00Z"]) {
+      const d = parseReviewDecisions(JSON.stringify({ [HMO]: { ...change, changeDate: ok } }));
+      expect(d.get(HMO)?.changeDate?.toISOString()).toBe("2026-05-01T00:00:00.000Z");
+    }
   });
 
   it("refuses a malformed decisions file", () => {
@@ -780,5 +940,61 @@ describe("rule 5: review decisions", () => {
       parseReviewDecisions(JSON.stringify({ C013C3: { ...hmoLine, answer: "keep_ours" } })),
     ).toThrow(/lowercase/);
     expect(parseReviewDecisions('{"_comment": "empty"}').size).toBe(0);
+  });
+});
+
+describe("the brake", () => {
+  const hexes = Array.from({ length: 300 }, (_, i) => (0xa10000 + i).toString(16));
+
+  it("a bad release that fills types on hundreds of caught typeless planes trips it", () => {
+    const p = plan({
+      registry: hexes.map((h) => our({ icao24: h, registration: `N${h}` })),
+      faa: hexes.map((h) => faaRow({ icao24: h, registration: `N${h}`, typecode: "B738" })),
+      caught: hexes,
+    });
+    expect(p.actions).toHaveLength(300);
+    expect(p.actions.every((a) => a.kind === "fill" && a.caught && a.typeChanged)).toBe(true);
+    const brake = checkBrake(p);
+    expect(brake.caughtPlanes).toBe(300);
+    expect(brake.tripped).toBe(true);
+    expect(brake.reasons[0]).toMatch(/move points on 300 caught planes/);
+    expect(p.actions.every(inPointsPart)).toBe(true);
+  });
+
+  it("counts caught inserts and changes, not serial fills or uncaught planes or decisions", () => {
+    const p = plan({
+      registry: [
+        our({ icao24: US, registration: "N1", serial: "A", typecode: "C172" }),
+        our({
+          icao24: US2,
+          registration: "N2",
+          typecode: "C172",
+          manufacturerRaw: "X",
+          modelRaw: "Y",
+        }),
+      ],
+      faa: [
+        faaRow({ icao24: US, registration: "N1", serial: "B", typecode: "C172" }), // 3b change
+        faaRow({
+          icao24: US2,
+          registration: "N2",
+          serial: "S2",
+          manufacturerRaw: "X",
+          modelRaw: "Y",
+          typecode: "C172",
+        }), // serial fill
+        faaRow({ icao24: "a00003", registration: "N3", typecode: "C172" }), // insert, caught
+        faaRow({ icao24: "a00004", registration: "N4", typecode: "C172" }), // insert, uncaught
+      ],
+      caught: [US, US2, "a00003"],
+    });
+    expect(checkBrake(p).caughtPlanes).toBe(2);
+    const part = new Map(p.actions.map((a) => [a.icao24, inPointsPart(a)]));
+    expect(Object.fromEntries(part)).toEqual({
+      [US]: true,
+      [US2]: false,
+      a00003: true,
+      a00004: false,
+    });
   });
 });

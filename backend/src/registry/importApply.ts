@@ -1,28 +1,41 @@
 /**
- * The daily registry import, step 2 of 2: the APPLIER. Writes a plan from
- * importPlan.ts in ONE transaction, together with its change-log lines
- * (`registry_change_log`) and the targeted re-score of the caught planes
- * whose type moved, so a run lands whole or not at all.
+ * The daily registry import, step 2 of 2: the APPLIER. A run is written in
+ * two parts, both logged in `registry_change_log` under one run id:
  *
- * DRY RUN: the very same apply and re-score run inside the transaction, the
- * numbers are read, and the transaction is rolled back. There is no second
- * code path to drift from the real one, so the dry run reports exactly what
- * the apply would do (points delta and first-of-type moves included).
+ *   1. THE NO-POINTS PART, first: writes that cannot move anybody's points
+ *      (serial, name and registration writes on any plane; inserts, type
+ *      fills and type corrections of planes nobody has caught). Short
+ *      batched transactions, each with its own change-log lines, no
+ *      `FOR UPDATE`: each UPDATE compares the row with what the planner saw
+ *      and skips it if it changed, and a type write skips a plane caught
+ *      since the plan (it is planned again, as caught, next run).
+ *      Idempotent, so a failure half way is safe to re-run.
+ *   2. THE POINTS TRANSACTION: every type write on a caught plane, every
+ *      change and back-date, every review decision, and ONE targeted
+ *      `rescoreCatches({ icao24s, refreezeFirstOfType: true })`, all or
+ *      nothing. Only these rows are locked `FOR UPDATE`. Changes are dated
+ *      at the transaction's start; catches of a changed hex caught at or
+ *      after that instant (uploaded between plan and apply) are re-scored.
  *
- * BRAKE: a run that would correct or change more than `maxCaught` caught
- * planes, or write more than `maxRows` rows in all, is refused (nothing
- * written) unless `allowLarge` is set. A dry run still computes the effect
- * and reports that the real run would be refused.
+ * DRY RUN: the no-points part is counted, not written. The points
+ * transaction runs for real and is rolled back, so its numbers (points
+ * delta, tier moves, first-of-type grants and clears) are the apply's.
  *
- * Every planned row is re-read FOR UPDATE inside the transaction and must
- * still match what the planner saw; a row the live feed (or anything else)
- * changed in between is skipped and left for the next run.
+ * BRAKE: a run that would move points on more than `maxCaught` caught planes
+ * (any type change on a caught plane, fills and inserts included, and any
+ * change of a caught plane; decisions excluded), or write more than
+ * `maxRows` rows in all, is refused (nothing written) unless `allowLarge`.
+ * A dry run computes the effect anyway and says the real run would be refused.
+ *
+ * REVIEW EFFECTS (report only) are measured after the commit, in their own
+ * transaction that is always rolled back, one savepoint per review line, so
+ * an error there cannot undo a good run or hold the run's locks longer.
  */
 
-import { inArray, sql } from "drizzle-orm";
+import { and, gte, inArray, sql } from "drizzle-orm";
 import { type RescoreReport, rescoreCatches } from "../catches/rescore.js";
 import type { Database } from "../db/client.js";
-import { registry, registryChangeLog, registryHistory } from "../db/schema.js";
+import { catches, registry, registryChangeLog, registryHistory } from "../db/schema.js";
 import {
   RegistryEntryError,
   type Tx,
@@ -33,7 +46,7 @@ import {
 import type { ActionKind, EntryFields, ImportPlan, OurEntry, PlannedAction } from "./importPlan.js";
 
 export interface BrakeLimits {
-  /** Most caught planes one run may correct or change. */
+  /** Most caught planes one run may move points on. */
   maxCaught: number;
   /** Most rows one run may write. */
   maxRows: number;
@@ -43,21 +56,35 @@ export const DEFAULT_BRAKE: BrakeLimits = { maxCaught: 25, maxRows: 2000 };
 
 export interface BrakeCheck {
   tripped: boolean;
-  /** Caught planes this run corrects or changes (review decisions excluded: a person answered them). */
+  /** Caught planes whose points this run can move (decisions excluded: a person answered them). */
   caughtPlanes: number;
   rows: number;
   reasons: string[];
 }
 
+/** Can this write move a caught plane's points (what the brake counts)? */
+const brakeCounts = (a: PlannedAction) =>
+  a.caught && a.kind !== "decision" && (a.typeChanged || a.op === "change" || a.op === "backdate");
+
+/**
+ * Does this write go in the points transaction? A type write on a caught
+ * plane, any change or back-date (catches move between entries), any
+ * decision. Serial, name and registration writes never move points, caught
+ * or not, and nor does anything on an uncaught plane.
+ */
+export function inPointsPart(a: PlannedAction): boolean {
+  return (
+    (a.caught && a.typeChanged) || a.op === "change" || a.op === "backdate" || a.kind === "decision"
+  );
+}
+
 export function checkBrake(plan: ImportPlan, limits: BrakeLimits = DEFAULT_BRAKE): BrakeCheck {
-  const caughtPlanes = plan.actions.filter(
-    (a) => a.caught && (a.kind === "correction" || a.kind === "change"),
-  ).length;
+  const caughtPlanes = plan.actions.filter(brakeCounts).length;
   const rows = plan.actions.length;
   const reasons: string[] = [];
   if (caughtPlanes > limits.maxCaught) {
     reasons.push(
-      `it would correct or change ${caughtPlanes} caught planes (the limit is ${limits.maxCaught})`,
+      `it would move points on ${caughtPlanes} caught planes (the limit is ${limits.maxCaught})`,
     );
   }
   if (rows > limits.maxRows) {
@@ -75,6 +102,8 @@ export interface ApplyOptions {
   reviewEffects?: boolean;
   /** Most review lines measured (each is one targeted dry-run re-score). */
   reviewEffectLimit?: number;
+  /** Rows per no-points transaction (default 1,000 inserts / 500 updates). */
+  batchSize?: number;
 }
 
 export interface ReviewEffect {
@@ -92,26 +121,36 @@ export interface ApplyResult {
   brake: BrakeCheck;
   /** Rows written per kind (on a dry run: what would be written). */
   written: Record<ActionKind, number>;
+  /** Planned rows per part. */
+  parts: { noPoints: number; points: number };
   /** Planned rows left alone because they changed after the plan was made. */
   skipped: { icao24: string; why: string }[];
   /** The targeted re-score; null when no caught plane's type moved. */
   rescore: RescoreReport | null;
   rescoredPlanes: string[];
+  /** When this run's changes start (the points transaction's start). */
+  changesAt: Date | null;
   reviewEffects: Map<string, ReviewEffect>;
+  /** Review lines that could be measured, and how many were. */
+  reviewEffectsTotal: number;
+  reviewEffectsMeasured: number;
+  /** Set when measuring failed (the run itself is unaffected). */
+  reviewEffectsError?: string;
   logLines: number;
 }
 
 class DryRunRollback extends Error {
-  constructor(readonly result: ApplyResult) {
+  constructor() {
     super("dry run: rolled back");
   }
 }
-const SAVEPOINT_ROLLBACK = new Error("review effects: rolled back");
+class MeasureRollback extends Error {}
 
 /** The planner's columns, as the change log stores them. */
 type LoggedEntry = Omit<OurEntry, "icao24"> & { validFrom?: string | null; historyId?: string };
+type LogInsert = typeof registryChangeLog.$inferInsert;
 
-const entryJson = (e: OurEntry | (Omit<OurEntry, "icao24"> & { icao24?: string })) => ({
+const entryJson = (e: Omit<OurEntry, "icao24">) => ({
   registration: e.registration,
   serial: e.serial,
   manufacturerRaw: e.manufacturerRaw,
@@ -135,6 +174,12 @@ const endedReason = (a: PlannedAction) =>
       ? "import 3b: new serial"
       : "import 4a: new registration";
 
+/** Rows of a raw `execute`: postgres-js returns an array, PGlite `{ rows }`. */
+async function rowsOf<T>(result: Promise<unknown>): Promise<T[]> {
+  const r = (await result) as T[] | { rows?: T[] };
+  return Array.isArray(r) ? r : (r.rows ?? []);
+}
+
 export async function applyPlan(
   db: Database,
   plan: ImportPlan,
@@ -142,42 +187,258 @@ export async function applyPlan(
 ): Promise<ApplyResult> {
   const brake = checkBrake(plan, opts.limits);
   const refused = brake.tripped && !opts.allowLarge;
+  const noPoints = plan.actions.filter((a) => !inPointsPart(a));
+  const points = plan.actions.filter(inPointsPart);
   const result: ApplyResult = {
     runId: opts.runId,
     dryRun: opts.dryRun ?? false,
     refused,
     brake,
     written: { insert: 0, fill: 0, correction: 0, change: 0, decision: 0 },
+    parts: { noPoints: noPoints.length, points: points.length },
     skipped: [],
     rescore: null,
     rescoredPlanes: [],
+    changesAt: null,
     reviewEffects: new Map(),
+    reviewEffectsTotal: 0,
+    reviewEffectsMeasured: 0,
     logLines: 0,
   };
   // A refused real run writes nothing and opens no transaction.
   if (refused && !opts.dryRun) return result;
+  const real = !opts.dryRun && !refused;
 
+  // 1. The no-points part: written for real, or only counted.
+  if (real) await writeNoPoints(db, noPoints, result, opts.batchSize);
+  else for (const a of noPoints) result.written[a.kind] += 1;
+
+  // 2. The points transaction.
   try {
     await db.transaction(async (tx) => {
-      // The pool's 5 s statement ceiling is for the request path; a run's
-      // batched writes and the re-score get longer, for this transaction only.
+      // The pool's 5 s statement ceiling is for the request path; the
+      // re-score gets longer, for this transaction only.
       await tx.execute(sql`set local statement_timeout = '600s'`);
-      await writePlan(tx, plan, result);
-      if (opts.reviewEffects !== false) {
-        await measureReviewEffects(tx, plan, result, opts.reviewEffectLimit ?? 500);
+      await writePoints(tx, points, result);
+      if (!real) {
+        // The dry run's measurements see its own (rolled-back) writes.
+        if (opts.reviewEffects !== false) await measureSafely(tx, plan, result, opts);
+        throw new DryRunRollback();
       }
-      if (opts.dryRun || refused) throw new DryRunRollback(result);
     });
   } catch (err) {
     if (!(err instanceof DryRunRollback)) throw err;
   }
+
+  // 3. Report only: after the commit, in a transaction that never commits.
+  if (real && opts.reviewEffects !== false) {
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local statement_timeout = '600s'`);
+        await measureSafely(tx, plan, result, opts);
+        throw new MeasureRollback();
+      });
+    } catch (err) {
+      if (!(err instanceof MeasureRollback)) {
+        result.reviewEffectsError = err instanceof Error ? err.message : String(err);
+      }
+    }
+  }
   return result;
 }
 
-async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise<void> {
-  // 1. Re-read every planned row under a lock; keep only those unchanged.
+// ── Part 1 ───────────────────────────────────────────────────────────────────
+
+async function writeNoPoints(
+  db: Database,
+  actions: PlannedAction[],
+  result: ApplyResult,
+  batchSize?: number,
+): Promise<void> {
+  const inserts = actions.filter((a) => a.op === "insert");
+  const updates = actions.filter((a) => a.op === "update");
+  const insertBatch = batchSize ?? 1000;
+  const updateBatch = batchSize ?? 500;
+
+  for (let i = 0; i < inserts.length; i += insertBatch) {
+    const batch = inserts.slice(i, i + insertBatch);
+    await db.transaction(async (tx) => {
+      const nowCaught = await caughtAmong(
+        tx,
+        batch.map((a) => a.icao24),
+      );
+      const go = batch.filter((a) => {
+        if (!a.typeChanged || !nowCaught.has(a.icao24)) return true;
+        result.skipped.push({
+          icao24: a.icao24,
+          why: "caught since the plan; planned again next run",
+        });
+        return false;
+      });
+      const log = await insertRows(tx, go, result);
+      await writeLog(tx, log, result);
+    });
+  }
+
+  for (let i = 0; i < updates.length; i += updateBatch) {
+    const batch = updates.slice(i, i + updateBatch);
+    await db.transaction(async (tx) => {
+      const done = new Set([
+        ...(await batchUpdate(
+          tx,
+          batch.filter((a) => a.typeChanged),
+          true,
+        )),
+        ...(await batchUpdate(
+          tx,
+          batch.filter((a) => !a.typeChanged),
+          false,
+        )),
+      ]);
+      const log: LogInsert[] = [];
+      for (const a of batch) {
+        if (!done.has(a.icao24)) {
+          result.skipped.push({
+            icao24: a.icao24,
+            why: "changed or caught since the plan; planned again next run",
+          });
+          continue;
+        }
+        log.push(updateLogLine(a, result));
+      }
+      await writeLog(tx, log, result);
+    });
+  }
+}
+
+async function caughtAmong(tx: Tx, hexes: string[]): Promise<Set<string>> {
+  if (hexes.length === 0) return new Set();
+  const rows = await tx
+    .selectDistinct({ icao24: catches.icao24 })
+    .from(catches)
+    .where(inArray(catches.icao24, hexes));
+  return new Set(rows.map((r) => r.icao24));
+}
+
+/** Insert rows; a hex someone inserted in the meantime is skipped. Returns their log lines. */
+async function insertRows(
+  tx: Tx,
+  batch: PlannedAction[],
+  result: ApplyResult,
+): Promise<LogInsert[]> {
+  if (batch.length === 0) return [];
+  const done = await tx
+    .insert(registry)
+    .values(batch.map((a) => ({ icao24: a.icao24, ...insertFields(a.fields) })))
+    .onConflictDoNothing()
+    .returning({ icao24: registry.icao24 });
+  const ok = new Set(done.map((d) => d.icao24));
+  const log: LogInsert[] = [];
+  for (const a of batch) {
+    if (!ok.has(a.icao24)) {
+      result.skipped.push({ icao24: a.icao24, why: "inserted by someone else during the run" });
+      continue;
+    }
+    log.push(logLine(a, result, null, entryJson(insertFields(a.fields))));
+  }
+  return log;
+}
+
+/**
+ * One UPDATE ... FROM (VALUES ...) for a batch of fills and corrections.
+ * `coalesce(new, old)`: the planner never sets a field to null, so a null in
+ * the list means "unchanged". Each row is written only if it still equals
+ * what the planner saw (and, with `uncaughtOnly`, has no catches). Returns
+ * the hexes written.
+ */
+async function batchUpdate(
+  tx: Tx,
+  batch: PlannedAction[],
+  uncaughtOnly: boolean,
+): Promise<Set<string>> {
+  if (batch.length === 0) return new Set();
+  const values = sql.join(
+    batch.map((a) => {
+      const f = a.fields;
+      const b = a.before as OurEntry;
+      return sql`(${a.icao24}::text, ${f.registration ?? null}::text, ${f.serial ?? null}::text, ${f.manufacturerRaw ?? null}::text, ${f.modelRaw ?? null}::text, ${f.typecode ?? null}::text, ${f.source ?? null}::text, ${b.registration}::text, ${b.serial}::text, ${b.manufacturerRaw}::text, ${b.modelRaw}::text, ${b.typecode}::text, ${b.source}::text)`;
+    }),
+    sql`, `,
+  );
+  const guard = uncaughtOnly
+    ? sql`and not exists (select 1 from catches c where c.icao24 = v.icao24)`
+    : sql``;
+  const rows = await rowsOf<{ icao24: string }>(
+    tx.execute(sql`
+      update registry as r set
+        registration = coalesce(v.registration, r.registration),
+        serial = coalesce(v.serial, r.serial),
+        manufacturer_raw = coalesce(v.manufacturer_raw, r.manufacturer_raw),
+        model_raw = coalesce(v.model_raw, r.model_raw),
+        typecode = coalesce(v.typecode, r.typecode),
+        source = coalesce(v.source, r.source),
+        updated_at = now()
+      from (values ${values}) as v(icao24, registration, serial, manufacturer_raw, model_raw, typecode, source,
+                                   b_registration, b_serial, b_manufacturer_raw, b_model_raw, b_typecode, b_source)
+      where r.icao24 = v.icao24
+        and r.registration is not distinct from v.b_registration
+        and r.serial is not distinct from v.b_serial
+        and r.manufacturer_raw is not distinct from v.b_manufacturer_raw
+        and r.model_raw is not distinct from v.b_model_raw
+        and r.typecode is not distinct from v.b_typecode
+        and r.source = v.b_source
+        ${guard}
+      returning r.icao24`),
+  );
+  return new Set(rows.map((r) => r.icao24));
+}
+
+function logLine(
+  a: PlannedAction,
+  result: ApplyResult,
+  before: LoggedEntry | null,
+  after: LoggedEntry,
+): LogInsert {
+  result.written[a.kind] += 1;
+  return {
+    runId: result.runId,
+    icao24: a.icao24,
+    kind: a.kind,
+    rule: a.rules.join("+"),
+    before,
+    after,
+  };
+}
+
+function updateLogLine(a: PlannedAction, result: ApplyResult): LogInsert {
+  const before = a.before as OurEntry;
+  return logLine(a, result, entryJson(before), {
+    ...entryJson(before),
+    ...definedFields(a.fields),
+  });
+}
+
+async function writeLog(tx: Tx, log: LogInsert[], result: ApplyResult): Promise<void> {
+  for (let i = 0; i < log.length; i += 1000) {
+    await tx.insert(registryChangeLog).values(log.slice(i, i + 1000));
+  }
+  result.logLines += log.length;
+}
+
+// ── Part 2 ───────────────────────────────────────────────────────────────────
+
+async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult): Promise<void> {
+  // The transaction's own start: every change of this run is dated here.
+  const [{ t }] = await rowsOf<{ t: string }>(
+    tx.execute(sql`select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as t`),
+  );
+  const txStart = new Date(t);
+  result.changesAt = txStart;
+  if (actions.length === 0) return;
+
+  // Lock exactly these rows, and keep only those still as planned.
   const current = new Map<string, OurEntry>();
-  const hexes = plan.actions.map((a) => a.icao24);
+  const hexes = actions.map((a) => a.icao24);
   for (let i = 0; i < hexes.length; i += 1000) {
     const rows = await tx
       .select({
@@ -195,7 +456,7 @@ async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise
     for (const r of rows) current.set(r.icao24, r);
   }
   const live: PlannedAction[] = [];
-  for (const a of plan.actions) {
+  for (const a of actions) {
     const now = current.get(a.icao24);
     if (a.op === "insert" ? now !== undefined : !now || !a.before || !sameEntry(now, a.before)) {
       result.skipped.push({
@@ -207,72 +468,28 @@ async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise
     live.push(a);
   }
 
-  const log: (typeof registryChangeLog.$inferInsert)[] = [];
-  const logLine = (a: PlannedAction, before: LoggedEntry | null, after: LoggedEntry) => {
-    log.push({
-      runId: result.runId,
-      icao24: a.icao24,
-      kind: a.kind,
-      rule: a.rules.join("+"),
-      before,
-      after,
-    });
-    result.written[a.kind] += 1;
-  };
-
-  // 2. Inserts, batched. A row the feed inserted in the meantime is skipped.
-  const inserts = live.filter((a) => a.op === "insert");
-  for (let i = 0; i < inserts.length; i += 1000) {
-    const batch = inserts.slice(i, i + 1000);
-    const done = await tx
-      .insert(registry)
-      .values(batch.map((a) => ({ icao24: a.icao24, ...insertFields(a.fields) })))
-      .onConflictDoNothing()
-      .returning({ icao24: registry.icao24 });
-    const ok = new Set(done.map((d) => d.icao24));
-    for (const a of batch) {
-      if (!ok.has(a.icao24)) {
-        result.skipped.push({ icao24: a.icao24, why: "inserted by someone else during the run" });
-        continue;
-      }
-      logLine(a, null, { ...entryJson({ ...insertFields(a.fields) }) });
-    }
-  }
-
-  // 3. Fills and corrections, batched: one UPDATE ... FROM (VALUES ...) per
-  // 500 rows. coalesce(new, old): the planner never sets a field to null, so
-  // a null in the list means "unchanged".
+  const log: LogInsert[] = [];
+  log.push(
+    ...(await insertRows(
+      tx,
+      live.filter((a) => a.op === "insert"),
+      result,
+    )),
+  );
   const updates = live.filter((a) => a.op === "update");
   for (let i = 0; i < updates.length; i += 500) {
     const batch = updates.slice(i, i + 500);
-    const values = sql.join(
-      batch.map((a) => {
-        const f = a.fields;
-        return sql`(${a.icao24}::text, ${f.registration ?? null}::text, ${f.serial ?? null}::text, ${f.manufacturerRaw ?? null}::text, ${f.modelRaw ?? null}::text, ${f.typecode ?? null}::text, ${f.source ?? null}::text)`;
-      }),
-      sql`, `,
-    );
-    await tx.execute(sql`
-      update registry as r set
-        registration = coalesce(v.registration, r.registration),
-        serial = coalesce(v.serial, r.serial),
-        manufacturer_raw = coalesce(v.manufacturer_raw, r.manufacturer_raw),
-        model_raw = coalesce(v.model_raw, r.model_raw),
-        typecode = coalesce(v.typecode, r.typecode),
-        source = coalesce(v.source, r.source),
-        updated_at = now()
-      from (values ${values}) as v(icao24, registration, serial, manufacturer_raw, model_raw, typecode, source)
-      where r.icao24 = v.icao24`);
+    const done = await batchUpdate(tx, batch, false);
     for (const a of batch) {
-      const before = a.before as OurEntry;
-      logLine(a, entryJson(before), { ...entryJson(before), ...definedFields(a.fields) });
+      if (done.has(a.icao24)) log.push(updateLogLine(a, result));
+      else result.skipped.push({ icao24: a.icao24, why: "the row changed during the run" });
     }
   }
 
-  // 4. Changes (end the entry, start a new one) and back-dates, one by one.
+  const changedNow: string[] = [];
   for (const a of live.filter((x) => x.op === "change" || x.op === "backdate")) {
     const before = a.before as OurEntry;
-    const at = a.at as Date;
+    const at = a.decision ? (a.at as Date) : txStart;
     try {
       if (a.op === "change") {
         const prior = (
@@ -281,20 +498,14 @@ async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise
             .from(registry)
             .where(inArray(registry.icao24, [a.icao24]))
         )[0];
-        const fields = a.fields;
+        const f = insertFields(a.fields);
         await changeEntry(
           tx,
           a.icao24,
-          {
-            registration: fields.registration ?? null,
-            serial: fields.serial ?? null,
-            manufacturerRaw: fields.manufacturerRaw ?? null,
-            modelRaw: fields.modelRaw ?? null,
-            typecode: fields.typecode ?? null,
-            source: fields.source ?? "import",
-          },
+          f,
           at,
           endedReason(a),
+          new Date(Math.max(Date.now(), at.getTime())),
         );
         const hist = (
           await tx
@@ -302,32 +513,28 @@ async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise
             .from(registryHistory)
             .where(inArray(registryHistory.icao24, [a.icao24]))
         ).find((h) => h.validTo.getTime() === at.getTime());
-        logLine(
-          a,
-          { ...entryJson(before), validFrom: prior?.validFrom?.toISOString() ?? null },
-          {
-            ...entryJson({
-              registration: fields.registration ?? null,
-              serial: fields.serial ?? null,
-              manufacturerRaw: fields.manufacturerRaw ?? null,
-              modelRaw: fields.modelRaw ?? null,
-              typecode: fields.typecode ?? null,
-              source: fields.source ?? "import",
-            }),
-            validFrom: at.toISOString(),
-            historyId: hist?.id,
-          },
+        log.push(
+          logLine(
+            a,
+            result,
+            { ...entryJson(before), validFrom: prior?.validFrom?.toISOString() ?? null },
+            { ...entryJson(f), validFrom: at.toISOString(), historyId: hist?.id },
+          ),
         );
+        if (!a.decision) changedNow.push(a.icao24);
       } else {
         const moved = await backdateChange(tx, a.icao24, at);
-        logLine(
-          a,
-          {
-            ...entryJson(before),
-            validFrom: moved.previousBoundary.toISOString(),
-            historyId: moved.historyId,
-          },
-          { ...entryJson(before), validFrom: at.toISOString(), historyId: moved.historyId },
+        log.push(
+          logLine(
+            a,
+            result,
+            {
+              ...entryJson(before),
+              validFrom: moved.previousBoundary.toISOString(),
+              historyId: moved.historyId,
+            },
+            { ...entryJson(before), validFrom: at.toISOString(), historyId: moved.historyId },
+          ),
         );
       }
     } catch (err) {
@@ -335,67 +542,82 @@ async function writePlan(tx: Tx, plan: ImportPlan, result: ApplyResult): Promise
       result.skipped.push({ icao24: a.icao24, why: err.message });
     }
   }
+  await writeLog(tx, log, result);
 
-  for (let i = 0; i < log.length; i += 1000) {
-    await tx.insert(registryChangeLog).values(log.slice(i, i + 1000));
+  // ONE targeted re-score, in this same pass (the refreeze must still see
+  // each corrected plane's old type on its catches): caught planes whose
+  // type moved in place, decisions (back-dated changes move catches between
+  // entries), and changed hexes with a catch at or after the change (caught
+  // between the plan and now, scored by the old entry).
+  const written = new Set(log.map((l) => l.icao24));
+  const rescore = new Set(
+    live
+      .filter(
+        (a) =>
+          written.has(a.icao24) &&
+          ((a.caught && a.typeChanged && (a.op === "update" || a.op === "insert")) ||
+            a.decision !== undefined),
+      )
+      .map((a) => a.icao24),
+  );
+  if (changedNow.length > 0) {
+    const late = await tx
+      .selectDistinct({ icao24: catches.icao24 })
+      .from(catches)
+      .where(and(inArray(catches.icao24, changedNow), gte(catches.caughtAt, txStart)));
+    for (const r of late) rescore.add(r.icao24);
   }
-  result.logLines = log.length;
-
-  // 5. One targeted re-score: caught planes whose type moved in place (fills
-  // and corrections, inserts of a caught hex), and back-dated changes, which
-  // move catches between entries. A change dated now moves nothing.
-  const writtenHexes = new Set(log.map((l) => l.icao24));
-  const rescoreHexes = live
-    .filter(
-      (a) =>
-        a.caught &&
-        writtenHexes.has(a.icao24) &&
-        a.typeChanged &&
-        (a.op === "update" || a.op === "insert" || a.decision !== undefined),
-    )
-    .map((a) => a.icao24);
-  result.rescoredPlanes = rescoreHexes;
-  if (rescoreHexes.length > 0) {
+  result.rescoredPlanes = [...rescore];
+  if (rescore.size > 0) {
     result.rescore = await rescoreCatches(tx, {
-      icao24s: rescoreHexes,
+      icao24s: [...rescore],
       refreezeFirstOfType: true,
     });
   }
 }
 
+// ── Review effects (report only) ─────────────────────────────────────────────
+
 /**
- * For each review line, the points effect of taking theirs as a correction:
- * inside a savepoint, set every line's type to theirs, re-score each plane
- * on its own as a dry run, then roll the savepoint back.
+ * For each review line, the points effect of taking theirs as a correction,
+ * one plane at a time: in a savepoint, set its type to theirs, re-score it
+ * as a dry run, read the delta, roll the savepoint back. Errors are kept in
+ * the result, never thrown.
  */
-async function measureReviewEffects(
+async function measureSafely(
   tx: Tx,
   plan: ImportPlan,
   result: ApplyResult,
-  limit: number,
+  opts: ApplyOptions,
 ): Promise<void> {
-  const lines = plan.review
-    .filter((l) => !l.info && l.theirs.typecode !== null && l.theirs.typecode !== l.ours.typecode)
-    .slice(0, limit);
-  if (lines.length === 0) return;
+  const lines = plan.review.filter(
+    (l) => !l.info && l.theirs.typecode !== null && l.theirs.typecode !== l.ours.typecode,
+  );
+  const limit = opts.reviewEffectLimit ?? 200;
+  result.reviewEffectsTotal = lines.length;
   try {
-    await tx.transaction(async (sp) => {
-      for (const l of lines) await correctEntry(sp, l.icao24, { typecode: l.theirs.typecode });
-      for (const l of lines) {
-        const r = await rescoreCatches(sp, {
-          icao24s: [l.icao24],
-          refreezeFirstOfType: true,
-          dryRun: true,
+    for (const l of lines.slice(0, limit)) {
+      try {
+        await tx.transaction(async (sp) => {
+          await correctEntry(sp, l.icao24, { typecode: l.theirs.typecode });
+          const r = await rescoreCatches(sp, {
+            icao24s: [l.icao24],
+            refreezeFirstOfType: true,
+            dryRun: true,
+          });
+          result.reviewEffects.set(l.icao24, {
+            pointsDelta: r.pointsAfter - r.pointsBefore,
+            changed: r.changed,
+          });
+          throw new MeasureRollback();
         });
-        result.reviewEffects.set(l.icao24, {
-          pointsDelta: r.pointsAfter - r.pointsBefore,
-          changed: r.changed,
-        });
+      } catch (err) {
+        if (!(err instanceof MeasureRollback)) throw err;
       }
-      throw SAVEPOINT_ROLLBACK;
-    });
+      result.reviewEffectsMeasured += 1;
+    }
   } catch (err) {
-    if (err !== SAVEPOINT_ROLLBACK) throw err;
+    result.reviewEffectsError = err instanceof Error ? err.message : String(err);
   }
 }
 

@@ -71,10 +71,26 @@ export function renderImportReport(
         ["... corrected", String(w.correction)],
         ["... changed (new entry)", String(w.change)],
         ["... from review decisions", String(w.decision)],
-        ["Planned rows skipped (changed during the run)", String(result.skipped.length)],
         [
-          "Caught planes corrected or changed (brake counts these)",
+          "... in the no-points part (uncaught planes, short batches)",
+          String(result.parts.noPoints),
+        ],
+        [
+          "... in the points transaction (caught planes, changes, decisions)",
+          String(result.parts.points),
+        ],
+        ["Planned rows skipped (changed or caught during the run)", String(result.skipped.length)],
+        [
+          "Caught planes whose points this run can move (the brake counts these)",
           String(result.brake.caughtPlanes),
+        ],
+        [
+          "Caught US planes with identity unproven, nothing written",
+          String(plan.counts["3c-unproven"] ?? 0),
+        ],
+        [
+          "FAA hexes on more than one row, nothing written",
+          String(plan.counts["faa-duplicate"] ?? 0),
         ],
         ["Review list", String(plan.review.length)],
       ],
@@ -165,10 +181,24 @@ export function renderImportReport(
         limit,
       ),
       "",
+      ...(result.reviewEffectsMeasured < result.reviewEffectsTotal
+        ? [
+            `Points if theirs was measured for the first ${result.reviewEffectsMeasured} of ${result.reviewEffectsTotal} lines (the cap); the rest say "not measured".`,
+            "",
+          ]
+        : []),
+      ...(result.reviewEffectsError
+        ? [
+            `Measuring the points effect failed (${result.reviewEffectsError}); the run itself is unaffected.`,
+            "",
+          ]
+        : []),
       "To answer, add lines like these to the decisions file and change `answer` (`keep_ours`, `take_theirs`, or `take_theirs_as_change` with a `changeDate`), `reason` and `by`:",
       "",
       "```json",
-      ...plan.review.slice(0, limit).map((l) => `  ${decisionSnippet(l, ctx.today)},`),
+      ...plan.review
+        .slice(0, limit)
+        .map((l) => `  ${decisionSnippet(l, ctx.today, result.changesAt)},`),
       "```",
       "",
     );
@@ -232,7 +262,7 @@ export function renderImportReport(
   out.push(
     "## Undo",
     "",
-    `Every written row has a line in \`registry_change_log\` under run id \`${result.runId}\`. \`npm run registry:undo -- --run ${result.runId} --dry-run\` shows what undoing it would do.`,
+    `Every written row, in both parts, has a line in \`registry_change_log\` under run id \`${result.runId}\`. \`npm run registry:undo -- --run ${result.runId} --dry-run\` shows what undoing it would do.`,
   );
   return `${out.join("\n")}\n`;
 }
@@ -242,14 +272,16 @@ function reviewRow(l: ReviewLine, result: ApplyResult, ctx: ReportContext): stri
   const notes: string[] = [];
   if (l.military) notes.push("military");
   if (ctx.notable.has(l.icao24)) notes.push("notable");
-  if (l.info && l.changedAt) {
+  const changedAt = result.changesAt ?? l.changedAt;
+  if (l.info && changedAt) {
     notes.push(
-      `changed on ${l.changedAt.toISOString().slice(0, 10)}; back-date if you know the real date`,
+      `changed on ${changedAt.toISOString().slice(0, 10)}; back-date if you know the real date`,
     );
   }
   if (l.rule === "3f") notes.push("FAA type kept");
   if (l.faa) notes.push(`FAA ${l.faa.code} ${l.faa.aircraft}`);
   if (l.staleDecision) notes.push(`decision went stale (${l.staleDecision.answer})`);
+  if (l.why) notes.push(l.why);
   const tierFrom = tier(ctx.rarity, l.ours.typecode);
   const tierTo = tier(ctx.rarity, l.theirs.typecode);
   return [
@@ -267,13 +299,13 @@ function reviewRow(l: ReviewLine, result: ApplyResult, ctx: ReportContext): stri
 }
 
 /** A ready-to-edit decisions line for one review line. */
-export function decisionSnippet(l: ReviewLine, today: string): string {
+export function decisionSnippet(l: ReviewLine, today: string, changesAt?: Date | null): string {
   const entry: Record<string, unknown> = {
     ours: l.ours,
     theirs: l.theirs,
     answer: l.info ? "take_theirs_as_change" : "keep_ours",
   };
-  if (l.info) entry.changeDate = l.changedAt?.toISOString().slice(0, 10);
+  if (l.info) entry.changeDate = (changesAt ?? l.changedAt)?.toISOString();
   entry.reason = "";
   entry.by = "";
   entry.at = today;

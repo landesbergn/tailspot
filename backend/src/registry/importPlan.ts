@@ -69,6 +69,13 @@ export interface FaaPlane {
   modelRaw: string | null;
   /** `ingestTypecode()` for the row: our lookup's type, null when unmapped. */
   typecode: string | null;
+  /**
+   * `ingestTypecode()` WITHOUT the serial number: the model code's type
+   * alone. Differs from `typecode` only where a serial rule splits the code
+   * (the Challenger 300/350); there equal model names do not prove equal
+   * aircraft. Undefined = not computed (treated as equal to `typecode`).
+   */
+  typecodeWithoutSerial?: string | null;
 }
 
 /** One tar1090-db row that carries a registration or a type. */
@@ -104,6 +111,11 @@ export interface PlanInput {
   decisions?: ReadonlyMap<string, ReviewDecision>;
   entryDates?: ReadonlyMap<string, EntryDates>;
   driftCovered?: DriftCoverage;
+  /**
+   * Hexes that appear on more than one MASTER.txt row. Which row is the
+   * plane is ambiguous, so nothing is planned for them; they are counted.
+   */
+  faaAmbiguous?: ReadonlySet<string>;
   /** "Dated now": when a change seen in this run starts. */
   now: Date;
 }
@@ -167,6 +179,8 @@ export interface ReviewLine {
   changedAt?: Date;
   /** A decision on this hex that no longer matches. */
   staleDecision?: ReviewDecision;
+  /** Why the line is here, when the rule alone does not say. */
+  why?: string;
 }
 
 export interface DecisionOutcome {
@@ -197,7 +211,12 @@ export const RULE_LABELS: Record<string, string> = {
   "3c-serial": "3c. US, serial stored for the first time",
   "3c-model": "3c. US, no serial yet, same FAA model, type corrected",
   "3c-other": "3c. US, no serial yet, FAA model differs, not caught: FAA values taken",
-  "3c-review": "3c. US, no serial yet, FAA model differs, caught: review",
+  "3c-review": "3c. US, no serial yet, FAA model differs, caught, types differ: review",
+  "3c-serial-rule":
+    "3c. US, no serial yet, caught, the type differs only by the serial rule (Challenger 300/350): review",
+  "3c-unproven":
+    "3c. US, no serial yet, caught, FAA model differs or none stored, no type to decide: identity unproven, nothing written",
+  "faa-duplicate": "The hex appears more than once in the FAA file: ambiguous, nothing written",
   "3-details": "3. US, registration or FAA model names corrected (no type change)",
   "3d": "3d. US, FAA model code unmapped: our type kept",
   "3e": "3e. US, no longer in the FAA file: left alone",
@@ -278,7 +297,24 @@ export function planImport(input: PlanInput): ImportPlan {
     const decision = decisions.get(icao24);
 
     let stale: ReviewDecision | undefined;
-    if (decision) {
+    let staleBySerial = false;
+    // Rule 5 never hides a new airframe: a different FAA serial (3b) wins
+    // over any decision, which is then reported stale.
+    const newSerial =
+      ours !== undefined &&
+      faa !== undefined &&
+      regKey(ours.serial) !== null &&
+      regKey(faa.serial) !== null &&
+      regKey(ours.serial) !== regKey(faa.serial);
+    if (decision && newSerial) {
+      stale = decision;
+      staleBySerial = true;
+      plan.decisions.push({
+        decision,
+        state: "stale",
+        why: `the FAA file now has a different serial (${clean(faa?.serial)}) for this hex: another airframe, recorded as a change`,
+      });
+    } else if (decision) {
       const verdict = evalDecision(
         decision,
         ours,
@@ -307,7 +343,7 @@ export function planImport(input: PlanInput): ImportPlan {
     if (out.action) plan.actions.push(out.action);
     if (out.review) {
       plan.review.push(stale ? { ...out.review, staleDecision: stale } : out.review);
-    } else if (stale) {
+    } else if (stale && !staleBySerial) {
       const d = plan.decisions[plan.decisions.length - 1];
       d.state = "obsolete";
       d.why = `${d.why}; the sources and the registry no longer disagree here, so the line can be removed`;
@@ -315,7 +351,19 @@ export function planImport(input: PlanInput): ImportPlan {
   };
 
   const seen = new Set<string>();
+  for (const icao24 of input.faaAmbiguous ?? []) {
+    seen.add(icao24);
+    count("faa-duplicate");
+    if (decisions.has(icao24)) {
+      plan.decisions.push({
+        decision: decisions.get(icao24) as ReviewDecision,
+        state: "stale",
+        why: "the hex appears more than once in the FAA file; nothing is applied until it is unique",
+      });
+    }
+  }
   for (const icao24 of input.faa.keys()) {
+    if (seen.has(icao24)) continue;
     seen.add(icao24);
     visit(icao24);
   }
@@ -488,16 +536,33 @@ function planUs(p: PlaneInput, ours: OurEntry, faa: FaaPlane): PlaneOutcome {
   const u = new UpdateBuilder();
   const faaReg = clean(faa.registration);
 
-  // 3c, unproven and caught: review, write only what is not in dispute. The
-  // serial and the FAA model names stay out: stored, they would make the
-  // next run read the FAA's aircraft as ours and correct it without review.
-  if (!sameSerial && !sameModel && caught && typeDispute) {
+  // Rule 3c, caught and identity unproven. Without a matching serial, only
+  // the same FAA model names prove the FAA's aircraft is the one caught, and
+  // even then not where a serial rule splits the model code (ours equals
+  // the code's type without the serial). Write no serial and no names:
+  // stored, they would let a later run read "same serial" (3a) and re-type
+  // the catches with no review. Only a missing registration is filled (a US
+  // hex is derived from the N-number). A type difference is a review line;
+  // otherwise there is nothing to decide, and the plane is only counted.
+  const withoutSerial =
+    faa.typecodeWithoutSerial === undefined ? faaType : normType(faa.typecodeWithoutSerial);
+  const bySerialRule = typeDispute && withoutSerial !== faaType && withoutSerial === ourType;
+  if (caught && !sameSerial && (!sameModel || bySerialRule)) {
     if (ours.registration === null && faaReg !== null) {
       u.fill("registration", faaReg, "2-registration");
     }
+    // A typeless plane has no type to protect: fill it (FAA, else tar1090).
+    // The brake counts these fills, since they move the plane's points.
+    if (ourType === null && (faaType ?? tarType) !== null) {
+      u.fill("typecode", (faaType ?? tarType) as string, "2-type");
+    }
     const action = u.build(p, ours);
     if (action) labels.push(...action.rules);
-    labels.push("3c-review");
+    if (!typeDispute) {
+      labels.push("3c-unproven");
+      return { action, labels };
+    }
+    labels.push(bySerialRule && sameModel ? "3c-serial-rule" : "3c-review");
     return {
       action,
       labels,
@@ -510,6 +575,10 @@ function planUs(p: PlaneInput, ours: OurEntry, faa: FaaPlane): PlaneOutcome {
         caught: p.caught ?? { catches: 0, devices: 0 },
         military: p.tar?.military ?? false,
         faa: { code: faa.code, aircraft: faaAircraft(faa) },
+        why:
+          bySerialRule && sameModel
+            ? `the type differs only by the serial rule (the model code alone gives ${ourType}); no stored serial proves this is the same airframe`
+            : undefined,
       },
     };
   }
