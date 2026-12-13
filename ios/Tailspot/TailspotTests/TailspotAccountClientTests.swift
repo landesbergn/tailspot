@@ -279,6 +279,41 @@ struct TailspotAccountClientDTOTests {
         #expect((obj["observer"] as? [String: Any])?["headingAccuracyDeg"] is NSNull)
     }
 
+    @Test func uploadCatchRequestEncodes_trackVerticalRateAndLocalVerdict() throws {
+        // Additive 2026-12-12. Present when known…
+        func encode(_ aircraft: UploadCatchRequest.Aircraft,
+                    _ guess: UploadCatchRequest.Guess) throws -> [String: Any] {
+            let req = UploadCatchRequest(
+                catchUuid: "11111111-1111-4111-8111-111111111111", icao24: "a1b2c3",
+                callsign: "UAL248", caughtAt: 1_715_000_000.0,
+                observer: .init(lat: 37.87, lon: -122.27, headingDeg: nil,
+                                elevationDeg: nil, headingAccuracyDeg: nil),
+                aircraft: aircraft, guess: guess
+            )
+            return try JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(req)) as! [String: Any]
+        }
+        let full = try encode(
+            .init(lat: 37.9, lon: -122.3, altitudeMeters: 3000, positionTimestamp: nil,
+                  trackDeg: 300, verticalRateMps: -4.5),
+            .init(kind: "route", value: "KSFO", localCorrect: true))
+        let aircraft = try #require(full["aircraft"] as? [String: Any])
+        #expect(aircraft["trackDeg"] as? Double == 300)
+        #expect(aircraft["verticalRateMps"] as? Double == -4.5)
+        #expect(aircraft["positionTimestamp"] is NSNull)
+        #expect((full["guess"] as? [String: Any])?["localCorrect"] as? Bool == true)
+
+        // …and OMITTED when not (rows recorded before the app stored them),
+        // so those uploads are byte-for-byte what they were.
+        let bare = try encode(
+            .init(lat: 37.9, lon: -122.3, altitudeMeters: 3000, positionTimestamp: nil),
+            .init(kind: "route", value: "KSFO"))
+        let bareAircraft = try #require(bare["aircraft"] as? [String: Any])
+        #expect(!bareAircraft.keys.contains("trackDeg"))
+        #expect(!bareAircraft.keys.contains("verticalRateMps"))
+        #expect((bare["guess"] as? [String: Any])?.keys.contains("localCorrect") == false)
+    }
+
     @Test func uploadCatchRequestEncodes_callsignNull() throws {
         // A plane broadcasting no flight id (military MLAT, much GA) has a nil
         // callsign. It must encode as an EXPLICIT null: backends before
@@ -338,6 +373,7 @@ protocol UploadCatchClient {
         aircraft: UploadCatchRequest.Aircraft?,
         guessKind: String?,
         guessValue: String?,
+        guessLocalCorrect: Bool?,
         notableClaim: Bool
     ) async throws -> UploadCatchResponse
 }
@@ -387,6 +423,7 @@ final class FakeUploadClient: UploadCatchClient {
         aircraft: UploadCatchRequest.Aircraft?,
         guessKind: String?,
         guessValue: String?,
+        guessLocalCorrect: Bool?,
         notableClaim: Bool
     ) async throws -> UploadCatchResponse {
         uploadedIcaos.append(icao24)
@@ -464,6 +501,7 @@ func uploadPendingWithClient(
                 headingAccuracyDeg: pose.headingAccuracyDeg,
                 aircraft: pose.aircraft,
                 guessKind: catchRow.guessKind, guessValue: catchRow.guessValue,
+                guessLocalCorrect: catchRow.guessCorrect,
                 notableClaim: catchRow.claimsNotable
             )
             catchRow.uploadedAt = Date()

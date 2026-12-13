@@ -21,6 +21,9 @@
 //    plausibility-weighted: airports whose distance-from-observer is close to
 //    the correct airport's are preferred, so a plane 11,000 km out of SFO gets
 //    "HKG / ICN / SIN / NRT", not "HKG / OAK / LAS / SJC".
+//    (d) never in the same METRO as either true endpoint (2026-12-12): the
+//    distance weighting above actively favoured LGA as a "wrong" answer
+//    against JFK, and nobody watching a plane can tell those apart.
 //
 //  The option set contains the correct answer and 4 unique display
 //  strings, shuffled with the injectable RNG (SeededRNG in tests).
@@ -93,6 +96,21 @@ nonisolated enum GuessOptions {
 
     /// Options per question — the correct answer + 3 distractors.
     static let optionCount = 4
+
+    /// Airports closer together than this count as one metro for the quiz:
+    /// a wrong option this near a true endpoint is a trick question. 80 km
+    /// covers the pairs players actually confuse (JFK/LGA/EWR, SFO/OAK/SJC,
+    /// LHR/LGW/STN 66 km, NRT/HND 60 km, LAX/ONT 75 km, IAD/BWI 73 km) and
+    /// stops short of the nearest separate cities in the table (Lyon–Geneva
+    /// 97 km, Guangzhou–Shenzhen 98 km, Miami–West Palm Beach 101 km).
+    static let sameMetroMeters = 80_000.0
+
+    /// Whether two airports serve the same metro: within `sameMetroMeters`,
+    /// or sharing a city name (belt and braces for a mis-keyed coordinate).
+    static func sameMetro(_ a: GuessAirport, _ b: GuessAirport) -> Bool {
+        if !a.city.isEmpty, a.city.caseInsensitiveCompare(b.city) == .orderedSame { return true }
+        return Geo.distance(fromLat: a.lat, lon: a.lon, toLat: b.lat, lon: b.lon) < sameMetroMeters
+    }
 
     /// One tappable chip. `value` is what goes on the wire (`guess.value`):
     /// an ICAO airport ident. `display` is the chip text; option sets
@@ -195,17 +213,24 @@ nonisolated enum GuessOptions {
         // that's locally "wrong" but server-correct would guarantee verdict
         // drift. Excluded by ident even when it's not in the curated pool.
         let otherIdent = asked.endpoint == .origin ? destIdent : originIdent
+        // Same-metro airports are out too, around BOTH true endpoints: LGA is
+        // not a fair wrong answer against JFK, and on an SFO → JFK route
+        // asking "where's it headed?", OAK is no better (it reads as the
+        // origin the player can see the plane leaving). The other endpoint
+        // counts whenever the table knows where it is, major or not.
+        let metroAnchors = [correct] + (otherIdent.flatMap { airportsByIcao[$0] }.map { [$0] } ?? [])
 
         // Distractors are sampled ONLY from `major` airports: the recognizable
         // hubs. The comprehensive US resolution-only fields (major == false)
         // resolve routes but must never surface as an obscure wrong answer —
         // "plausibly wrong" beats "obscurely wrong".
         func pool(sameRegionOnly: Bool) -> [GuessAirport] {
-            airports.filter {
-                $0.major
-                    && $0.icao != correct.icao
-                    && $0.icao != otherIdent
-                    && (!sameRegionOnly || $0.continent == correct.continent)
+            airports.filter { candidate in
+                candidate.major
+                    && candidate.icao != correct.icao
+                    && candidate.icao != otherIdent
+                    && (!sameRegionOnly || candidate.continent == correct.continent)
+                    && !metroAnchors.contains { sameMetro($0, candidate) }
             }
         }
         // Same broad region as the correct answer; a thin MAJOR region

@@ -1028,7 +1028,8 @@ struct ContentView: View {
                 onGuessShown: (reveal.guess == nil && reveal.loader == nil) ? nil : {
                     guessShownAt = Date()
                     if !reveal.isSimulated {
-                        CatchTelemetry.fireGuessRoundShown(kind: .route)
+                        CatchTelemetry.fireGuessRoundShown(
+                            kind: .route, route: guessRouteContext(for: reveal))
                     }
                 },
                 onGuessResolved: (reveal.guess == nil && reveal.loader == nil) ? nil : { answeredValue, correct in
@@ -1045,7 +1046,8 @@ struct ContentView: View {
                         if !reveal.isSimulated {
                             try? modelContext.save()
                             CatchTelemetry.fireGuessRoundAnswered(
-                                kind: .route, correct: correct, elapsedMs: elapsedMs)
+                                kind: .route, correct: correct, elapsedMs: elapsedMs,
+                                route: guessRouteContext(for: reveal))
                         }
                     } else if !reveal.isSimulated {
                         CatchTelemetry.fireGuessRoundSkipped(kind: .route, elapsedMs: elapsedMs)
@@ -2335,7 +2337,9 @@ struct ContentView: View {
             aircraftLat: observed.map { r5($0.aircraft.latitude) },
             aircraftLon: observed.map { r5($0.aircraft.longitude) },
             aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
-            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp
+            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp,
+            aircraftTrackDeg: observed?.aircraft.trackDeg.map(r1),
+            aircraftVerticalRateMps: observed?.aircraft.verticalRateMps.map(r1)
         )
         if let snap { diag.apply(snap) }
         return diag.jsonString()
@@ -2675,9 +2679,15 @@ struct ContentView: View {
                 let lat = obs.aircraft.latitude
                 let lng = obs.aircraft.longitude
                 let track = obs.aircraft.trackDeg
+                // Altitude + vertical rate (2026-12-12): near an airport they
+                // tell the server an arrival from a departure, which decides
+                // whether the route is safe to quiz on.
+                let altitude = obs.aircraft.onGround ? nil : obs.aircraft.altitudeMeters
+                let verticalRate = obs.aircraft.verticalRateMps
                 return Task {
                     await CatchBackfill.resolveCatchTimeRoute(
-                        callsign: callsign, lat: lat, lng: lng, track: track
+                        callsign: callsign, lat: lat, lng: lng, track: track,
+                        altitudeMeters: altitude, verticalRateMps: verticalRate
                     )
                 }
             }()
@@ -3274,13 +3284,28 @@ struct ContentView: View {
             // question builds, the reveal is presented immediately WITH the
             // question threaded in (no separate cover); otherwise, plain reveal.
             let firstFresh = newCatches.first
+            // The server's check of the route the row just froze (feed route
+            // if the feed had one, else the catch-time lookup). A route it
+            // marked low confidence is still shown on the card, but is not
+            // used as a quiz answer key: the filing may be stale or reversed.
+            let routeCheck = GuessRoundPlanner.routeCheck(
+                feed: firstFresh.flatMap { visibleByIcao[$0.icao24]?.aircraft },
+                resolved: resolvedRoute
+            )
             let guessInputs = GuessRoundPlanner.inputs(
                 freshCount: newCatches.count,
                 duplicateCount: duplicates.count,
                 suspectReason: firstFresh?.suspectReason,
                 originIcao: firstFresh?.originIcao,
-                destIcao: firstFresh?.destIcao
+                destIcao: firstFresh?.destIcao,
+                routeCheck: routeCheck
             )
+            if guessInputs.isFreshSingle, guessInputs.suppressedForConfidence, let row = firstFresh {
+                CatchTelemetry.fireGuessRoundSuppressed(route: .init(
+                    check: routeCheck, callsign: row.callsign,
+                    originIcao: row.originIcao, destIcao: row.destIcao
+                ))
+            }
             var guessPayload: (question: GuessRoundQuestion, row: Catch)?
             if guessInputs.isFreshSingle, let row = firstFresh {
                 let kind = guessScheduler.decideForRecordedCatch(
@@ -3289,7 +3314,7 @@ struct ContentView: View {
                     isSuspect: guessInputs.isSuspect,
                     routeAvailable: guessInputs.routeAvailable
                 )
-                if kind != nil, let question = buildGuessQuestion(row: row) {
+                if kind != nil, let question = buildGuessQuestion(row: row, routeCheck: routeCheck) {
                     guessPayload = (question, row)
                 }
             }
@@ -3393,7 +3418,7 @@ struct ContentView: View {
     /// Build the route guess question off a fresh catch row, or nil when no
     /// honest option set can be rendered (e.g. the airport distractor pool is
     /// too thin for the correct answer's region). Production RNG.
-    private func buildGuessQuestion(row: Catch) -> GuessRoundQuestion? {
+    private func buildGuessQuestion(row: Catch, routeCheck: RouteCheck? = nil) -> GuessRoundQuestion? {
         var rng = SystemRandomNumberGenerator()
         return GuessOptions.routeQuestion(
             originIcao: row.originIcao,
@@ -3401,7 +3426,18 @@ struct ContentView: View {
             observerLat: row.observerLat,
             observerLon: row.observerLon,
             using: &rng
-        ).map { GuessRoundQuestion(route: $0) }
+        ).map { GuessRoundQuestion(route: $0, routeCheck: routeCheck) }
+    }
+
+    /// The route context for a reveal's guess telemetry: where the route came
+    /// from, what the server made of it, and which endpoint was asked. The
+    /// shell path's question and row arrive via the loader, so read those
+    /// first. Outside `body` (type-check budget).
+    private func guessRouteContext(for reveal: PendingReveal) -> CatchTelemetry.GuessRouteContext {
+        let row = reveal.loader?.row ?? reveal.row
+        return .init(question: reveal.loader?.guess ?? reveal.guess,
+                     callsign: row?.callsign,
+                     originIcao: row?.originIcao, destIcao: row?.destIcao)
     }
 
     /// One ~1 Hz tick of the ambient-label suppression debounce: read the

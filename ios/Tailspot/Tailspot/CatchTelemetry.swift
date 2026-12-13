@@ -127,6 +127,11 @@ nonisolated enum CatchTelemetry {
     static let guessRoundShownEvent = "guess_round_shown"
     static let guessRoundAnsweredEvent = "guess_round_answered"
     static let guessRoundSkippedEvent = "guess_round_skipped"
+    /// A fresh single catch had a route the quiz could have asked about, but
+    /// the server marked it low confidence, so no round was offered. Fired
+    /// before the cadence roll, so about two in three of these would have
+    /// become rounds. Sizes what the confidence gate costs.
+    static let guessRoundSuppressedEvent = "guess_round_suppressed"
     // Activation milestone: the user's very FIRST catch ever (the Hangar was
     // empty before this tap). The single most load-bearing activation edge —
     // ~36 openers → 5 catchers/30d (PLAN §9 #3) — so it gets a first-class
@@ -390,6 +395,7 @@ nonisolated enum CatchTelemetry {
         firstOfType: Bool? = nil,
         guessKind: String? = nil,
         guessCorrect: Bool? = nil,
+        guessLocalCorrect: Bool? = nil,
         catchUuid: String? = nil,
         notableKind: String? = nil,
         notableName: String? = nil,
@@ -438,6 +444,14 @@ nonisolated enum CatchTelemetry {
         if let firstOfType { props["first_of_type"] = .bool(firstOfType) }
         addNonBlank("guess_kind", guessKind, to: &props)
         if let guessCorrect { props["guess_correct"] = .bool(guessCorrect) }
+        // The reveal's own verdict, and whether the server disagreed with it
+        // (the app showed a bonus the server did not pay, or the reverse).
+        if let guessLocalCorrect {
+            props["guess_local_correct"] = .bool(guessLocalCorrect)
+            if let guessCorrect {
+                props["guess_verdict_mismatch"] = .bool(guessLocalCorrect != guessCorrect)
+            }
+        }
         return props
     }
 
@@ -511,22 +525,94 @@ nonisolated enum CatchTelemetry {
 
     // MARK: - Bonus-round property builders (unit-tested)
 
-    /// Properties for `guess_round_shown` — the round kind offered.
-    static func guessRoundShownProperties(kind: GuessKind) -> [String: AnalyticsValue] {
-        ["kind": .string(kind.rawValue)]
+    /// What the round was built on, for `guess_round_shown` / `_answered` /
+    /// `_suppressed`: enough to measure how often the quiz's "correct answer"
+    /// is wrong, cut by where the route came from and which server check
+    /// passed it, and enough to check a single round by hand against a
+    /// flight tracker (callsign + both endpoints + the asked one).
+    struct GuessRouteContext: Equatable, Sendable {
+        var check: RouteCheck? = nil
+        /// "origin" / "destination": which end the question asked about.
+        var askedEndpoint: String? = nil
+        /// The ICAO ident the quiz treated as correct.
+        var askedIcao: String? = nil
+        var callsign: String? = nil
+        var originIcao: String? = nil
+        var destIcao: String? = nil
+
+        init(check: RouteCheck? = nil, askedEndpoint: String? = nil, askedIcao: String? = nil,
+             callsign: String? = nil, originIcao: String? = nil, destIcao: String? = nil) {
+            self.check = check
+            self.askedEndpoint = askedEndpoint
+            self.askedIcao = askedIcao
+            self.callsign = callsign
+            self.originIcao = originIcao
+            self.destIcao = destIcao
+        }
+
+        init(question: GuessRoundQuestion?, callsign: String?,
+             originIcao: String?, destIcao: String?) {
+            self.init(check: question?.routeCheck,
+                      askedEndpoint: question?.route.endpoint.rawValue,
+                      askedIcao: question?.correctValue,
+                      callsign: callsign, originIcao: originIcao, destIcao: destIcao)
+        }
+    }
+
+    /// The shared route-context properties. Everything is omit-when-absent,
+    /// so a round on a server that predates the check reports only what it
+    /// knows (and `route_confidence` is simply missing, not "unknown").
+    static func guessRouteProperties(_ context: GuessRouteContext?) -> [String: AnalyticsValue] {
+        guard let context else { return [:] }
+        var props: [String: AnalyticsValue] = [:]
+        addNonBlank("asked_endpoint", context.askedEndpoint, to: &props)
+        addNonBlank("asked_icao", context.askedIcao, to: &props)
+        addNonBlank("callsign", context.callsign, to: &props)
+        addNonBlank("origin_icao", context.originIcao, to: &props)
+        addNonBlank("dest_icao", context.destIcao, to: &props)
+        if let check = context.check {
+            props["route_source"] = .string(check.source.rawValue)
+            addNonBlank("route_confidence", check.confidence, to: &props)
+            addNonBlank("route_filing", check.filing, to: &props)
+            addNonBlank("route_check", check.check, to: &props)
+            if let v = check.trackErrDeg { props["route_track_err_deg"] = .double(v) }
+            if let v = check.corridorKm { props["route_corridor_km"] = .double(v) }
+            if let v = check.endKm { props["route_end_km"] = .double(v) }
+        }
+        return props
+    }
+
+    /// Properties for `guess_round_shown` — the round kind offered, plus the
+    /// route context.
+    static func guessRoundShownProperties(
+        kind: GuessKind, route: GuessRouteContext? = nil
+    ) -> [String: AnalyticsValue] {
+        var props = guessRouteProperties(route)
+        props["kind"] = .string(kind.rawValue)
+        return props
     }
 
     /// Properties for `guess_round_answered` — the kind, the LOCAL verdict, and
     /// (when measured) how long the user took. `elapsedMs` is omitted when nil,
     /// matching the omit-blank convention elsewhere in this file.
     static func guessRoundAnsweredProperties(
-        kind: GuessKind, correct: Bool, elapsedMs: Int? = nil
+        kind: GuessKind, correct: Bool, elapsedMs: Int? = nil,
+        route: GuessRouteContext? = nil
     ) -> [String: AnalyticsValue] {
-        var props: [String: AnalyticsValue] = [
-            "kind": .string(kind.rawValue),
-            "correct": .bool(correct),
-        ]
+        var props = guessRouteProperties(route)
+        props["kind"] = .string(kind.rawValue)
+        props["correct"] = .bool(correct)
         if let elapsedMs { props["elapsed_ms"] = .int(elapsedMs) }
+        return props
+    }
+
+    /// Properties for `guess_round_suppressed` — the route context of the
+    /// round the confidence gate declined to offer.
+    static func guessRoundSuppressedProperties(
+        route: GuessRouteContext
+    ) -> [String: AnalyticsValue] {
+        var props = guessRouteProperties(route)
+        props["kind"] = .string(GuessKind.route.rawValue)
         return props
     }
 
@@ -673,6 +759,9 @@ nonisolated enum CatchTelemetry {
             // preferred; frozen local verdict as fallback (old backend).
             guessCorrect: row.guessKind != nil
                 ? (response.guessCorrect ?? row.guessCorrect) : nil,
+            // What the reveal showed, next to the server's verdict above, so
+            // the disagreement rate is one PostHog breakdown away.
+            guessLocalCorrect: row.guessKind != nil ? row.guessCorrect : nil,
             catchUuid: row.serverUuid,
             notableKind: response.notable.plane?.kind,
             notableName: response.notable.plane?.name,
@@ -832,16 +921,22 @@ nonisolated enum CatchTelemetry {
     // MARK: - Bonus-round fire wrappers
 
     /// Fired when the pre-reveal guess cover appears (ContentView presents it).
-    @MainActor static func fireGuessRoundShown(kind: GuessKind) {
-        Analytics.capture(guessRoundShownEvent, guessRoundShownProperties(kind: kind))
+    @MainActor static func fireGuessRoundShown(kind: GuessKind, route: GuessRouteContext? = nil) {
+        Analytics.capture(guessRoundShownEvent, guessRoundShownProperties(kind: kind, route: route))
+    }
+
+    /// Fired when the confidence gate declines a round (see the event's doc).
+    @MainActor static func fireGuessRoundSuppressed(route: GuessRouteContext) {
+        Analytics.capture(guessRoundSuppressedEvent, guessRoundSuppressedProperties(route: route))
     }
 
     /// Fired when the user answers — carries the local verdict + elapsed ms.
     @MainActor static func fireGuessRoundAnswered(
-        kind: GuessKind, correct: Bool, elapsedMs: Int? = nil
+        kind: GuessKind, correct: Bool, elapsedMs: Int? = nil,
+        route: GuessRouteContext? = nil
     ) {
         Analytics.capture(guessRoundAnsweredEvent, guessRoundAnsweredProperties(
-            kind: kind, correct: correct, elapsedMs: elapsedMs
+            kind: kind, correct: correct, elapsedMs: elapsedMs, route: route
         ))
     }
 
