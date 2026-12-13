@@ -48,6 +48,7 @@ import {
   weeklyChampions,
 } from "../db/schema.js";
 import { type Notable, isNotableKind, makeNotable } from "../notable/mapping.js";
+import { entryAt } from "../registry/entries.js";
 import {
   addDaysUtc,
   monthStartUtc,
@@ -418,7 +419,9 @@ export interface RestorableCatch {
   observerLon: number;
   /** Null for nearly every row — the iOS uploader sends `aircraft: null`. */
   aircraftAltitudeMeters: number | null;
-  /** Joined from `registry` by icao24 (null for unregistered airframes). */
+  /** The registration of the registry entry that covered the catch's
+   *  `caughtAt` (a `registry_history` row, else the current `registry` row);
+   *  null for unregistered airframes. */
   registration: string | null;
   /** Joined from `typecodes` by the row's typecode (clean DOC 8643 names). */
   manufacturer: string | null;
@@ -426,6 +429,11 @@ export interface RestorableCatch {
   /** What the row stores about notability; null for an ordinary catch and
    *  for every catch made before notable planes shipped. */
   notable: Notable | null;
+  /** The stored `press_size` (distinct airframes in this catch's shutter
+   *  press; 1 = a lone catch), the same value the upload reply reports, so
+   *  the app can show the multi-catch bonus `points` already includes.
+   *  Additive: older clients ignore it. */
+  pressSize: number;
 }
 
 /**
@@ -495,8 +503,15 @@ export interface CatchStore {
    * Resolve typecode + rarity for an icao24 from the metadata tables. Returns
    * { typecode:null, rarity:null } when unknown — the catch is still accepted
    * and scored at the common floor.
+   *
+   * `at` (scoring v15) is the catch's own moment: the registry ENTRY that
+   * covered it is used (an ended entry in `registry_history` whose period
+   * holds `at`, else the current `registry` row; see src/registry/entries.ts).
+   * Omitted = now = the current row. Pass a catch's `caughtAt` whenever the
+   * answer is "the type of THIS catch", so a hex that later moved to another
+   * aircraft never re-types the catches made before the move.
    */
-  resolveRarity(icao24: string): Promise<RarityResolution>;
+  resolveRarity(icao24: string, at?: Date): Promise<RarityResolution>;
   /**
    * The single canonical scorer: resolve an icao24's airframe and award points
    * under the CURRENT scoring regime. Both the catch-upload path AND the
@@ -516,8 +531,10 @@ export interface CatchStore {
    *
    * `caughtAt` is the catch's own moment (wire `caughtAt` on upload, the
    * stored column on re-score) — it picks the guess-bonus ERA (the 2026-08-13
-   * route re-balance applies going forward only). Omitting it means "now",
-   * which is only right for a catch being made right now.
+   * route re-balance applies going forward only) and, since scoring v15, the
+   * registry entry the airframe resolves through (`resolveRarity(icao24,
+   * caughtAt)`). Omitting it means "now", which is only right for a catch
+   * being made right now.
    *
    * `pressSize` is the row's stored `press_size` (how many distinct airframes
    * the device caught in the same shutter press); 2 or more adds
@@ -658,30 +675,29 @@ export class DrizzleCatchStore implements CatchStore {
     return Number(rows[0]?.n ?? 0);
   }
 
-  async resolveRarity(icao24: string): Promise<RarityResolution> {
-    // Same chain as the metadata store: registry → typecode → DOC 8643 rarity.
-    const regRows = await withDbRetry(() =>
+  async resolveRarity(icao24: string, at?: Date): Promise<RarityResolution> {
+    // Same chain as the metadata store: registry entry → typecode → DOC 8643
+    // rarity, in ONE round trip. The entry is the one that covered `at`
+    // (scoring v15): an ended entry in `registry_history` whose period holds
+    // `at`, else the current `registry` row. Without `at` it is the current
+    // row. Almost every hex has no history, so the history branch of the
+    // union is an index probe that finds nothing.
+    const entry = entryAt(this.db, icao24, at);
+    const rows = await withDbRetry(() =>
       this.db
-        .select({ typecode: registry.typecode })
-        .from(registry)
-        .where(eq(registry.icao24, icao24))
+        .select({ typecode: entry.typecode, rarity: typecodes.rarity })
+        .from(entry)
+        .leftJoin(typecodes, eq(typecodes.typecode, entry.typecode))
+        .orderBy(entry.prio, entry.validTo)
         .limit(1),
     );
-    const typecode = regRows[0]?.typecode ?? null;
+    const typecode = rows[0]?.typecode ?? null;
     // A few individual airframes are Legendary whatever their type (Air Force
     // One is an Epic 747-8 by typecode), and even when the registry has no
     // typecode for them.
     if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
     if (!typecode) return { typecode: null, rarity: null };
-
-    const tcRows = await withDbRetry(() =>
-      this.db
-        .select({ rarity: typecodes.rarity })
-        .from(typecodes)
-        .where(eq(typecodes.typecode, typecode))
-        .limit(1),
-    );
-    return { typecode, rarity: tcRows[0]?.rarity ?? null };
+    return { typecode, rarity: rows[0]?.rarity ?? null };
   }
 
   async scoreCatch(
@@ -695,7 +711,7 @@ export class DrizzleCatchStore implements CatchStore {
       callsign?: string | null;
     } = {},
   ): Promise<ScoredCatch> {
-    const resolved = await this.resolveRarity(icao24);
+    const resolved = await this.resolveRarity(icao24, opts.caughtAt);
     const typecode = resolved.typecode;
     // Air Force Two is a callsign, not an airframe: the catch's own callsign
     // can lift it to Legendary whatever the plane's tier.
@@ -1020,7 +1036,7 @@ export class DrizzleCatchStore implements CatchStore {
     // reused, so the phone's frozen verdict is trusted. That trust is a
     // one-time backfill, bounded by the cutover: only catches inserted before
     // the fixed client shipped can take this path.
-    const { typecode: resolvedTypecode } = await this.resolveRarity(row.icao24);
+    const { typecode: resolvedTypecode } = await this.resolveRarity(row.icao24, row.caughtAt);
     const correct =
       guess.kind === "type"
         ? resolvedTypecode !== null && guess.value === resolvedTypecode.toUpperCase()
@@ -1100,6 +1116,9 @@ export class DrizzleCatchStore implements CatchStore {
     );
     const total = Number(totalRows[0]?.n ?? 0);
 
+    // A history row that covered the catch's own moment (src/registry/entries.ts).
+    const coversCatch = sql`h.icao24 = ${catches.icao24} and h.valid_to > ${catches.caughtAt} and (h.valid_from is null or h.valid_from <= ${catches.caughtAt})`;
+
     // Page query with the two airframe joins. LEFT joins: a foreign airframe
     // has no registry row, and an unresolved catch has a null typecode — both
     // must still restore (the client's own backfill can heal names later).
@@ -1122,7 +1141,16 @@ export class DrizzleCatchStore implements CatchStore {
           observerLat: catches.observerLat,
           observerLon: catches.observerLon,
           aircraftAltitudeMeters: catches.aircraftAltitudeMeters,
+          pressSize: catches.pressSize,
           registration: registry.registration,
+          // The registration of the entry that covered the catch (scoring
+          // v15): a hex that later moved to another aircraft restores with
+          // the tail it had when it was caught. Correlated subqueries on the
+          // (icao24, valid_to) index; nearly always empty.
+          pastEntry: sql<boolean>`exists (select 1 from registry_history h where ${coversCatch})`,
+          pastRegistration: sql<
+            string | null
+          >`(select h.registration from registry_history h where ${coversCatch} order by h.valid_to limit 1)`,
           manufacturer: typecodes.manufacturer,
           model: typecodes.model,
           notableKind: catches.notableKind,
@@ -1155,10 +1183,11 @@ export class DrizzleCatchStore implements CatchStore {
         observerLat: r.observerLat,
         observerLon: r.observerLon,
         aircraftAltitudeMeters: r.aircraftAltitudeMeters,
-        registration: r.registration,
+        registration: r.pastEntry ? r.pastRegistration : r.registration,
         manufacturer: r.manufacturer,
         model: r.model,
         notable: storedNotable(r.notableKind, r.notableName),
+        pressSize: r.pressSize,
       })),
     };
   }

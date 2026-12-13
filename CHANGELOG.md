@@ -19,6 +19,16 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Visible change, also for catches the server has not answered yet (offline, upload pending): the Hangar detail card and the share cards now show the guess, multi-catch and notable lines the Hangar row already counted, so their TOTAL there can be higher than before. They now agree with the Hangar row.
 - Tests: `ServerScoreTests` (reply saved, fallback, names follow the server typecode, ledger fit including a tier drop, reconcile by uuid, schedule, N901DM end to end) and a visual pass, `ServerScoreSnapshotTests`. Renders: `~/code/tailspot_utils/registry-audit-2026-12-12/cards-follow-server/`.
 
+## 2026-12-13 — Dated registry entries: corrections re-type past catches, changes never do (scoring v15) ([PR #496](https://github.com/landesbergn/tailspot/pull/496))
+
+- Why: the registry had one undated row per hex, and every rescore re-read it, so a hex or registration that moved to another aircraft (c013c3 / C-FHMO: Bell 206, then an Air Canada A220) would re-type every past catch of it. Noah's rule (2026-12-13): a correction (same aircraft, wrong data, e.g. N901DM stored as `PA46`, really a `P46T`) re-scores past catches, up or down; a change never does.
+- Schema (migration 0015, additive): `registry` gains `serial` and `valid_from` (both nullable); new table `registry_history` holds ended entries with `valid_from` / `valid_to` and `ended_reason`. `registry` stays the current entry, so every existing reader is unchanged.
+- Scoring: `resolveRarity(icao24, at)` uses the entry that covered the catch's own `caughtAt` (one query, as before). Upload, the type-guess check, press reconcile, guess re-credit and rescore all pass the catch time; `GET /v1/catches` returns the registration that covered each catch. `CURRENT_SCORING_VERSION` 15; with `registry_history` empty the v14→v15 rescore is a zero-delta (tested).
+- `src/registry/entries.ts`: `correctEntry` (edit in place, no history) and `changeEntry` (move the current entry to history at `at`, refuse overlapping periods and a future `at`, `at` may be back-dated).
+- Rescore: `--icao24` / `--icao24-file` re-score every catch of the given hexes; `--refreeze-first-of-type` (corrections only) puts each first-of-type flag in scope on the earliest catch of its (device, type) at or after the first flagged catch in the table, grouping every catch by its re-derived type. Re-runnable: a second run changes nothing. The dry run lists each move, its points, and any other-hex catch rewritten with its re-derived type. The default and `--all` rescore still never recompute a flag.
+- FAA and fill-missing upserts never blank `serial` or touch `valid_from`. The daily importer that decides correction vs change is separate work.
+- Not applied to prod. Order when it is: snapshot the DB, migration 0015, deploy, then `rescore --all --dry-run` must show Δ 0.
+
 ## 2026-12-13 — Registry types: 737 MAX and five other variants split from their families, and a weekly drift check
 
 - Noah, after the Air Force One row turned out to be typed B742: are other registry rows stale? An audit of all 15,888 caught airframes against tar1090-db found 1,457 type disagreements, 272 of them tier-changing. Nothing has been applied to production. (The code fix first went up as PR #490, closed unmerged for unrelated reasons; this round carries it over.)

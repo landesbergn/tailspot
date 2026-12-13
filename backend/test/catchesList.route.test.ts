@@ -137,7 +137,24 @@ describe("GET /v1/catches", () => {
       manufacturer: "Boeing", // joined from typecodes (clean DOC 8643 names)
       model: "737-800",
       notable: null, // always present; null for an ordinary airframe
+      pressSize: 1, // a lone catch
     });
+  });
+
+  it("reports each catch's stored press size, as the upload reply did", async () => {
+    // Two airframes in one shutter press (same caughtAt), then a lone catch.
+    const a = await post(catchBody("aaaaaa", uuid(1)));
+    const b = await post(catchBody("bbbbbb", uuid(2)));
+    const lone = await post(catchBody("cccccc", uuid(3), 60));
+    expect(b.json().pressSize).toBe(2);
+    expect(a.statusCode).toBe(201);
+    expect(lone.json().pressSize).toBe(1);
+
+    const items = (await list()).json().catches as { catchUuid: string; pressSize: number }[];
+    const size = new Map(items.map((c) => [c.catchUuid, c.pressSize]));
+    expect(size.get(uuid(1))).toBe(2); // raised when its sibling arrived
+    expect(size.get(uuid(2))).toBe(2);
+    expect(size.get(uuid(3))).toBe(1);
   });
 
   it("an unknown airframe restores with null typecode/rarity/registration/names", async () => {

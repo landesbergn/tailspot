@@ -103,8 +103,17 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       callsign is AF1 or AF2 scores as Legendary whatever plane flew it
  *       (Air Force Two is a callsign, not an airframe). Reads the callsign
  *       frozen on the row. No data reload; deploy, then rescore.
+ *  15 — dated registry entries (2026-12-13, Noah's call): a catch resolves
+ *       through the registry ENTRY that covered its own `caughtAt`
+ *       (`registry_history`, migration 0015; src/registry/entries.ts), so a
+ *       hex that moved to another aircraft never re-types the catches made
+ *       before the move, while a correction of the same aircraft still does.
+ *       With `registry_history` empty the resolution is the old one, so the
+ *       v14→v15 rescore is a PROVABLE ZERO-DELTA (only restamps versions).
+ *       Apply migration 0015 BEFORE deploying this server, then run
+ *       `npm run rescore -- --all --dry-run` and confirm Δ 0 before applying.
  */
-export const CURRENT_SCORING_VERSION = 14;
+export const CURRENT_SCORING_VERSION = 15;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {
