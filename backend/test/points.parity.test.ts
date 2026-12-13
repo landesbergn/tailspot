@@ -11,7 +11,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LEGENDARY_AIRFRAMES, isLegendaryAirframe } from "../src/catches/legendaryAirframes.js";
+import {
+  LEGENDARY_AIRFRAMES,
+  LEGENDARY_CALLSIGNS,
+  isLegendaryAirframe,
+  isLegendaryCallsign,
+} from "../src/catches/legendaryAirframes.js";
 import {
   FIRST_OF_TYPE_BONUS_FRACTION,
   GUESS_BONUS_FRACTIONS,
@@ -28,6 +33,7 @@ import {
   notableBonus,
   pointsForRarity,
 } from "../src/catches/points.js";
+import { NOTABLE_CALLSIGNS } from "../src/notable/callsigns.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const canonicalPath = resolve(here, "../../ios/Tailspot/Tailspot/scoring-points.json");
@@ -140,5 +146,31 @@ describe("Legendary airframes parity (backend ↔ canonical legendary-airframes.
   it("matches whatever the case or padding of the hex", () => {
     expect(isLegendaryAirframe(" AF83F3 ")).toBe(true);
     expect(isLegendaryAirframe("a00001")).toBe(false);
+  });
+});
+
+describe("Legendary callsigns parity (backend ↔ canonical legendary-callsigns.json)", () => {
+  const listPath = resolve(here, "../../ios/Tailspot/Tailspot/legendary-callsigns.json");
+  const list = JSON.parse(readFileSync(listPath, "utf8")) as string[];
+
+  it("the backend list is exactly the canonical file", () => {
+    expect([...LEGENDARY_CALLSIGNS].sort()).toEqual([...list].sort());
+  });
+
+  it("every entry is an uppercase callsign, listed once", () => {
+    for (const callsign of list) expect(callsign).toMatch(/^[A-Z0-9]{2,8}$/);
+    expect(new Set(list).size).toBe(list.length);
+  });
+
+  it("matches exactly, whatever the case or padding", () => {
+    expect(isLegendaryCallsign(" af2 ")).toBe(true);
+    expect(isLegendaryCallsign("AF1")).toBe(true);
+    expect(isLegendaryCallsign("AF21")).toBe(false);
+    expect(isLegendaryCallsign("")).toBe(false);
+    expect(isLegendaryCallsign(null)).toBe(false);
+  });
+
+  it("every Legendary callsign is also notable by callsign, and no other is", () => {
+    expect([...NOTABLE_CALLSIGNS.keys()].sort()).toEqual([...LEGENDARY_CALLSIGNS].sort());
   });
 });

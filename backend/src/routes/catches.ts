@@ -43,7 +43,8 @@
  * The app sends `notableClaim: true` for a catch it showed as notable (the
  * star came from GET /v1/aircraft). The claim is only a request: the server
  * pays the +50% bonus and freezes `notable_kind`/`notable_name` on the row
- * when its OWN directory (src/notable/) lists the airframe. No claim, no
+ * when its OWN directory (src/notable/) lists the airframe, or the catch's
+ * callsign is notable in itself (AF1, AF2: notable/callsigns.ts). No claim, no
  * bonus, so app versions before 1.2.7 and every catch already stored are
  * untouched. `notable` on the POST response and on each GET item is what the
  * row stores: `{ kind, label, name? }` or an explicit `null`, always present
@@ -89,6 +90,7 @@ import { resolveDevice } from "../identity/auth.js";
 import { ipKey } from "../identity/clientIp.js";
 import type { RateLimiter } from "../identity/rateLimiter.js";
 import type { CatchStore, IdentityStore } from "../identity/store.js";
+import { notableFor } from "../notable/callsigns.js";
 import type { NotableLookup } from "../notable/mapping.js";
 import type { RouteResolver } from "../providers/adsblolRoutes.js";
 
@@ -539,7 +541,12 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     if (body.notableClaim !== undefined && typeof body.notableClaim !== "boolean") {
       return reject("notableClaim must be a boolean");
     }
-    const notable = body.notableClaim === true ? (opts.notable?.lookup(icao24) ?? null) : null;
+    // Confirmed by airframe (the directory) or by the catch's own callsign
+    // (Air Force One and Two, notable/callsigns.ts).
+    const notable =
+      body.notableClaim === true && opts.notable
+        ? (notableFor(opts.notable, icao24, callsign) ?? null)
+        : null;
 
     // ── Server-side scoring (typecode → rarity → points, regime-stamped) ────
     // First-of-type is server-authoritative (un-spoofable): resolve the typecode,
@@ -595,6 +602,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       guess: guess ? { kind: guess.kind, correct: guessCorrect } : undefined,
       caughtAt: caughtAtDate,
       notable: notable !== null,
+      callsign,
     });
 
     // ── Instrumented anti-cheat (stored, never enforced) ────────────────────
