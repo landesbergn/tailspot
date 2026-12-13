@@ -71,6 +71,14 @@ enum TrophyInputsToken {
         standing: LeaderboardStandingCache = LeaderboardStandingCache(),
         timeZone: TimeZone = .current
     ) -> Int {
+        of(rowsToken: rowsToken(catches),
+           storesToken: storesToken(events: events, standing: standing, timeZone: timeZone))
+    }
+
+    /// The row half: the O(n) hashing pass. Split out so the Trophies tab
+    /// can run it only when a row changed (`HangarDerivedStore`), not on
+    /// every render.
+    static func rowsToken(_ catches: [Catch]) -> Int {
         // `&+=` is wrapping addition: overflow wraps around instead of
         // trapping, which is what a hash sum wants. Addition commutes, so
         // the sum doesn't depend on row order.
@@ -85,6 +93,17 @@ enum TrophyInputsToken {
         var hasher = Hasher()
         hasher.combine(catches.count)
         hasher.combine(rowSum)
+        return hasher.finalize()
+    }
+
+    /// The other half: the time zone and the UserDefaults-backed stores.
+    /// A handful of reads, cheap enough for every render.
+    static func storesToken(
+        events: TrophyEventStore = TrophyEventStore(),
+        standing: LeaderboardStandingCache = LeaderboardStandingCache(),
+        timeZone: TimeZone = .current
+    ) -> Int {
+        var hasher = Hasher()
         hasher.combine(timeZone.identifier)
         // The longest-streak input bridges covered days, which change
         // without a row changing.
@@ -99,6 +118,14 @@ enum TrophyInputsToken {
         }
         hasher.combine(standing.weeklyWins)
         hasher.combine(standing.everToppedAllTime)
+        return hasher.finalize()
+    }
+
+    /// The full token from its two halves.
+    static func of(rowsToken: Int, storesToken: Int) -> Int {
+        var hasher = Hasher()
+        hasher.combine(rowsToken)
+        hasher.combine(storesToken)
         return hasher.finalize()
     }
 }

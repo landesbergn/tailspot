@@ -27,21 +27,22 @@ import SwiftData
 // MARK: - Browser
 
 struct SetsBrowser: View {
+    /// True while Sets is the visible Hangar page (HangarView keeps all
+    /// three alive). A hidden page doesn't re-derive until it is shown.
+    var isActive: Bool = true
+
     @Query(sort: \Catch.caughtAt, order: .reverse) private var catches: [Catch]
-    /// Memoizes the scored list across body evals — Hangar segment switches
-    /// re-eval this kept-alive page every time. See HangarDerivedCache.
-    @State private var cache = DerivedCacheBox<[(set: CardSet, progress: (caught: Int, total: Int))]>()
+    @Environment(\.hangarScrollActivity) private var scrollActivity
 
-    // Each set's progress is computed ONCE per DATA change (fingerprint-keyed
-    // cache, not per body eval), then sorted by % complete — closest-to-done
-    // first, so the sets you're most likely to finish bubble to the top. The
-    // previous version sorted with a comparator that recomputed progress for
-    // both sides of every comparison (~10× the work).
-    private var scored: [(set: CardSet, progress: (caught: Int, total: Int))] {
-        cache.value(for: CatchFingerprint.of(catches)) { computeScored() }
-    }
+    typealias Scored = [(set: CardSet, progress: (caught: Int, total: Int))]
+    /// Each set's progress, computed once per DATA change (not per body
+    /// eval, and not per render-time hash either: see `HangarDerivedStore`),
+    /// then sorted by % complete — closest-to-done first, so the sets you're
+    /// most likely to finish bubble to the top.
+    @State private var store = HangarDerivedStore<Scored>()
 
-    private func computeScored() -> [(set: CardSet, progress: (caught: Int, total: Int))] {
+    /// Internal (not private) for LargeHangarBudgetTests.
+    static func computeScored(_ catches: [Catch]) -> Scored {
         // Derive per-catch match keys once and share them across all ~30
         // families — the [Catch] overload would rebuild them per family.
         // Distinct keys only: same result, far fewer scans on a big Hangar.
@@ -60,7 +61,10 @@ struct SetsBrowser: View {
     // an inset-grouped List is UICollectionView-backed and adds its own
     // section inset before the first row.
     var body: some View {
-        ScrollView {
+        let scored = store.value(
+            for: catches, isActive: isActive, scroll: scrollActivity
+        ) { rows, _ in Self.computeScored(rows) }
+        return ScrollView {
             LazyVStack(spacing: 10) {
                 ForEach(scored, id: \.set.id) { item in
                     NavigationLink(value: item.set) {
@@ -75,6 +79,7 @@ struct SetsBrowser: View {
             .padding(.bottom, 32)
         }
         .background(Brand.Color.bgPrimary)
+        .reportsHangarScroll(id: "sets")
         .navigationDestination(for: CardSet.self) { SetDetailScreen(set: $0) }
     }
 }
