@@ -24,7 +24,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
-import { isLegendaryAirframe } from "../catches/legendaryAirframes.js";
+import { isLegendaryAirframe, isLegendaryCallsign } from "../catches/legendaryAirframes.js";
 import {
   CURRENT_SCORING_VERSION,
   type GuessKind,
@@ -529,6 +529,12 @@ export interface CatchStore {
    * everything else reads the frozen `notable_kind` off the row. The scorer
    * never asks the directory, so past catches and later list changes cannot
    * move anyone's points.
+   *
+   * `callsign` is the catch's own callsign (wire value on upload, the stored
+   * column everywhere else). A Legendary callsign (`isLegendaryCallsign`, Air
+   * Force One and Two; scoring v14) makes the catch Legendary whatever the
+   * airframe's tier; the typecode is untouched. Omitted or null means no
+   * callsign rule applies.
    */
   scoreCatch(
     icao24: string,
@@ -538,6 +544,7 @@ export interface CatchStore {
       caughtAt?: Date;
       pressSize?: number;
       notable?: boolean;
+      callsign?: string | null;
     },
   ): Promise<ScoredCatch>;
   /**
@@ -685,9 +692,14 @@ export class DrizzleCatchStore implements CatchStore {
       caughtAt?: Date;
       pressSize?: number;
       notable?: boolean;
+      callsign?: string | null;
     } = {},
   ): Promise<ScoredCatch> {
-    const { typecode, rarity } = await this.resolveRarity(icao24);
+    const resolved = await this.resolveRarity(icao24);
+    const typecode = resolved.typecode;
+    // Air Force Two is a callsign, not an airframe: the catch's own callsign
+    // can lift it to Legendary whatever the plane's tier.
+    const rarity = isLegendaryCallsign(opts.callsign) ? "legendary" : resolved.rarity;
     const firstOfType = opts.firstOfType ?? false;
     const guessCorrect = opts.guess?.correct ?? false;
     const pressSize = Math.max(1, opts.pressSize ?? 1);
@@ -861,6 +873,7 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           id: catches.id,
           icao24: catches.icao24,
+          callsign: catches.callsign,
           points: catches.points,
           pressSize: catches.pressSize,
           firstOfType: catches.firstOfType,
@@ -888,6 +901,7 @@ export class DrizzleCatchStore implements CatchStore {
         caughtAt,
         pressSize: size,
         notable: row.notableKind !== null,
+        callsign: row.callsign,
       });
       const written = await withDbRetry(() =>
         this.db
@@ -920,6 +934,7 @@ export class DrizzleCatchStore implements CatchStore {
             .select({
               id: catches.id,
               icao24: catches.icao24,
+              callsign: catches.callsign,
               points: catches.points,
               pressSize: catches.pressSize,
               firstOfType: catches.firstOfType,
@@ -966,6 +981,7 @@ export class DrizzleCatchStore implements CatchStore {
           .select({
             id: catches.id,
             icao24: catches.icao24,
+            callsign: catches.callsign,
             points: catches.points,
             firstOfType: catches.firstOfType,
             pressSize: catches.pressSize,
@@ -1019,6 +1035,7 @@ export class DrizzleCatchStore implements CatchStore {
       caughtAt: row.caughtAt,
       pressSize: row.pressSize,
       notable: row.notableKind !== null,
+      callsign: row.callsign,
     });
 
     // Conditional on `guess_kind IS NULL`: two concurrent calls can both get

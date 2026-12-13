@@ -595,6 +595,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       guess: guess ? { kind: guess.kind, correct: guessCorrect } : undefined,
       caughtAt: caughtAtDate,
       notable: notable !== null,
+      callsign,
     });
 
     // ── Instrumented anti-cheat (stored, never enforced) ────────────────────

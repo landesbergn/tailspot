@@ -370,9 +370,10 @@ final class Catch {
     ///
     /// SINGLE-SOURCE RULE: rarity has exactly ONE source — the per-typecode
     /// `rarity` in AircraftTypes.json (`AircraftNaming.rarity(forTypecode:)`).
-    /// The one exception is by airframe: the few hexes in
-    /// `AircraftNaming.legendaryAirframes` (Air Force One) are Legendary
-    /// whatever their type, matching what the server scores.
+    /// The exceptions are by airframe and by callsign: the few hexes in
+    /// `AircraftNaming.legendaryAirframes` (Air Force One) and a catch whose
+    /// callsign is in `AircraftNaming.legendaryCallsigns` (AF1, AF2) are
+    /// Legendary whatever their type, matching what the server scores.
     /// The string classifier no longer supplies a rarity here: its curated
     /// ladder diverged from the activity table, so the no-typecode path is a
     /// flat `.common` rather than a second tier ladder. (The classifier still
@@ -385,7 +386,9 @@ final class Catch {
     /// the deliberate exception to the frozen-moment rule. The stored
     /// `rarity` string is kept only as an as-caught audit value.
     var resolvedRarity: Rarity {
-        if let r = AircraftNaming.rarity(forTypecode: typecode, icao24: icao24) { return r }
+        if let r = AircraftNaming.rarity(forTypecode: typecode, icao24: icao24, callsign: callsign) {
+            return r
+        }
         return .common
     }
 

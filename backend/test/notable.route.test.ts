@@ -205,7 +205,15 @@ describe("catch routes: the notable claim, field and bonus", () => {
       notableName: "Test Person",
     });
     expect(row.scoringVersion).toBe(CURRENT_SCORING_VERSION);
-    expect(CURRENT_SCORING_VERSION).toBe(13);
+    expect(CURRENT_SCORING_VERSION).toBe(14);
+  });
+
+  it("POST: a catch flown as AF2 is Legendary whatever the airframe's tier", async () => {
+    const res = await post({ ...catchBody(JET, uuid(1)), callsign: "AF2" });
+    expect(res.statusCode).toBe(201);
+    // Legendary base 500 + first-of-type 250. The typecode stays the plane's own.
+    expect(res.json()).toMatchObject({ points: 750, rarity: "legendary", typecode: "GLF6" });
+    expect(await storedRow(uuid(1))).toMatchObject({ points: 750, rarity: "legendary" });
   });
 
   it("POST: WITHOUT the claim a notable airframe is an ordinary catch (older app versions)", async () => {
