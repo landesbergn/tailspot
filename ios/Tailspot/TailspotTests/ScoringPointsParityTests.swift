@@ -150,3 +150,32 @@ struct LegendaryAirframesParityTests {
         #expect(AircraftNaming.rarity(forTypecode: nil, icao24: "a00001") == nil)
     }
 }
+
+/// Pins `AircraftNaming.legendaryCallsigns` to the canonical
+/// `legendary-callsigns.json` the backend's parity test also reads.
+@Suite("Legendary callsigns — iOS ↔ canonical parity")
+struct LegendaryCallsignsParityTests {
+
+    @Test func listMatchesCanonicalJSON() throws {
+        let url = try #require(
+            Bundle.main.url(forResource: "legendary-callsigns", withExtension: "json"),
+            "legendary-callsigns.json must be bundled"
+        )
+        let canonical = try JSONDecoder().decode([String].self, from: try Data(contentsOf: url))
+        #expect(Set(canonical) == AircraftNaming.legendaryCallsigns)
+        #expect(canonical.count == AircraftNaming.legendaryCallsigns.count)
+    }
+
+    @Test func airForceTwoIsLegendaryOnAnyAirframe() {
+        // A C-32 is a 757 by typecode; flying as AF2 the catch is Legendary.
+        #expect(AircraftNaming.rarity(forTypecode: "B752", icao24: "a00001", callsign: "AF2") == .legendary)
+        #expect(AircraftNaming.rarity(forTypecode: nil, icao24: "a00001", callsign: " af1 ") == .legendary)
+    }
+
+    @Test func otherCallsignsKeepTheTypesTier() {
+        let plain = AircraftNaming.rarity(forTypecode: "B752")
+        #expect(AircraftNaming.rarity(forTypecode: "B752", icao24: "a00001", callsign: "AF21") == plain)
+        #expect(AircraftNaming.rarity(forTypecode: "B752", icao24: "a00001", callsign: "SAM123") == plain)
+        #expect(AircraftNaming.rarity(forTypecode: "B752", icao24: "a00001", callsign: nil) == plain)
+    }
+}

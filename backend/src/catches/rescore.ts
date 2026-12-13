@@ -40,6 +40,7 @@ import { eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { type Database, closeDb, getDb } from "../db/client.js";
 import { catches } from "../db/schema.js";
 import { DrizzleCatchStore, type GuessVerdict, type ScoredCatch } from "../identity/store.js";
+import { isLegendaryCallsign } from "./legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION, ROUTE_GUESS_REBALANCE_CUTOVER, isGuessKind } from "./points.js";
 
 export interface RescoreOptions {
@@ -100,6 +101,7 @@ export async function rescoreCatches(
       id: catches.id,
       deviceId: catches.deviceId,
       icao24: catches.icao24,
+      callsign: catches.callsign,
       typecode: catches.typecode,
       rarity: catches.rarity,
       points: catches.points,
@@ -181,7 +183,9 @@ export async function rescoreCatches(
     // migration 0013, raised above when a press was missed): two rows of one airframe score differently when one
     // was a lone catch and the other half of a double.
     // `notable_kind` is frozen at upload and read the same way.
-    return `${row.icao24}:${row.firstOfType ? 1 : 0}:${guessPart}:${row.pressSize}:${row.notableKind === null ? 0 : 1}`;
+    // The row's own callsign can make it Legendary (Air Force Two, v14), so
+    // two rows of one airframe score differently when only one flew as AF2.
+    return `${row.icao24}:${row.firstOfType ? 1 : 0}:${guessPart}:${row.pressSize}:${row.notableKind === null ? 0 : 1}:${isLegendaryCallsign(row.callsign) ? 1 : 0}`;
   };
   const scoredByKey = new Map<string, ScoredCatch>();
   for (const row of rows) {
@@ -195,6 +199,7 @@ export async function rescoreCatches(
           caughtAt: row.caughtAt,
           pressSize: row.pressSize,
           notable: row.notableKind !== null,
+          callsign: row.callsign,
         }),
       );
     }

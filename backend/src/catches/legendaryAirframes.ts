@@ -23,6 +23,29 @@ export const LEGENDARY_AIRFRAMES: ReadonlySet<string> = new Set([
   "af83f3", // USAF 747-8, flew as AF1 on 2026-12-12
 ]);
 
+/**
+ * Callsigns that make a catch Legendary whatever plane is flying it (scoring
+ * v14, Noah's call 2026-12-12).
+ *
+ * Air Force Two is a callsign, not an airframe: whichever aircraft carries
+ * the Vice President flies as AF2, usually a C-32 that on other days carries
+ * someone else. So the rule reads the catch's own callsign, frozen on the row
+ * at catch time. AF1 is listed too, so a President on any other aircraft
+ * counts; the presidential 747s above stay Legendary by airframe as well.
+ *
+ * Uppercase, exact match. The canonical copy is
+ * `ios/Tailspot/Tailspot/legendary-callsigns.json`, pinned by the same
+ * parity tests. Adding one is a scoring LOGIC change: bump the version and
+ * rescore.
+ */
+export const LEGENDARY_CALLSIGNS: ReadonlySet<string> = new Set(["AF1", "AF2"]);
+
+/** True when the catch's callsign is Legendary (case and padding ignored). */
+export function isLegendaryCallsign(callsign: string | null | undefined): boolean {
+  if (!callsign) return false;
+  return LEGENDARY_CALLSIGNS.has(callsign.trim().toUpperCase());
+}
+
 /** True when the airframe is Legendary by hex, whatever its typecode. */
 export function isLegendaryAirframe(icao24: string): boolean {
   return LEGENDARY_AIRFRAMES.has(icao24.trim().toLowerCase());
