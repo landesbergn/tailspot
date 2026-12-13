@@ -87,6 +87,10 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     /// `ContrailFinder.Abstain` raw value when the contrail stage ran
     /// and gave no answer (added 2026-12-12).
     var contrailReason: String? = nil
+    /// `SkySpeckFinder.Abstain` raw value when the speck stage's zoom
+    /// reach ran and gave no answer (added 2026-12-12). `speckReason`
+    /// is always the standard search's.
+    var speckZoomReason: String? = nil
 
     /// The snap fields, gathered on the catch path and merged in when the
     /// blob is built.
@@ -98,6 +102,7 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         var speckReason: String?
         var speckRejects: [String: Int]?
         var contrailReason: String? = nil
+        var speckZoomReason: String? = nil
     }
 
     mutating func apply(_ snap: SnapRecord) {
@@ -114,6 +119,7 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         speckReason = snap.speckReason
         speckRejects = (snap.speckRejects?.isEmpty ?? true) ? nil : snap.speckRejects
         contrailReason = snap.contrailReason
+        speckZoomReason = snap.speckZoomReason
     }
 
     nonisolated struct Alternative: Codable, Equatable, Sendable {

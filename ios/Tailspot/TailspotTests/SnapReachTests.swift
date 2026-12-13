@@ -122,6 +122,26 @@ struct SnapReachTests {
         #expect(found.abstain == .rival)
     }
 
+    @Test func fadedEndOfATrailWhosePlaneLeftTheFrameIsNotThePlane() {
+        // The plane flew out of the top right; the end still in view is
+        // the old, dim one.
+        let image = scene {
+            fadingTrail($0, head: CGPoint(x: 1100, y: 100), tail: CGPoint(x: 620, y: 720))
+        }
+        #expect(ContrailFinder.search(in: image, predictedPhotoPoint: Self.predicted).point == nil)
+    }
+
+    @Test func secondTrailOutOfReachIsNoRival() {
+        let head = CGPoint(x: 620, y: 720)   // 253 px out
+        let image = scene { cg in
+            line(cg, from: head, to: CGPoint(x: 1100, y: 100))
+            // 480 px out: past the 450 px reach, inside twice the distance.
+            line(cg, from: CGPoint(x: 300, y: 1376), to: CGPoint(x: -20, y: 1800))
+        }
+        #expect(near(ContrailFinder.search(in: image, predictedPhotoPoint: Self.predicted).point,
+                     head))
+    }
+
     @Test func farTrailNeedsZoomToBeInReach() {
         // 560 px from the prediction: past 450 at 1x, inside 900 at 2x.
         let head = CGPoint(x: 700, y: 423)
@@ -167,7 +187,7 @@ struct SnapReachTests {
 
     // MARK: - Zoom reach
 
-    @Test func zoomReachScalesBothRadiiAndStopsAtThree() throws {
+    @Test func zoomReachScalesThePickRadiusAndStopsGrowing() throws {
         let base = SkySpeckFinder.Params.default
         #expect(base.zoomReach(zoom: 1) == nil)
         #expect(base.zoomReach(zoom: 1.1) == nil)
@@ -178,6 +198,7 @@ struct SnapReachTests {
         #expect(two.minSkyRatio > 0)
         let ten = try #require(base.zoomReach(zoom: 10))
         #expect(ten.pickRadiusRef == 540)
+        #expect(ten.windowRadiusRef == 900)
     }
 
     /// One plane-sized dot 250 px right of the prediction.
@@ -195,6 +216,7 @@ struct SnapReachTests {
             in: image, predictedPhotoPoint: Self.predicted, zoom: 1, contrailPlausible: false)
         #expect(wide.point == nil)
         #expect(wide.speck?.abstain == .tooFar)
+        #expect(wide.speckZoom == nil)
         let zoomed = CatchPhotoSnapper.fallbackStages(
             in: image, predictedPhotoPoint: Self.predicted, zoom: 2.14, contrailPlausible: false)
         #expect(near(zoomed.point, dot, within: 4))
@@ -229,11 +251,12 @@ struct SnapReachTests {
         ungated.minSkyRatio = 0
         #expect(SkySpeckFinder.search(in: image, predictedPhotoPoint: Self.predicted,
                                       params: ungated).point != nil)
-        // …and with it, the catch keeps its prediction.
+        // …and with it, the catch keeps its prediction, and says why.
         let found = CatchPhotoSnapper.fallbackStages(
             in: image, predictedPhotoPoint: Self.predicted, zoom: 2.14,
             contrailPlausible: false)
         #expect(found.point == nil)
+        #expect(found.speckZoom?.abstain == .notSky)
     }
 
     // MARK: - Stage order
@@ -288,6 +311,7 @@ struct DebugFocusHealTests {
         }
         let a = fixture("a_1.jpg", x: 0.9, y: 0.4)
         let b = fixture("b_2.jpg", x: 0.6, y: 0.6)
+        // One of three entries found its catch, so the file would stay.
         #expect(DebugFocusHeal.apply(entries, to: [a, b]) == 1)
         #expect(a.photoFocusX == 0.25)
         #expect(a.photoFocusY == 0.75)

@@ -26,7 +26,7 @@
 //  The caller runs it only for a target at contrail altitude
 //  (`minAltitudeMeters`). Without that gate it fires on road markings,
 //  lens flare and building edges (32 false ends on 650 low-altitude
-//  photos in the 2026-12 check; with it, 5 answers on 91 photos, all on
+//  photos in the 2026-12 check; with it, 7 answers on 91 photos, all on
 //  the plane).
 //
 //  Works on a 1080-px-wide copy of the photo, so every length below is in
@@ -40,7 +40,10 @@ import Foundation
 nonisolated enum ContrailFinder {
 
     struct Params: Sendable, Equatable {
-        /// Half-size of the search window around the prediction.
+        /// Half-size of the search window around the prediction, at 1x
+        /// zoom. It grows with the zoom like `pickRadius`, so the window
+        /// always covers the whole reach and a trail is only "out of
+        /// view" where it really leaves the search area.
         var windowHalf: CGFloat = 700
         /// Half-size of the box the local background is averaged over.
         var backgroundHalf: Int = 24
@@ -79,6 +82,10 @@ nonisolated enum ContrailFinder {
         var headRatio: Float = 1.25
         /// The plane's end may be at most this much wider than the other.
         var headWidthSlack: Float = 1.1
+        /// The plane's end must be at least this share of the whole
+        /// trail's brightness. A trail whose plane has left the frame
+        /// still has an end in view, but it is the old, faded one.
+        var minHeadBrightnessShare: Float = 0.7
         /// Farthest an answer may be from the prediction, at 1x zoom. It
         /// grows with the zoom up to `maxZoomFactor`, because a compass
         /// error is an angle. Wide on purpose: AIH2821's compass was off
@@ -129,6 +136,8 @@ nonisolated enum ContrailFinder {
     struct Trail: Sendable, Equatable {
         var length: Float
         var width: Float
+        /// 90th-percentile contrast over the whole trail.
+        var brightness: Float = 0
         var ends: [End]
     }
 
@@ -154,8 +163,10 @@ nonisolated enum ContrailFinder {
         let workW = (photoW * ratio).rounded(), workH = (photoH * ratio).rounded()
         let px = (predicted.x * ratio).rounded(.towardZero)
         let py = (predicted.y * ratio).rounded(.towardZero)
-        let x0 = max(0, px - p.windowHalf), x1 = min(workW, px + p.windowHalf)
-        let y0 = max(0, py - p.windowHalf), y1 = min(workH, py + p.windowHalf)
+        let zoomFactor = zoom.isFinite ? min(max(1, zoom), p.maxZoomFactor) : 1
+        let reach = (p.windowHalf * zoomFactor).rounded()
+        let x0 = max(0, px - reach), x1 = min(workW, px + reach)
+        let y0 = max(0, py - reach), y1 = min(workH, py + reach)
         // Floating point first: a prediction far outside the photo makes
         // these negative, and converting that to Int would trap.
         guard x1 - x0 >= 32, y1 - y0 >= 32 else { return .unreadable }
@@ -169,7 +180,6 @@ nonisolated enum ContrailFinder {
 
         let inWindow = CGPoint(x: predicted.x * ratio - x0, y: predicted.y * ratio - y0)
         let found = trails(luma: luma, width: w, height: h, params: p)
-        let zoomFactor = zoom.isFinite ? min(max(1, zoom), p.maxZoomFactor) : 1
         let decision = choose(from: found, predicted: inWindow,
                               radius: p.pickRadius * zoomFactor, params: p)
         var native: CGPoint?
@@ -363,7 +373,10 @@ nonisolated enum ContrailFinder {
             ends.append(End(point: CGPoint(x: ex, y: ey), brightness: brightness,
                             width: endWidth, atBorder: atBorder, clutter: clutter))
         }
-        return Trail(length: length, width: spread, ends: ends)
+        var all = pixels.map { diff[$0] }
+        all.sort()
+        let overall = all[min(all.count - 1, Int(Double(all.count - 1) * 0.9 + 0.5))]
+        return Trail(length: length, width: spread, brightness: overall, ends: ends)
     }
 
     /// The plane's end of one trail, or nil when it can't be told.
@@ -381,6 +394,8 @@ nonisolated enum ContrailFinder {
                   bright.width <= p.headWidthSlack * dim.width else { return nil }
             candidate = bright
         }
+        guard candidate.brightness >= p.minHeadBrightnessShare * trail.brightness
+        else { return nil }
         return candidate.clutter <= p.maxClutter ? candidate : nil
     }
 
@@ -398,7 +413,9 @@ nonisolated enum ContrailFinder {
         if heads.count >= 2 {
             let next = heads[1]
             let apart = hypot(next.point.x - best.point.x, next.point.y - best.point.y)
-            if next.distance < p.rivalDistanceRatio * best.distance, apart > p.sameSpot {
+            // A second end that is itself out of reach is no rival.
+            if next.distance <= radius,
+               next.distance < p.rivalDistanceRatio * best.distance, apart > p.sameSpot {
                 return (nil, .rival)
             }
         }

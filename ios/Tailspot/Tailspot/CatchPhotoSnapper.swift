@@ -163,6 +163,9 @@ nonisolated enum CatchPhotoSnapper {
         /// or never ran (an earlier stage snapped, or the target is too
         /// low to draw a contrail).
         var contrailAbstain: ContrailFinder.Abstain? = nil
+        /// Why the speck stage's zoom reach gave no answer; nil when it
+        /// answered or never ran.
+        var speckZoomAbstain: SkySpeckFinder.Abstain? = nil
 
         /// True only when the YOLOX detector itself saw a plane. A speck
         /// snap corrects the bracket but doesn't count as model evidence.
@@ -217,7 +220,8 @@ nonisolated enum CatchPhotoSnapper {
                                          y: predictedPhoto.y / photoSize.height),
             speckAbstain: found.speck?.abstain,
             speckRejections: found.speck?.rejections,
-            contrailAbstain: found.contrail?.abstain
+            contrailAbstain: found.contrail?.abstain,
+            speckZoomAbstain: found.speckZoom?.abstain
         )
     }
 
@@ -226,8 +230,11 @@ nonisolated enum CatchPhotoSnapper {
     struct StageResult: Sendable {
         var point: CGPoint?
         var source: Source?
+        /// The speck stage's standard search.
         var speck: SkySpeckFinder.Search?
         var contrail: ContrailFinder.Search?
+        /// The speck stage's zoom reach.
+        var speckZoom: SkySpeckFinder.Search?
     }
 
     /// The stages in order, each running only when the ones before it
@@ -273,10 +280,9 @@ nonisolated enum CatchPhotoSnapper {
            let wide = SkySpeckFinder.Params.default.zoomReach(zoom: zoom) {
             let reached = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted,
                                                 params: wide)
-            if let point = reached.point {
-                return StageResult(point: point, source: .speckZoom, speck: reached,
-                                   contrail: contrail)
-            }
+            return StageResult(point: reached.point,
+                               source: reached.point == nil ? nil : .speckZoom,
+                               speck: speck, contrail: contrail, speckZoom: reached)
         }
         return StageResult(point: nil, source: nil, speck: speck, contrail: contrail)
     }

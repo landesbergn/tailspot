@@ -2794,6 +2794,7 @@ struct ContentView: View {
                     let source = snap.snapped == nil ? nil : searched?.source
                     let speckReason = searched?.speckAbstain?.rawValue
                     let contrailReason = searched?.contrailAbstain?.rawValue
+                    let speckZoomReason = searched?.speckZoomAbstain?.rawValue
                     snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
                         outcome: outcome,
                         stage: searched?.source?.rawValue,
@@ -2801,7 +2802,8 @@ struct ContentView: View {
                         lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
                         speckReason: speckReason,
                         speckRejects: searched?.speckRejections?.nonZero,
-                        contrailReason: contrailReason
+                        contrailReason: contrailReason,
+                        speckZoomReason: speckZoomReason
                     )
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
@@ -2815,6 +2817,7 @@ struct ContentView: View {
                     if let source { snapProps["source"] = .string(source.rawValue) }
                     if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
                     if let contrailReason { snapProps["contrail_reason"] = .string(contrailReason) }
+                    if let speckZoomReason { snapProps["speck_zoom_reason"] = .string(speckZoomReason) }
                     snapProps["zoom"] = .double(Double(pressZoom))
                     Analytics.capture("catch_photo_snap", snapProps)
                 }

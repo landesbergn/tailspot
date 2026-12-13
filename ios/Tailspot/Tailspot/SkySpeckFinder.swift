@@ -103,12 +103,18 @@ nonisolated enum SkySpeckFinder {
         /// is an angle, so the same error puts the plane `zoom` times as
         /// many pixels from the prediction: UAL1970 on 2026-12-12 sat 273
         /// ref px out at 2.14x, which is 128 at 1x. Both radii scale with
-        /// the zoom, and the sky-brightness gate pays for the extra area.
+        /// the zoom (up to `zoomReachMaxFactor`), and the sky-brightness
+        /// gate pays for the extra area.
         /// Nil when the zoom is too low to change anything.
         func zoomReach(zoom: CGFloat) -> Params? {
             guard zoom.isFinite, zoom >= Self.zoomReachMinZoom else { return nil }
             let k = min(zoom, Self.zoomReachMaxFactor)
             var p = self
+            // The window keeps its 300:180 proportion to the pick radius.
+            // A tighter one (pick radius + 60) was tried to save memory
+            // and picked worse: with less sky around it the search lost
+            // the rivals and noise level that made it abstain on a row of
+            // reflections and a windshield mark (2026-12 replay).
             p.windowRadiusRef *= k
             p.pickRadiusRef *= k
             p.minSkyRatio = 0.6
