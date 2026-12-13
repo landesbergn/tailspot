@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Tap a lit plane to skip it ([PR #482](https://github.com/landesbergn/tailspot/pull/482))
+
+- A tester could not keep tree-covered planes out of a multi-catch, and neither could Noah. Nothing could take a plane out of a press: tapping a lit plane was a deliberate no-op (decision D7 of the frame-is-the-catch plan), and a stray tap could add a plane with no undo.
+- Noah saw four options as mockups on real screens (Claude Design canvas "Multi-catch: keeping a plane out") and picked the before-the-shutter one. D7 is reopened and replaced; the plan doc records the decision and what was not built.
+- Tap inside a lit plane's bracket and it is skipped: grey brackets, struck callsign, SKIPPED, and the ×N badge drops. Tap it again and it is back. With more than three planes in view, the next one steps up into the free slot. One plane left is a single catch; none left greys the button.
+- A plane you tapped in can be tapped out again: a promoted faint plane goes back to faint, a rescued hidden plane back to hidden.
+- A skip lasts while the plane is on screen plus 15 seconds, and all skips clear after a catch. Taking a plane out needs a tap within 70 pt of its label; a near miss still does nothing.
+- VoiceOver: a lit or skipped label is a button that makes the same flip.
+- New events: `plane_label_tap` (with `outcome`, including the taps that still do nothing) and `catch_press_with_skips`.
+- Frame catch rule only. Nothing changes after the shutter: removing a caught plane is still a Hangar delete. No SwiftData or server change.
+
 ## 2026-12-13 — Dated registry entries: corrections re-type past catches, changes never do (scoring v15) ([PR #496](https://github.com/landesbergn/tailspot/pull/496))
 
 - Why: the registry had one undated row per hex, and every rescore re-read it, so a hex or registration that moved to another aircraft (c013c3 / C-FHMO: Bell 206, then an Air Canada A220) would re-type every past catch of it. Noah's rule (2026-12-13): a correction (same aircraft, wrong data, e.g. N901DM stored as `PA46`, really a `P46T`) re-scores past catches, up or down; a change never does.
