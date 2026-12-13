@@ -5,6 +5,22 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-12 — Bracket snap: contrail stage and zoom reach (PR pending)
+
+- Noah: two catches "had fast but inaccurate bracket snapping" (UAL1970, an A319 at 6.9 km; AIH2821, a 747 at FL353 with a long contrail). The plane was plainly visible in both photos and the bracket sat a third of the frame away.
+- What the rows say: both are `snapOutcome: fallback`. Neither stage answered, so the bracket was drawn on the compass prediction. It was fast because there was nothing to do.
+- UAL1970: the plane was 273 ref px from the prediction and the speck stage's pick radius is 180 (`speckReason: too_far`). The compass was about 7° off, which is normal; at 2.14x zoom the same angle is 2.14 times as many pixels. The radii never accounted for zoom.
+- AIH2821: the compass was about 20° off (456 ref px at 1.17x), and the plane was the tip of a contrail. The speck stage drops a streak by design (`speckReason: no_candidate`), and the plane is under the detector's size floor.
+- Fix 1, `ContrailFinder`: finds a long, thin, straight, bright trail on open sky and snaps to the plane's end of it (the end still in view, or the brighter and narrower end). Runs only for a target at or above 7,000 m, after the detector and the standard speck search found nothing. Reach is 450 ref px at 1x, scaled by zoom up to 3x.
+- Fix 2, zoom reach: when everything else found nothing and the zoom is 1.15x or more, the speck search runs once more with both radii multiplied by the zoom (capped at 3x). The wider window takes in cars and walls, so this pass also requires the blob's background to be at least 60% as bright as the window's bright level.
+- Stage order is detector, speck, contrail, zoom reach, each only when the ones before found nothing. Catches that snapped before snap the same way now. Only detector snaps count for the L4 gate, as before.
+- Check on the 770 photos pulled 2026-12-10, replayed through a command-line build of the Swift code: the contrail stage answered on 5 of 91 high-altitude catches, all five on the plane, and on none of the other 86. Without the altitude gate it fires on road stripes, lens flare and roof edges (32 false ends on about 650 low-altitude photos), so the gate stays. The zoom reach added 10 answers on 105 zoomed catches. Those 10 are not verified: by eye about 7 look like planes and 3 can't be told, and a by-eye pass on speck photos has been wrong before.
+- Cost: both new stages run only on catches that would otherwise fall back. The whole fallback path took a median 103 ms a photo on the Mac (max 199 ms).
+- Telemetry: `catch_photo_snap` gains `source` values `contrail` and `speck_zoom`, plus `contrail_reason` and `zoom`. The diagnostics blob gains `contrailReason`; `snapStage` can now be `contrail` or `speck_zoom`.
+- The two catches on Noah's phone were repaired: the old bracket painted out and redrawn on the plane, and the crop focus moved through `DebugFocusHeal` (Debug builds only: reads `Documents/focus-heal.json` once at Hangar open). Originals are kept in `~/code/tailspot_utils/snap-tuning-2026-11/heal-2026-12-12/originals/`.
+- Tests: `SnapReachTests` (contrail decision rules, zoom reach, stage order, the heal file).
+- Not done: Noah's verdicts on the 10 zoom-reach picks. Also seen and left alone: the detector's fine ring covers about 286 of its 300 ref px, so a plane near the edge of the radius is clipped by the last tile; that is the other reason UAL1970 was missed.
+
 ## 2026-12-12 — 1.3.1 train opened
 
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.
