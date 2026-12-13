@@ -8,7 +8,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 ## 2026-12-12 — 1.3.1 train opened
 
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.
-- First 1.3.1 build carries everything merged since build 130, including the Air Force One Legendary tier on the catch card.
+- First 1.3.1 build is Xcode Cloud run 132 (8aa3a1b, succeeded 2026-12-12). It carries everything merged since build 130, including the Air Force One Legendary tier on the catch card and the Hangar scrolling fix (#475). Not yet checked on a phone.
 
 ## 2026-12-12 — Hangar scrolling on big collections ([PR #475](https://github.com/landesbergn/tailspot/pull/475))
 
