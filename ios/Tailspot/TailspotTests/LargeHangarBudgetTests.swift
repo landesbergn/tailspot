@@ -179,9 +179,7 @@ struct LargeHangarBudgetTests {
         var best = Double.greatestFiniteMagnitude
         for _ in 0..<runs {
             let elapsed = clock.measure(body)
-            let seconds = Double(elapsed.components.seconds)
-                + Double(elapsed.components.attoseconds) / 1e18
-            best = min(best, seconds)
+            best = min(best, seconds(elapsed))
         }
         return best
     }
@@ -517,6 +515,131 @@ struct LargeHangarBudgetTests {
         #expect(token < full)
     }
 
+    // MARK: - 2b. What a render and a write cost the Hangar (2026-12)
+    //
+    // The scroll-stutter report: a field write to one catch (a backfill
+    // fill) used to make all three kept-alive pages hash the Hangar and
+    // re-derive, on the main thread, wherever the user was in a scroll; and
+    // every plain re-render hashed the Hangar twice over. `HangarDerivedStore`
+    // replaces the per-render hash with change signals. The counts below
+    // are the regression guard; the timings are logged for the record and
+    // bounded loosely like the rest of this file.
+
+    private typealias RecentStore = HangarDerivedStore<HangarRecentView.Derived>
+
+    private func recent(_ store: RecentStore, _ rows: [Catch], scroll: HangarScrollActivity? = nil) -> Int {
+        store.value(for: rows, scroll: scroll) { rows, _ in HangarRecentView.derive(rows) }.0.count
+    }
+
+    @Test func fingerprintAndTokenWithinBudgetAt10k() {
+        let rows = Self.hangar10k
+        let fingerprint = Self.fastest { Self.sink &+= CatchFingerprint.of(rows) }
+        let token = Self.fastest { Self.sink &+= TrophyInputsToken.of(rows) }
+        print("[LargeHangarBudget] hashing @10k: CatchFingerprint \(Self.ms(fingerprint)) ms, TrophyInputsToken \(Self.ms(token)) ms")
+        #expect(fingerprint < Budget.hash10k,
+                "CatchFingerprint.of took \(fingerprint) s at 10k rows, over a ~10x-headroom ceiling of \(Budget.hash10k) s")
+        #expect(token < Budget.hash10k,
+                "TrophyInputsToken.of took \(token) s at 10k rows, over a ~10x-headroom ceiling of \(Budget.hash10k) s")
+    }
+
+    /// The full cache-miss path of each list page: what the Hangar pays on
+    /// open, and again whenever the catches really changed.
+    @Test func pageDerivationsWithinBudgetAt10k() {
+        let rows = Self.hangar10k
+        let recent = Self.fastest { Self.sink &+= HangarRecentView.derive(rows).0.count }
+        let sets = Self.fastest { Self.sink &+= SetsBrowser.computeScored(rows).count }
+        print("[LargeHangarBudget] page derivation @10k: Catches \(Self.ms(recent)) ms, Sets \(Self.ms(sets)) ms")
+        #expect(recent < Budget.recentDerive10k,
+                "The Catches page derivation took \(recent) s at 10k rows, over a ~10x-headroom ceiling of \(Budget.recentDerive10k) s")
+        #expect(sets < Budget.setsDerive10k,
+                "The Sets page derivation took \(sets) s at 10k rows, over a ~10x-headroom ceiling of \(Budget.setsDerive10k) s")
+    }
+
+    /// A plain re-render (segment switch, search keystroke, a parent body
+    /// pass) hashes nothing and derives nothing.
+    @Test func plainRerenderIsACacheHitWithoutHashing() {
+        let rows = Self.hangar10k
+        let store = RecentStore()
+        Self.sink &+= recent(store, rows)
+        let before = Self.fastest { Self.sink &+= CatchFingerprint.of(rows) }   // the old per-render cost, per page
+        let after = Self.fastest { Self.sink &+= self.recent(store, rows) }
+        print("[LargeHangarBudget] plain re-render of one page @10k: before \(Self.ms(before)) ms (content hash), after \(Self.ms(after)) ms (identity check)")
+        #expect(store.computeCount == 1)
+        #expect(store.hashCount == 1, "a re-render hashed the Hangar")
+        #expect(after < Budget.rerender10k,
+                "A plain re-render took \(after) s at 10k rows, over the ceiling of \(Budget.rerender10k) s")
+    }
+
+    /// A backfill-style write to a row while the Catches list is scrolling:
+    /// no hash and no derivation on the main thread until the scroll stops,
+    /// then exactly one of each, for the visible page only.
+    @Test func writeDuringAScrollDoesNotRederiveUntilIdle() async {
+        let fresh = newCatch(icao: "f00d03")
+        let rows = [fresh] + Self.hangar10k
+        let scroll = HangarScrollActivity()
+        let visible = RecentStore()
+        let hidden = HangarDerivedStore<SetsBrowser.Scored>()
+        func hiddenValue(active: Bool) {
+            Self.sink &+= hidden.value(for: rows, isActive: active, scroll: scroll) { rows, _ in
+                SetsBrowser.computeScored(rows)
+            }.count
+        }
+        Self.sink &+= recent(visible, rows, scroll: scroll)
+        hiddenValue(active: false)
+
+        // What the same write cost before: every page re-hashed and re-derived.
+        let before = Self.fastest {
+            Self.sink &+= CatchFingerprint.of(rows)
+            Self.sink &+= HangarRecentView.derive(rows).0.count
+            Self.sink &+= CatchFingerprint.of(rows)
+            Self.sink &+= SetsBrowser.computeScored(rows).count
+            Self.sink &+= TrophyInputsToken.of(rows)
+        }
+
+        scroll.setScrolling(true, id: "recent")
+        fresh.originIcao = "KSFO"          // the fill
+        fresh.destIcao = "KLAX"
+        try? await Task.sleep(for: .milliseconds(600))
+        let during = Self.fastest {
+            Self.sink &+= self.recent(visible, rows, scroll: scroll)   // the re-render the write causes
+            hiddenValue(active: false)
+        }
+        #expect(visible.computeCount == 1 && visible.hashCount == 1, "the visible page re-derived mid-scroll")
+        #expect(hidden.computeCount == 1 && hidden.hashCount == 1, "a hidden page re-derived mid-scroll")
+
+        scroll.setScrolling(false, id: "recent")
+        let clock = ContinuousClock()
+        var idle = Duration.zero
+        for _ in 0..<300 where visible.hashCount == 1 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        // Catches reads the route for its search index, so it re-derived.
+        #expect(visible.computeCount == 2, "exactly one re-derive once the scroll stopped")
+        // Time one more pass like it: write during a scroll, let the store
+        // notice, then run the deferred pass by hand.
+        scroll.setScrolling(true, id: "recent")
+        fresh.originIcao = "KOAK"
+        try? await Task.sleep(for: .milliseconds(200))
+        idle = clock.measure { visible.refreshIfStale() }
+        scroll.setScrolling(false, id: "recent")
+        #expect(visible.computeCount == 3)
+        #expect(hidden.computeCount == 1, "a hidden page stays stale until shown")
+        hiddenValue(active: true)
+        for _ in 0..<300 where hidden.hashCount == 1 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(hidden.hashCount == 2)
+        print("[LargeHangarBudget] one field write @10k, main thread: before \(Self.ms(before)) ms at once (plus Trophies.inputs \(Self.ms(Self.fullInputsPass10k)) ms unless memoized); after \(Self.ms(during)) ms during the scroll, then \(Self.ms(Self.seconds(idle))) ms once it stops (visible page only)")
+    }
+
+    private static func ms(_ seconds: Double) -> String {
+        seconds < 0.01 ? String(format: "%.2f", seconds * 1000) : String(Int(seconds * 1000))
+    }
+
+    private static func seconds(_ d: Duration) -> Double {
+        Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+    }
+
     // MARK: - 3. Growth (2.5k → 10k under 10x)
 
     @Test func trophyInputsScalesLinearly() {
@@ -552,5 +675,15 @@ struct LargeHangarBudgetTests {
         static let matchKeys10k = 1.0
         static let searchKeystroke10k = 0.5
         static let upgradeLaunch10k = 20.0
+        // 2026-12 (see "2b"), ~10x the Debug iPhone Air simulator at 10k rows
+        // on 2026-12-12 with three other sessions' builds sharing the Mac:
+        // content hash 0.20-0.24 s, Catches derivation 0.21-0.22 s, Sets
+        // 0.32-0.35 s. A plain re-render measured 2-8 ms; its ceiling only
+        // catches the per-render hash coming back (0.2 s), which the
+        // hash-count assertion catches exactly.
+        static let hash10k = 2.5
+        static let recentDerive10k = 2.5
+        static let setsDerive10k = 3.5
+        static let rerender10k = 0.1
     }
 }
