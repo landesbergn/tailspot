@@ -755,6 +755,18 @@ describe("rule 5: review decisions", () => {
     expect(moved.actions[0]).toMatchObject({ fields: { typecode: "C82T" } });
   });
 
+  it("a change dated in the future is not applied", () => {
+    const p = plan({
+      registry: [hmoOurs],
+      tar: [hmoTar],
+      caught: [HMO],
+      decisions: decide({ answer: "take_theirs_as_change", changeDate: "2027-06-01" }),
+    });
+    expect(p.actions).toEqual([]);
+    expect(p.decisions[0]).toMatchObject({ state: "stale", why: expect.stringMatching(/future/) });
+    expect(p.review[0]).toMatchObject({ rule: "4b" });
+  });
+
   it("refuses a malformed decisions file", () => {
     expect(() =>
       parseReviewDecisions(JSON.stringify({ [HMO]: { ...hmoLine, answer: "maybe" } })),

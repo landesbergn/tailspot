@@ -23,13 +23,11 @@
 
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type Database, closeDb, getDb } from "../db/client.js";
 import { downloadFaaRegistry } from "../ingest/faaDownload.js";
 import { loadTypecodeMap } from "../ingest/typecodeMap.js";
 import { loadNotableSnapshot } from "../notable/directory.js";
-import { DRIFT_ACCEPTED_PATH } from "./driftCli.js";
+import { DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH } from "./driftCli.js";
 import { type ApplyResult, type BrakeLimits, DEFAULT_BRAKE, applyPlan } from "./importApply.js";
 import {
   downloadTar1090File,
@@ -54,11 +52,6 @@ import {
   type ReviewDecision,
   loadReviewDecisions,
 } from "./reviewDecisions.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-/** Model-code disagreements the drift check has a baseline for (may not exist yet). */
-export const DRIFT_BASELINE_PATH = join(__dirname, "../../data/registry-drift-baseline.json");
 
 export interface ImportRunOptions {
   faa: ReadonlyMap<string, FaaPlane>;

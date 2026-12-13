@@ -279,7 +279,14 @@ export function planImport(input: PlanInput): ImportPlan {
 
     let stale: ReviewDecision | undefined;
     if (decision) {
-      const verdict = evalDecision(decision, ours, faa, tar, input.entryDates?.get(icao24));
+      const verdict = evalDecision(
+        decision,
+        ours,
+        faa,
+        tar,
+        input.entryDates?.get(icao24),
+        input.now,
+      );
       if (verdict.state === "in-force") {
         plan.decisions.push({ decision, state: "quiet", why: verdict.why });
         return;
@@ -669,6 +676,7 @@ function evalDecision(
   faa: FaaPlane | undefined,
   tar: TarPlane | undefined,
   dates: EntryDates | undefined,
+  now: Date,
 ): DecisionVerdict {
   if (!ours) return { state: "stale", why: "the plane is not in the registry" };
   const src = d.theirs.source === "faa" ? faa : tar;
@@ -733,6 +741,9 @@ function evalDecision(
 
   // take_theirs_as_change
   const changeDate = d.changeDate as Date;
+  if (changeDate.getTime() > now.getTime()) {
+    return { state: "stale", why: `changeDate ${iso(changeDate)} is in the future` };
+  }
   if (matchesOurs && !matchesTheirs) {
     if (dates?.validFrom && changeDate.getTime() <= dates.validFrom.getTime()) {
       return {

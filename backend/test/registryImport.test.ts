@@ -9,6 +9,7 @@
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
 import { rescoreCatches } from "../src/catches/rescore.js";
 import type { Database } from "../src/db/client.js";
 import { catches, registry, registryChangeLog, registryHistory } from "../src/db/schema.js";
@@ -121,6 +122,43 @@ describe("registry import against the fixture", () => {
     });
     expect(fresh.typecode).toBe("P28A");
     expect(result.rescoredPlanes.sort()).toEqual(["a01820", "ac733a"]);
+  });
+
+  it("the old type gets its flag back in the same pass: one flag on each type", async () => {
+    // dev1's flagged "PA46" is N901DM (really a P46T); dev1 also holds a
+    // later real PA46, unflagged because N901DM was counted as the first.
+    await db.insert(registry).values({ icao24: "a0000b", registration: "N11TS", typecode: "PA46" });
+    await db.insert(catches).values({
+      catchUuid: "00000000-0000-4000-8000-000000000999",
+      deviceId: dev1,
+      icao24: "a0000b",
+      typecode: "PA46",
+      rarity: "common",
+      points: 10,
+      scoringVersion: CURRENT_SCORING_VERSION,
+      firstOfType: false,
+      caughtAt: new Date("2026-12-10T12:00:00Z"),
+      createdAt: new Date("2026-12-10T12:01:00Z"),
+      observerLat: 37.8,
+      observerLon: -122.3,
+    });
+    const { result } = await run();
+    expect(await catchOf(db, "ac733a", "2026-11-27T20:00:00Z")).toMatchObject({
+      typecode: "P46T",
+      firstOfType: true,
+    });
+    expect(await catchOf(db, "a0000b", "2026-12-10T12:00:00Z")).toMatchObject({
+      typecode: "PA46",
+      firstOfType: true,
+    });
+    expect(result.rescore?.flagMoves).toEqual(
+      expect.arrayContaining([expect.objectContaining({ icao24: "a0000b", to: true })]),
+    );
+    const mine = await db.select().from(catches).where(eq(catches.deviceId, dev1));
+    const flags = mine.filter(
+      (c) => c.firstOfType && (c.typecode === "PA46" || c.typecode === "P46T"),
+    );
+    expect(flags.map((c) => c.typecode).sort()).toEqual(["P46T", "PA46"]);
   });
 
   it("a correction down clears and grants first-of-type flags correctly", async () => {

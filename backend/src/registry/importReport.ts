@@ -106,7 +106,7 @@ export function renderImportReport(
     const delta = r.pointsAfter - r.pointsBefore;
     const granted = r.flagMoves.filter((m) => m.to).length;
     out.push(
-      `${result.rescoredPlanes.length} caught planes re-scored: ${r.scanned} catches, ${r.changed} of them changed. Total points ${r.pointsBefore} → ${r.pointsAfter} (${signed(delta)}). First-of-type flags: ${granted} granted, ${r.flagMoves.length - granted} cleared (included in the total).`,
+      `${result.rescoredPlanes.length} caught planes re-scored: ${r.scanned} catches, ${r.changed} of them changed. Total points ${r.pointsBefore} → ${r.pointsAfter} (${signed(delta)}). First-of-type flags: ${granted} granted, ${r.flagMoves.length - granted} cleared (included in the total). Catches of other planes whose stale stored type was healed because a flag moved onto them: ${r.outOfScopeTypeChanges.length}.`,
       "",
     );
     if (r.transitions.length > 0) {
