@@ -116,13 +116,31 @@ nonisolated enum AircraftNaming {
         "af83f3",  // USAF 747-8, flew as AF1 on 2026-12-12
     ]
 
+    /// Callsigns that make a catch Legendary whatever plane flew it
+    /// (scoring v14). Air Force Two is a callsign, not an airframe: whichever
+    /// aircraft carries the Vice President flies as AF2. AF1 is listed too,
+    /// for a President on any other aircraft. Uppercase, exact match.
+    ///
+    /// Mirrors the canonical `legendary-callsigns.json` and the backend's
+    /// `LEGENDARY_CALLSIGNS`; parity tests on both sides pin the literals.
+    static let legendaryCallsigns: Set<String> = ["AF1", "AF2"]
+
     /// Rarity for a CAUGHT airframe: Legendary when the hex is one of
-    /// `legendaryAirframes`, else the typecode's tier. Only the catch (the
+    /// `legendaryAirframes` or the catch's callsign is one of
+    /// `legendaryCallsigns`, else the typecode's tier. Only the catch (the
     /// reveal, the card, the Hangar) uses this. The live label before a
     /// catch stays on the type's tier, so it never gives the plane away.
-    static func rarity(forTypecode typecode: String?, icao24: String?) -> Rarity? {
+    static func rarity(
+        forTypecode typecode: String?,
+        icao24: String?,
+        callsign: String? = nil
+    ) -> Rarity? {
         if let hex = icao24?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
            legendaryAirframes.contains(hex) {
+            return .legendary
+        }
+        if let flight = callsign?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+           legendaryCallsigns.contains(flight) {
             return .legendary
         }
         return rarity(forTypecode: typecode)

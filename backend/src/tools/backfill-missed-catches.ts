@@ -150,7 +150,10 @@ async function plan(db: Database, store: DrizzleCatchStore): Promise<PlannedRow[
     const firstOfType = await store.isFirstOfType(DEVICE_ID, typecode);
 
     // The ONE canonical scorer — same call the upload route makes.
-    const scored = await store.scoreCatch(target.icao24, { firstOfType });
+    const scored = await store.scoreCatch(target.icao24, {
+      firstOfType,
+      callsign: target.callsign,
+    });
 
     const position = await borrowObserverPosition(db, DEVICE_ID, target.caughtAt);
 
