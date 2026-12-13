@@ -38,6 +38,11 @@ export async function upsertRegistry(db: Database, rows: RegistryInsert[]): Prom
         modelRaw: excluded("model_raw"),
         typecode: excluded("typecode"),
         source: excluded("source"),
+        // Dated entries (migration 0015): a caller that supplies no serial
+        // (every one today) must not blank one already stored, and
+        // `valid_from` belongs to `changeEntry` (src/registry/entries.ts),
+        // so the overwrite never touches it.
+        serial: sql`coalesce(${excluded("serial")}, ${registry.serial})`,
         updatedAt: sql`now()`,
       },
     });
@@ -48,9 +53,9 @@ export async function upsertRegistry(db: Database, rows: RegistryInsert[]): Prom
  * Non-destructive enrich-upsert for ADDITIVE sources (the mictronics global
  * bulk import and the opportunistic adsb.lol feed top-up). Inserts brand-new
  * airframes; for one that already exists, fills ONLY the registration / typecode
- * columns that are currently null — via `coalesce(existing, incoming)`. It never
- * overwrites a value already present and never touches `manufacturerRaw` /
- * `modelRaw` / `source`, so the richer FAA data for a US tail survives intact
+ * / serial columns that are currently null — via `coalesce(existing, incoming)`.
+ * It never overwrites a value already present and never touches `manufacturerRaw`
+ * / `modelRaw` / `source` / `valid_from`, so the richer FAA data for a US tail survives intact
  * while the foreign-airframe gap (and any registration-only FAA orphan's missing
  * typecode) gets filled. Returns rows.length.
  */
@@ -68,6 +73,7 @@ export async function upsertRegistryFillMissing(
         // coalesce(existing, incoming): keep a present value, fill a null one.
         registration: sql`coalesce(${registry.registration}, ${excluded("registration")})`,
         typecode: sql`coalesce(${registry.typecode}, ${excluded("typecode")})`,
+        serial: sql`coalesce(${registry.serial}, ${excluded("serial")})`,
         updatedAt: sql`now()`,
       },
       // Only update a row that actually has a gap to fill. Without this guard
@@ -77,7 +83,8 @@ export async function upsertRegistryFillMissing(
       // change. (A skipped conflict still takes a brief row lock — far cheaper
       // than a new version, but not literally free.)
       setWhere: sql`(${registry.registration} is null and ${excluded("registration")} is not null)
-        or (${registry.typecode} is null and ${excluded("typecode")} is not null)`,
+        or (${registry.typecode} is null and ${excluded("typecode")} is not null)
+        or (${registry.serial} is null and ${excluded("serial")} is not null)`,
     });
   return rows.length;
 }

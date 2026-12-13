@@ -696,8 +696,8 @@ The server binds to `0.0.0.0:8080` by default. Override with `PORT=<n>`.
 
 ## Database & ingestion (WP 1.4)
 
-Postgres via **Drizzle ORM**; schema in `src/db/schema.ts` (two tables:
-`registry`, `typecodes`). Migrations are **generated and committed** — no
+Postgres via **Drizzle ORM**; schema in `src/db/schema.ts` (the metadata
+tables are `registry`, `registry_history` and `typecodes`). Migrations are **generated and committed** — no
 raw-SQL drift.
 
 ```sh
@@ -759,6 +759,68 @@ fuzzy matching on the hot path. See **Rebuilding the typecode map** below.
 > an outage). If a scripted `GET` still 403s, download the zip manually from the
 > FAA registry site and point `ingest:faa` at the extracted directory — the parser
 > doesn't care how the files arrived.
+
+### Dated registry entries: corrections and changes (migration 0015, scoring v15)
+
+`registry` holds the CURRENT entry for each hex (icao24), and every reader
+that only wants "this plane today" (metadata, feed enrichment, the live
+labels) reads it as before. Ended entries live in `registry_history`. A
+catch's type, tier and points come from the entry that covered the moment it
+was caught:
+
+- `DrizzleCatchStore.resolveRarity(icao24, at)` uses the history row whose
+  period holds `at` (`valid_to > at` and `valid_from` null or `<= at`; the
+  smallest `valid_to` if several), else the current row. No `at` = now = the
+  current row. It is one query either way.
+- `scoreCatch` passes the catch's `caughtAt`, so the upload path, the type
+  guess check, the press reconcile, the guess re-credit and the rescore all
+  resolve by the catch's own time. `GET /v1/catches` returns the registration
+  of the entry that covered each catch.
+
+Two write operations, in `src/registry/entries.ts`. Neither re-scores
+anything; the caller does that.
+
+- **Correction**, `correctEntry(db, icao24, fields)`: same aircraft, the data
+  was wrong (N901DM was always a Piper Meridian `P46T`, stored as a piston
+  `PA46`). Edits the current row in place, only the fields given, and writes
+  no history, so every past catch re-types. Follow it with
+  `npm run rescore -- --icao24 <hexes> --refreeze-first-of-type --dry-run`,
+  read the delta (points can go down), then run it without `--dry-run`.
+- **Change**, `changeEntry(db, icao24, newFields, at, endedReason?)`: the hex
+  or registration now belongs to another aircraft (c013c3 / C-FHMO: a Bell
+  206, later an Air Canada A220). Copies the current row into
+  `registry_history` with `valid_to = at`, then overwrites the current row
+  with the new aircraft (omitted fields become null) and `valid_from = at`.
+  `at` can be in the past; catches before it then resolve to the old entry.
+  It refuses `at` at or before the current row's `valid_from`, or before an
+  existing history row's `valid_to` (`RegistryEntryError`, codes
+  `overlaps_current`, `overlaps_history`, `no_current_entry`). A change needs
+  no rescore, unless `at` was back-dated over catches already scored by the
+  new entry: then rescore those hexes with `--icao24`.
+
+`upsertRegistry` (the FAA overwrite) and `upsertRegistryFillMissing` never
+blank `serial` and never touch `valid_from`. Neither decides correction vs
+change; the importer that does is separate work.
+
+**Rescore flags.** `--icao24 a,b,c` and/or `--icao24-file <path>` (one hex a
+line, `#` comments) re-score every catch of those hexes whatever their
+staleness. `--refreeze-first-of-type` (only with them, for corrections) then
+fixes the frozen first-of-type flags for each (device, typecode) pair whose
+type gained or lost a catch in the run, over all of that device's catches of
+the type: two or more flagged keeps the earliest flagged (by `created_at`, then
+`caught_at`) and clears the rest; none flagged flags the earliest, unless it
+was created before the earliest flagged catch in the table (the bonus started
+going forward); exactly one is left alone. A catch whose type became null
+loses its flag. Every moved flag is re-scored, and the dry run lists each move
+and its points. The default rescore and `--all` still read flags and never
+recompute them.
+
+**Prod order for 0015.** Apply migration 0015 first (it only adds a table and
+two nullable columns, so the running server is unaffected), then deploy the
+v15 server (it reads the new table and columns and fails without them), then
+run `npm run rescore -- --all --dry-run` and confirm Δ 0 and 0 changed: with
+`registry_history` empty the v15 resolution is the v14 one. Then
+`npm run rescore` to restamp versions.
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)
 
@@ -1003,7 +1065,9 @@ the delta, then `npm run rescore`. Version 11 (notable planes) is the
 exception: it applies to new catches only, so it needs migration 0014 and no
 rescore. Version 14 (Legendary callsigns AF1 and AF2, same file) is the same:
 deploy, then rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
-needs no data reload: deploy, then rescore.
+needs no data reload: deploy, then rescore. Version 15 (dated registry
+entries) needs migration 0015 BEFORE the deploy, then a rescore that must be
+zero-delta (see "Dated registry entries" above).
 
 After provisioning Postgres and setting `DATABASE_URL`, apply migrations and seed
 the metadata tables once (then on each refresh):

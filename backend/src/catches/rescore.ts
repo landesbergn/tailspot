@@ -32,14 +32,26 @@
  * none. The script never consults the notable directory, so a rescore
  * cannot hand the bonus to a past catch or take one back.
  *
+ * DATED REGISTRY ENTRIES (scoring v15). Each row resolves through the
+ * registry entry that covered its own `caught_at` (src/registry/entries.ts),
+ * so a hex that moved to another aircraft never re-types the catches made
+ * before the move, and the memo key carries the covering entry.
+ *
  * Run as a script:  npm run rescore -- [--all] [--dry-run]
  *   (default targets only stale rows: unresolved OR older-regime.)
+ * After a registry CORRECTION:
+ *   npm run rescore -- --icao24 a,b,c [--icao24-file hexes.txt] [--refreeze-first-of-type] [--dry-run]
+ *   (every catch of those hexes, whatever its staleness; the refreeze puts the
+ *   first-of-type flags right for the types the correction moved catches
+ *   between — see `refreezeFirstOfType`.)
  */
 
+import { readFileSync } from "node:fs";
 import { eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { type Database, closeDb, getDb } from "../db/client.js";
 import { catches } from "../db/schema.js";
 import { DrizzleCatchStore, type GuessVerdict, type ScoredCatch } from "../identity/store.js";
+import { coveringHistory, loadHistory } from "../registry/entries.js";
 import { isLegendaryCallsign } from "./legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION, ROUTE_GUESS_REBALANCE_CUTOVER, isGuessKind } from "./points.js";
 
@@ -48,6 +60,20 @@ export interface RescoreOptions {
   all?: boolean;
   /** Compute the delta and report it, but write NOTHING. Default false. */
   dryRun?: boolean;
+  /**
+   * Re-score every catch of these hexes (lowercase icao24), whatever their
+   * staleness: the follow-up to a registry CORRECTION (src/registry/entries.ts).
+   * Not combinable with `all`.
+   */
+  icao24s?: readonly string[];
+  /**
+   * Corrections only (requires `icao24s`): after re-deriving typecodes, put
+   * the frozen `first_of_type` flags right for every (device, typecode) pair
+   * whose type gained or lost a catch in this run, and re-score the rows whose
+   * flag moved. See `refreezeFirstOfType` below for the rules. The default
+   * rescore and `all` never recompute a flag.
+   */
+  refreezeFirstOfType?: boolean;
 }
 
 /** One rarity movement, aggregated across the catches that made it. */
@@ -62,8 +88,22 @@ export interface RarityTransition {
   pointsDelta: number;
 }
 
+/** One first-of-type flag the refreeze moved. */
+export interface FlagMove {
+  catchId: string;
+  deviceId: string;
+  icao24: string;
+  /** The row's typecode after this run (the type the flag is first of). */
+  typecode: string | null;
+  from: boolean;
+  to: boolean;
+  /** What the flag alone is worth on this row now: + when granted, - when cleared. */
+  pointsDelta: number;
+}
+
 export interface RescoreReport {
-  /** Catches considered (the stale set, or all). */
+  /** Catches considered (the stale set, all, or the targeted hexes; plus any
+   *  other catch whose first-of-type flag the refreeze moved). */
   scanned: number;
   /** Distinct airframes (icao24s) resolved — one scorer call each. */
   distinctIcaos: number;
@@ -76,6 +116,8 @@ export interface RescoreReport {
   pointsAfter: number;
   /** Rarity movements, most catches first. Excludes no-op (from === to) moves. */
   transitions: RarityTransition[];
+  /** First-of-type flags moved by `refreezeFirstOfType` (empty otherwise). */
+  flagMoves: FlagMove[];
   /** False on a dry run — the report reflects what WOULD change. */
   applied: boolean;
 }
@@ -91,34 +133,46 @@ export async function rescoreCatches(
   db: Database,
   opts: RescoreOptions = {},
 ): Promise<RescoreReport> {
+  if (opts.all && opts.icao24s) throw new Error("rescore: `all` and `icao24s` are exclusive");
+  if (opts.refreezeFirstOfType && !opts.icao24s) {
+    throw new Error("rescore: `refreezeFirstOfType` needs `icao24s` (it is for corrections)");
+  }
   const store = new DrizzleCatchStore(db);
+  const targetIcaos = opts.icao24s
+    ? [...new Set(opts.icao24s.map((h) => h.trim().toLowerCase()).filter((h) => h !== ""))]
+    : undefined;
 
   // Target rows. Default = stale: unresolved (`rarity IS NULL`, may now resolve)
   // OR scored under an older regime (`scoringVersion < CURRENT`). `--all` forces
   // the whole table (e.g. to verify a no-op, or a belt-and-suspenders sweep).
-  const baseSelect = db
-    .select({
-      id: catches.id,
-      deviceId: catches.deviceId,
-      icao24: catches.icao24,
-      callsign: catches.callsign,
-      typecode: catches.typecode,
-      rarity: catches.rarity,
-      points: catches.points,
-      scoringVersion: catches.scoringVersion,
-      firstOfType: catches.firstOfType,
-      pressSize: catches.pressSize,
-      guessKind: catches.guessKind,
-      guessCorrect: catches.guessCorrect,
-      notableKind: catches.notableKind,
-      caughtAt: catches.caughtAt,
-    })
-    .from(catches);
-  const rows = opts.all
-    ? await baseSelect
-    : await baseSelect.where(
-        or(isNull(catches.rarity), lt(catches.scoringVersion, CURRENT_SCORING_VERSION)),
-      );
+  // `icao24s` takes every catch of those hexes (after a registry correction).
+  const columns = {
+    id: catches.id,
+    deviceId: catches.deviceId,
+    icao24: catches.icao24,
+    callsign: catches.callsign,
+    typecode: catches.typecode,
+    rarity: catches.rarity,
+    points: catches.points,
+    scoringVersion: catches.scoringVersion,
+    firstOfType: catches.firstOfType,
+    pressSize: catches.pressSize,
+    guessKind: catches.guessKind,
+    guessCorrect: catches.guessCorrect,
+    notableKind: catches.notableKind,
+    caughtAt: catches.caughtAt,
+    createdAt: catches.createdAt,
+  };
+  const baseSelect = db.select(columns).from(catches);
+  const rows = targetIcaos
+    ? targetIcaos.length === 0
+      ? []
+      : await baseSelect.where(inArray(catches.icao24, targetIcaos))
+    : opts.all
+      ? await baseSelect
+      : await baseSelect.where(
+          or(isNull(catches.rarity), lt(catches.scoringVersion, CURRENT_SCORING_VERSION)),
+        );
 
   const report: RescoreReport = {
     scanned: rows.length,
@@ -128,9 +182,11 @@ export async function rescoreCatches(
     pointsBefore: 0,
     pointsAfter: 0,
     transitions: [],
+    flagMoves: [],
     applied: !opts.dryRun,
   };
   if (rows.length === 0) return report;
+  type RescoreRow = (typeof rows)[number];
 
   // Press sizes are normally frozen (counted at insert, backfilled by
   // migration 0013), but two kinds of row miss that count: a press uploaded
@@ -149,12 +205,22 @@ export async function rescoreCatches(
     .having(sql`count(distinct ${catches.icao24}) >= 2`);
   const pressKey = (deviceId: string, caughtAt: Date) => `${deviceId}:${caughtAt.getTime()}`;
   const countedSize = new Map(counted.map((p) => [pressKey(p.deviceId, p.caughtAt), p.n]));
-  for (const row of rows) {
+  const raisePress = (row: RescoreRow) => {
     const n = countedSize.get(pressKey(row.deviceId, row.caughtAt));
     if (n !== undefined && n > row.pressSize) row.pressSize = n;
-  }
+  };
+  for (const row of rows) raisePress(row);
 
-  // Resolve+score each distinct (airframe, first-of-type, guess, era) variant ONCE.
+  // Dated registry entries (scoring v15): a row resolves through the entry
+  // that covered its own `caught_at`. Preload the history once (only the
+  // targeted hexes when there are any; the table is small otherwise) and key
+  // the memo by the covering entry, so two catches of one hex on either side
+  // of a change never share a score.
+  const history = await loadHistory(db, targetIcaos);
+  const entryKey = (row: RescoreRow) =>
+    coveringHistory(history.get(row.icao24), row.caughtAt)?.id ?? "current";
+
+  // Resolve+score each distinct (airframe, entry, first-of-type, guess, era) variant ONCE.
   // The expensive part — the registry→typecode join — depends only on the
   // icao24, but the FINAL points also depend on the row's FROZEN `firstOfType`
   // flag and its FROZEN guess verdict (`guess_kind`/`guess_correct`) — both
@@ -164,8 +230,6 @@ export async function rescoreCatches(
   // not flip an honestly-earned guess). Keying by the variant keeps scorer
   // calls bounded per airframe while still feeding the STORED flags through
   // the ONE canonical scorer.
-  report.distinctIcaos = new Set(rows.map((r) => r.icao24)).size;
-  type RescoreRow = (typeof rows)[number];
   // The frozen guess verdict off a row; undefined when the row has no guess.
   // (A non-guess-kind string in guess_kind can't score — treat it as no guess.)
   const rowGuess = (row: RescoreRow): GuessVerdict | undefined =>
@@ -176,7 +240,7 @@ export async function rescoreCatches(
   // cutover, and a shared cache entry would silently lift (or clip) one era.
   const guessEra = (row: RescoreRow) =>
     row.caughtAt < ROUTE_GUESS_REBALANCE_CUTOVER ? "pre" : "post";
-  const scoreKey = (row: RescoreRow) => {
+  const scoreKey = (row: RescoreRow, firstOfType = row.firstOfType) => {
     const guess = rowGuess(row);
     const guessPart = guess ? `${guess.kind}:${guess.correct ? 1 : 0}:${guessEra(row)}` : "-";
     // `press_size` is read like the flags (counted at insert, backfilled by
@@ -185,30 +249,75 @@ export async function rescoreCatches(
     // `notable_kind` is frozen at upload and read the same way.
     // The row's own callsign can make it Legendary (Air Force Two, v14), so
     // two rows of one airframe score differently when only one flew as AF2.
-    return `${row.icao24}:${row.firstOfType ? 1 : 0}:${guessPart}:${row.pressSize}:${row.notableKind === null ? 0 : 1}:${isLegendaryCallsign(row.callsign) ? 1 : 0}`;
+    return `${row.icao24}:${entryKey(row)}:${firstOfType ? 1 : 0}:${guessPart}:${row.pressSize}:${row.notableKind === null ? 0 : 1}:${isLegendaryCallsign(row.callsign) ? 1 : 0}`;
   };
   const scoredByKey = new Map<string, ScoredCatch>();
-  for (const row of rows) {
-    const key = scoreKey(row);
-    if (!scoredByKey.has(key)) {
-      scoredByKey.set(
-        key,
-        await store.scoreCatch(row.icao24, {
-          firstOfType: row.firstOfType,
-          guess: rowGuess(row),
-          caughtAt: row.caughtAt,
-          pressSize: row.pressSize,
-          notable: row.notableKind !== null,
-          callsign: row.callsign,
-        }),
-      );
+  const scoreRow = async (row: RescoreRow, firstOfType = row.firstOfType) => {
+    const key = scoreKey(row, firstOfType);
+    let scored = scoredByKey.get(key);
+    if (!scored) {
+      scored = await store.scoreCatch(row.icao24, {
+        firstOfType,
+        guess: rowGuess(row),
+        caughtAt: row.caughtAt,
+        pressSize: row.pressSize,
+        notable: row.notableKind !== null,
+        callsign: row.callsign,
+      });
+      scoredByKey.set(key, scored);
     }
+    return scored;
+  };
+  for (const row of rows) await scoreRow(row);
+
+  // First-of-type refreeze (corrections only). Moves flags on the in-scope
+  // rows and on other catches of the affected (device, type) pairs; every
+  // moved row is (re)scored with its new flag below.
+  const flagMoved = new Map<string, boolean>(); // id → the flag's ORIGINAL value
+  if (opts.refreezeFirstOfType) {
+    const moves = await refreezeFirstOfType(
+      db,
+      rows,
+      async (r) => (await scoreRow(r)).typecode,
+      (deviceIds) => db.select(columns).from(catches).where(inArray(catches.deviceId, deviceIds)),
+    );
+    const inScope = new Set(rows.map((r) => r.id));
+    // A moved flag can sit on a hex outside `icao24s`: load its history too,
+    // so its memo key names the entry that covers it.
+    const loadedHexes = new Set(targetIcaos);
+    const extraHexes = [
+      ...new Set(moves.map((m) => m.row.icao24).filter((h) => !loadedHexes.has(h))),
+    ];
+    for (const [hex, list] of await loadHistory(db, extraHexes)) history.set(hex, list);
+    for (const { row, to } of moves) {
+      if (!inScope.has(row.id)) {
+        raisePress(row);
+        rows.push(row);
+        inScope.add(row.id);
+      }
+      const before = await scoreRow(row, row.firstOfType);
+      const after = await scoreRow(row, to);
+      flagMoved.set(row.id, row.firstOfType);
+      report.flagMoves.push({
+        catchId: row.id,
+        deviceId: row.deviceId,
+        icao24: row.icao24,
+        typecode: after.typecode,
+        from: row.firstOfType,
+        to,
+        pointsDelta: after.points - before.points,
+      });
+      row.firstOfType = to;
+    }
+    report.scanned = rows.length;
   }
 
-  // Tally deltas + bucket the ids that need a write, grouped by (icao24,
-  // firstOfType, guess): rows sharing the variant get the same new projection →
-  // one UPDATE per group. (`firstOfType` and the guess columns are frozen —
-  // read above, never written below.)
+  report.distinctIcaos = new Set(rows.map((r) => r.icao24)).size;
+
+  // Tally deltas + bucket the ids that need a write, grouped by the score
+  // variant: rows sharing it get the same new projection → one UPDATE per
+  // group. (`firstOfType` and the guess columns are frozen — read above,
+  // never written below, except a flag the refreeze moved.)
   const transitions = new Map<string, RarityTransition>();
   const writes = new Map<string, { score: ScoredCatch; ids: string[] }>();
   for (const row of rows) {
@@ -237,7 +346,7 @@ export async function rescoreCatches(
       transitions.set(key, t);
     }
 
-    if (projectionChanged || needsRestamp) {
+    if (projectionChanged || needsRestamp || flagMoved.has(row.id)) {
       const writeKey = scoreKey(row);
       const bucket = writes.get(writeKey) ?? { score: scored, ids: [] };
       bucket.ids.push(row.id);
@@ -249,8 +358,8 @@ export async function rescoreCatches(
 
   if (opts.dryRun) return report;
 
-  // Apply: one UPDATE per (airframe, first-of-type, guess) group, all within a
-  // single transaction so a re-score is all-or-nothing.
+  // Apply: one UPDATE per score-variant group, all within a single
+  // transaction so a re-score is all-or-nothing.
   await db.transaction(async (tx) => {
     for (const { score, ids } of writes.values()) {
       await tx
@@ -261,6 +370,9 @@ export async function rescoreCatches(
           points: score.points,
           scoringVersion: score.scoringVersion,
           pressSize: score.pressSize,
+          // Only the refreeze ever writes the flag (the variant's flag IS the
+          // row's new flag); every other mode leaves the column alone.
+          ...(opts.refreezeFirstOfType ? { firstOfType: score.firstOfType } : {}),
         })
         .where(ids.length === 1 ? eq(catches.id, ids[0]) : inArray(catches.id, ids));
     }
@@ -269,9 +381,102 @@ export async function rescoreCatches(
   return report;
 }
 
+/**
+ * The first-of-type refreeze (corrections only). `first_of_type` is frozen at
+ * upload per (device, server typecode). A correction that moves a hex's
+ * catches from type A to type B leaves the flags wrong on both sides: the
+ * device's first real B may have no flag, and the flag may sit on a catch
+ * that left A. For each (device, T) where T is the OLD or NEW typecode of a
+ * row whose typecode changed in this run, take ALL the device's catches of T
+ * (after this run's re-derivation, any hex), ordered by created_at, caught_at,
+ * id:
+ *   - two or more flagged: keep the earliest flagged, clear the rest;
+ *   - none flagged: flag the earliest, but only if its created_at is not
+ *     earlier than the earliest flagged catch in the whole table
+ *     (first-of-type started going-forward; never hand it to older catches);
+ *   - exactly one flagged: leave it.
+ * A row whose typecode became null in this run loses its flag (a null type
+ * is never first of anything). Returns the rows whose flag changes, with
+ * the new value; rows outside `rows` are returned as freshly loaded rows
+ * (from `loadDevices`, every catch of the given devices).
+ */
+async function refreezeFirstOfType<
+  R extends {
+    id: string;
+    deviceId: string;
+    typecode: string | null;
+    firstOfType: boolean;
+    createdAt: Date;
+    caughtAt: Date;
+  },
+>(
+  db: Database,
+  rows: R[],
+  newTypecode: (row: R) => Promise<string | null>,
+  loadDevices: (deviceIds: string[]) => Promise<R[]>,
+): Promise<{ row: R; to: boolean }[]> {
+  const pairKey = (deviceId: string, tc: string) => `${deviceId}\u0000${tc}`;
+  const pairs = new Set<string>();
+  const effective = new Map<string, string | null>(); // in-scope id → typecode after this run
+  const moves: { row: R; to: boolean }[] = [];
+  for (const row of rows) {
+    const tc = await newTypecode(row);
+    effective.set(row.id, tc);
+    if (tc === row.typecode) continue;
+    if (row.typecode !== null) pairs.add(pairKey(row.deviceId, row.typecode));
+    if (tc !== null) pairs.add(pairKey(row.deviceId, tc));
+    else if (row.firstOfType) moves.push({ row, to: false });
+  }
+  if (pairs.size === 0) return moves;
+
+  const floorRows = await db
+    .select({ min: sql<Date | string | null>`min(${catches.createdAt})` })
+    .from(catches)
+    .where(eq(catches.firstOfType, true));
+  const floorRaw = floorRows[0]?.min ?? null;
+  const floor = floorRaw === null ? null : new Date(floorRaw);
+
+  const deviceIds = [...new Set([...pairs].map((p) => p.split("\u0000")[0]))];
+  const loaded = await loadDevices(deviceIds);
+  const inScope = new Map(rows.map((r) => [r.id, r]));
+  const groups = new Map<string, R[]>();
+  for (const fresh of loaded) {
+    const row = inScope.get(fresh.id) ?? fresh;
+    const tc = effective.has(row.id) ? (effective.get(row.id) ?? null) : row.typecode;
+    if (tc === null) continue;
+    const key = pairKey(row.deviceId, tc);
+    if (!pairs.has(key)) continue;
+    const g = groups.get(key) ?? [];
+    g.push(row);
+    groups.set(key, g);
+  }
+  for (const group of groups.values()) {
+    group.sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.caughtAt.getTime() - b.caughtAt.getTime() ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    const flagged = group.filter((r) => r.firstOfType);
+    if (flagged.length >= 2) {
+      for (const r of flagged.slice(1)) moves.push({ row: r, to: false });
+    } else if (flagged.length === 0) {
+      const earliest = group[0];
+      if (floor !== null && earliest.createdAt.getTime() >= floor.getTime()) {
+        moves.push({ row: earliest, to: true });
+      }
+    }
+  }
+  return moves;
+}
+
 /** Pretty-print a report for the CLI. */
-function formatReport(report: RescoreReport, opts: RescoreOptions): string {
-  const mode = opts.all ? "all" : "stale";
+export function formatReport(report: RescoreReport, opts: RescoreOptions): string {
+  const mode = opts.icao24s
+    ? `icao24 ×${opts.icao24s.length}${opts.refreezeFirstOfType ? " + refreeze first-of-type" : ""}`
+    : opts.all
+      ? "all"
+      : "stale";
   const delta = report.pointsAfter - report.pointsBefore;
   const sign = delta >= 0 ? "+" : "";
   const restamp =
@@ -292,19 +497,72 @@ function formatReport(report: RescoreReport, opts: RescoreOptions): string {
       );
     }
   }
+  if (opts.refreezeFirstOfType) {
+    const flagDelta = report.flagMoves.reduce((n, m) => n + m.pointsDelta, 0);
+    const granted = report.flagMoves.filter((m) => m.to).length;
+    lines.push(
+      `  first-of-type: ${granted} granted, ${report.flagMoves.length - granted} cleared  (flag Δ ${flagDelta >= 0 ? "+" : ""}${flagDelta}, included above)`,
+    );
+    for (const m of report.flagMoves) {
+      const d = m.pointsDelta >= 0 ? `+${m.pointsDelta}` : `${m.pointsDelta}`;
+      lines.push(
+        `    ${m.to ? "grant" : "clear"} ${m.catchId}  device ${m.deviceId}  ${m.icao24} ${m.typecode ?? "-"}  ${d}`,
+      );
+    }
+  }
   lines.push(
     report.applied ? `  applied: wrote ${report.written} row(s)` : "  DRY RUN — no rows written",
   );
   return lines.join("\n");
 }
 
-/** Script entrypoint:  node dist/catches/rescore.js [--all] [--dry-run] */
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+/** Parse the CLI flags into options (exported for tests). */
+export function parseRescoreArgs(
+  args: readonly string[],
+  readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): RescoreOptions {
+  const flagValue = (flag: string): string | undefined => {
+    const i = args.findIndex((a) => a === flag || a.startsWith(`${flag}=`));
+    if (i < 0) return undefined;
+    const a = args[i];
+    const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : args[i + 1];
+    if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
+    return v;
+  };
+  const hexes: string[] = [];
+  const list = flagValue("--icao24");
+  if (list !== undefined) hexes.push(...list.split(","));
+  const file = flagValue("--icao24-file");
+  if (file !== undefined) {
+    for (const line of readFile(file).split(/\r?\n/)) {
+      const hex = line.replace(/#.*/, "").trim();
+      if (hex !== "") hexes.push(hex);
+    }
+  }
+  const targeted = list !== undefined || file !== undefined;
   const opts: RescoreOptions = {
     all: args.includes("--all"),
     dryRun: args.includes("--dry-run"),
+    ...(targeted ? { icao24s: hexes.map((h) => h.trim().toLowerCase()).filter((h) => h) } : {}),
+    refreezeFirstOfType: args.includes("--refreeze-first-of-type"),
   };
+  if (opts.all && opts.icao24s) throw new Error("--all and --icao24/--icao24-file are exclusive");
+  if (opts.refreezeFirstOfType && !opts.icao24s) {
+    throw new Error("--refreeze-first-of-type needs --icao24 or --icao24-file");
+  }
+  for (const hex of opts.icao24s ?? []) {
+    if (!/^[0-9a-f]{6}$/.test(hex)) throw new Error(`not an icao24 hex: ${hex}`);
+  }
+  return opts;
+}
+
+/**
+ * Script entrypoint:
+ *   node dist/catches/rescore.js [--all] [--dry-run]
+ *   node dist/catches/rescore.js --icao24 a,b,c [--icao24-file f] [--refreeze-first-of-type] [--dry-run]
+ */
+async function main(): Promise<void> {
+  const opts = parseRescoreArgs(process.argv.slice(2));
   const db = getDb();
   try {
     const report = await rescoreCatches(db, opts);
