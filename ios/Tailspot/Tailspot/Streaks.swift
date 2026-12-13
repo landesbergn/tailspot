@@ -104,6 +104,19 @@ nonisolated enum Streaks {
         return realDaySet(catches: catches, timeZone: timeZone)
     }
 
+    /// The same funnel for a caller that already has the real day set
+    /// (computed off the main thread, see `HangarBackgroundWork`): the
+    /// wrench override still wins, so a forced streak reaches the reminder
+    /// planner whichever way the days were gathered.
+    static func daySet(realDays: Set<String>, timeZone: TimeZone = .current) -> Set<String> {
+        #if DEBUG
+        if let forced = StreakDebug.override {
+            return StreakDebug.syntheticDays(for: forced, timeZone: timeZone)
+        }
+        #endif
+        return realDays
+    }
+
     // MARK: - Key arithmetic (UTC — rule 2 above)
 
     /// A key's anchor Date: NOON UTC on that day, so a ±1-day step can

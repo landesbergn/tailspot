@@ -332,16 +332,33 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         UserDefaults.standard.object(forKey: StreakReminders.enabledKey) as? Bool ?? true
     }
 
-    /// Convenience for callers holding a context, not rows (foreground /
-    /// timezone / Settings triggers). One full fetch of the Hangar — the
-    /// same order of work every Profile open already does.
+    /// The week the Monday recap reminder would report as of `now`, which
+    /// is the one week the Hangar facts need counts for.
+    private static func recapWeekStart(now: Date) -> String? {
+        WeeklyRecapReminder.target(now: now, timeZone: .current)?.weekStart
+    }
+
+    /// Re-plan from the saved Hangar (foreground / post-catch / timezone /
+    /// Settings triggers). The Hangar is read on a background context, so
+    /// this costs the main thread nothing however many catches there are;
+    /// it used to be a full main-thread fetch per call, three per
+    /// foreground. Callers after a catch call this after the save.
     func sync(context: ModelContext, now: Date = Date()) async {
-        let catches = (try? context.fetch(FetchDescriptor<Catch>())) ?? []
-        await sync(catches: catches, now: now)
+        let facts = await HangarBackgroundWork.reminderFacts(
+            in: context.container, weekStartKey: Self.recapWeekStart(now: now))
+        await sync(facts: facts, now: now)
+    }
+
+    /// For a caller already holding rows. The rows are read here, before
+    /// the first suspension, and not again.
+    func sync(catches: [Catch], now: Date = Date()) async {
+        let facts = HangarBackgroundWork.reminderFacts(
+            rows: catches, weekStartKey: Self.recapWeekStart(now: now), timeZone: .current)
+        await sync(facts: facts, now: now)
     }
 
     /// Recompute the decision and make the notification center match it.
-    func sync(catches: [Catch], now: Date = Date()) async {
+    func sync(facts: HangarBackgroundWork.ReminderFacts, now: Date = Date()) async {
         let center = UNUserNotificationCenter.current()
         // Before the slot is cleared below: a reminder that fired while the
         // app was backgrounded ran no app code, so its delivered copy in
@@ -352,7 +369,7 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         let authorized = settings.authorizationStatus == .authorized
         // `daySet` is the one funnel the wrench override is applied at, so
         // the planner sees a forced streak without needing to know it exists.
-        let days = Streaks.daySet(catches: catches)
+        let days = Streaks.daySet(realDays: facts.realDays)
         let decision = StreakReminders.decision(
             days: days, covered: Streaks.coveredDays(), now: now,
             enabled: remindersEnabled, authorized: authorized
@@ -364,7 +381,7 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         // The Monday weekly-recap notification re-plans on the same
         // triggers (catch, foreground, timezone, Settings).
         await WeeklyRecapReminderScheduler.sync(
-            catches: catches, now: now, center: center, authorized: authorized)
+            facts: facts, now: now, center: center, authorized: authorized)
         center.removePendingNotificationRequests(withIdentifiers: [StreakReminders.notificationId])
         center.removeDeliveredNotifications(withIdentifiers: [StreakReminders.notificationId])
         guard case let .schedule(dayKey, streak) = decision,
