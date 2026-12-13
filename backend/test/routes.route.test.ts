@@ -45,7 +45,51 @@ describe("GET /v1/routes/:callsign", () => {
       latitude: 37.5,
       longitude: -121.96,
       trackDeg: 300,
+      altitudeMeters: null,
+      verticalRateMps: null,
     });
+  });
+
+  it("passes alt/vrate through for the arrival-versus-departure check; junk is dropped", async () => {
+    const resolve = vi.fn(async () => route);
+    app = await buildApp({ routeResolver: { resolve }, rateLimitNow: () => 0 });
+    await app.inject({
+      method: "GET",
+      url: "/v1/routes/UAL1375?lat=37.5&lng=-121.96&track=300&alt=1500&vrate=-4.5",
+    });
+    expect(resolve).toHaveBeenLastCalledWith("UAL1375", {
+      latitude: 37.5,
+      longitude: -121.96,
+      trackDeg: 300,
+      altitudeMeters: 1500,
+      verticalRateMps: -4.5,
+    });
+    await app.inject({
+      method: "GET",
+      url: "/v1/routes/UAL1375?lat=37.5&lng=-121.96&alt=abc&vrate=9999",
+    });
+    expect(resolve).toHaveBeenLastCalledWith("UAL1375", {
+      latitude: 37.5,
+      longitude: -121.96,
+      trackDeg: null,
+      altitudeMeters: null,
+      verticalRateMps: null,
+    });
+  });
+
+  it("serves the route's confidence fields as the resolver returned them (additive)", async () => {
+    const checked = {
+      ...route,
+      confidence: "low" as const,
+      filing: "fixed" as const,
+      check: "track",
+    };
+    app = await buildApp({
+      routeResolver: { resolve: async () => checked },
+      rateLimitNow: () => 0,
+    });
+    const res = await app.inject({ method: "GET", url: "/v1/routes/ANA858?lat=37.5&lng=-121.96" });
+    expect(res.json().route).toEqual(checked);
   });
 
   it("position without track resolves with trackDeg null; malformed/partial position degrades to none", async () => {
@@ -57,6 +101,8 @@ describe("GET /v1/routes/:callsign", () => {
       latitude: 37.5,
       longitude: -121.96,
       trackDeg: null,
+      altitudeMeters: null,
+      verticalRateMps: null,
     });
 
     // lat alone, junk values, out-of-range → position dropped, never a 400.
@@ -144,7 +190,7 @@ describe("AdsbLolRouteService.resolve", () => {
     );
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
     const first = await svc.resolve("ANA858");
-    expect(first).toEqual({
+    expect(first).toMatchObject({
       originIcao: "RJTT",
       destIcao: "KSFO",
       originName: "Tokyo",

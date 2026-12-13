@@ -38,6 +38,25 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Also notable by callsign (Noah: "AF2 should also be notable"). A plane flying as AF1 or AF2 carries the notable flag on the live feed, named "Air Force One" or "Air Force Two", and a claimed upload is confirmed by callsign (`backend/src/notable/callsigns.ts`). Server only; the app already reads the flag from the feed. Going forward only, so past catches are not flagged.
 - Merged, deployed and rescored the same day. The rescore changed no points: no one had caught AF2, and the two AF1 catches were already Legendary. The Legendary card is in 1.3.1 TestFlight build run 133 (30b0795), which also carries the launch fix (#474). Not yet seen against a real AF2 flight.
 
+## 2026-12-12 — Route quiz: only ask when the plane agrees with the filing ([PR #477](https://github.com/landesbergn/tailspot/pull/477))
+
+- A tester reported the "where's it coming from / headed?" quiz sometimes has faulty data; Noah has seen it too. The only free route data (adsb.lol's standing data) is keyed by callsign with no flight date, so it returns whatever that callsign was last filed for. The July gates only asked whether the plane was near the filing's corridor, and the app quizzed on any route it had.
+- PostHog, 4 weeks to 2026-12-12: about 2,400 rounds shown a month. Players are right about 75% of the time by the app's own verdict, but the server paid the bonus on only 59 to 65% of uploaded guesses, so roughly one answered round in six showed a bonus that was never paid.
+- Backend: every route now carries `confidence` ("high" or "low") from `assessRoute` in `adsblolRoutes.ts`, which compares the filing with the plane itself. Enroute, the ground track must point within 60° of the filed destination (catches a callsign filed A → B flying B → A). Within 60 km of an endpoint, climb or descent is checked: climbing next to the filed destination or descending next to the filed origin is low. Past 20 km from the origin the track must have turned toward the destination (catches a stale filing that only shares the departure hub). Cruising altitude over an endpoint, more than 100 km beyond an endpoint, missing airport coordinates, or nothing to check a direction with are all low.
+- The gates that withhold a route are unchanged, so cards and older app versions see the same routes as before. `confidence`, `filing`, `check` and the check's margins are additive fields on `route` in `/v1/aircraft` and `/v1/routes`.
+- The feed normalizer now passes the vertical rate through (`verticalRateMps`, additive), and `/v1/routes` accepts `alt` and `vrate`.
+- The upload re-check resolves with the catch's recorded plane position (and track and vertical rate when the app sends them). It used to resolve the bare callsign, so every guess on a multi-leg filing scored wrong on the server. A guess is accepted against either endpoint of any leg the position allows.
+- A catch-time route lookup that lands while the poll's own lookup for the same callsign is in flight now waits for it. It used to answer "no route", which skipped the quiz in the window where the route arrives one poll late.
+- Server log: one "route guess verdict" line per route guess, and a warning "route guess verdict mismatch" when the app's verdict (new optional `guess.localCorrect`, never scored) differs. The July game-layer plan promised this log; it had not been built.
+- App: the quiz runs only when the route's confidence is not "low". A missing field (older server) behaves as before. The route still shows on the card.
+- App: wrong options never come from the same metro (within 80 km, or the same city name) as the correct answer or the route's other endpoint. The distance weighting used to favour LGA as a wrong answer against JFK.
+- Telemetry: `guess_round_shown` and `guess_round_answered` carry `route_source` (feed or catch_time_resolve), `route_filing`, `route_confidence`, `route_check`, the check's margins, `asked_endpoint`, `asked_icao`, `callsign` and both endpoints. New `guess_round_suppressed` counts rounds the confidence gate declined (fired before the cadence roll, so about two in three would have been rounds). `catch_uploaded` gains `guess_local_correct` and `guess_verdict_mismatch`.
+- Code review (medium) found five things; three fixed: a lookup waiting on one already in flight is capped at 2 s (it could have sat behind two upstream timeouts), the re-check widens to several legs only when the upload carried no track, and the verdict log is written once per fresh catch, not on replays (now tested). Left as is: the enroute track check can mark a wide arrival pattern 60 to 100 km out as low; `guess_round_suppressed` by `route_check` will show how often.
+- Backtest, 13 minutes of live traffic around 12 hubs: 163 flights seen landing or taking off give the true airport for one end. Of 853 samples with a route shown, the filed airport was wrong on 8.6%; among those the gate still calls confident it is wrong on 3.0%, for 7.2% of rounds dropped (a fifth of the dropped ones had a correct filing). The run added one check: a plane below 3,000 m more than 120 km from both filed airports is using a third airport (`low_far_from_endpoints`). What still passes is a wrong filing on a plane already above 3,000 m near a third airport. Small sample, US-heavy; scripts and data are outside the repo.
+- Not caught, by design of the data: a stale filing whose geometry agrees with the real flight (same hub, similar direction; an arrival into a shared hub; a departure inside 20 km of the runway). A test pins one such case. Only per-flight data fixes these.
+- Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
+- No schema change and no migration. Not deployed: the backend deploy waits for Noah's go, and it goes out before any app build that carries this change.
+
 ## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
 - A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and changes no screen or prompt: Noah's call (2026-12-12) is to understand the report before touching any launch prompt.
@@ -840,7 +859,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Still open: challenge create/join sheets gate on the local handle, and a
   409 is not surfaced to the user in the app.
 
-
 ## 2026-09-29 — Standings catcher count
 
 - All Time, Weekly, and Monthly show at most 50 positive-point public catchers,
@@ -1122,7 +1140,6 @@ which challenge it meant.
 
 Review doc: `docs/reviews/2026-09-26-challenge-notifications-v2.html`.
 
-
 ## 2026-09-21 — Challenge invite links open the app (universal links) — branch `feat/challenges-universal-links`
 
 `https://tailspot.app/c/CODE` now opens Tailspot straight into the invite's
@@ -1230,7 +1247,6 @@ the review of the fixes themselves, each with a test.
   against a foreground refresh; a create against the permission ask) each read
   the pending list before the other's adds landed, so both reported the same
   reminders as newly scheduled.
-
 
 ## 2026-09-21 — Challenges review fixes (backend) — branch `fix/challenges-backend-review`
 

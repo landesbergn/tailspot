@@ -78,7 +78,9 @@ nonisolated struct CatchUploadPose: Equatable, Sendable {
                 lat: lat,
                 lon: lon,
                 altitudeMeters: alt,
-                positionTimestamp: diag.aircraftPositionTimestamp?.timeIntervalSince1970
+                positionTimestamp: diag.aircraftPositionTimestamp?.timeIntervalSince1970,
+                trackDeg: diag.aircraftTrackDeg,
+                verticalRateMps: diag.aircraftVerticalRateMps
             )
         }()
         return CatchUploadPose(
@@ -332,6 +334,11 @@ class CatchUploader {
                         // display/trophy state and never leaves the device.
                         guessKind: catchRow.guessKind,
                         guessValue: catchRow.guessValue,
+                        // The local verdict rides along for LOGGING only
+                        // (2026-12-12): the server counts how often it
+                        // disagrees with what the reveal showed. It scores
+                        // nothing; the server still verifies the value itself.
+                        guessLocalCorrect: catchRow.guessCorrect,
                         // From the row's own stored flag, so every path into
                         // this sweep (first upload, retry, the reconcile's
                         // re-send) claims only for a catch recorded as

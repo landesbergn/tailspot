@@ -274,4 +274,80 @@ struct GuessOptionsRouteTests {
         let c = try #require(question(seed: 8))
         #expect(a != c, "different seeds should (in practice) differ")
     }
+
+    // MARK: - Same-metro exclusion (2026-12-12)
+
+    @Test func sameMetroPairsAreRecognized() throws {
+        func airport(_ icao: String) throws -> GuessAirport {
+            try #require(GuessOptions.airportsByIcao[icao], "missing \(icao)")
+        }
+        // The pairs players actually confuse.
+        for (a, b) in [("KJFK", "KLGA"), ("KJFK", "KEWR"), ("KSFO", "KOAK"), ("KSFO", "KSJC"),
+                       ("EGLL", "EGKK"), ("RJTT", "RJAA"), ("KLAX", "KSNA"), ("KLAX", "KONT"),
+                       ("KIAD", "KDCA"), ("KIAD", "KBWI")] {
+            #expect(GuessOptions.sameMetro(try airport(a), try airport(b)), "\(a)/\(b)")
+        }
+        // Neighbouring cities stay fair game.
+        for (a, b) in [("KLAX", "KSAN"), ("KSFO", "KSMF"), ("KJFK", "KBOS"), ("KBWI", "KPHL"),
+                       ("ZGGG", "ZGSZ"), ("KMKE", "KORD"), ("OMAA", "OMDB")] {
+            #expect(!GuessOptions.sameMetro(try airport(a), try airport(b)), "\(a)/\(b)")
+        }
+    }
+
+    @Test func noWrongOptionSharesAMetroWithTheCorrectAnswer() throws {
+        // Observer in London watching a New York arrival: the question asks
+        // about JFK (the far end), and the distance weighting used to favour
+        // LGA and EWR, which sit at the same range. Neither may be offered.
+        let jfk = try #require(GuessOptions.airportsByIcao["KJFK"])
+        for seed in UInt64(1)...200 {
+            var rng = SeededRNG(seed: seed)
+            let q = try #require(GuessOptions.routeQuestion(
+                originIcao: "KJFK", destIcao: "EGLL",
+                observerLat: 51.5, observerLon: -0.12, using: &rng
+            ))
+            #expect(q.correctValue == "KJFK")
+            for option in q.options where option.value != q.correctValue {
+                let airport = try #require(GuessOptions.airportsByIcao[option.value])
+                #expect(!GuessOptions.sameMetro(jfk, airport),
+                        "\(option.display) offered as wrong against JFK (seed \(seed))")
+            }
+        }
+    }
+
+    @Test func noWrongOptionSharesAMetroWithTheOtherEndpoint() throws {
+        // Observer in Berkeley, SFO → Los Angeles: the question asks about
+        // LAX. OAK and SJC are the departure metro, so they are out too, as
+        // are the other Los Angeles fields.
+        let sfo = try #require(GuessOptions.airportsByIcao["KSFO"])
+        let lax = try #require(GuessOptions.airportsByIcao["KLAX"])
+        for seed in UInt64(1)...200 {
+            let q = try #require(question(origin: "KSFO", dest: "KLAX", seed: seed))
+            #expect(q.correctValue == "KLAX")
+            for option in q.options where option.value != q.correctValue {
+                let airport = try #require(GuessOptions.airportsByIcao[option.value])
+                #expect(!GuessOptions.sameMetro(sfo, airport),
+                        "\(option.display) is in the origin's metro (seed \(seed))")
+                #expect(!GuessOptions.sameMetro(lax, airport),
+                        "\(option.display) is in the answer's metro (seed \(seed))")
+            }
+        }
+    }
+
+    @Test func aNonMajorOtherEndpointStillAnchorsItsMetro() throws {
+        // Van Nuys → JFK from Berkeley asks about JFK (the major end). Van
+        // Nuys is a resolution-only field, never a distractor itself, but its
+        // metro still counts: LAX, Burbank and Long Beach would all read as
+        // "where it came from". Pins that the anchor lookup uses the full
+        // table, not just the major rows.
+        #expect(GuessOptions.airportsByIcao["KVNY"]?.major == false)
+        // (Santa Ana and Ontario are just over 80 km from Van Nuys, so they
+        // stay eligible.)
+        let losAngeles: Set = ["KLAX", "KBUR", "KLGB"]
+        for seed in UInt64(1)...300 {
+            let q = try #require(question(origin: "KVNY", dest: "KJFK", seed: seed))
+            #expect(q.correctValue == "KJFK")
+            #expect(q.options.count == GuessOptions.optionCount)
+            #expect(!q.options.contains { losAngeles.contains($0.value) }, "seed \(seed)")
+        }
+    }
 }
