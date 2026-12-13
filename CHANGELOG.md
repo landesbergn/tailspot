@@ -11,6 +11,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The "background" simulator pre-boot in `tests.yml` had no `&`, so it waited out the boot (about 1 min), and the "Show toolchain" step after it waited another 2.5 min, all before the build started. The boot is now a real background job and the toolchain listing runs only when the job fails.
 - `renderReveals()` in `CardFillLayoutTests` took 178 s in CI, the slowest test by far: 38 reveal screens, each mounted and then given 3.5 s for the reveal's wall clock. It and `renderDetails()` (44 s) now mount every screen first and wait once. Locally (iOS 26.5 Simulator): 155 s → about 12 s and 38 s → about 9 s. All 76 PNGs are byte-identical before and after.
 - No test is skipped and no assertion changed.
+- Noah's call the same day: the "branch must be up to date" rule on `main` is off (ruleset `main protection`, `strict_required_status_checks_policy: false`). "Unit tests" is still required on every PR. Two green PRs can now break main together, so the run on each push to main is the backstop and main must be green before a TestFlight build. Revisit with a merge queue if main goes red more than once or twice.
 
 ## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14) ([PR #483](https://github.com/landesbergn/tailspot/pull/483))
 
