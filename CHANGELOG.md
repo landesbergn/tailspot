@@ -21,13 +21,13 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Code review of the PR found five things, fixed before merge: a trail whose plane had left the frame could put the bracket on its faded tail end (the end in view must now be at least 70% as bright as the trail); the contrail window did not grow with the zoom the way its reach did; a second contrail out of reach could still veto the answer (fixing this is what took the replay from 5 answers to 7); the heal file was deleted even when it matched no catch; and the zoom reach left no reason in the diagnostics.
 - Tests: `SnapReachTests` (contrail decision rules, zoom reach, stage order, the heal file).
 - Seen and left alone: the detector's fine ring covers about 286 of its 300 ref px, so a plane near the edge of the radius is clipped by the last tile; that is the other reason UAL1970 was missed.
-## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14)
+## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14) ([PR #483](https://github.com/landesbergn/tailspot/pull/483))
 
 - Noah asked whether Air Force Two had the same treatment as Air Force One. It did not, and it cannot be done by airframe: AF2 is whichever plane carries the Vice President. His call: go by callsign.
 - A catch whose own callsign is exactly `AF1` or `AF2` is Legendary whatever plane flew it. Server: `scoreCatch` now takes the catch's callsign and `isLegendaryCallsign` (`backend/src/catches/legendaryAirframes.ts`) lifts the tier; upload, rescore, press reconcile and guess re-credit all pass it. App: `AircraftNaming.rarity(forTypecode:icao24:callsign:)` on the catch card, reveal and Hangar. One canonical list, `legendary-callsigns.json`, pinned by parity tests on both sides.
 - Only the tier changes, as with Air Force One: typecode and first-of-type are untouched, other bonuses scale with the Legendary base. The live label before a catch still shows the type's tier.
 - Also notable by callsign (Noah: "AF2 should also be notable"). A plane flying as AF1 or AF2 carries the notable flag on the live feed, named "Air Force One" or "Air Force Two", and a claimed upload is confirmed by callsign (`backend/src/notable/callsigns.ts`). Server only; the app already reads the flag from the feed. Going forward only, so past catches are not flagged.
-- Needs a server deploy and a rescore, then an app build for the Legendary card. Not done yet.
+- Merged, deployed and rescored the same day. The rescore changed no points: no one had caught AF2, and the two AF1 catches were already Legendary. The Legendary card is in 1.3.1 TestFlight build run 133 (30b0795), which also carries the launch fix (#474). Not yet seen against a real AF2 flight.
 
 ## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
