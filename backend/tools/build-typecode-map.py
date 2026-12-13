@@ -116,6 +116,9 @@ MAKE_CANON = {
     "THE NEW PIPER AIRCRAFT INC": "PIPER",
     "BOEING": "BOEING",
     "BOEING COMPANY": "BOEING",
+    "BOEING CO": "BOEING",
+    "HUGHES": "HUGHES",
+    "HUGHES HELICOPTERS INC": "HUGHES",
     "THE BOEING COMPANY": "BOEING",
     "AIRBUS": "AIRBUS",
     "AIRBUS INDUSTRIE": "AIRBUS",
@@ -396,10 +399,15 @@ FAMILY_RULES = [
     ("CESSNA", r"^172RG(?!\d)", "C72R"),   # DOC: Cessna 172RG Cutlass
     ("CESSNA", r"^177RG(?!\d)", "C77R"),   # DOC: Cessna 177RG Cardinal
     ("CESSNA", r"^R182(?!\d)", "C82R"),    # DOC: Cessna R182 Skylane RG
-    ("CESSNA", r"^TR?182(?!\d)", "C82R"),  # TR182 turbo retract -> same RG designator
+    ("CESSNA", r"^182RG(?!\d)", "C82R"),   # FAA also files the R182 as "182RG"
+    ("CESSNA", r"^TR182(?!\d)", "C82T"),   # DOC: Cessna TR182 Turbo Skylane RG
+    ("CESSNA", r"^T182(?!\d)", "C82S"),    # DOC: Cessna T182 Turbo Skylane (T182, T182T)
     ("CESSNA", r"^P210(?!\d)", "P210"),    # DOC: Cessna P210 Centurion
     ("CESSNA", r"^T210(?!\d)", "T210"),    # DOC: Cessna T210 Turbo Centurion
-    ("CESSNA", r"^(A|TU|T|U|P)?206(?!\d)", "C206"),  # DOC: Cessna 206 Stationair (incl A206/U206/TU206/P206)
+    # Turbocharged 206s have their own designator. The leading T is the turbo:
+    # T206H, TU206A-G, TP206A-E. U206/P206/206H are normally aspirated (C206).
+    ("CESSNA", r"^T[UP]?206(?!\d)", "T206"),        # DOC: Cessna T206 Stationair TC
+    ("CESSNA", r"^(A|U|P)?206(?!\d)", "C206"),  # DOC: Cessna 206 Stationair (incl A206/U206/P206)
     ("CESSNA", r"^(A|T)?185(?!\d)", "C185"),  # DOC: Cessna 185 Skywagon (A185F etc)
     ("CESSNA", r"^140(?!\d)", "C140"),     # DOC: Cessna 140
     ("CESSNA", r"^A?150(?!\d)", "C150"),   # DOC: Cessna 150 (incl A150 Aerobat)
@@ -469,6 +477,11 @@ FAMILY_RULES = [
     ("PIPER", r"^PA[\s-]*38", "PA38"),    # DOC: PA-38 Tomahawk
     ("PIPER", r"^PA[\s-]*39", "PA30"),    # DOC: PA-30 Twin Comanche (PA-39 is the counter-rotating variant)
     ("PIPER", r"^PA[\s-]*44", "PA44"),    # DOC: Piper PA-44 Seminole
+    # The turboprop PA-46s are separate designators; the pistons (310P Malibu,
+    # 350P Mirage/M350, R-350T Matrix) share PA46.
+    ("PIPER", r"^PA[\s-]*46[\s-]*500TP", "P46T"),  # DOC: PA-46-500TP Meridian M500
+    ("PIPER", r"^PA[\s-]*46[\s-]*600TP", "M600"),  # DOC: PA-46-600TP M600
+    ("PIPER", r"^PA[\s-]*46[\s-]*701TP", "M700"),  # DOC: PA-46-701TP M700 Fury
     ("PIPER", r"^PA[\s-]*46", "PA46"),    # DOC: PA-46-350P M350 (Malibu/Mirage/Matrix)
     # --- Beechcraft Bonanza / Baron / King Air / Twin Beech ------------------
     # Beech variants prefix a single series letter ("V35B", "E-55", "C23") and
@@ -476,6 +489,7 @@ FAMILY_RULES = [
     # P = the optional leading "[A-Z]-?" model letter; handle 65- separately.
     ("BEECH", r"^[A-Z]?[\s-]?35(?!\d)", "BE35"),   # DOC: 35 Bonanza (V-tail, incl V35/M35)
     ("BEECH", r"^[A-Z]?[\s-]?33(?!\d)", "BE33"),   # DOC: 33 Bonanza (Debonair, F33A)
+    ("BEECH", r"^[AB]36TC", "BT36"),               # DOC: A36TC Bonanza (turbocharged A36TC/B36TC)
     ("BEECH", r"^[A-Z]?[\s-]?36(?!\d)", "BE36"),   # DOC: 36 Bonanza 36 (A36/G36)
     ("BEECH", r"^[A-Z]?[\s-]?55(?!\d)", "BE55"),   # DOC: 55 Baron (incl E-55, 56TC->no)
     ("BEECH", r"^[A-Z]?[\s-]?58(?!\d)", "BE58"),   # DOC: 58 Baron
@@ -555,7 +569,17 @@ FAMILY_RULES = [
     ("DIAMOND", r"^DA[\s-]*40", "DA40"),  # DOC: DA-40 Katana / Star
     ("DIAMOND", r"^DA[\s-]*42", "DA42"),  # DOC: DA-42 Twin Star
     ("DIAMOND", r"^DA[\s-]*62", "DA62"),  # DOC: DA-62
+    # --- Hughes 369 (the DOC join lost these when H500 was renamed "MD 500 / 530")
+    ("HUGHES", r"^(HUGHES )?369", "H500"),  # DOC: MD Helicopters MD 500 / 530
     # --- Boeing airliners (model-number prefixes) ----------------------------
+    # 737 MAX first. The FAA files the MAX with no customer code ("737-8",
+    # "737-9", "737-8200"); every NG carries one ("737-8H4", "737-924ER") or the
+    # full "-800". Without the end anchor the NG prefix rules below swallow the
+    # MAX, which is how 799 caught MAXes were typed B738/B739 until 2026-12.
+    ("BOEING", r"^737[\s-]*7$", "B37M"),         # DOC: 737 MAX 7
+    ("BOEING", r"^737[\s-]*8(200)?$", "B38M"),   # DOC: 737 MAX 8 (incl the high-density 737-8200)
+    ("BOEING", r"^737[\s-]*9$", "B39M"),         # DOC: 737 MAX 9
+    ("BOEING", r"^737[\s-]*10$", "B3XM"),        # DOC: 737 MAX 10
     ("BOEING", r"^737[\s-]*7", "B737"),  # DOC: 737-700
     ("BOEING", r"^737[\s-]*8", "B738"),  # DOC: 737-800
     ("BOEING", r"^737[\s-]*9", "B739"),  # DOC: 737-900
@@ -892,6 +916,7 @@ OVERRIDES = {
     "8850316": "TAYB",  # TAYLORCRAFT BC12-D  -> DOC: Taylorcraft BC
     "8190104": "L8",    # LUSCOMBE 8A         -> DOC: Luscombe 8 (L8)
     "1390044": "CL30",  # BOMBARDIER BD-100-1A10 -> DOC: BD-100 Challenger 300
+    "1390050": "CL30",  # BOMBARDIER AEROSPACE BD-100-1A10, same model; the ingest splits 300/350 by serial
     "7090553": "PC12",  # PILATUS PC-12/47E   -> DOC: Pilatus PC-12
 }
 
@@ -1039,6 +1064,29 @@ SPOT_CHECKS = [
     ("MOONEY", "M20K", "M20T"),
     ("ROBINSON HELICOPTER COMPANY", "R44 II", "R44"),
     ("BOEING", "737-8H4", "B738"),
+    ("HUGHES", "369HS", "H500"),
+    ("BOEING", "737-800", "B738"),
+    ("BOEING", "737-924ER", "B739"),
+    ("BOEING", "737-7", "B37M"),
+    ("BOEING", "737-8", "B38M"),
+    ("BOEING", "737-8200", "B38M"),
+    ("BOEING", "737-9", "B39M"),
+    ("BOEING", "737-10", "B3XM"),
+    ("CESSNA", "172R", "C172"),      # the 1996+ fixed-gear Skyhawk, NOT the 172RG
+    ("CESSNA", "172RG", "C72R"),
+    ("CESSNA", "182T", "C182"),      # normally aspirated; the turbo is the T182T
+    ("CESSNA", "T182T", "C82S"),
+    ("CESSNA", "TR182", "C82T"),
+    ("CESSNA", "R182", "C82R"),
+    ("CESSNA", "T206H", "T206"),
+    ("CESSNA", "TU206G", "T206"),
+    ("CESSNA", "U206G", "C206"),
+    ("PIPER", "PA46-500TP", "P46T"),
+    ("PIPER", "PA-46-600TP", "M600"),
+    ("PIPER", "PA-46-701TP", "M700"),
+    ("PIPER", "PA46R-350T", "PA46"),
+    ("BEECH", "A36TC", "BT36"),
+    ("RAYTHEON AIRCRAFT COMPANY", "B36TC", "BT36"),
     ("BOEING", "777-300ER", "B77W"),
     ("EMBRAER S A", "ERJ 170-200 LR", "E75L"),
     ("PILATUS AIRCRAFT LTD", "PC-12/47E", "PC12"),

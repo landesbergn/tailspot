@@ -1,0 +1,83 @@
+{
+  "2072401": {
+    "ours": "C172",
+    "theirs": "C72R",
+    "reason": "FAA model 172R is the fixed-gear Skyhawk built from 1996; tar1090 reads the R as retractable. The 172RG Cutlass is a different FAA code, mapped to C72R."
+  },
+  "2072701": {
+    "ours": "C182",
+    "theirs": "C82S",
+    "reason": "FAA model 182S is a normally aspirated fixed-gear Skylane, not the turbo."
+  },
+  "2072703": {
+    "ours": "C182",
+    "theirs": "C82T",
+    "reason": "FAA model 182T is the normally aspirated Skylane; the T is the model letter. The turbo is T182T."
+  },
+  "2072731": {
+    "ours": "C182",
+    "theirs": "C82R",
+    "reason": "FAA model 182R is a normally aspirated fixed-gear Skylane; the retractable is filed as 182RG (R182)."
+  },
+  "2072735": {
+    "ours": "C82T",
+    "theirs": "C182",
+    "reason": "FAA model TR182 is the turbocharged retractable Skylane RG, which is C82T."
+  },
+  "2073306": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206 is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073316": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206A is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073322": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206B is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073332": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206C is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073333": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206F is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073342": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206D is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073350": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206E is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073356": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206G is the normally aspirated utility 206, not the turbo T206."
+  },
+  "7104610": {
+    "ours": "PA46",
+    "theirs": "P46T",
+    "reason": "PA46R-350T is the piston Matrix; P46T is the Meridian turboprop."
+  },
+  "7150007": {
+    "ours": "B350",
+    "theirs": "BE30",
+    "reason": "B300 is the King Air 350; DOC 8643 types it B350 (BE30 is the 300)."
+  },
+  "7150008": {
+    "ours": "BT36",
+    "theirs": "B36T",
+    "reason": "B36TC is the turbocharged piston Bonanza; B36T is a turbine conversion."
+  },
+  "_comment": "Disagreements with tar1090-db where our lookup is right, keyed by FAA MFR MDL CODE. A line stays quiet only while both types still match: if either side changes for that code it is reported again. See backend/README.md, Registry lookup drift."
+}

@@ -753,6 +753,19 @@ names + rarity (`source: "merged"`). A code with no mapping leaves `typecode` nu
 (`source: "faa"`, raw FAA names). The lookup is a flat Map read at runtime — no
 fuzzy matching on the hot path. See **Rebuilding the typecode map** below.
 
+One model cannot be split by its code. Bombardier certified the Challenger 350
+(and 3500) as the same model as the 300, `BD-100-1A10`, so the map says `CL30`
+and the ingest then reads the row's serial number: 20501 and up is `CL35`
+(`refineTypecodeBySerial` in `src/ingest/faa.ts`).
+
+**The map only acts when the ingest runs.** It is not in the Docker image, and
+merging a map change touches nothing in production. A changed map reaches prod
+by a guarded delta (the tails whose type the change moves, built from a fresh
+`MASTER.txt`) or by a full `ingest:faa`. The full ingest overwrites every US
+row, including a type that mictronics or the live feed filled in for a model
+code the map does not know, so run `ingest:mictronics` after it and compare
+before and after. Either way, follow with `rescore --all --dry-run`.
+
 > **Download UA requirement (verified 2026-06-10):** a `GET` with curl's default
 > User-Agent **403s** at the Akamai edge; a browser UA (`Mozilla/5.0 …`) returns
 > HTTP 200 with a valid ZIP. A bare `HEAD` returns 503 (a HEAD-method quirk, not
@@ -848,12 +861,71 @@ python3 tools/build-typecode-map.py \
 3. **DOC 8643 normalized join** — `(make, model)` against `AircraftTypes.json`.
 4. **Overrides** — a small per-code hand table for high-tail misses.
 
+**Variant letters are not prefixes.** A family rule that matches on a prefix
+will swallow a sibling with its own designator. The 737 MAX is filed as
+`737-8` / `737-9` / `737-8200` with no customer code, and the `737-8…` rule
+typed 799 caught MAXes as 737-800/900s until 2026-12. The MAX, the turbo 206
+(`T206H`, `TU206x`), the turbo and retractable 182s, the PA-46 turboprops and
+the `A36TC`/`B36TC` each have a rule ahead of their family's broad one, and
+`test/typecodeMap.test.ts` pins the committed map for all of them. Outside
+databases get these wrong too: tar1090-db types the fixed-gear `172R` as the
+172RG and the normally aspirated `182T` as a turbo, so check a disagreement
+against the FAA model string before believing either side.
+
+Diff the regenerated output against the committed file before replacing it.
+A join can stop matching when a type is renamed in `AircraftTypes.json`: ten
+Hughes 369 codes fell out that way and now have a family rule.
+
 The script **validates** every emitted designator is a key in
 `AircraftTypes.json` and runs ≥20 known-pair spot-checks (fails the build on a
 mismatch), then reports **code-weighted and tail-weighted coverage** (the
 MASTER.txt download is only needed for the tail-weighted number — omit `--master`
 to skip it). `MASTER.txt`/`ACFTREF.txt` are **never committed**; only the
 generated map is.
+
+### Registry lookup drift (`npm run registry:drift`)
+
+The FAA lookup is per model code, so one wrong entry mistypes every plane filed
+under it. This check finds the next mistake of the 737 MAX kind (the 2026-12
+audit's finding, done by hand) without the production database:
+
+```sh
+npm run registry:drift                                   # downloads the FAA registry and tar1090-db
+npm run registry:drift -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
+npm run registry:drift -- --report report.md --limit all # write the report; list every finding
+```
+
+For every US plane in `MASTER.txt` it computes the type the ingest would store
+(`ingestTypecode` in `src/ingest/faa.ts`: the map plus the serial rule) and
+looks up tar1090-db's type for the same hex
+(`wiedehopf/tar1090-db`, branch `csv`, `aircraft.csv.gz`, semicolon-separated:
+`icao24;registration;typecode;flags;description;…`). Planes are grouped by FAA
+`MFR MDL CODE`. A code is a **finding** when at least 5 of its planes have a
+tar1090 type, tar1090's most common type holds at least 80% of them, and it
+differs from ours (an unmapped code counts as different). The report gives, per
+code: planes, how many tar1090 types, how many planes agree, and the majority
+type with its share. Exit code is 0 whenever it ran; it prints `FINDINGS` on a
+line of its own when there is at least one (the workflow greps for it). A
+failed or truncated download exits non-zero.
+
+**tar1090 is sometimes the wrong one** (it reads the R in `172R` as retractable
+gear, and the T in `182T` as turbo). Decide from the FAA model string, which is
+the authority on what the aircraft is. If ours is wrong, fix
+`tools/build-typecode-map.py`, regenerate the map and extend
+`test/typecodeMap.test.ts`. If tar1090 is wrong, add a line to
+`data/registry-drift-accepted.json`, keyed by model code, with our type, their
+type and a one-line reason. The line stays quiet only while both types still
+match: if either side's type for that code changes it is reported again, and
+the report lists lines that no longer describe anything.
+
+`.github/workflows/registry-drift.yml` runs it every Monday and opens or
+replaces one issue titled "Registry lookup drift" when there are findings. On a
+pull request that touches the map, its build script, `src/registry/**` or
+`src/ingest/faa.ts`, it runs as a dry run, writes the report to the job summary
+and fails the job if there are findings, so a map change cannot reintroduce a
+mistake quietly. It cannot see a wrong type that tar1090 shares, a code where
+tar1090 has no 80% majority, codes with fewer than five typed planes, or
+anything outside the US.
 
 ## Operator tools
 
