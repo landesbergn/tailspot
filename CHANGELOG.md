@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Bracket snap: contrail stage and zoom reach (PR pending)
+## 2026-12-12 — Bracket snap: contrail stage and zoom reach ([PR #485](https://github.com/landesbergn/tailspot/pull/485))
 
 - Noah: two catches "had fast but inaccurate bracket snapping" (UAL1970, an A319 at 6.9 km; AIH2821, a 747 at FL353 with a long contrail). The plane was plainly visible in both photos and the bracket sat a third of the frame away.
 - What the rows say: both are `snapOutcome: fallback`. Neither stage answered, so the bracket was drawn on the compass prediction. It was fast because there was nothing to do.
