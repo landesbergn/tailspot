@@ -116,23 +116,19 @@ jobs:
       # Cold simulator boot on a fresh runner was the single biggest cost in
       # this job: ~4 min of dead time between "build finished" and "Testing
       # started". Kick the boot off in the background NOW so it overlaps the
-      # ~2.5 min of package resolution + compilation below. Runs after the
-      # Xcode pin so the boot uses the same CoreSimulator runtime xcodebuild
-      # will test against. nohup + redirect so the step returns immediately
-      # instead of waiting out the boot; `|| true` because a boot race with
-      # xcodebuild is harmless (booting an already-booting device is a no-op
-      # error).
+      # package resolution + compilation below. Runs after the Xcode pin so
+      # the boot uses the same CoreSimulator runtime xcodebuild will test
+      # against.
+      #
+      # The trailing `&` is what makes it a background job. Until 2026-12-12
+      # it was missing, so this step waited out the boot (~1 min) and a
+      # "Show toolchain" step after it waited another ~2.5 min on a busy
+      # CoreSimulator, all before the build started. nohup + redirect so the
+      # boot outlives the step; a boot race with xcodebuild is harmless
+      # (booting an already-booting device is a no-op error).
       - name: Pre-boot simulator (overlaps boot with build)
         if: steps.scope.outputs.ios == 'true'
-        run: nohup xcrun simctl boot 'iPhone 17' >/dev/null 2>&1 || true
-
-      # Prints the toolchain + the simulators this runner image actually
-      # has, so if 'iPhone 17' is absent the log tells us what to switch to.
-      - name: Show toolchain
-        if: steps.scope.outputs.ios == 'true'
-        run: |
-          xcodebuild -version
-          xcrun simctl list devices available | grep -i iphone || true
+        run: nohup xcrun simctl boot 'iPhone 17' >/dev/null 2>&1 &
 
       # -parallel-testing-enabled NO: by default xcodebuild boots a fresh
       # *clone* of the simulator for testing, which ignores the device we
@@ -157,3 +153,13 @@ jobs:
             -only-testing:TailspotTests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO
+
+      # Only when the job failed: the toolchain and the simulators this
+      # runner image actually has, so if 'iPhone 17' is absent the log says
+      # what to switch to. It used to run before the build on every run,
+      # where the simulator listing alone cost ~1.5 min.
+      - name: Show toolchain (on failure)
+        if: failure() && steps.scope.outputs.ios == 'true'
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i iphone || true

@@ -331,24 +331,39 @@ struct CardFillLayoutTests {
         hosted.window.isHidden = true
     }
 
+    /// The phone × card pairs the renders cover: every rendered card on every
+    /// phone, plus PLAIN on the iPhone 16 and the mini.
+    private static var renderCases: [(phone: Phone, card: Card)] {
+        phones.flatMap { phone in
+            (Card.rendered + ([iPhone16.tag, mini.tag].contains(phone.tag) ? [.plain] : []))
+                .map { (phone, $0) }
+        }
+    }
+
     /// The LIVE reveal, settled (Reduce Motion ends on the same frame, sooner),
     /// scroll view and all: `_snapshotScreen`'s ImageRenderer mirror cuts the
     /// top off a card that overflows, which the device never does.
+    ///
+    /// Every screen is mounted first and they all settle together. The reveal
+    /// runs on a wall clock (up to 3.2 s by tier, then a 0.3 s settle), so one
+    /// wait per screen made this the slowest test in the suite: 38 screens
+    /// × 3.5 s, about 3 minutes in CI.
     @Test func renderReveals() async {
         let photo = Self.photoFile()
-        for phone in Self.phones {
-            for card in Card.rendered + ([Self.iPhone16.tag, Self.mini.tag].contains(phone.tag) ? [.plain] : []) {
-                var reveal = CatchRevealView(plane: Self.plane(card, photo: photo), entryNumber: 62,
-                                             onDismiss: {}, onViewInHangar: {})
-                reveal._reduceMotionOverride = true
-                let screen = reveal
-                    .frame(width: phone.safe.width, height: phone.safe.height)
-                    .padding(.top, phone.top)
-                    .padding(.bottom, phone.bottom)
-                    .background(RP.bg)
-                let hosted = await host(screen, size: phone.size, settle: .milliseconds(3_500))
-                capture(hosted, size: phone.size, as: "fill_reveal_\(phone.tag)_\(card.rawValue)")
-            }
+        let mounted = Self.renderCases.map { phone, card in
+            var reveal = CatchRevealView(plane: Self.plane(card, photo: photo), entryNumber: 62,
+                                         onDismiss: {}, onViewInHangar: {})
+            reveal._reduceMotionOverride = true
+            let screen = reveal
+                .frame(width: phone.safe.width, height: phone.safe.height)
+                .padding(.top, phone.top)
+                .padding(.bottom, phone.bottom)
+                .background(RP.bg)
+            return (phone, card, mount(screen, size: phone.size))
+        }
+        await waitUntilSteady(mounted.map(\.2), settle: .milliseconds(3_500))
+        for (phone, card, hosted) in mounted {
+            capture(hosted, size: phone.size, as: "fill_reveal_\(phone.tag)_\(card.rawValue)")
         }
     }
 
@@ -362,12 +377,13 @@ struct CardFillLayoutTests {
                 try? FileManager.default.removeItem(at: url)
             }
         }
-        for phone in Self.phones {
-            for card in Card.rendered + ([Self.iPhone16.tag, Self.mini.tag].contains(phone.tag) ? [.plain] : []) {
-                let hosted = try await liveDetail(card, on: phone, fullScreen: true,
-                                                  photoFilename: filename)
-                capture(hosted, size: phone.size, as: "fill_detail_\(phone.tag)_\(card.rawValue)")
-            }
+        // Mounted together and settled together, like the reveals above.
+        let mounted = try Self.renderCases.map { phone, card in
+            (phone, card, try mountDetail(card, on: phone, fullScreen: true, photoFilename: filename))
+        }
+        await waitUntilSteady(mounted.map(\.2), settle: .milliseconds(400))
+        for (phone, card, hosted) in mounted {
+            capture(hosted, size: phone.size, as: "fill_detail_\(phone.tag)_\(card.rawValue)")
         }
     }
 
