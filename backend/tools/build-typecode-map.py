@@ -439,6 +439,7 @@ FAMILY_RULES = [
     ("CESSNA", r"^425(?!\d)", "C425"),     # DOC: Cessna 425 Conquest 1
     ("CESSNA", r"^441(?!\d)", "C441"),     # DOC: Cessna 441 Conquest 2
     # --- Piper PA-28 / PA-32 retractables before the broad series ------------
+    ("PIPER", r"^PA[\s-]*28RT[\s-]*201T", "P28U"),  # DOC: PA-28RT-201T Turbo Arrow 4 (the T is in the model string)
     ("PIPER", r"^PA[\s-]*28RT", "P28T"),  # DOC: Piper PA-28RT-201 Arrow 4
     ("PIPER", r"^PA[\s-]*28R[\s-]*201T", "P28S"),  # DOC: PA-28R-201T Turbo Arrow
     ("PIPER", r"^PA[\s-]*28R", "P28R"),   # DOC: Piper PA-28R-201 Arrow
@@ -457,7 +458,8 @@ FAMILY_RULES = [
     ("PIPER", r"^L[\s-]*21", "PA18"),     # DOC: PA-18 (L-21 is the military Super Cub)
     ("PIPER", r"^PA[\s-]*42[\s-]*1000", "PAY4"),  # DOC: PA-42-1000 Cheyenne 400
     ("PIPER", r"^PA[\s-]*42", "PAY3"),    # DOC: PA-42-720 Cheyenne 3
-    ("PIPER", r"^PA[\s-]*31T", "PAY2"),   # DOC: PA-31T Cheyenne (T1->PAY1/T->PAY2)
+    ("PIPER", r"^PA[\s-]*31T1(?!\d)", "PAY1"),  # DOC: PA-31T1-500 Cheyenne 1
+    ("PIPER", r"^PA[\s-]*31T", "PAY2"),   # DOC: PA-31T-620 Cheyenne (PA-31T, PA-31T2)
     ("PIPER", r"^PA[\s-]*60", "AEST"),    # DOC: Aerostar 600/601/602 (PA-60)
     ("PIPER", r"^PA[\s-]*11", "PA11"),    # DOC: Piper PA-11 Cub Special
     ("PIPER", r"^PA[\s-]*12", "PA12"),    # DOC: Piper PA-12 Super Cruiser
@@ -492,6 +494,7 @@ FAMILY_RULES = [
     ("BEECH", r"^[AB]36TC", "BT36"),               # DOC: A36TC Bonanza (turbocharged A36TC/B36TC)
     ("BEECH", r"^[A-Z]?[\s-]?36(?!\d)", "BE36"),   # DOC: 36 Bonanza 36 (A36/G36)
     ("BEECH", r"^[A-Z]?[\s-]?55(?!\d)", "BE55"),   # DOC: 55 Baron (incl E-55, 56TC->no)
+    ("BEECH", r"^58TC", "B58T"),                   # DOC: 58TC Baron (the TC is in the model string)
     ("BEECH", r"^[A-Z]?[\s-]?58(?!\d)", "BE58"),   # DOC: 58 Baron
     ("BEECH", r"^[A-Z]?[\s-]?76(?!\d)", "BE76"),   # DOC: 76 Duchess
     ("BEECH", r"^[A-Z]?[\s-]?95(?!\d)", "BE95"),   # DOC: 95 Travel Air
@@ -499,8 +502,8 @@ FAMILY_RULES = [
     ("BEECH", r"^65[\s-]*A?B?C?[\s-]*90", "BE9L"),  # DOC: 90 King Air (65-A90 lineage)
     ("BEECH", r"^65[\s-]*B?80", "BE80"),       # DOC: 80 Queen Air (65-B80)
     ("BEECH", r"^65(?!\d)", "BE65"),           # DOC: 65 Queen Air
+    ("BEECH", r"^F90(?!\d)", "BE9T"),          # FAA characteristics: BE9T is the F90 King Air; DOC: 90 (F90) King Air
     ("BEECH", r"^[A-Z]?[\s-]?90(?!\d)", "BE9L"),   # DOC: 90 King Air (C90/E90/F90)
-    ("BEECH", r"^F90(?!\d)", "BE9L"),          # DOC: 90 King Air (F90 is a 90-series)
     ("BEECH", r"^[A-Z]?[\s-]?100(?!\d)", "BE10"),  # DOC: 100 King Air (A100/B100)
     ("BEECH", r"^[A-Z]?[\s-]?200(?!\d)", "BE20"),  # DOC: 200 Super King Air (B200)
     ("BEECH", r"^B300(?!\d)", "B350"),         # DOC: 350 Super King Air
@@ -552,7 +555,8 @@ FAMILY_RULES = [
     ("CIRRUS", r"^SR22(?!\d)", "SR22"),    # DOC: Cirrus SR-22
     ("CIRRUS", r"^SF50(?!\d)", "SF50"),    # DOC: Cirrus SF50 Vision Jet
     # --- Mooney M20 ----------------------------------------------------------
-    ("MOONEY", r"^M20[KLMRST](?!\d)", "M20T"),  # DOC: M-20K 231 (turbo/K-derived)
+    ("MOONEY", r"^M20R(?!\d)", "M20P"),    # FAA characteristics: M20P is the M20R Ovation
+    ("MOONEY", r"^M20[KLMST](?!\d)", "M20T"),  # DOC: M-20K 231 (turbo/K-derived); FAA: M20T is M20K Encore / M20M Bravo
     ("MOONEY", r"^M20", "M20P"),            # DOC: Mooney M20 (piston A-J)
     ("MOONEY", r"^M22", "M22"),             # DOC: Mooney M-22 Mustang
     # --- Robinson ------------------------------------------------------------
@@ -592,6 +596,7 @@ FAMILY_RULES = [
     ("BOEING", r"^767[\s-]*2", "B762"),  # DOC: 767-200
     ("BOEING", r"^767[\s-]*3", "B763"),  # DOC: 767-300
     ("BOEING", r"^767[\s-]*4", "B764"),  # DOC: 767-400
+    ("BOEING", r"^777[\s-]*2[0-9A-Z]{2}[\s-]*LR", "B77L"),  # DOC: 777-200LR (the LR is in the model string)
     ("BOEING", r"^777[\s-]*2", "B772"),  # DOC: 777-200
     ("BOEING", r"^777[\s-]*3", "B77W"),  # DOC: 777-300ER
     ("BOEING", r"^787[\s-]*8", "B788"),  # DOC: 787-8 Dreamliner
@@ -610,7 +615,9 @@ FAMILY_RULES = [
     ("EMBRAER", r"^ERJ[\s-]*195", "E195"),           # DOC: 195
     ("EMBRAER", r"^EMB[\s-]*110", "E110"),  # DOC: EMB-110 Bandeirante
     ("EMBRAER", r"^EMB[\s-]*120", "E120"),  # DOC: EMB-120 Brasilia
+    ("EMBRAER", r"^EMB[\s-]*135BJ", "E35L"),  # DOC: Legacy 600 (FAA characteristics: EMB-135BJ Legacy 600)
     ("EMBRAER", r"^EMB[\s-]*135", "E135"),  # DOC: ERJ-135 (EMB-135 variants)
+    ("EMBRAER", r"^EMB[\s-]*145XR", "E45X"),  # DOC: ERJ-145XR (FAA characteristics: EMB-145XR)
     ("EMBRAER", r"^EMB[\s-]*145", "E145"),  # DOC: ERJ-145 (EMB-145 variants)
     ("EMBRAER", r"^EMB[\s-]*505", "E55P"),  # DOC: EMB-505 Phenom 300
     ("EMBRAER", r"^EMB[\s-]*500", "E50P"),  # DOC: EMB-500 Phenom 100
@@ -635,10 +642,10 @@ FAMILY_RULES = [
     ("CESSNA", r"^525A(?!\d)", "C25A"),  # DOC: 525A Citation CJ2
     ("CESSNA", r"^525(?!\d)", "C525"),   # DOC: 525 CitationJet
     ("CESSNA", r"^500(?!\d)", "C500"),   # DOC: 500 Citation
-    ("CESSNA", r"^501(?!\d)", "C500"),   # DOC: 501 is the single-pilot Citation I -> C500
+    ("CESSNA", r"^501(?!\d)", "C501"),   # DOC: 501 Citation 1SP
     ("CESSNA", r"^510(?!\d)", "C510"),   # DOC: 510 Citation Mustang
     ("CESSNA", r"^550(?!\d)", "C550"),   # DOC: 550 Citation II
-    ("CESSNA", r"^551(?!\d)", "C550"),   # DOC: 551 is the single-pilot Citation II/SP -> C550
+    ("CESSNA", r"^551(?!\d)", "C551"),   # DOC: 551 Citation 2SP
     ("CESSNA", r"^560XL", "C56X"),       # DOC: 560XL Citation XLS (560XL/560XLS)
     ("CESSNA", r"^560(?!\d)", "C560"),   # DOC: 560 Citation V
     ("CESSNA", r"^650(?!\d)", "C650"),   # DOC: 650 Citation VII
@@ -649,7 +656,7 @@ FAMILY_RULES = [
     ("CESSNA", r"^208(?!\d)", "C208"),   # DOC: 208 Caravan (208/208B)
     ("CESSNA", r"^R172", "C172"),        # DOC: 172 (R172K Hawk XP -> 172 family)
     ("CESSNA", r"^408", "C408"),         # DOC: 408 SkyCourier
-    ("CESSNA", r"^T240", "COL4"),        # DOC: TTx (T240 -> Cessna 400/TTx)
+    ("CESSNA", r"^T240", "C240"),        # DOC: Cessna T240 TTx
     # Textron Aviation now owns Beechcraft; these distinctively-Beech models are
     # registered under the "TEXTRON AVIATION" make (which canon folds to the
     # Cessna key), so map them here under CESSNA. Each is unambiguously Beech.
@@ -761,7 +768,8 @@ FAMILY_RULES = [
     ("BELL", r"^407", "B407"),   # DOC: Bell 407
     ("BELL", r"^429", "B429"),   # DOC: Bell 429 GlobalRanger
     ("BELL", r"^505", "B505"),   # DOC: Bell 505 Jet Ranger X
-    ("BELL", r"^(UH[\s-]*1|205|212)", "UH1"),  # DOC key UH1: Bell 204/205/UH-1 Huey
+    ("BELL", r"^212", "B212"),   # DOC: Bell 212
+    ("BELL", r"^(UH[\s-]*1|205)", "UH1"),  # DOC key UH1: Bell 204/205/UH-1 Huey
     # --- Erco / Globe / Rockwell / Navion / Republic / Grumman Ag-Cat --------
     ("ERCOUPE", r"^415", "ERCO"),  # DOC: Erco 415 Ercoupe
     # FAA make "ENGINEERING & RESEARCH" normalizes (& -> space) to this key:
@@ -801,7 +809,16 @@ FAMILY_RULES = [
     ("AGUSTA", r"(A|AW)?109", "A109"),        # DOC: A-109
     ("AGUSTA", r"(A|AW)?119", "A119"),        # DOC: A-119 Koala
     # --- Maule / American Champion / Aeronca high-wing taildraggers ----------
-    ("MAULE", r"^M[\s-]*(4|5|6|7|8|9|X)", "M7"),  # DOC: Maule M-7 (the catchable family)
+    ("MAULE", r"^M[\s-]*4(?!\d)", "M4"),         # DOC: Maule M-4
+    ("MAULE", r"^M[\s-]*5(?!\d)", "M5"),         # DOC: Maule M-5
+    ("MAULE", r"^M[\s-]*6(?!\d)", "M6"),         # DOC: Maule M-6 Super Rocket
+    # ACFTREF engine type 2 (turboprop) for M-7-420*, MX-7-420; MT-7-420 is type 1
+    # (reciprocating) and MXT-7-420 type 3 (turboshaft), so neither is M7T here.
+    ("MAULE", r"^MX?[\s-]*7[\s-]*420", "M7T"),    # DOC: Maule M-7-420
+    ("MAULE", r"^M[\s-]*(7|8|9|X)", "M7"),        # DOC: Maule M-7 (the catchable family)
+    # The 7ECA, 7AC and 7BCM are CH7A in the FAA characteristics table
+    # (7ECA) and DOC (7BCM); the rest of the 7-series below stays CH7B.
+    ("AMERICAN CHAMPION", r"^7(ECA|AC|BCM)$", "CH7A"),  # DOC: Aeronca 7BCM / FAA: Citabria Aurora 7ECA, 7AC
     ("AMERICAN CHAMPION", r"^7", "CH7B"),  # DOC: 7GCBC Citabria family
     ("AMERICAN CHAMPION", r"^8", "BL8"),   # DOC: 8 Scout / 8KCAB Decathlon
     ("AERONCA", r"^7", "CH7A"),            # DOC: Aeronca 7BCM Champion
@@ -809,7 +826,8 @@ FAMILY_RULES = [
     ("AERONCA", r"^15", "AR15"),           # DOC: Aeronca 15 Sedan (15AC)
     ("AERONCA", r"^65", "AR65"),           # DOC: Aeronca 65 (65-CA/65-C Super Chief lineage)
     # Bellanca built the Champion/Citabria/Decathlon line under license:
-    ("BELLANCA", r"^7", "CH7B"),           # DOC: 7GCBC/7ECA Citabria family
+    ("BELLANCA", r"^7(ECA|AC|BCM)$", "CH7A"),  # DOC: Aeronca 7BCM / FAA: Citabria Aurora 7ECA, 7AC
+    ("BELLANCA", r"^7", "CH7B"),           # DOC: 7GCBC Citabria family
     ("BELLANCA", r"^8", "BL8"),            # DOC: 8 Scout / 8KCAB Decathlon
     ("BELLANCA", r"^17", "BL17"),          # DOC: 17 Viking
     ("BELLANCA", r"^14", "B14C"),          # DOC: 14 Bellanca 260A (Cruisair/Cruisemaster)
@@ -818,6 +836,7 @@ FAMILY_RULES = [
     ("NORTH AMERICAN", r"^T[\s-]*28", "T28"),  # DOC: T-28 Trojan
     ("NORTH AMERICAN", r"^(P[\s-]*51|F[\s-]*51|A[\s-]*36)", "P51"),  # DOC key P51: Mustang
     # --- Taylorcraft (BC-12 / BC-65 / DCO-65 / BL-65 / F19) ------------------
+    ("TAYLORCRAFT", r"^DC[\s-]*65", "TAYD"),      # DOC: Taylorcraft DC
     ("TAYLORCRAFT", r"^(BC|DC|DCO|BL)", "TAYB"),  # DOC: Taylorcraft BC (pre-war B-series)
     ("TAYLORCRAFT", r"^F?19", "TF19"),            # DOC: 19 Sportsman (F19/19)
     ("TAYLORCRAFT", r"^F[\s-]*22", "TF22"),       # DOC: F-22 Ranger
@@ -832,13 +851,16 @@ FAMILY_RULES = [
     # --- Aero Commander piston twins / Thrush ag ----------------------------
     ("AERO COMMANDER", r"^S[\s-]*2R", "SS2P"),  # DOC: S-2R-600 Thrush (piston, Rockwell/Aero Commander)
     ("AERO COMMANDER", r"^500", "AC50"),  # DOC: Aero Commander 500
+    ("AERO COMMANDER", r"^680FL$", "AC6L"),  # FAA characteristics: AC6L is the Aero Commander 680FL (685)
     ("AERO COMMANDER", r"^680", "AC68"),  # DOC: Aero Commander 680
     ("AERO COMMANDER", r"^112", "AC11"),  # DOC: Commander 112 (Aero Commander-built)
     ("AERO COMMANDER", r"^114", "AC11"),  # DOC: AC11 covers 112/114
     # --- Lancair / Columbia (Cessna 350/400 lineage) ------------------------
+    ("LANCAIR", r"^LC[\s-]*40[\s-]*550", "COL3"),  # FAA characteristics: COL3 is the Lancair LC-40 Columbia 300
     ("LANCAIR", r"^LC[\s-]*4?0?[\s-]*550", "COL4"),  # DOC: Cessna 400 (Columbia 400/LC41-550)
     ("LANCAIR", r"^LC4", "COL4"),                    # Lancair LC40/41/42 -> Columbia/Cessna 400
     ("LANCAIR", r"^IV", "LNC4"),                     # DOC: Lancair 4 (Legacy)
+    ("COLUMBIA AIRCRAFT", r"^LC[\s-]*40", "COL3"),  # FAA characteristics: COL3 is the Lancair LC-40 Columbia 300
     ("COLUMBIA AIRCRAFT", r"^LC4", "COL4"),          # DOC: Cessna 400 (Columbia-built)
     ("CESSNA", r"^LC4", "COL4"),                     # Cessna-badged Columbia 400
     # --- Grumman American light singles & Cougar twin -----------------------
@@ -1098,6 +1120,39 @@ SPOT_CHECKS = [
     ("PIPISTREL D O O", "ALPHA TRAINER", "PIAT"),
     ("COSTRUZIONI AERONAUTICHE TECNA", "P2006T", "P06T"),
     ("COSTRUZIONI AERONAUTICHE TECNA", "P2012 TRAVELLER", "P212"),
+    # Fixed in the 2026-12-13 drift triage: the FAA model string names the
+    # variant and DOC 8643 / the FAA characteristics table gives it its own
+    # designator.
+    ("PIPER", "PA-28RT-201T", "P28U"),
+    ("PIPER", "PA-28RT-201", "P28T"),
+    ("PIPER", "PA-31T1", "PAY1"),
+    ("PIPER", "PA-31T2", "PAY2"),
+    ("BEECH", "58TC", "B58T"),
+    ("BEECH", "F90", "BE9T"),
+    ("MOONEY", "M20R", "M20P"),
+    ("MOONEY", "M20M", "M20T"),
+    ("BOEING", "777-232LR", "B77L"),
+    ("BOEING", "777-2DZLR", "B77L"),     # Boeing customer codes carry letters
+    ("BOEING", "777-2FBLR", "B77L"),
+    ("BOEING", "777-232", "B772"),
+    ("EMBRAER", "EMB-135BJ", "E35L"),
+    ("EMBRAER", "EMB-145XR", "E45X"),
+    ("CESSNA", "501", "C501"),
+    ("CESSNA", "551", "C551"),
+    ("CESSNA", "T240", "C240"),
+    ("BELL", "212", "B212"),
+    ("MAULE", "M-4-210C", "M4"),
+    ("MAULE", "M-5-235C", "M5"),
+    ("MAULE", "M-6-235", "M6"),
+    ("MAULE", "M-7-420AC", "M7T"),
+    ("MAULE", "MX-7-420", "M7T"),
+    ("MAULE", "MX-7-180", "M7"),
+    ("CHAMPION", "7ECA", "CH7A"),
+    ("CHAMPION", "7GCBC", "CH7B"),
+    ("TAYLORCRAFT", "DC-65", "TAYD"),
+    ("AERO COMMANDER", "680FL", "AC6L"),
+    ("LANCAIR COMPANY", "LC-40-550FG", "COL3"),
+    ("COLUMBIA AIRCRAFT MFG", "LC40-550FG", "COL3"),
 ]
 
 

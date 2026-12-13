@@ -1,0 +1,311 @@
+{
+  "_comment": "Wrong-type disagreements with tar1090-db that nobody has settled, keyed by FAA MFR MDL CODE: our type, tar1090's majority, planes at the time, date added and why neither side is proven. Not the same as registry-drift-accepted.json, which holds the ones decided in our favour. A line is quiet only while both types still match. Fixing the map so the two agree, or proving tar1090 wrong (move it to the accepted file), removes the line. See backend/README.md, Registry lookup drift.",
+  "0141610": {
+    "ours": "AC68",
+    "theirs": "AC80",
+    "planes": 5,
+    "added": "2026-12-13",
+    "reason": "FAA characteristics call AC6L 'Aero Commander 680FL' and AC68 '680FP'; '680FL P' is neither exactly. ACFTREF engine type 1 (reciprocating) rules out tar1090's AC80 (turboprop)."
+  },
+  "0190902": {
+    "ours": "AR65",
+    "theirs": "AR6T",
+    "planes": 36,
+    "added": "2026-12-13",
+    "reason": "DOC AR65 is '65 Super Chief' and AR6T is '60 Tandem'; the FAA models 65-TC, 65-TAC, 65-TL, 65-TF and 65-TAL are named by neither, and the FAA characteristics has neither."
+  },
+  "0190906": {
+    "ours": "AR65",
+    "theirs": "AR6T",
+    "planes": 9,
+    "added": "2026-12-13",
+    "reason": "DOC AR65 is '65 Super Chief' and AR6T is '60 Tandem'; the FAA models 65-TC, 65-TAC, 65-TL, 65-TF and 65-TAL are named by neither, and the FAA characteristics has neither."
+  },
+  "0190908": {
+    "ours": "AR65",
+    "theirs": "AR6T",
+    "planes": 19,
+    "added": "2026-12-13",
+    "reason": "DOC AR65 is '65 Super Chief' and AR6T is '60 Tandem'; the FAA models 65-TC, 65-TAC, 65-TL, 65-TF and 65-TAL are named by neither, and the FAA characteristics has neither."
+  },
+  "0190910": {
+    "ours": "AR65",
+    "theirs": "AR6T",
+    "planes": 40,
+    "added": "2026-12-13",
+    "reason": "DOC AR65 is '65 Super Chief' and AR6T is '60 Tandem'; the FAA models 65-TC, 65-TAC, 65-TL, 65-TF and 65-TAL are named by neither, and the FAA characteristics has neither."
+  },
+  "0190918": {
+    "ours": "AR65",
+    "theirs": "AR6T",
+    "planes": 9,
+    "added": "2026-12-13",
+    "reason": "DOC AR65 is '65 Super Chief' and AR6T is '60 Tandem'; the FAA models 65-TC, 65-TAC, 65-TL, 65-TF and 65-TAL are named by neither, and the FAA characteristics has neither."
+  },
+  "0390103": {
+    "ours": "AT3T",
+    "theirs": "AT3P",
+    "planes": 83,
+    "added": "2026-12-13",
+    "reason": "ACFTREF engine type 1 (reciprocating) contradicts AT3T (FAA characteristics: turboprop AT-302/400/402), but DOC AT3P is 'AT-300', not the FAA model AT-301."
+  },
+  "060008X": {
+    "ours": "PIT4",
+    "theirs": "GLIM",
+    "planes": 5,
+    "added": "2026-12-13",
+    "reason": "DOC PIT4 is 'Pipistrel Taurus Electro G4' while the FAA model is plain TAURUS; tar1090's GLIM is not a designator in AircraftTypes.json, so the map cannot emit it."
+  },
+  "1152811": {
+    "ours": "BE9L",
+    "theirs": "BE65",
+    "planes": 13,
+    "added": "2026-12-13",
+    "reason": "The FAA model 65-A90 (and -1, -4, 65-90) is named by none of DOC BE9L ('90 King Air'), BE65 ('65 Queen Air') or U21 ('EU-21 Ute'). ACFTREF engine type 2 (turboprop) argues against the piston BE65, but that does not prove BE9L."
+  },
+  "1152901": {
+    "ours": "BE9L",
+    "theirs": "U21",
+    "planes": 90,
+    "added": "2026-12-13",
+    "reason": "The FAA model 65-A90 (and -1, -4, 65-90) is named by none of DOC BE9L ('90 King Air'), BE65 ('65 Queen Air') or U21 ('EU-21 Ute'). ACFTREF engine type 2 (turboprop) argues against the piston BE65, but that does not prove BE9L."
+  },
+  "1152904": {
+    "ours": "BE9L",
+    "theirs": "BE65",
+    "planes": 7,
+    "added": "2026-12-13",
+    "reason": "The FAA model 65-A90 (and -1, -4, 65-90) is named by none of DOC BE9L ('90 King Air'), BE65 ('65 Queen Air') or U21 ('EU-21 Ute'). ACFTREF engine type 2 (turboprop) argues against the piston BE65, but that does not prove BE9L."
+  },
+  "1152908": {
+    "ours": "BE9L",
+    "theirs": "BE65",
+    "planes": 34,
+    "added": "2026-12-13",
+    "reason": "The FAA model 65-A90 (and -1, -4, 65-90) is named by none of DOC BE9L ('90 King Air'), BE65 ('65 Queen Air') or U21 ('EU-21 Ute'). ACFTREF engine type 2 (turboprop) argues against the piston BE65, but that does not prove BE9L."
+  },
+  "1181425": {
+    "ours": "UH1",
+    "theirs": "B212",
+    "planes": 24,
+    "added": "2026-12-13",
+    "reason": "DOC UH1 is 'Bell 204' and B212 is 'Bell 212'; the string UH-1N is named by neither."
+  },
+  "1200802": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 10,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "1201002": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 43,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "1201004": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 77,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "1201006": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 11,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "1220438": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 44,
+    "added": "2026-12-13",
+    "reason": "The FAA model 7ACA is named by neither designator: CH7A's sources name 7BCM, 7AC and 7ECA and CH7B's name 7GCAA and 7GCBC, so 7ACA being a near miss of 7AC proves nothing."
+  },
+  "2073321": {
+    "ours": "COL4",
+    "theirs": "COL3",
+    "planes": 16,
+    "added": "2026-12-13",
+    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'. No source in the repo names LC42, and tar1090 itself types the Columbia-badged LC42-550FG (5150012, 60 of 61) as COL4 while typing these as COL3, so its own split is inconsistent."
+  },
+  "2073602": {
+    "ours": "C07T",
+    "theirs": "C207",
+    "planes": 40,
+    "added": "2026-12-13",
+    "reason": "DOC C07T is 'Cessna 207' and C207 is '207 Skywagon 207'; both names contain the FAA model string, so the string does not decide."
+  },
+  "2073604": {
+    "ours": "C07T",
+    "theirs": "C207",
+    "planes": 33,
+    "added": "2026-12-13",
+    "reason": "DOC C07T is 'Cessna 207' and C207 is '207 Skywagon 207'; both names contain the FAA model string, so the string does not decide."
+  },
+  "2073605": {
+    "ours": "C07T",
+    "theirs": "C207",
+    "planes": 42,
+    "added": "2026-12-13",
+    "reason": "DOC C07T is 'Cessna 207' and C207 is '207 Skywagon 207'; both names contain the FAA model string, so the string does not decide."
+  },
+  "2075726": {
+    "ours": "C337",
+    "theirs": "P337",
+    "planes": 118,
+    "added": "2026-12-13",
+    "reason": "DOC C337 is '337 Super Skymaster' and P337 is 'P337 Pressurized Skymaster'; the T337G is named by neither."
+  },
+  "2076601": {
+    "ours": "C525",
+    "theirs": "C25A",
+    "planes": 444,
+    "added": "2026-12-13",
+    "reason": "DOC C525 is '525 CitationJet' and C25A is '525A Citation CJ2'; the FAA files CJ1 and CJ2 airframes under this one model string '525' (tar1090 types 405 of 443 as C25A, 15 as C525), so the string does not decide and the code alone may be mixed."
+  },
+  "21101MW": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 20,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "21101NB": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 8,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "21101NM": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 157,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "21101NX": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 164,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "21101P3": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 151,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "21101PN": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 8,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "2120001": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 23,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "2120002": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 9,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "2120004": {
+    "ours": "CH7B",
+    "theirs": "CH7A",
+    "planes": 6,
+    "added": "2026-12-13",
+    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+  },
+  "3080102": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 30,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "3080104": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 49,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "3080106": {
+    "ours": "B14C",
+    "theirs": "B14A",
+    "planes": 57,
+    "added": "2026-12-13",
+    "reason": "DOC B14A is '14 Junior' and B14C '14 Bellanca 260A'; the FAA models 14-9, 14-13, 14-19 and their dashes are named by neither, and the FAA characteristics has no Bellanca 14."
+  },
+  "5150002": {
+    "ours": "COL4",
+    "theirs": "COL3",
+    "planes": 75,
+    "added": "2026-12-13",
+    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'. No source in the repo names LC42, and tar1090 itself types the Columbia-badged LC42-550FG (5150012, 60 of 61) as COL4 while typing these as COL3, so its own split is inconsistent."
+  },
+  "5870221": {
+    "ours": "M20T",
+    "theirs": "M20P",
+    "planes": 16,
+    "added": "2026-12-13",
+    "reason": "The FAA characteristics name only the M20K and M20M (under M20T) and the M20R (under M20P); the M20S, M20L and M20V are named by neither designator."
+  },
+  "5870226": {
+    "ours": "M20T",
+    "theirs": "M20P",
+    "planes": 58,
+    "added": "2026-12-13",
+    "reason": "The FAA characteristics name only the M20K and M20M (under M20T) and the M20R (under M20P); the M20S, M20L and M20V are named by neither designator."
+  },
+  "5870252": {
+    "ours": "M20P",
+    "theirs": "M20T",
+    "planes": 18,
+    "added": "2026-12-13",
+    "reason": "The FAA characteristics name only the M20K and M20M (under M20T) and the M20R (under M20P); the M20S, M20L and M20V are named by neither designator."
+  },
+  "7102819": {
+    "ours": "P28A",
+    "theirs": "P28B",
+    "planes": 62,
+    "added": "2026-12-13",
+    "reason": "DOC P28B is 'PA-28-236 Dakota' (FAA characteristics: 'Turbo Dakota') and P28A is 'PA-28 Cherokee'; the string PA-28-201T is named by neither."
+  },
+  "7103215": {
+    "ours": "P32T",
+    "theirs": "P32R",
+    "planes": 200,
+    "added": "2026-12-13",
+    "reason": "Neither designator matches the string: DOC P32T is 'PA-32RT-300T Turbo Lance 2' (a T), P32R is 'PA-32R-300 Lance' (no RT)."
+  },
+  "7103224": {
+    "ours": "P32T",
+    "theirs": "P32R",
+    "planes": 7,
+    "added": "2026-12-13",
+    "reason": "FAA characteristics list 'PA-32R-301T Turbo Saratoga' under P32R and 'PA-32RT-300T Turbo Lance' under P32T; the string PA-32RT-301T is named by neither."
+  },
+  "8850408": {
+    "ours": "TAYB",
+    "theirs": "TAYD",
+    "planes": 195,
+    "added": "2026-12-13",
+    "reason": "DOC TAYD is 'Taylorcraft DC'; the DCO-65 is named by neither DOC nor the FAA characteristics, so DC versus DCO is unproven."
+  }
+}
