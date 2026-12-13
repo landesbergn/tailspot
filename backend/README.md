@@ -810,9 +810,9 @@ databases get these wrong too: tar1090-db types the fixed-gear `172R` as the
 172RG and the normally aspirated `182T` as a turbo, so check a disagreement
 against the FAA model string before believing either side.
 
-Regenerating currently drops ten Hughes 369 codes (`H500`) that the committed
-map carries; they were kept by hand on 2026-12-13. Diff the output against the
-committed file before replacing it.
+Diff the regenerated output against the committed file before replacing it.
+A join can stop matching when a type is renamed in `AircraftTypes.json`: ten
+Hughes 369 codes fell out that way and now have a family rule.
 
 The script **validates** every emitted designator is a key in
 `AircraftTypes.json` and runs ≥20 known-pair spot-checks (fails the build on a

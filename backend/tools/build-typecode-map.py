@@ -117,6 +117,8 @@ MAKE_CANON = {
     "BOEING": "BOEING",
     "BOEING COMPANY": "BOEING",
     "BOEING CO": "BOEING",
+    "HUGHES": "HUGHES",
+    "HUGHES HELICOPTERS INC": "HUGHES",
     "THE BOEING COMPANY": "BOEING",
     "AIRBUS": "AIRBUS",
     "AIRBUS INDUSTRIE": "AIRBUS",
@@ -567,6 +569,8 @@ FAMILY_RULES = [
     ("DIAMOND", r"^DA[\s-]*40", "DA40"),  # DOC: DA-40 Katana / Star
     ("DIAMOND", r"^DA[\s-]*42", "DA42"),  # DOC: DA-42 Twin Star
     ("DIAMOND", r"^DA[\s-]*62", "DA62"),  # DOC: DA-62
+    # --- Hughes 369 (the DOC join lost these when H500 was renamed "MD 500 / 530")
+    ("HUGHES", r"^(HUGHES )?369", "H500"),  # DOC: MD Helicopters MD 500 / 530
     # --- Boeing airliners (model-number prefixes) ----------------------------
     # 737 MAX first. The FAA files the MAX with no customer code ("737-8",
     # "737-9", "737-8200"); every NG carries one ("737-8H4", "737-924ER") or the
@@ -912,6 +916,7 @@ OVERRIDES = {
     "8850316": "TAYB",  # TAYLORCRAFT BC12-D  -> DOC: Taylorcraft BC
     "8190104": "L8",    # LUSCOMBE 8A         -> DOC: Luscombe 8 (L8)
     "1390044": "CL30",  # BOMBARDIER BD-100-1A10 -> DOC: BD-100 Challenger 300
+    "1390050": "CL30",  # BOMBARDIER AEROSPACE BD-100-1A10, same model; the ingest splits 300/350 by serial
     "7090553": "PC12",  # PILATUS PC-12/47E   -> DOC: Pilatus PC-12
 }
 
@@ -1059,6 +1064,7 @@ SPOT_CHECKS = [
     ("MOONEY", "M20K", "M20T"),
     ("ROBINSON HELICOPTER COMPANY", "R44 II", "R44"),
     ("BOEING", "737-8H4", "B738"),
+    ("HUGHES", "369HS", "H500"),
     ("BOEING", "737-800", "B738"),
     ("BOEING", "737-924ER", "B739"),
     ("BOEING", "737-7", "B37M"),

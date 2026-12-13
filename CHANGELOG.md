@@ -5,15 +5,6 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot
-
-- Noah checked Planespotters: `af83f3` is the ex-Qatari 747-8 (MSN 37075), now the "VC-25B Bridge", in service as Air Force One since 2026-07-01. tar1090-db, hexdb and plane-alert-db all say B748. Our registry row said B742, from an adsb.lol import on 2026-10-10 that was never refreshed.
-- Prod: the registry row is now B748 (source `manual`), and a full rescore restamped the two catches' typecode (2 rows, Δ 0 points). Their frozen first-of-type flags are unchanged.
-- App: the Military set's "Boeing VC-25 (Air Force One)" slot now fills for the three presidential airframes by hex (`CardSetEntry.airframes`), since one is a 747-8 no model token would match. Its description no longer says all three are 747-200s. The set and trophy de-duplication keep a listed airframe's key separate from an ordinary plane of the same type.
-- The serial is 25-3300 in some sources and 25-33000 in others; left as is.
-- Audit of every caught airframe's type against tar1090-db (15,888 airframes): 1,457 disagree. 799 are 737 MAX 8/9s our FAA map types as 737-800/900 (3,261 catches, same tier); 272 airframes (538 catches) differ in tier; 91 come from the mictronics and adsb.lol imports, mostly re-registered Canadian marks and reassigned hexes. Upstream is not always right (it calls Horizon E175s E195s), so nothing was changed. Files: `~/code/tailspot_utils/registry-audit-2026-12-12/`.
-
-
 ## 2026-12-13 — Registry types: 737 MAX and five other variants split from their families ([PR #490](https://github.com/landesbergn/tailspot/pull/490))
 
 - Noah, after the Air Force One row turned out to be typed B742: are other registry rows stale? An audit of all 15,888 caught airframes against tar1090-db found 1,457 type disagreements, 272 of them tier-changing. This round worked through them group by group. Nothing has been applied to production.
@@ -25,10 +16,19 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Points: the MAX and Challenger splits stay in the same tier. 130 caught airframes would change tier; base-tier points move by about +1,680 across about 3,900 catches (bonuses that scale with the base are not counted). An exact figure needs a read-only export from prod, which the session's permission classifier refused, and then `rescore --all --dry-run` once the registry has changed. A plain dry run today shows nothing, because the registry it reads is unchanged.
 - First-of-type is per device per typecode and frozen on the catch row. Splitting MAX from NG changes no past points. It changes the future: a player's first MAX 8 after any number of 737-800s becomes a first of type.
 - How it reaches prod: merging does nothing by itself. The map is not in the Docker image; it acts when `npm run ingest:faa` runs from a checkout. A full ingest would overwrite every US row and blank the type on 618 caught airframes (1,224 catches) whose FAA model code the map does not know. Proposed instead: a guarded delta of 5,537 US tails built from the FAA file dated 2026-12-11. Both paths are now described in `backend/README.md`.
-- The map was regenerated from that FAA file. The script no longer emits ten Hughes 369 codes (H500) the committed map had; they were kept by hand. Nine codes new to the FAA file came along.
+- The map was regenerated from that FAA file. The script had stopped emitting ten Hughes 369 codes (H500) since the type was renamed in `AircraftTypes.json`; they now have a family rule. Nine codes new to the FAA file came along, and a second Challenger model code (5 tails) is mapped.
 - Tests: `typecodeMap.test.ts` now loads the committed map and pins every code touched, including the ones tar1090 gets wrong; `faa.test.ts` covers the serial rule. Backend suite 951 passed.
 - Write-up with the per-group rules, evidence and delta files: `~/code/tailspot_utils/registry-audit-2026-12-12/proposal-2026-12-13/PROPOSAL.md`.
 - Seen and left alone: the remaining FAA-sourced mismatches of the same kind (EMB-135BJ typed ERJ-135 rather than Legacy 600, EMB-145XR, the Citation 525 family, TBM 700 codes that are 850s and 9xxs, Mooney M20R, 7ECA, Maule M-5 and others); four WestJet 737s where hexdb and tar1090 disagree; two rows whose tier move is a judgement (a TC-135W that would score as an RC-135, an Israeli H-60 that both outside sources call a private S-76).
+
+## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot
+
+- Noah checked Planespotters: `af83f3` is the ex-Qatari 747-8 (MSN 37075), now the "VC-25B Bridge", in service as Air Force One since 2026-07-01. tar1090-db, hexdb and plane-alert-db all say B748. Our registry row said B742, from an adsb.lol import on 2026-10-10 that was never refreshed.
+- Prod: the registry row is now B748 (source `manual`), and a full rescore restamped the two catches' typecode (2 rows, Δ 0 points). Their frozen first-of-type flags are unchanged.
+- App: the Military set's "Boeing VC-25 (Air Force One)" slot now fills for the three presidential airframes by hex (`CardSetEntry.airframes`), since one is a 747-8 no model token would match. Its description no longer says all three are 747-200s. The set and trophy de-duplication keep a listed airframe's key separate from an ordinary plane of the same type.
+- The serial is 25-3300 in some sources and 25-33000 in others; left as is.
+- Audit of every caught airframe's type against tar1090-db (15,888 airframes): 1,457 disagree. 799 are 737 MAX 8/9s our FAA map types as 737-800/900 (3,261 catches, same tier); 272 airframes (538 catches) differ in tier; 91 come from the mictronics and adsb.lol imports, mostly re-registered Canadian marks and reassigned hexes. Upstream is not always right (it calls Horizon E175s E195s), so nothing was changed. Files: `~/code/tailspot_utils/registry-audit-2026-12-12/`.
+
 
 ## 2026-12-12 — Bracket snap: contrail stage and zoom reach ([PR #485](https://github.com/landesbergn/tailspot/pull/485))
 

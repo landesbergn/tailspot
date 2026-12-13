@@ -53,10 +53,10 @@ describe("committed faa-typecode-map.json", () => {
   });
 
   it.each([
-    ["1384414", "B738"], // BOEING 737-8H4
-    ["1384529", "B738"], // BOEING 737-800
-    ["1384526", "B739"], // BOEING 737-900
-    ["1384517", "B737"], // BOEING 737-700
+    ["1384414", "B738"], // BOEING 737-800
+    ["1384529", "B738"], // BOEING 737-89P
+    ["1384526", "B739"], // BOEING 737-990
+    ["1384517", "B737"], // BOEING 737-7AJ
   ])("keeps the 737 NG code %s as %s", (code, typecode) => {
     expect(map.get(code)).toBe(typecode);
   });
@@ -81,6 +81,8 @@ describe("committed faa-typecode-map.json", () => {
     ["7150008", "BT36"], // RAYTHEON B36TC
     ["1151604", "BE36"], // BEECH A36
     ["1390044", "CL30"], // BOMBARDIER BD-100-1A10: the ingest splits 300/350 by serial
+    ["1390050", "CL30"], // BOMBARDIER AEROSPACE BD-100-1A10, the same model
+    ["4470728", "H500"], // HUGHES 369HS
   ])("maps %s to %s", (code, typecode) => {
     expect(map.get(code)).toBe(typecode);
   });
