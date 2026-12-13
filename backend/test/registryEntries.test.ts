@@ -215,6 +215,17 @@ describe("dated registry entries", () => {
       expect(meridian[0].typecode).toBe("PA46");
     });
 
+    it("refuses a change dated after now", async () => {
+      const now = new Date("2026-08-01T00:00:00Z");
+      await expect(
+        changeEntry(db, HMO, toA220, new Date(now.getTime() + 1000), "reregistered", now),
+      ).rejects.toMatchObject({ code: "in_future" });
+      expect(await db.select().from(registryHistory)).toHaveLength(0);
+      // `now` itself is fine.
+      await changeEntry(db, HMO, toA220, now, "reregistered", now);
+      expect(await db.select().from(registryHistory)).toHaveLength(1);
+    });
+
     it("accepts a back-dated change: earlier catches resolve to the old entry", async () => {
       const longAgo = new Date("2026-01-15T00:00:00Z");
       await changeEntry(db, HMO, toA220, longAgo, "manual");

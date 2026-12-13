@@ -60,8 +60,8 @@ export const registry = pgTable("registry", {
   /** Last upsert time — lets a refresh job reason about staleness. */
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   /**
-   * Manufacturer serial number (migration 0015). Filled from the FAA file;
-   * null for every other source. Lets an importer tell "same airframe, new
+   * Manufacturer serial number (migration 0015). Nothing fills it yet: the
+   * registry importer will, from the FAA file (null for other sources). Lets an importer tell "same airframe, new
    * data" (a correction) from "this hex now belongs to another airframe" (a
    * change): the serial stays with the airframe, the hex and the
    * registration do not.
