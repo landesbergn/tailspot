@@ -63,6 +63,32 @@ describe("normalizeAdsbLol", () => {
     expect(dlh.altitudeMeters).toBeCloseTo(36000 * FEET_TO_M, 3);
   });
 
+  it("converts vertical rate ft/min → m/s (baro preferred, geometric fallback, none on the ground)", () => {
+    const row = (extra: object) => ({
+      hex: "a6f9ee",
+      lat: 37.5,
+      lon: -122.5,
+      alt_baro: 10000,
+      ...extra,
+    });
+    const out = normalizeAdsbLol(
+      {
+        now: FIXTURE.now,
+        ac: [
+          row({ baro_rate: -1024, geom_rate: 64 }),
+          row({ hex: "a6f9ef", geom_rate: 1920 }),
+          row({ hex: "a6f9f0" }),
+          row({ hex: "a6f9f1", alt_baro: "ground", baro_rate: -640 }),
+        ],
+      } as AdsbLolResponse,
+      1_700_000_000,
+      null,
+    );
+    expect(out.map((a) => a.verticalRateMps)).toEqual([-5.2, 9.75, undefined, undefined]);
+    // Omitted from the JSON when absent, like typecode.
+    expect("verticalRateMps" in JSON.parse(JSON.stringify(out[2]))).toBe(false);
+  });
+
   it("treats alt_baro 'ground' as onGround with 0 altitude", () => {
     const jal = mustGet(byHex, "86e4b8");
     expect(jal.onGround).toBe(true);

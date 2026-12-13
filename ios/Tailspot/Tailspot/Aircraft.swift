@@ -80,6 +80,13 @@ nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
     /// and on the replay path. See NotablePlane.swift.
     /// `var` only so the Debug wrench override can stamp a copy.
     var notable: NotablePlane?
+    /// Climb (+) / descent (-) rate, m/s, when the feed reported one. nil on
+    /// the replay path and from older backends.
+    let verticalRateMps: Double?
+    /// The server's plausibility check of this plane's route (nil when the
+    /// plane has no route, or the server predates the check). See
+    /// `RouteCheck` in GuessRound.swift.
+    let routeCheck: RouteCheck?
 
     var id: String { icao24 }
 
@@ -119,7 +126,9 @@ nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
         destIata: String? = nil,
         originName: String? = nil,
         destName: String? = nil,
-        notable: NotablePlane? = nil
+        notable: NotablePlane? = nil,
+        verticalRateMps: Double? = nil,
+        routeCheck: RouteCheck? = nil
     ) {
         self.icao24 = icao24
         self.callsign = callsign
@@ -141,6 +150,8 @@ nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
         self.originName = originName
         self.destName = destName
         self.notable = notable
+        self.verticalRateMps = verticalRateMps
+        self.routeCheck = routeCheck
     }
 
     /// Heuristic: is this a small (GA-sized) airframe? US general-aviation

@@ -61,6 +61,12 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     /// "seconds since 2001" so the value is readable next to every other
     /// timestamp in the system (and matches what the wire wants).
     var aircraftPositionTimestamp: Date? = nil
+    /// The plane's ground track (degrees true) and vertical rate (m/s, climb
+    /// positive) at that fix (added 2026-12-12). Uploaded with the position
+    /// so the server's route-guess check sees which way the plane was going;
+    /// additive optionals like the block above.
+    var aircraftTrackDeg: Double? = nil
+    var aircraftVerticalRateMps: Double? = nil
 
     // ── Photo bracket snap (added 2026-12-10) ──
     // What the still search did for this catch, so a field photo can be

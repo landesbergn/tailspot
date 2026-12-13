@@ -1,7 +1,7 @@
 /**
  * Route lookup endpoint (catch route backfill, 2026-07-04).
  *
- *   GET /v1/routes/:callsign?lat=&lng=&track=
+ *   GET /v1/routes/:callsign?lat=&lng=&track=&alt=&vrate=
  *     → 200 { callsign, route: { originIcao, destIcao, originName?, destName? } | null }
  *
  * Lets the iOS `CatchBackfill` heal fill origin → destination onto catches
@@ -22,6 +22,12 @@
  * filing whose corridor the plane was nowhere near (stale route DB — the
  * SWA1067 MAF→DAL case). Without them a multi-leg filing resolves to null.
  * Malformed values are ignored (position is an enhancement, never a 400).
+ *
+ * `alt` (meters) and `vrate` (m/s, climb positive) are optional too
+ * (2026-12-12): near an airport they let the resolver tell an arrival from a
+ * departure, which decides the route's `confidence` (see `assessRoute`). The
+ * returned route may carry `confidence`, `filing`, `check` and the check's
+ * margins; all additive, and absent from older servers.
  */
 
 import type { FastifyInstance } from "fastify";
@@ -65,13 +71,25 @@ export function registerRoutesRoute(app: FastifyInstance, opts: RoutesRouteOptio
     // Optional observed position (+ track) for leg picking / corridor gating.
     // Best-effort: anything malformed simply degrades to a position-less
     // resolve — the params are an enhancement, not part of the contract.
-    const q = request.query as { lat?: unknown; lng?: unknown; track?: unknown };
+    const q = request.query as {
+      lat?: unknown;
+      lng?: unknown;
+      track?: unknown;
+      alt?: unknown;
+      vrate?: unknown;
+    };
     const lat = finiteInRange(q.lat, -90, 90);
     const lng = finiteInRange(q.lng, -180, 180);
     const track = finiteInRange(q.track, 0, 360);
     const plane =
       lat !== undefined && lng !== undefined
-        ? { latitude: lat, longitude: lng, trackDeg: track ?? null }
+        ? {
+            latitude: lat,
+            longitude: lng,
+            trackDeg: track ?? null,
+            altitudeMeters: finiteInRange(q.alt, -500, 30_000) ?? null,
+            verticalRateMps: finiteInRange(q.vrate, -150, 150) ?? null,
+          }
         : undefined;
 
     try {

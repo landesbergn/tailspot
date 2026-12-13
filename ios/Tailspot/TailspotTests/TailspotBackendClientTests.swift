@@ -231,6 +231,57 @@ struct TailspotBackendClientTests {
         #expect(a.destName == "London")
     }
 
+    @Test func decodesRouteConfidenceAndVerticalRate() throws {
+        // Additive 2026-12-12: the server's check of the route against the
+        // plane's own track and climb/descent, plus the feed's vertical rate.
+        let json = """
+        {
+          "fetchedAt": 1781122007,
+          "aircraft": [
+            {
+              "icao24": "a1b2c3", "callsign": "SWA1234", "originCountry": "United States",
+              "longitude": -120.4, "latitude": 35.8, "altitudeMeters": 10000.0,
+              "velocityMps": 230.0, "trackDeg": 320.0, "verticalRateMps": -5.2,
+              "onGround": false, "positionTimestamp": 1781122007,
+              "route": { "originIcao": "KSFO", "destIcao": "KLAX",
+                         "confidence": "low", "filing": "fixed", "check": "track",
+                         "trackErrDeg": 171, "corridorKm": 3, "endKm": 262 }
+            },
+            {
+              "icao24": "a1b2c4", "callsign": "UAL901", "originCountry": "United States",
+              "longitude": -122.4, "latitude": 37.6, "altitudeMeters": 10668.0,
+              "velocityMps": 240.0, "trackDeg": 50.0,
+              "onGround": false, "positionTimestamp": 1781122007,
+              "route": { "originIcao": "KSFO", "destIcao": "EGLL" }
+            },
+            {
+              "icao24": "a1b2c5", "callsign": "N123AB", "originCountry": "United States",
+              "longitude": -122.4, "latitude": 37.6, "altitudeMeters": 900.0,
+              "velocityMps": 50.0, "trackDeg": 50.0,
+              "onGround": false, "positionTimestamp": 1781122007
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let planes = try JSONDecoder().decode(BackendAircraftResponse.self, from: json)
+            .aircraft.map { $0.asAircraft() }
+        #expect(planes[0].verticalRateMps == -5.2)
+        #expect(planes[0].routeCheck == RouteCheck(
+            source: .feed, confidence: "low", filing: "fixed", check: "track",
+            trackErrDeg: 171, corridorKm: 3, endKm: 262))
+        #expect(planes[0].routeCheck?.allowsQuiz == false)
+        // The route itself is untouched: the card shows what it always showed.
+        #expect(planes[0].originIcao == "KSFO")
+        #expect(planes[0].destIcao == "KLAX")
+        // An older server: a route with no verdict still allows the quiz.
+        #expect(planes[1].verticalRateMps == nil)
+        #expect(planes[1].routeCheck == RouteCheck(source: .feed))
+        #expect(planes[1].routeCheck?.allowsQuiz == true)
+        // No route, no check.
+        #expect(planes[2].routeCheck == nil)
+    }
+
     @Test func partialRouteDecodes() throws {
         // Both sub-fields are independently optional: a route object may carry
         // only one end (e.g. origin known, destination not yet resolved). The
