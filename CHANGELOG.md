@@ -16,6 +16,54 @@ Git history + PLAN.md §9 remain the authoritative record.
 - New events: `plane_label_tap` (with `outcome`, including the taps that still do nothing) and `catch_press_with_skips`.
 - Frame catch rule only. Nothing changes after the shutter: removing a caught plane is still a Hangar delete. No SwiftData or server change.
 
+## 2026-12-12 — 1.3.1 train opened
+
+- 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.
+- First 1.3.1 build is Xcode Cloud run 132 (8aa3a1b, succeeded 2026-12-12). It carries everything merged since build 130, including the Air Force One Legendary tier on the catch card and the Hangar scrolling fix (#475). Not yet checked on a phone.
+
+## 2026-12-12 — Hangar scrolling on big collections ([PR #475](https://github.com/landesbergn/tailspot/pull/475))
+
+- A tester with thousands of catches (handle Skidplate): after a handful of military catches, scrolling back through the Catches list "tended to stutter and stop occasionally".
+- Evidence from real users: `metrickit_hang` from handle P40E (13 hangs in 21 days, up to 10 s) on builds 124 and 129, symbolicated against the Xcode Cloud archive dSYMs, puts the app frames in `HangarRecentView.body` → `derived` (the per-render cache check). Skidplate's phone sent no hang reports, so his stutter is inferred from the same code path, not seen.
+- Cause 1: each render of a Hangar page hashed every catch to decide whether its cache was fresh. At 10k catches in a Debug simulator build that hash is about 215 ms per page; a plain re-render is now an identity check of the row array (about 2 ms).
+- Cause 2: the backfill that runs when the Hangar opens wrote each metadata or route result onto the catch as it arrived. Each write made all three kept-alive pages hash and re-derive at once: about 1.1 s of main-thread work per resolved plane at 10k (plus a 1.3 s trophy pass when its memo missed), wherever the user was in a scroll. Fresh routeless catches (military callsigns) are exactly the rows it looks up.
+- Now the lookups write nothing as they go. Everything found lands in one write once no list is scrolling, or as the Hangar closes. The pages (`HangarDerivedStore`) notice a change through Observation, a context save, or a changed row list; a field write waits for the scroll to stop and then only the visible page re-derives (0.4 to 0.6 s at 10k for Catches in the same Debug build: one hash and one derivation, once, with the list at rest). Inserts and deletes still re-derive in the same frame.
+- The backfill's memory of failed lookups now survives a relaunch (`BackfillNegativeCache`, UserDefaults). Before, the first Hangar open of every launch re-asked for every routeless or unknown airframe. A miss is retried after 7 days, or after 6 hours while the catch is under two days old.
+- The Trophies tab's achievement-date search runs only while that tab is the visible page and between scrolls. It used to start on every Hangar open, whichever tab was showing.
+- Nothing visible changes. The one behaviour difference: a backfilled operator, type or route can appear up to a scroll later than before, and a stale hidden tab refreshes about a quarter second after it is shown.
+- Tests: budget tests at 10k catches for `CatchFingerprint.of`, `TrophyInputsToken.of`, both list pages' full derivation, a plain re-render (no hash, no derive) and a write during a scroll (nothing until idle, then one pass); unit tests for the store, the scroll tracker, the single write and the persisted misses.
+- Not verified without Noah's phone: that the stutter is gone on a real big Hangar, and the release-build timings (all numbers above are Debug simulator, on a loaded Mac).
+- Looked at and left alone: PostHog session replay captures the window on the main thread about once a second. posthog-ios 3.60.1 has `screenshotModeBackgroundCapture`, which the SDK marks experimental and warns may freeze the app on first capture; pausing replay during a scroll would leave holes in recordings. Either needs a device profile and Noah's call. Also left: `WeeklyRecap.lastWeek` on open, and the Hangar's four separate `@Query` fetches.
+
+## 2026-12-12 — Air Force One scores as Legendary (scoring v13) ([PR #476](https://github.com/landesbergn/tailspot/pull/476))
+
+- Noah, after two players caught AF1 (a USAF 747-8, hex `af83f3`) for 225 and 250 points: it should be worth much more. By typecode it was an ordinary Epic 747-8.
+- The three presidential 747s (`adfdf8`, `adfdf9`, `af83f3`) are Legendary by ICAO hex, whatever their typecode. Server: `backend/src/catches/legendaryAirframes.ts`, checked first in `resolveRarity`. App: `AircraftNaming.rarity(forTypecode:icao24:)` for the catch card, reveal and Hangar; the live label before a catch is unchanged. One canonical list, `legendary-airframes.json`, pinned by parity tests on both sides.
+- Merged, server deployed and rescored the same day. The two existing catches went 225 → 1,125 and 250 → 1,250 (500 base + 250 first-of-type, since it was each player's first of the type, + 250 notable + 125 or 250 for a double or triple press). The rescore also healed one unrelated catch (unknown → rare, +40). The app side reaches players with the next build. Only the tier changes: first-of-type still goes by typecode and is not automatic for these airframes.
+
+## 2026-12-12 — Notable list: a refresh command and a monthly run
+
+- Noah asked how to keep the notable list up to date. Three things go stale: upstream's list, US registrations reissued to another aircraft, and reviewed celebrities whose jet is sold. Until now the first two were manual and nothing prompted them.
+- `npm run notable:refresh` (in `backend/`) fetches upstream and the FAA registry, rewrites the snapshot, and prints a report: planes added, removed and changed, and the rows that need a decision. `--dry-run` reports only.
+- The registry check is `backend/src/notable/registryAudit.ts`. It flags a US row when the registry shows a different aircraft type under an owner whose name does not match. It reports and never drops: run against the hand audit of 2026-12-12 it found 21 of the 22 wrong-aircraft rows, and also flagged 13 rows that the audit kept (new jets bought through a differently named company, such as Michael Jordan's and Steve Ballmer's, and upstream type typos). So the rule is a lead for a person, not a decision.
+- A keep decision goes in `backend/data/notable-registry-accepted.json`, recorded against the registry record it was made on. The row is quiet until that record changes. The 13 are recorded there.
+- `.github/workflows/notable-refresh.yml` runs the command on the 3rd of each month, pushes the new snapshot to the branch `automation/notable-refresh`, and opens an issue with the report and a link that opens the pull request. It opens an issue because this repo does not let workflows create pull requests, and a pull request opened by a person runs CI where one opened by a workflow would not. A pull request that touches the refresh code gets a dry run.
+- Limits: the check cannot see a registration that moved to another aircraft of the same type, an owner change on the same aircraft, a row upstream lists as "Private", or anything outside the US. The one wrong-aircraft row it missed (N70727) was a "Private" row.
+- The snapshot is unchanged here. Upstream has removed one plane since 2026-11-21; the first monthly run will pick that up.
+- Not verified: the monthly job's push and issue steps. They can only run once the workflow is on `main`.
+
+## 2026-12-12 — Filter button and sheet on the Catches list ([PR #470](https://github.com/landesbergn/tailspot/pull/470))
+
+- Noah's ask: make notable planes findable in the Catches list. Search already matched the word "notable", a notable plane's name and its category (since #438), but nothing on screen said so.
+- A filter button now sits at the end of the search field. It opens a sheet with four groups of chips: Notable, Tier, Maker and Airline. Each chip shows how many catches picking it would leave: the counts follow the typed text and the filters in the other groups, and a value that would leave nothing disappears (Noah's ask after the first device check). One value per group; groups combine with each other and with typed text. The button at the bottom of the sheet counts what is left ("Show 3 catches").
+- Maker and Airline show the six most-caught values; "All N" opens the full list. Airline uses the card's operator label, so "Private" and "Operator unknown" are values.
+- While a filter is on, the button turns cyan with a count and a line of tags sits under the field ("Epic ✕", "Boeing ✕", "3 of 777"). Tapping a tag takes that filter off. With no filter on, the list starts right under the field as before.
+- A value only shows when it would do something: Notable once a notable plane is caught, and a group once the Hangar holds two or more values of it. The button follows the search field, so it appears from six cards up.
+- First built 2026-12-11 as an always-on chip row under the field (Notable plus tiers). On Noah's 777-catch Hangar the row overflowed, jumped when a chip was picked and added clutter, and it had no room for maker or airline, so he moved to the filter button (option G in the Claude Design mocks, chips sheet).
+- Code: `HangarGrouping.SearchFilters` / `SearchOptions` / `searchOptions(for:)`, `HangarFilterSheet.swift` (sheet, chips, `FlowLayout`), the button and tags in `HangarRecentView`. No schema, backend or analytics change.
+- Noah checked it on his phone 2026-12-12 ("Looks good"). Not yet in a TestFlight build.
+- Tests: `HangarSearchTests` (each filter, combinations, what the sheet offers and in what order, a filter the sheet no longer offers is dropped); visual pass in `NotableSnapshotTests` (`renderHangarCatchesList`, `renderFilterSheet`).
+
 ## 2026-12-11 — Celebrity only for reviewed, named airframes ([PR #471](https://github.com/landesbergn/tailspot/pull/471))
 
 - Noah, from a tester's catch of N830EC that read "Celebrity · Areus Trilogy LLC": a jet that can't be tied to a specific person is a business jet under the company's name.
@@ -27,7 +75,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - `backend/data/NOTICE.md` said the server reads upstream once a day. It never has; the sentence is gone.
 - No points move and no app release is needed. Existing catches keep the kind and name frozen on their row, including the one N830EC catch.
 - The PostHog "Notable planes" dashboard lookup was extended the same day from 12 to 24 planes (every notable plane caught by 2026-12-10). No build that sends `notable_name` has reached players yet, so the lookup still needs extending by hand.
-- Not deployed. The backend deploy waits for Noah's go.
+- Merged 2026-12-12 (950ed897) and deployed the same day as API v72 on Noah's go. After the deploy `/healthz` and `/readyz` were ok, and the snapshot on the machine had Tyler Perry as a celebrity and none of N830EC or the dropped registrations.
 
 ## 2026-12-11 — Phone test builds are optimized
 

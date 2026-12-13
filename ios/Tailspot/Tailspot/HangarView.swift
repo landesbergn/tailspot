@@ -52,6 +52,11 @@ struct HangarView: View {
     /// stutter on big Hangars.)
     @State private var weeklyRecap: WeeklyRecap?
 
+    /// Whether any of the three lists is scrolling. The pages report into
+    /// it; the backfill and the pages' re-derivations wait on it, so their
+    /// main-thread work lands between scrolls (HangarDerivedCache.swift).
+    @State private var scrollActivity = HangarScrollActivity()
+
     private var recapTaskID: String {
         "\(catches.count)|\(Streaks.dayKey(for: Date()))"
     }
@@ -65,23 +70,31 @@ struct HangarView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .background(Brand.Color.bgPrimary)
                 .environment(\.hangarZoomNamespace, zoomNamespace)
+                .environment(\.hangarScrollActivity, scrollActivity)
                 .task {
                     // Collection-wide airframe-fact backfill: resolves
                     // typecode (and other static fields) for catches
                     // written before these fields existed. One metadata
-                    // fetch per distinct icao24; idempotent. The @Query
-                    // auto-refreshes the UI as fields fill and save().
+                    // fetch per distinct icao24; idempotent.
                     // Press sizes first (sync, no network): rows a restore
                     // just brought in have none until this runs.
                     CatchBackfill.backfillPressSizes(catches, in: modelContext)
-                    await CatchBackfill.backfillAll(catches, in: modelContext)
+                    // The lookups run in the background and write NOTHING
+                    // as they go. Everything they found lands in one write
+                    // once no list is scrolling (or as the Hangar closes):
+                    // every write to a catch makes the pages re-derive, and
+                    // a write per lookup used to do that mid-scroll, once
+                    // per resolved plane.
+                    let scroll = scrollActivity
+                    await CatchBackfill.backfillAll(catches, in: modelContext) {
+                        await scroll.waitForIdle()
+                    }
                     // One-time photo-focus recovery: derive the crop focus
                     // from the baked bracket for catches that predate the
                     // focus field (it never replaces a stored focus), so the
                     // Hangar centers the plane instead of center-cropping.
                     // Version-gated, so it scans once (bytes + pixels off
-                    // the main actor). Runs after airframe backfill so the
-                    // save() coalesces with any field fills.
+                    // the main actor).
                     await CatchBackfill.backfillPhotoFocus(catches, in: modelContext)
                 }
                 .navigationDestination(for: HangarRow.self) { row in
@@ -167,9 +180,9 @@ struct HangarView: View {
                 // The segment buttons drive `selection`; horizontal swipe
                 // between pages comes free. Page dots hidden.
                 TabView(selection: segment) {
-                    SetsBrowser()
+                    SetsBrowser(isActive: segment.wrappedValue == .sets)
                         .tag(HangarSegment.sets)
-                    HangarRecentView()
+                    HangarRecentView(isActive: segment.wrappedValue == .recent)
                         .tag(HangarSegment.recent)
                     HangarTrophiesView(isActive: segment.wrappedValue == .trophies)
                         .tag(HangarSegment.trophies)
