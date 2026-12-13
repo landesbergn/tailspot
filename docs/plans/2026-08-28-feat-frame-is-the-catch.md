@@ -24,8 +24,9 @@ the screen edge becomes the only boundary.
 5. **Tap = assertion** ("there's a plane here you're not showing me"): promotes
    a faint-tier plane, or rescues a `filtered` / `off-frame` plane from the
    empty-tap diagnosis. Asserted planes live while on frame + 15 s grace
-   (`assertedGraceSeconds`), pruned at 1 Hz. Tap on a bright plane = no-op;
-   VoiceOver activation reads details.
+   (`assertedGraceSeconds`), pruned at 1 Hz. ~~Tap on a bright plane = no-op;
+   VoiceOver activation reads details.~~ Since 2026-12-12 a tap inside a lit
+   plane's bracket skips it (see "Reopened 2026-12-12" below).
 6. **Catch-time-only detector assignment** (no live tracking): per chosen
    target, ring-search the captured still anchored at its press-pose
    prediction (`CatchPhotoSnapper`), then enforce unique assignment
@@ -43,10 +44,59 @@ the screen edge becomes the only boundary.
 | D4·2 | Detector at catch time only; unique per-target assignment; live tracking is the documented upgrade path (pipeline plumbing kept, `updateTarget` never armed). |
 | D5 | Tap-rescue lives while on frame + short grace. |
 | D6 | Faint tier stays dimmed — bright = in the press is load-bearing. |
-| D7 | Tapping a labeled plane does nothing (v1); VoiceOver reads details. |
+| D7 | ~~Tapping a labeled plane does nothing (v1); VoiceOver reads details.~~ **Reopened and replaced 2026-12-12:** tapping a lit plane skips it, tapping it again restores it. |
 | D8 | Bezel-edge ×N flicker ships raw; judge by feel. |
 | D9 | Old machinery deleted outright, same PR. |
 | D10 | One build, whole model, long Ring 0 soak before merge. |
+
+## Reopened 2026-12-12: tap to skip (replaces D7)
+
+A tester wrote: "Sometimes in Multi-catch, it selects a number of aircraft,
+some of which are partly obscured by trees, etc, and I don't have luck trying
+to deselect them." Noah had hit the same thing. Nothing could take a plane out
+of a press: D7 made the tap a no-op, a stray tap could add a plane with no
+undo, and the tree check counts partial cover as sky (the "uncertain" band,
+allowed since July because cloud and haze read as buildings).
+
+Noah saw four options as mockups on real screens (Claude Design canvas
+"Multi-catch: keeping a plane out", artifact
+`861c8fd3-d179-4c9c-9134-cd89c9bbb631`) and picked **A, before the shutter**:
+
+- **One gesture flips a plane in or out of the press.** Tap inside a lit
+  plane's bracket: it is skipped (grey brackets, struck callsign, SKIPPED),
+  the ×N badge drops, and the next-ranked plane past the cap steps up. Tap a
+  skipped plane: it comes back. One plane left is an ordinary single catch;
+  none left greys the button like an empty frame.
+- **A tapped-in plane can be tapped out.** A promoted faint plane goes back
+  to faint, a rescued hidden plane goes back to hidden. This is the undo for
+  a stray tap.
+- **Lifetime:** a skip lasts while the plane is on frame plus the same 15 s
+  grace an assertion gets, and every skip clears once a catch finishes.
+- **Hit area:** taking a plane out needs a tap within `labelSkipTapRadius`
+  (70 pt) of the label centre. A near miss on a lit plane is still a no-op.
+  Promoting and restoring keep the wider zoom-scaled radius.
+- **What still holds:** lit = in the press, the badge equals the lit count,
+  membership freezes at the shutter, and framing and zoom remain the main way
+  to choose. The skip only ever removes a plane the rules chose; there is
+  still no "catch only this one" pin.
+- **Rule:** `resolveLabelTap` and `MembershipCandidate.isSkipped` in
+  `CatchMembership.swift`; tests in `CatchSkipTests.swift`.
+- **Telemetry:** `plane_label_tap` with `outcome` (skip, restore, unassert,
+  unassert_skip, promote, ignored_near_miss, ignored_not_in_press) and
+  `press_size_before`; `catch_press_with_skips` with `skipped_count` and
+  `caught_count` on a press made with skipped planes on screen.
+
+Shown and not built:
+
+- **B, after the shutter:** a "Not this one" in the reveal and on the total,
+  with multi-catch uploads held until the run is dismissed so a removed plane
+  never reaches the server and the bonus recounts. Still the only fix once
+  the shutter has fired; the Hangar delete remains the way to remove a plane
+  afterwards.
+- **C, a stricter tree check for multi presses:** would catch solid cover,
+  miss most partial cover and drop real planes in front of cloud. Not measured.
+- **A tap mark on tapped-in planes:** not built; a tapped-in plane looks like
+  any lit plane and is removed the same way.
 
 ## What was deleted / kept
 
