@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Tap a lit plane to skip it
+## 2026-12-12 — Tap a lit plane to skip it ([PR #482](https://github.com/landesbergn/tailspot/pull/482))
 
 - A tester could not keep tree-covered planes out of a multi-catch, and neither could Noah. Nothing could take a plane out of a press: tapping a lit plane was a deliberate no-op (decision D7 of the frame-is-the-catch plan), and a stray tap could add a plane with no undo.
 - Noah saw four options as mockups on real screens (Claude Design canvas "Multi-catch: keeping a plane out") and picked the before-the-shutter one. D7 is reopened and replaced; the plan doc records the decision and what was not built.
