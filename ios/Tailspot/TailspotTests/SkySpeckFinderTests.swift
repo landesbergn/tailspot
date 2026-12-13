@@ -287,8 +287,8 @@ struct SpeckSnapIntegrationTests {
         #expect(snap.source == nil)
         #expect(snap.speckAbstain == .noCandidate)
         // A photo at the reference width has no coarse pass: the 9-crop
-        // fine ring is the whole detector search (no model, no passes).
-        #expect(snap.detectorPasses == (AirplaneDetector() == nil ? 0 : 9))
+        // fine ring is the whole detector search.
+        #expect(snap.detectorPasses == 9)
         let predicted = try #require(snap.predictedNormalized)
         #expect(abs(predicted.x - 0.25) < 0.001)
         #expect(abs(predicted.y - 0.75) < 0.001)

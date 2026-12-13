@@ -35,13 +35,13 @@
 //      prediction. This is the pass that sees planes too big for the
 //      fine pass's per-crop size gate. It used to run the full 9-tile
 //      ring; since the snap radius came down to 300 px the center crop
-//      (±320 px) already holds every center the radius accepts, and in
-//      the 2026-12 replay the 8 outer tiles never found a plane the
-//      center crop missed (see `coarseSearchCenters`). A coarse hit is
-//      then REFINED with one native crop at the hit so the returned
-//      center is native-precise; if the native crop can't confirm (e.g.
-//      a big plane exceeding the per-crop size gate), the coarse center
-//      itself is returned — it already passed the calibrated gates.
+//      (±320 px) already holds every center the radius accepts, and
+//      the 2026-12 backtest found the 8 outer tiles changed almost
+//      nothing (numbers at `coarseSearchCenters`). A coarse hit is then
+//      REFINED with one native crop at the hit so the returned center is
+//      native-precise; if the native crop can't confirm (e.g. a big
+//      plane exceeding the per-crop size gate), the coarse center itself
+//      is returned — it already passed the calibrated gates.
 //    - Gates per crop: confidence ≥ 0.25 (tuned on the labeled corpus —
 //      see `confidenceFloor`), box side ≤ ⅓ crop (kills the giant-FP
 //      class), snap radius ≤ 300 reference px (tightened from 700 by the
@@ -61,7 +61,7 @@
 //  plane rather than the caught one.
 //
 //  Cost: the model passes are nearly all of it (2026-12 profile: one pass
-//  ≈ 28 ms on a Mac, decode + upright redraw ≈ 50 ms, the coarse
+//  ≈ 28 ms on a Mac, decode + upright redraw ≈ 43 ms, the coarse
 //  downscale ≈ 23 ms, the speck stage ≈ 17 ms). A miss costs 9 fine
 //  passes + 1 coarse pass. A multi-plane press decodes the JPEG and
 //  builds the coarse image once and shares them (`snapOutcomes`).
@@ -259,20 +259,10 @@ nonisolated enum CatchPhotoSnapper {
         var detectorPasses = 0
     }
 
-    /// Both stages in order: the detector search, then — only when it
-    /// found nothing — the sky-speck finder. Photo-pixel space, upright.
-    /// `speck` is that stage's full result, nil when it never ran.
-    static func snapPoint(
-        in cgImage: CGImage,
-        predictedPhotoPoint predicted: CGPoint
-    ) -> (point: CGPoint?, source: Source?, speck: SkySpeckFinder.Search?) {
-        var coarse = CoarseImage()
-        let found = snapPoint(in: cgImage, predictedPhotoPoint: predicted, coarse: &coarse)
-        return (found.point, found.source, found.speck)
-    }
-
-    /// `snapPoint` for one target of a photo whose coarse image is shared
-    /// across targets.
+    /// Both stages in order for one target: the detector search, then —
+    /// only when it found nothing — the sky-speck finder. Photo-pixel
+    /// space, upright. `coarse` is the photo's coarse image, shared by
+    /// every target of the press (pass a fresh one for a lone search).
     static func snapPoint(
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint,
@@ -318,18 +308,8 @@ nonisolated enum CatchPhotoSnapper {
     /// Detector search in (upright) photo-pixel space: fine native pass
     /// first, then — for photos meaningfully wider than the 1080
     /// reference — the coarse 1080-equivalent pass with native refine.
-    static func snappedPhotoPoint(
-        in cgImage: CGImage,
-        predictedPhotoPoint predicted: CGPoint
-    ) -> CGPoint? {
-        var coarse = CoarseImage()
-        var passes = 0
-        return snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted,
-                                 coarse: &coarse, passes: &passes)
-    }
-
-    /// The detector search with the photo's shared coarse image; `passes`
-    /// counts the model passes it ran.
+    /// `coarseImage` is the photo's shared downscale; `passes` counts the
+    /// model passes run.
     static func snappedPhotoPoint(
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint,
@@ -454,12 +434,18 @@ nonisolated enum CatchPhotoSnapper {
     /// pushed inward by a photo edge still covers all of the radius that
     /// is inside the photo. So the 8 outer tiles the coarse pass used to
     /// run could only matter by re-detecting, with different framing, an
-    /// object the center crop also holds. The 2026-12 replay (August
-    /// labeled set + November holdout, 703 photos, old code against new;
-    /// numbers in the CHANGELOG) found one photo where they did: an outer
-    /// tile snapped the bracket onto a streetlight head the center crop
-    /// had rejected. Every other answer was the same point, and dropping
-    /// the tiles takes a detector miss from 18 passes to 10.
+    /// object the center crop also holds. The 2026-12 backtest (August
+    /// labeled set + November holdout, 703 photos, old code against new,
+    /// details in the CHANGELOG) measured how often they did:
+    ///   - from each catch's own start, 702 of 703 answers are the same
+    ///     point; in the other an outer tile had snapped the bracket onto
+    ///     a streetlight head the center crop rejects;
+    ///   - from 1,406 starts moved 60–330 px off, 1,403 are the same
+    ///     point, 1 moves under 3 px, 1 was an outer-tile snap onto a
+    ///     utility pole, and 1 is a real small plane only an outer tile
+    ///     detected. That one now snaps through the speck stage, 7 px
+    ///     from the same spot, so it is no longer detector evidence.
+    /// Dropping the tiles takes a detector miss from 18 passes to 10.
     static func coarseSearchCenters(around p: CGPoint) -> [CGPoint] {
         [p]
     }

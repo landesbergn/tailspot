@@ -229,8 +229,9 @@ struct CatchPhotoSnapperSearchCostTests {
             screenSize: CGSize(width: 360, height: 640))
         #expect(snap.searched)
         #expect(snap.screenPoint == nil)
-        // No model in the bundle means no passes at all; with it, ten.
-        #expect(snap.detectorPasses == (AirplaneDetector() == nil ? 0 : 10))
+        // The model ships in the app bundle; without it nothing would run.
+        #expect(Bundle.main.url(forResource: "YoloxAirplane_int8", withExtension: "mlmodelc") != nil)
+        #expect(snap.detectorPasses == 10)
     }
 
     /// One decode for the whole press must not change any target's answer:

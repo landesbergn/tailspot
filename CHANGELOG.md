@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — Bracket snap: fewer model passes, same answers (PR open)
+## 2026-12-12 — Bracket snap: fewer model passes, same answers ([PR #480](https://github.com/landesbergn/tailspot/pull/480), open)
 
 - Noah, 2026-12-10: can the catch-photo bracket snap be faster? About three quarters of catches are planes too small for the detector, so the usual catch paid the worst case: 18 model passes.
 - Where the time goes (Mac, optimized build of the app's own snapper, sensor-sized 2268×4032 stills): one model pass is about 28 ms and 25 ms of that is the model itself. A detector miss was 604 ms: 18 passes 518 ms, JPEG decode and upright redraw 43 ms, coarse downscale 23 ms, speck stage 17 ms. Not measured on a phone.
