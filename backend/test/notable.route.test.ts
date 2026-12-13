@@ -398,6 +398,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
       manufacturer: "Gulfstream",
       model: "G650",
       notable: JET_NOTABLE,
+      pressSize: 1,
     });
     // The unclaimed catch of the SAME airframe is not notable.
     expect(body.catches[1]).toMatchObject({ icao24: JET, points: 50, notable: null });

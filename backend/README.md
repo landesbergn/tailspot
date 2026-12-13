@@ -336,6 +336,18 @@ the previous server knows nothing of the flag and would drop the bonus the next
 time it re-scores that row. Keep "server before client" for TestFlight builds
 too, or a phone shows a bonus the server never paid.
 
+### `GET /v1/catches` (Hangar restore)
+
+Auth required; returns `{ total, catches: [...] }` for the calling device only,
+oldest first (`limit` ≤ 500, `offset`). Each item: `catchUuid`, `icao24`,
+`callsign`, `typecode`, `rarity`, `points`, `firstOfType`, `guessKind`,
+`guessValue`, `guessCorrect`, `caughtAt` (unix seconds), `observerLat`,
+`observerLon`, `aircraftAltitudeMeters`, `registration` (of the registry entry
+that covered the catch), `manufacturer`, `model`, `notable`, and `pressSize`
+(the stored press size, 1 for a lone catch; the same value the upload reply
+reports, so the app can show the multi-catch bonus inside `points`; added
+2026-12-13, older clients ignore it).
+
 ### `GET /v1/metadata/{icao24}` (WP 1.4)
 
 Per-airframe metadata, merging the **FAA Releasable Aircraft DB** (authoritative

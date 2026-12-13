@@ -429,6 +429,11 @@ export interface RestorableCatch {
   /** What the row stores about notability; null for an ordinary catch and
    *  for every catch made before notable planes shipped. */
   notable: Notable | null;
+  /** The stored `press_size` (distinct airframes in this catch's shutter
+   *  press; 1 = a lone catch), the same value the upload reply reports, so
+   *  the app can show the multi-catch bonus `points` already includes.
+   *  Additive: older clients ignore it. */
+  pressSize: number;
 }
 
 /**
@@ -1136,6 +1141,7 @@ export class DrizzleCatchStore implements CatchStore {
           observerLat: catches.observerLat,
           observerLon: catches.observerLon,
           aircraftAltitudeMeters: catches.aircraftAltitudeMeters,
+          pressSize: catches.pressSize,
           registration: registry.registration,
           // The registration of the entry that covered the catch (scoring
           // v15): a hex that later moved to another aircraft restores with
@@ -1181,6 +1187,7 @@ export class DrizzleCatchStore implements CatchStore {
         manufacturer: r.manufacturer,
         model: r.model,
         notable: storedNotable(r.notableKind, r.notableName),
+        pressSize: r.pressSize,
       })),
     };
   }
