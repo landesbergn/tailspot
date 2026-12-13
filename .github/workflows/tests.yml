@@ -167,16 +167,18 @@ jobs:
         run: rm -rf "$HOME/ci-build-cache"
 
       # The compilation cache only grows: every changed file adds outputs
-      # and nothing removes old ones. When a run on main restores more than
-      # 3 GB, it starts over, compiles cold once, and saves a small cache.
+      # and nothing removes old ones, and a bigger cache takes longer to
+      # restore: 0.9 GB took 1.2 to 1.8 min (2026-12-13), against about
+      # 3.8 min of compiling saved. So when a run on main restores more than
+      # 1.5 GB, it starts over, compiles cold once, and saves a small cache.
       # PR runs never do this, so a PR never pays the cold build.
       - name: Start the compilation cache over when it is too big
         if: steps.scope.outputs.ios == 'true' && github.event_name == 'push'
         run: |
           kb=$(du -sk "$HOME/ci-build-cache/cas" 2>/dev/null | cut -f1)
           echo "Compilation cache: ${kb:-0} KB"
-          if [ "${kb:-0}" -gt 3145728 ]; then
-            echo "::notice title=Compilation cache reset::Over 3 GB, so this run compiles cold and saves a fresh cache."
+          if [ "${kb:-0}" -gt 1572864 ]; then
+            echo "::notice title=Compilation cache reset::Over 1.5 GB, so this run compiles cold and saves a fresh cache."
             rm -rf "$HOME/ci-build-cache/cas"
           fi
 
