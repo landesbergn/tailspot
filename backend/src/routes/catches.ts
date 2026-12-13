@@ -6,7 +6,10 @@
  *              rarity, points, firstOfType, guessKind, guessValue,
  *              guessCorrect, caughtAt, observerLat, observerLon,
  *              aircraftAltitudeMeters, registration, manufacturer, model,
- *              notable }…] }
+ *              notable, pressSize }…] }
+ *     `pressSize` (additive, 2026-12-13) is the stored press size, as the
+ *     upload reply reports it, so a restored card can show the multi-catch
+ *     bonus that `points` already includes.
  *       401 bad/absent token
  *     Returns ONLY the authenticated device's catches, oldest first. `total`
  *     is the device's full count so the client can page (limit ≤ 500) and
@@ -576,7 +579,14 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // re-score job calls), which adds the +50%-of-base bonus. (The deliberate
     // double-resolve — once here, once inside `scoreCatch` — keeps the scorer the
     // single owner of the rarity→points mapping; the lookups are small + indexed.)
-    const { typecode: resolvedTypecode } = await catchStore.resolveRarity(icao24);
+    // The catch's own moment picks the guess-bonus era (the 2026-08-13 route
+    // re-balance is going-forward only) and the registry entry the airframe
+    // resolves through (scoring v15: a hex that later moved to another
+    // aircraft is typed as the one that covered the catch) — never the
+    // scoring moment, so a delayed offline upload of an old catch scores as
+    // it would have at the time.
+    const caughtAtDate = new Date(storedCaughtAt(caughtAt, nowSeconds()) * 1000);
+    const { typecode: resolvedTypecode } = await catchStore.resolveRarity(icao24, caughtAtDate);
     const firstOfType = await catchStore.isFirstOfType(device.id, resolvedTypecode);
 
     // ── Verify the guess against SERVER truth (never the client's) ──────────
@@ -651,10 +661,6 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       routeGuessLine = { line, mismatch: mismatch === true };
     }
 
-    // The catch's own moment picks the guess-bonus era (the 2026-08-13 route
-    // re-balance is going-forward only) — never the scoring moment, so a
-    // delayed offline upload of an old catch still earns its era's fraction.
-    const caughtAtDate = new Date(storedCaughtAt(caughtAt, nowSeconds()) * 1000);
     const { typecode, rarity, points, scoringVersion } = await catchStore.scoreCatch(icao24, {
       firstOfType,
       guess: guess ? { kind: guess.kind, correct: guessCorrect } : undefined,
