@@ -247,6 +247,7 @@ final class Catch {
     var phoneTypecode: String?
     var phoneModel: String?
     var phoneManufacturer: String?
+    var phoneAircraftType: String?
 
     init(
         icao24: String,

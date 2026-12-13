@@ -311,7 +311,8 @@ struct CatchDetailView: View {
             notable: shown.notableInfo,
             icao24: shown.icao24,
             serverPoints: shown.syncedServerPoints,
-            caughtAt: shown.caughtAt
+            caughtAt: shown.caughtAt,
+            multiCatchConfirmed: shown.multiCatchConfirmed
         )
     }
 

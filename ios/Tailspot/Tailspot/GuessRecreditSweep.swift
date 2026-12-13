@@ -268,6 +268,12 @@ struct GuessRecreditSweep {
                 if outcome.marksRowDone {
                     tally.record(outcome)
                     markDone(candidate.serverUuid, context: context)
+                    // A re-scored catch: its card's stored server answer is
+                    // stale. Ask the reconcile pass to re-read the server's
+                    // list at the next foreground (ServerScore.swift).
+                    if case .applied = outcome {
+                        ServerScoreReconcileManager.request(defaults: defaults)
+                    }
                     break
                 }
                 switch outcome {

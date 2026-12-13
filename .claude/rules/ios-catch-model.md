@@ -30,7 +30,8 @@ reply, the daily `ServerScoreReconcile` pass over `GET /v1/catches`, Hangar
 restore), and when the server's typecode differs it REWRITES `typecode`,
 `model` and `manufacturer` from the bundled table for the server's typecode
 (the phone's originals kept once in `phoneTypecode`/`phoneModel`/
-`phoneManufacturer`). `Catch.resolvedRarity` returns the server's tier once
+`phoneManufacturer`/`phoneAircraftType`; a bundled-table miss keeps the
+row's names until the list supplies clean ones). `Catch.resolvedRarity` returns the server's tier once
 `serverSyncedAt` is set, and re-derives live from the bundled table before
 that; card points come from `Catch.pointsLedger` / `CardPlane.ledger`, whose
 total is the server's and whose lines are fitted to it. Further exceptions:

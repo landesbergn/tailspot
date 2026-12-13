@@ -241,6 +241,8 @@ struct GuessRecreditSweepTests {
         #expect(props["not_found"].map(intValue) == 1)
         #expect(props["after_cutover"].map(intValue) == 1)
         #expect(props["remaining"].map(intValue) == 0)
+        // A re-scored catch asks the card reconcile to re-read the server.
+        #expect(defaults.bool(forKey: ServerScoreReconcileManager.requestedKey))
 
         // Finished: a later foreground sends nothing.
         GuessRecreditStubProtocol.reset()

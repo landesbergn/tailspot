@@ -104,6 +104,10 @@ struct CardPlane: Equatable {
     /// When the catch happened, for the guess line's era. nil = now (the
     /// reveal).
     let caughtAt: Date?
+    /// False when `pressSize` is only the phone's count and the server's
+    /// answer hasn't confirmed the press (`Catch.multiCatchConfirmed`): the
+    /// ledger fit then drops the multi-catch line first.
+    let multiCatchConfirmed: Bool
 
     /// The card's points breakdown. `isFirstOfType` overrides the plane's
     /// own flag (SettledCatchCard takes it as a separate input).
@@ -114,7 +118,8 @@ struct CardPlane: Equatable {
             guess: guessKind.map { ($0, guessBonusPoints) },
             pressSize: pressSize,
             notable: notable != nil,
-            serverTotal: serverPoints)
+            serverTotal: serverPoints,
+            multiCatchConfirmed: multiCatchConfirmed)
     }
 
     init(
@@ -139,7 +144,8 @@ struct CardPlane: Equatable {
         notable: NotablePlane? = nil,
         icao24: String? = nil,
         serverPoints: Int? = nil,
-        caughtAt: Date? = nil
+        caughtAt: Date? = nil,
+        multiCatchConfirmed: Bool = true
     ) {
         self.callsign = callsign
         self.model = model
@@ -163,6 +169,7 @@ struct CardPlane: Equatable {
         self.icao24 = icao24
         self.serverPoints = serverPoints
         self.caughtAt = caughtAt
+        self.multiCatchConfirmed = multiCatchConfirmed
     }
 }
 
@@ -548,7 +555,8 @@ extension CardPlane {
             notable: c.notableInfo,
             icao24: c.icao24,
             serverPoints: c.syncedServerPoints,
-            caughtAt: c.caughtAt
+            caughtAt: c.caughtAt,
+            multiCatchConfirmed: c.multiCatchConfirmed
         )
     }
 }

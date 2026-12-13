@@ -3836,7 +3836,8 @@ struct ContentView: View {
             notable: row.notableInfo,
             icao24: row.icao24,
             serverPoints: row.syncedServerPoints,
-            caughtAt: row.caughtAt
+            caughtAt: row.caughtAt,
+            multiCatchConfirmed: row.multiCatchConfirmed
         )
     }
 

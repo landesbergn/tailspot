@@ -217,6 +217,99 @@ struct ServerScoreTests {
         #expect(CardPlane(catchRecord: c).ledger() == c.pointsLedger(localFirstOfType: false))
     }
 
+    @Test func aLineTheServerConfirmedBeatsAnEqualStaleMultiLine() {
+        // Reviewer case 1: a triple press, notable Uncommon. The first row's
+        // reply says press size 1, notable confirmed, 30 points (20 + 10).
+        // Triple catch (+10) and notable (+10) are equal; keep the notable.
+        let c = n901dm()
+        c.pressSize = 3
+        c.setNotable(NotablePlane(kind: "team", label: "Team plane", name: nil))
+        c.applyServerScore(ServerScore(typecode: "P46T", rarity: "uncommon", points: 30,
+                                       firstOfType: false, guessCorrect: false, pressSize: 1))
+        #expect(!c.multiCatchConfirmed)
+        let ledger = c.pointsLedger(localFirstOfType: false)
+        #expect(ledger.lines == [.init(kind: .base, points: 20), .init(kind: .notable, points: 10)])
+        #expect(ledger.total == 30)
+    }
+
+    @Test func aConfirmedGuessBeatsAnEqualStaleDoubleCatch() {
+        // Reviewer case 2: a double press, correct type guess, Uncommon.
+        // Reply: press size 1, guess correct, 25 points (20 + 5).
+        let c = n901dm()
+        c.pressSize = 2
+        c.guessKind = "type"
+        c.guessValue = "P46T"
+        c.guessCorrect = true
+        c.applyServerScore(ServerScore(typecode: "P46T", rarity: "uncommon", points: 25,
+                                       firstOfType: false, guessCorrect: true, pressSize: 1))
+        let ledger = c.pointsLedger(localFirstOfType: false)
+        #expect(ledger.lines == [.init(kind: .base, points: 20), .init(kind: .guess(.type), points: 5)])
+    }
+
+    @Test func anUnconfirmedMultiLineShowsWhenNothingElseExplainsTheTotal() {
+        // The list has no press size yet; the server's total includes the
+        // double-catch bonus and nothing else can make up the 5.
+        let ledger = PointsLedger.make(base: 20, firstOfType: false, guess: nil, pressSize: 2,
+                                       notable: false, serverTotal: 25, multiCatchConfirmed: false)
+        #expect(ledger.lines == [.init(kind: .base, points: 20),
+                                 .init(kind: .multiCatch(pressSize: 2), points: 5)])
+    }
+
+    @Test func theServersPressCountConfirmsTheMultiLine() {
+        let c = n901dm()
+        c.pressSize = 2
+        c.applyServerScore(ServerScore(typecode: "P46T", rarity: "uncommon", points: 25,
+                                       firstOfType: false, guessCorrect: false, pressSize: 2))
+        #expect(c.multiCatchConfirmed)
+        #expect(c.pointsLedger(localFirstOfType: false).multiCatch?.points == 5)
+    }
+
+    // MARK: - Names on a bundled-table miss
+
+    @Test func aTableMissWithoutNamesKeepsTheRowsNamesAndType() {
+        let c = n901dm()
+        c.aircraftType = AircraftType.ga.rawValue
+        c.applyServerScore(ServerScore(reply(typecode: "ZZZ9", rarity: "rare", points: 50)))
+        #expect(c.typecode == "ZZZ9")
+        #expect(c.model == "PA-46-500TP Meridian")
+        #expect(c.manufacturer == "Piper")
+        #expect(c.aircraftType == AircraftType.ga.rawValue)
+        #expect(c.phoneTypecode == "P46T")
+    }
+
+    @Test func theReconcileFillsNamesFromTheListOnATableMiss() {
+        let c = n901dm()
+        c.model = nil
+        c.manufacturer = nil
+        c.applyServerScore(ServerScore(reply(typecode: "ZZZ9", rarity: "rare", points: 50)))
+        #expect(c.model == nil)
+        // The list carries the server's clean names: that is a change.
+        let fromList = ServerScore(typecode: "ZZZ9", rarity: "rare", points: 50, firstOfType: false,
+                                   guessCorrect: false, pressSize: 1,
+                                   manufacturerName: "Acme", modelName: "Zephyr 9")
+        #expect(c.needsServerScore(fromList))
+        #expect(c.applyServerScore(fromList))
+        #expect(c.manufacturer == "Acme")
+        #expect(c.model == "Zephyr 9")
+        // ...and only once.
+        #expect(!c.needsServerScore(fromList))
+    }
+
+    @Test func aTableHitAuditsTheOriginalStoredType() {
+        let c = n901dm()
+        c.aircraftType = AircraftType.biz.rawValue
+        c.applyServerScore(ServerScore(reply(typecode: "PA46", rarity: "common", points: 10)))
+        #expect(c.aircraftType == AircraftType.ga.rawValue)
+        #expect(c.phoneAircraftType == AircraftType.biz.rawValue)
+    }
+
+    @Test func uploadReplyDecodesWithAndWithoutPressSize() throws {
+        let base = #"{"catchId":"c","points":15,"rarity":"common","typecode":"PA46","duplicate":false,"firstOfType":true,"guessCorrect":false,"notable":null"#
+        #expect(try JSONDecoder().decode(UploadCatchResponse.self, from: Data((base + "}").utf8)).pressSize == nil)
+        #expect(try JSONDecoder().decode(UploadCatchResponse.self,
+                                         from: Data((base + #","pressSize":3}"#).utf8)).pressSize == 3)
+    }
+
     // MARK: - The sync check
 
     @Test func uploadedTotalCountsUploadedCatchesOnly() {
@@ -289,6 +382,37 @@ struct ServerScoreTests {
         #expect(events == 0)
         // Spaced: an immediate retry isn't due.
         #expect(!manager.isDue)
+    }
+
+    @Test func aRequestMadeDuringARunSurvivesIt() async throws {
+        let container = try makeContainer()
+        let c = n901dm()
+        container.mainContext.insert(c)
+        try container.mainContext.save()
+        let defaults = makeDefaults()
+        let server = [listRow(uuid: c.serverUuid!.lowercased(), typecode: "P46T", rarity: "uncommon", points: 30)]
+        let manager = ServerScoreReconcileManager(
+            defaults: defaults, hasToken: { true },
+            fetchPage: { _, _ in
+                // The next plane of a press uploads while the pass pages.
+                ServerScoreReconcileManager.request(defaults: defaults)
+                return (server.map { (uuid: $0.catchUuid, score: ServerScore($0)) }, 1)
+            },
+            version: "1.0 (1)", capture: { _, _ in })
+        #expect(await manager.runIfDue(container: container) == 1)
+        #expect(defaults.bool(forKey: ServerScoreReconcileManager.requestedKey))
+    }
+
+    @Test func aFailedRunKeepsTheRequest() async throws {
+        let container = try makeContainer()
+        let defaults = makeDefaults()
+        ServerScoreReconcileManager.request(defaults: defaults)
+        let manager = ServerScoreReconcileManager(
+            defaults: defaults, hasToken: { true },
+            fetchPage: { _, _ in throw URLError(.notConnectedToInternet) },
+            version: "1.0 (1)", capture: { _, _ in })
+        #expect(await manager.runIfDue(container: container) == nil)
+        #expect(defaults.bool(forKey: ServerScoreReconcileManager.requestedKey))
     }
 
     @Test func reconcileIsDueAfterAnUpdateAndDaily() {
@@ -394,7 +518,8 @@ struct ServerScoreSnapshotTests {
             isFirstOfType: c.firstOfTypeShown(local: localFirstOfType),
             guessKind: c.creditedGuessKind, guessBonusPoints: c.creditedGuessBonus,
             pressSize: c.scoredPressSize, notable: c.notableInfo, icao24: c.icao24,
-            serverPoints: c.syncedServerPoints, caughtAt: c.caughtAt)
+            serverPoints: c.syncedServerPoints, caughtAt: c.caughtAt,
+            multiCatchConfirmed: c.multiCatchConfirmed)
         return VStack {
             SettledCatchCard(plane: plane, isFirstOfType: plane.isFirstOfType, width: 357)
         }

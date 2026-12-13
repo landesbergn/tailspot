@@ -117,7 +117,19 @@ extension Catch {
         if let p = score.pressSize, p != serverPressSize { return true }
         if let stc = ServerScore.normalized(score.typecode),
            stc != ServerScore.normalized(typecode) { return true }
+        // Names the row lacks and the server can supply (the list's
+        // typecode join), e.g. a typecode an older bundled table lacks.
+        if canFillNames(from: score) { return true }
         return false
+    }
+
+    /// The row has no model, the server sent clean names, and the bundled
+    /// table can't name the row's type (the server's typecode when it sent
+    /// one) itself.
+    nonisolated func canFillNames(from score: ServerScore) -> Bool {
+        guard model == nil, score.modelName != nil else { return false }
+        let code = ServerScore.normalized(score.typecode) ?? ServerScore.normalized(typecode)
+        return code.map { AircraftNaming.table[$0] == nil } ?? true
     }
 
     /// Store the server's answer on this row. THE one writer of the server
@@ -145,19 +157,28 @@ extension Catch {
                 phoneTypecode = typecode ?? ""
                 phoneModel = model ?? ""
                 phoneManufacturer = manufacturer ?? ""
+                phoneAircraftType = aircraftType ?? ""
             }
             typecode = stc
             if let hit = AircraftNaming.table[stc] {
                 manufacturer = hit.make
                 model = hit.model
                 if let t = hit.type { aircraftType = t.rawValue }
-            } else {
-                // Not in the bundled table: the server's own clean names
-                // when it sent them. Never keep the old type's names under
-                // the new typecode; nil lets the registry backfill refill.
+            } else if score.modelName != nil || score.manufacturerName != nil {
+                // Not in the bundled table (an older app): the server's own
+                // clean names when it sent them (the list does, the upload
+                // reply doesn't).
                 manufacturer = score.manufacturerName
                 model = score.modelName
             }
+            // A table miss with no names from the server keeps the row's
+            // current names and stored type rather than blanking them:
+            // nothing would ever refill them (the registry backfill only
+            // fills a nil typecode). The reconcile fills them later from the
+            // list's names (see `needsServerScore`).
+        } else if canFillNames(from: score) {
+            manufacturer = score.manufacturerName
+            model = score.modelName
         }
         serverSyncedAt = now
         return true
@@ -177,11 +198,20 @@ extension Catch {
         return guessKind.flatMap(GuessKind.init(rawValue:))
     }
 
-    /// The press size the multi-catch line is offered at. The server's
-    /// reply can lag its own press (the first row of a press to arrive
-    /// reports 1), so the larger of the two is offered and the ledger fit
-    /// drops the line if the server's total doesn't include it yet.
-    var scoredPressSize: Int { max(pressSize ?? 1, serverPressSize ?? 1) }
+    /// The press size the multi-catch line is offered at: the server's
+    /// when it has counted a press (2 or more), else the phone's own. The
+    /// server's reply can lag its own press (the first row of a press to
+    /// arrive reports 1), so the phone's size is still offered, but only as
+    /// an UNCONFIRMED line the ledger fit drops first (`multiCatchConfirmed`).
+    var scoredPressSize: Int {
+        if hasServerScore, let s = serverPressSize, s >= 2 { return s }
+        return pressSize ?? 1
+    }
+
+    /// Whether the multi-catch line comes from the server's own press count.
+    var multiCatchConfirmed: Bool {
+        !hasServerScore || (serverPressSize ?? 1) >= 2
+    }
 
     /// The server's total, once it has answered.
     var syncedServerPoints: Int? { hasServerScore ? serverPoints : nil }
@@ -203,7 +233,8 @@ extension Catch {
             guess: creditedGuessKind.map { ($0, creditedGuessBonus) },
             pressSize: scoredPressSize,
             notable: notableInfo != nil,
-            serverTotal: syncedServerPoints)
+            serverTotal: syncedServerPoints,
+            multiCatchConfirmed: multiCatchConfirmed)
     }
 }
 
@@ -213,11 +244,18 @@ extension Catch {
 ///
 /// Without a server total the lines are the phone's own derivation and the
 /// total is their sum (the reveal math). With one, the total IS the
-/// server's, and the lines are the largest set of the derived lines that
-/// adds up to it exactly. A line that can't be made to fit (a rule the
-/// phone doesn't know, a press the server hasn't counted yet) is left out
-/// rather than shown with numbers that disagree; if nothing fits, only the
-/// total shows.
+/// server's, and the lines are a set of the derived lines that adds up to
+/// it exactly. A line that can't be made to fit (a rule the phone doesn't
+/// know, a press the server hasn't counted yet) is left out rather than
+/// shown with numbers that disagree; if nothing fits, only the total shows.
+///
+/// Which set, when several fit (several bonuses are always equal: double
+/// catch = type guess = route guess = 25%; triple = notable = first of type
+/// = 50%): a multi-catch line based only on the phone's press size
+/// (unconfirmed) is dropped first and kept only when no fit exists without
+/// it; then the most server-confirmed lines win (base, first of type,
+/// guess, notable, and multi when the server counted the press); then the
+/// earlier lines.
 nonisolated struct PointsLedger: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case base
@@ -251,7 +289,8 @@ nonisolated struct PointsLedger: Equatable, Sendable {
     }
 
     static func make(base: Int, firstOfType: Bool, guess: (GuessKind, Int)?,
-                     pressSize: Int, notable: Bool, serverTotal: Int?) -> PointsLedger {
+                     pressSize: Int, notable: Bool, serverTotal: Int?,
+                     multiCatchConfirmed: Bool = true) -> PointsLedger {
         var lines = [Line(kind: .base, points: base)]
         if firstOfType {
             lines.append(Line(kind: .firstOfType, points: ScoringBonuses.firstOfTypeBonus(base: base)))
@@ -268,29 +307,33 @@ nonisolated struct PointsLedger: Equatable, Sendable {
         guard let serverTotal, serverTotal != sum else {
             return PointsLedger(lines: lines, total: sum)
         }
-        return PointsLedger(lines: fit(lines, to: serverTotal), total: serverTotal)
+        return PointsLedger(lines: fit(lines, to: serverTotal, unconfirmedMulti: !multiCatchConfirmed),
+                            total: serverTotal)
     }
 
-    /// The largest subset of `lines` (order kept) summing to `total`. Ties
-    /// prefer keeping the base, then the earlier lines. At most five lines,
-    /// so 32 subsets.
-    private static func fit(_ lines: [Line], to total: Int) -> [Line] {
-        var best: (mask: Int, count: Int, hasBase: Bool)? = nil
+    /// The best subset of `lines` (order kept) summing to `total`, ranked
+    /// as the type comment says. At most five lines, so 32 subsets.
+    private static func fit(_ lines: [Line], to total: Int, unconfirmedMulti: Bool) -> [Line] {
+        func isUnconfirmed(_ line: Line) -> Bool {
+            guard unconfirmedMulti else { return false }
+            if case .multiCatch = line.kind { return true }
+            return false
+        }
+        // Rank: (no unconfirmed line, confirmed count); the first mask in
+        // ascending order wins a tie, which keeps the base and earlier lines.
+        var best: (mask: Int, rank: (Int, Int))? = nil
         for mask in 1..<(1 << lines.count) {
             var sum = 0
-            var count = 0
+            var confirmed = 0
+            var unconfirmed = 0
             for (i, line) in lines.enumerated() where mask & (1 << i) != 0 {
                 sum += line.points
-                count += 1
+                if isUnconfirmed(line) { unconfirmed += 1 } else { confirmed += 1 }
             }
             guard sum == total else { continue }
-            let hasBase = mask & 1 != 0
-            if let b = best {
-                if count < b.count { continue }
-                if count == b.count && (b.hasBase && !hasBase) { continue }
-                if count == b.count && b.hasBase == hasBase { continue }  // earlier mask wins
-            }
-            best = (mask, count, hasBase)
+            let rank = (unconfirmed == 0 ? 1 : 0, confirmed)
+            if let b = best, !(rank > b.rank) { continue }
+            best = (mask, rank)
         }
         guard let best else { return [] }
         return lines.enumerated().filter { best.mask & (1 << $0.offset) != 0 }.map(\.element)
@@ -456,6 +499,15 @@ final class ServerScoreReconcileManager {
         Self.isRunning = true
         defer { Self.isRunning = false }
         defaults.set(now(), forKey: Self.lastAttemptAtKey)
+        // Take the request NOW: one made while this pass pages (the next
+        // plane of a press uploading) must survive to the next foreground.
+        // A failed pass puts it back.
+        let wasRequested = defaults.bool(forKey: Self.requestedKey)
+        defaults.set(false, forKey: Self.requestedKey)
+        func failed() -> Int? {
+            if wasRequested { defaults.set(true, forKey: Self.requestedKey) }
+            return nil
+        }
 
         // 1. The server's list, every page. Any error (429 included) stops
         //    quietly; the next due foreground tries again.
@@ -467,11 +519,11 @@ final class ServerScoreReconcileManager {
                 fetched += page.rows.count
                 for row in page.rows { server[row.uuid.lowercased()] = row.score }
                 if fetched >= page.total || page.rows.isEmpty { break }
-                if Task.isCancelled { return nil }
+                if Task.isCancelled { return failed() }
             }
         } catch {
             Log.ui.info("ServerScoreReconcile: list failed; will retry later")
-            return nil
+            return failed()
         }
 
         // 2. The diff, off the main thread over the SAVED Hangar.
@@ -506,7 +558,7 @@ final class ServerScoreReconcileManager {
             if context.hasChanges {
                 do { try context.save() } catch {
                     Log.ui.error("ServerScoreReconcile: save failed: \(error.localizedDescription, privacy: .public)")
-                    return nil
+                    return failed()
                 }
             }
             await Task.yield()
@@ -514,7 +566,6 @@ final class ServerScoreReconcileManager {
 
         defaults.set(now(), forKey: Self.lastSuccessAtKey)
         defaults.set(version, forKey: Self.lastSuccessVersionKey)
-        defaults.set(false, forKey: Self.requestedKey)
         capture(Self.eventName, [
             "server_total": .int(fetched),
             "changed": .int(changed),
