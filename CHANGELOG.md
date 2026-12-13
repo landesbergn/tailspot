@@ -58,6 +58,14 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
 - No schema change and no migration. Merged and the backend deployed 2026-12-12 on Noah's go (Fly v75): `/v1/aircraft` routes carry `confidence` and `check` in production. The quiz gate and metro exclusion reach players with the next 1.3.1 build; until then apps ignore the new fields and get only the upload re-check fix.
 
+## 2026-12-12 — CI: two waits removed from the iOS test job ([PR #486](https://github.com/landesbergn/tailspot/pull/486))
+
+- Noah: with four sessions open, every merge makes the other PRs re-run a 23-minute iOS job. Measured the last green run on main: about 4 min of setup before the build starts, 7 min of package fetch and build, 11 min of tests.
+- The "background" simulator pre-boot in `tests.yml` had no `&`, so it waited out the boot (about 1 min), and the "Show toolchain" step after it waited another 2.5 min, all before the build started. The boot is now a real background job and the toolchain listing runs only when the job fails.
+- `renderReveals()` in `CardFillLayoutTests` took 178 s in CI, the slowest test by far: 38 reveal screens, each mounted and then given 3.5 s for the reveal's wall clock. It and `renderDetails()` (44 s) now mount every screen first and wait once. Locally (iOS 26.5 Simulator): 155 s → about 12 s and 38 s → about 9 s. All 76 PNGs are byte-identical before and after.
+- No test is skipped and no assertion changed.
+- Noah's call the same day: the "branch must be up to date" rule on `main` is off (ruleset `main protection`, `strict_required_status_checks_policy: false`). "Unit tests" is still required on every PR. Two green PRs can now break main together, so the run on each push to main is the backstop and main must be green before a TestFlight build. Revisit with a merge queue if main goes red more than once or twice.
+
 ## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
 - A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and changes no screen or prompt: Noah's call (2026-12-12) is to understand the report before touching any launch prompt.
