@@ -2739,13 +2739,15 @@ struct ContentView: View {
             // reveal for every flag-off user.
             let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
-                let predictions: [(icao: String, predicted: CGPoint)] = icaos.compactMap { icao in
+                let predictions: [(icao: String, predicted: CGPoint, altitude: Double?)] = icaos.compactMap { icao in
                     let predicted = pressScreenPosition(
                         for: icao, in: pressObserved, screenSize: screenSize,
                         headingDeg: pressHeading, cameraElevationDeg: pressElevationDeg,
                         rollDeg: pressRollDeg, zoom: pressZoom
                     ) ?? positions[icao]
-                    return predicted.map { (icao, $0) }
+                    let altitude = pressObserved
+                        .first { $0.aircraft.icao24 == icao }?.aircraft.altitudeMeters
+                    return predicted.map { (icao, $0, altitude) }
                 }
                 // Detached: each search is up to ~11 CoreML passes (fine
                 // ring + coarse crop + refine), after one decode and at
@@ -2757,8 +2759,11 @@ struct ContentView: View {
                     () -> [(icao: String, predicted: CGPoint, snap: CatchPhotoSnapper.Snap)] in
                     let snaps = CatchPhotoSnapper.snapOutcomes(
                         jpegData: data,
-                        predictedScreens: predictions.map(\.predicted),
-                        screenSize: screenSize
+                        targets: predictions.map {
+                            .init(predictedScreen: $0.predicted, altitudeMeters: $0.altitude)
+                        },
+                        screenSize: screenSize,
+                        zoom: pressZoom
                     )
                     return zip(predictions, snaps).map { ($0.icao, $0.predicted, $1) }
                 }.value
@@ -2767,7 +2772,8 @@ struct ContentView: View {
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
                                snapped: $0.snap.screenPoint,
-                               fromDetector: $0.snap.source != .speck)
+                               fromDetector: $0.snap.source == nil
+                                   || $0.snap.source == .detector)
                 })
                 for snap in resolved {
                     let outcome: String
@@ -2790,13 +2796,17 @@ struct ContentView: View {
                     let searched = outcomes.first { $0.icao == snap.icao24 }?.snap
                     let source = snap.snapped == nil ? nil : searched?.source
                     let speckReason = searched?.speckAbstain?.rawValue
+                    let contrailReason = searched?.contrailAbstain?.rawValue
+                    let speckZoomReason = searched?.speckZoomAbstain?.rawValue
                     snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
                         outcome: outcome,
                         stage: searched?.source?.rawValue,
                         predicted: searched?.predictedNormalized,
                         lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
                         speckReason: speckReason,
-                        speckRejects: searched?.speckRejections?.nonZero
+                        speckRejects: searched?.speckRejections?.nonZero,
+                        contrailReason: contrailReason,
+                        speckZoomReason: speckZoomReason
                     )
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
@@ -2809,6 +2819,9 @@ struct ContentView: View {
                     ]
                     if let source { snapProps["source"] = .string(source.rawValue) }
                     if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
+                    if let contrailReason { snapProps["contrail_reason"] = .string(contrailReason) }
+                    if let speckZoomReason { snapProps["speck_zoom_reason"] = .string(speckZoomReason) }
+                    snapProps["zoom"] = .double(Double(pressZoom))
                     Analytics.capture("catch_photo_snap", snapProps)
                 }
                 // `resolveSnapConflicts` returns the input's order, so the

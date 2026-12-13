@@ -55,6 +55,14 @@
 //      (2026-11 eval). A speck snap moves the bracket but is NOT detector
 //      evidence: `Snap.source` keeps the two apart so the L4 gate still
 //      reads only what the model saw.
+//    - CONTRAIL pass (only when the speck pass also found nothing, and
+//      only for a target at contrail altitude): `ContrailFinder` snaps
+//      to the plane's end of a contrail.
+//    - ZOOM REACH (last, zoomed-in catches only): the speck pass again
+//      over a radius scaled by the zoom, with a sky-brightness gate. A
+//      compass error is an angle, so zooming in moves the plane farther
+//      from the prediction in pixels. Neither of these two is detector
+//      evidence either.
 //
 //  Known limitation (verified in the eval, accepted): at an airport with
 //  background aircraft in view, the nearest detection can be a parked
@@ -163,6 +171,13 @@ nonisolated enum CatchPhotoSnapper {
         /// was searched). The passes are the cost of a snap, so this is
         /// the number to watch when the search changes.
         var detectorPasses: Int = 0
+        /// Why the contrail stage gave no answer; nil when it answered
+        /// or never ran (an earlier stage snapped, or the target is too
+        /// low to draw a contrail).
+        var contrailAbstain: ContrailFinder.Abstain? = nil
+        /// Why the speck stage's zoom reach gave no answer; nil when it
+        /// answered or never ran.
+        var speckZoomAbstain: SkySpeckFinder.Abstain? = nil
 
         /// True only when the YOLOX detector itself saw a plane. A speck
         /// snap corrects the bracket but doesn't count as model evidence.
@@ -176,16 +191,35 @@ nonisolated enum CatchPhotoSnapper {
     enum Source: String, Sendable {
         case detector
         case speck
+        /// The plane's end of a contrail (`ContrailFinder`).
+        case contrail
+        /// The speck stage's wider second look on a zoomed-in catch.
+        case speckZoom = "speck_zoom"
     }
 
     /// Full pipeline for the catch path, one target: see `snapOutcomes`.
+    /// The `zoom` and `targetAltitudeMeters` defaults leave the zoom reach
+    /// and the contrail stage off.
     static func snapOutcome(
         jpegData: Data,
         predictedScreen: CGPoint,
-        screenSize: CGSize
+        screenSize: CGSize,
+        zoom: CGFloat = 1,
+        targetAltitudeMeters: Double? = nil
     ) -> Snap {
-        snapOutcomes(jpegData: jpegData, predictedScreens: [predictedScreen],
-                     screenSize: screenSize)[0]
+        snapOutcomes(
+            jpegData: jpegData,
+            targets: [Target(predictedScreen: predictedScreen,
+                             altitudeMeters: targetAltitudeMeters)],
+            screenSize: screenSize, zoom: zoom
+        )[0]
+    }
+
+    /// One plane of a press: where geometry predicts it on screen, and
+    /// its altitude (switches the contrail stage on when high enough).
+    struct Target: Sendable {
+        var predictedScreen: CGPoint
+        var altitudeMeters: Double? = nil
     }
 
     /// Full pipeline for the catch path: decode the captured JPEG,
@@ -193,7 +227,9 @@ nonisolated enum CatchPhotoSnapper {
     /// SCREEN position into photo pixels, search, and map the snapped
     /// point back to screen space so the existing
     /// `CatchPhotoComposer.BracketOverlay` API is unchanged. One `Snap`
-    /// per prediction, in order.
+    /// per target, in order. `zoom` is the camera zoom at the press (1 =
+    /// the main camera's native view); it widens the search for
+    /// zoomed-in catches.
     ///
     /// The decode, the upright redraw and the coarse downscale depend only
     /// on the photo, so a multi-plane press pays for them once here
@@ -201,11 +237,12 @@ nonisolated enum CatchPhotoSnapper {
     /// independent: the answers equal one `snapOutcome` call per target.
     static func snapOutcomes(
         jpegData: Data,
-        predictedScreens: [CGPoint],
-        screenSize: CGSize
+        targets: [Target],
+        screenSize: CGSize,
+        zoom: CGFloat = 1
     ) -> [Snap] {
-        guard !predictedScreens.isEmpty else { return [] }
-        let notSearched = [Snap](repeating: .notSearched, count: predictedScreens.count)
+        guard !targets.isEmpty else { return [] }
+        let notSearched = [Snap](repeating: .notSearched, count: targets.count)
         guard let image = UIImage(data: jpegData),
               let cgImage = uprightCGImage(from: image) else { return notSearched }
         let photoSize = CGSize(width: cgImage.width, height: cgImage.height)
@@ -213,10 +250,13 @@ nonisolated enum CatchPhotoSnapper {
               screenSize.width > 0, screenSize.height > 0 else { return notSearched }
         let transform = AspectFillTransform(screenSize: screenSize, photoSize: photoSize)
         var coarse = CoarseImage()
-        return predictedScreens.map { predictedScreen in
-            let predictedPhoto = transform.photoPoint(fromScreenPoint: predictedScreen)
-            let found = snapPoint(in: cgImage, predictedPhotoPoint: predictedPhoto,
-                                  coarse: &coarse)
+        return targets.map { target in
+            let predictedPhoto = transform.photoPoint(fromScreenPoint: target.predictedScreen)
+            let found = snapPoint(
+                in: cgImage, predictedPhotoPoint: predictedPhoto, zoom: zoom,
+                contrailPlausible: ContrailFinder.isPlausible(altitudeMeters: target.altitudeMeters),
+                coarse: &coarse
+            )
             return Snap(
                 screenPoint: found.point.map(transform.screenPoint(fromPhotoPoint:)),
                 searched: true,
@@ -226,7 +266,9 @@ nonisolated enum CatchPhotoSnapper {
                                              y: predictedPhoto.y / photoSize.height),
                 speckAbstain: found.speck?.abstain,
                 speckRejections: found.speck?.rejections,
-                detectorPasses: found.detectorPasses
+                detectorPasses: found.detectorPasses,
+                contrailAbstain: found.contrail?.abstain,
+                speckZoomAbstain: found.speckZoom?.abstain
             )
         }
     }
@@ -250,32 +292,75 @@ nonisolated enum CatchPhotoSnapper {
         }
     }
 
-    /// One target's search result in photo pixels.
-    struct PhotoSearch {
+    /// What `snapPoint` found, and each later stage's own result (nil
+    /// for a stage that never ran).
+    struct StageResult: Sendable {
         var point: CGPoint?
         var source: Source?
-        /// The speck stage's full result, nil when it never ran.
+        /// The speck stage's standard search.
         var speck: SkySpeckFinder.Search?
+        var contrail: ContrailFinder.Search?
+        /// The speck stage's zoom reach.
+        var speckZoom: SkySpeckFinder.Search?
+        /// Model passes the detector search ran before this result.
         var detectorPasses = 0
     }
 
-    /// Both stages in order for one target: the detector search, then —
-    /// only when it found nothing — the sky-speck finder. Photo-pixel
+    /// The stages in order for one target, each running only when the
+    /// ones before it found nothing: the detector, the sky-speck finder
+    /// at its standard radius, the contrail finder (`contrailPlausible`
+    /// targets only), then the speck finder's zoom reach. Photo-pixel
     /// space, upright. `coarse` is the photo's coarse image, shared by
-    /// every target of the press (pass a fresh one for a lone search).
+    /// every target of the press.
     static func snapPoint(
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint,
+        zoom: CGFloat = 1,
+        contrailPlausible: Bool = false,
         coarse: inout CoarseImage
-    ) -> PhotoSearch {
+    ) -> StageResult {
         var passes = 0
         if let hit = snappedPhotoPoint(in: cgImage, predictedPhotoPoint: predicted,
                                        coarse: &coarse, passes: &passes) {
-            return PhotoSearch(point: hit, source: .detector, detectorPasses: passes)
+            return StageResult(point: hit, source: .detector, detectorPasses: passes)
         }
+        var later = fallbackStages(in: cgImage, predictedPhotoPoint: predicted,
+                                   zoom: zoom, contrailPlausible: contrailPlausible)
+        later.detectorPasses = passes
+        return later
+    }
+
+    /// Everything after the detector. Split out so tests and offline
+    /// replays can run these stages without the CoreML model.
+    static func fallbackStages(
+        in cgImage: CGImage,
+        predictedPhotoPoint predicted: CGPoint,
+        zoom: CGFloat,
+        contrailPlausible: Bool
+    ) -> StageResult {
         let speck = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted)
-        return PhotoSearch(point: speck.point, source: speck.point == nil ? nil : .speck,
-                           speck: speck, detectorPasses: passes)
+        if let point = speck.point {
+            return StageResult(point: point, source: .speck, speck: speck)
+        }
+        var contrail: ContrailFinder.Search?
+        if contrailPlausible {
+            let found = ContrailFinder.search(in: cgImage, predictedPhotoPoint: predicted,
+                                              zoom: zoom)
+            if let point = found.point {
+                return StageResult(point: point, source: .contrail, speck: speck,
+                                   contrail: found)
+            }
+            contrail = found
+        }
+        if speck.abstain != .unreadable,
+           let wide = SkySpeckFinder.Params.default.zoomReach(zoom: zoom) {
+            let reached = SkySpeckFinder.search(in: cgImage, predictedPhotoPoint: predicted,
+                                                params: wide)
+            return StageResult(point: reached.point,
+                               source: reached.point == nil ? nil : .speckZoom,
+                               speck: speck, contrail: contrail, speckZoom: reached)
+        }
+        return StageResult(point: nil, source: nil, speck: speck, contrail: contrail)
     }
 
     /// Snap-only convenience (the pre-L4 shape; kept for tests and callers

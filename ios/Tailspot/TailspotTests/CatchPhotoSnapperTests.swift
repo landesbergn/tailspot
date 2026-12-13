@@ -243,7 +243,8 @@ struct CatchPhotoSnapperSearchCostTests {
         let screen = CGSize(width: 100, height: 100)
         let targets = [CGPoint(x: 32, y: 36), CGPoint(x: 70, y: 60), CGPoint(x: 25, y: 75)]
         let together = CatchPhotoSnapper.snapOutcomes(
-            jpegData: jpeg, predictedScreens: targets, screenSize: screen)
+            jpegData: jpeg, targets: targets.map { .init(predictedScreen: $0) },
+            screenSize: screen)
         #expect(together.count == targets.count)
         for (target, shared) in zip(targets, together) {
             let alone = CatchPhotoSnapper.snapOutcome(
@@ -267,10 +268,11 @@ struct CatchPhotoSnapperSearchCostTests {
         let screen = CGSize(width: 360, height: 640)
         #expect(CatchPhotoSnapper.snapOutcomes(
             jpegData: plainSkyJPEG(width: 1080, height: 1920),
-            predictedScreens: [], screenSize: screen).isEmpty)
+            targets: [], screenSize: screen).isEmpty)
         let garbage = CatchPhotoSnapper.snapOutcomes(
             jpegData: Data([1, 2, 3]),
-            predictedScreens: [CGPoint(x: 10, y: 10), CGPoint(x: 50, y: 50)],
+            targets: [.init(predictedScreen: CGPoint(x: 10, y: 10)),
+                      .init(predictedScreen: CGPoint(x: 50, y: 50))],
             screenSize: screen)
         #expect(garbage.count == 2)
         #expect(garbage.allSatisfy { !$0.searched && $0.screenPoint == nil && $0.detectorPasses == 0 })
