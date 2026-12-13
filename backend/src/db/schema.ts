@@ -59,7 +59,61 @@ export const registry = pgTable("registry", {
   source: text("source").notNull().default("faa"),
   /** Last upsert time — lets a refresh job reason about staleness. */
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  /**
+   * Manufacturer serial number (migration 0015). Nothing fills it yet: the
+   * registry importer will, from the FAA file (null for other sources). Lets an importer tell "same airframe, new
+   * data" (a correction) from "this hex now belongs to another airframe" (a
+   * change): the serial stays with the airframe, the hex and the
+   * registration do not.
+   */
+  serial: text("serial"),
+  /**
+   * When THIS entry started covering the hex (migration 0015). Null = unknown,
+   * i.e. since before we tracked dates (every row that predates 0015). Set by
+   * `changeEntry` (src/registry/entries.ts) when the hex moves to a new
+   * aircraft; the entry it replaced moves to `registry_history`.
+   */
+  validFrom: timestamp("valid_from", { withTimezone: true }),
 });
+
+/**
+ * Ended registry entries (migration 0015). `registry` keeps the CURRENT entry
+ * for each hex (so every reader that only wants "this plane today" is
+ * unchanged); when a hex or registration moves to a different aircraft,
+ * `changeEntry` copies the old entry here with `valid_to` = the moment of the
+ * change. A catch is scored by the entry that covered its own `caught_at`
+ * (`DrizzleCatchStore.resolveRarity(icao24, at)`), so a change never re-types
+ * catches made before it. A CORRECTION (we had the same airframe's type
+ * wrong) edits `registry` in place and writes nothing here, so it does
+ * re-type past catches.
+ *
+ * Periods never overlap for one hex: `changeEntry` refuses a `valid_to`
+ * earlier than an existing one. `valid_from` null = the entry started before
+ * we tracked dates.
+ */
+export const registryHistory = pgTable(
+  "registry_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    icao24: text("icao24").notNull(),
+    registration: text("registration"),
+    serial: text("serial"),
+    manufacturerRaw: text("manufacturer_raw"),
+    modelRaw: text("model_raw"),
+    typecode: text("typecode"),
+    source: text("source").notNull(),
+    /** Start of the entry's period; null = since before we tracked dates. */
+    validFrom: timestamp("valid_from", { withTimezone: true }),
+    /** End of the period (exclusive): a catch at or after this is not covered. */
+    validTo: timestamp("valid_to", { withTimezone: true }).notNull(),
+    /** Why the entry ended, e.g. "reregistered" or "manual". Plain text. */
+    endedReason: text("ended_reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    byIcao: index("registry_history_icao_idx").on(t.icao24, t.validTo),
+  }),
+);
 
 /**
  * ICAO DOC 8643 type designators (loaded from `AircraftTypes.json`).
@@ -79,6 +133,7 @@ export const typecodes = pgTable("typecodes", {
 });
 
 export type RegistryInsert = typeof registry.$inferInsert;
+export type RegistryHistoryRow = typeof registryHistory.$inferSelect;
 export type TypecodeInsert = typeof typecodes.$inferInsert;
 
 /**

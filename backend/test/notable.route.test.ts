@@ -225,7 +225,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
       notableName: "Test Person",
     });
     expect(row.scoringVersion).toBe(CURRENT_SCORING_VERSION);
-    expect(CURRENT_SCORING_VERSION).toBe(14);
+    expect(CURRENT_SCORING_VERSION).toBe(15);
   });
 
   it("POST: a claimed catch flown as AF2 is notable by callsign, named Air Force Two", async () => {
@@ -398,6 +398,7 @@ describe("catch routes: the notable claim, field and bonus", () => {
       manufacturer: "Gulfstream",
       model: "G650",
       notable: JET_NOTABLE,
+      pressSize: 1,
     });
     // The unclaimed catch of the SAME airframe is not notable.
     expect(body.catches[1]).toMatchObject({ icao24: JET, points: 50, notable: null });

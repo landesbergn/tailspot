@@ -866,7 +866,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     clearPushToken: (id) => getIdentityStore().clearPushToken(id),
   };
   const catchesStore: CatchStore = {
-    resolveRarity: (icao) => getCatchStore().resolveRarity(icao),
+    resolveRarity: (icao, at) => getCatchStore().resolveRarity(icao, at),
     scoreCatch: (icao, opts) => getCatchStore().scoreCatch(icao, opts),
     isFirstOfType: (deviceId, typecode) => getCatchStore().isFirstOfType(deviceId, typecode),
     insertOrGet: (c) => getCatchStore().insertOrGet(c),

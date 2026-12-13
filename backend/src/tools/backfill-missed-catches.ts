@@ -146,13 +146,14 @@ async function plan(db: Database, store: DrizzleCatchStore): Promise<PlannedRow[
     // The real first-of-type check against this device's history — never
     // assumed. If a later rescore or a manual row already gave them this
     // typecode, the bonus correctly does not apply.
-    const { typecode } = await store.resolveRarity(target.icao24);
+    const { typecode } = await store.resolveRarity(target.icao24, target.caughtAt);
     const firstOfType = await store.isFirstOfType(DEVICE_ID, typecode);
 
     // The ONE canonical scorer — same call the upload route makes.
     const scored = await store.scoreCatch(target.icao24, {
       firstOfType,
       callsign: target.callsign,
+      caughtAt: target.caughtAt,
     });
 
     const position = await borrowObserverPosition(db, DEVICE_ID, target.caughtAt);
