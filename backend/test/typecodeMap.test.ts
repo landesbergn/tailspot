@@ -86,4 +86,36 @@ describe("committed faa-typecode-map.json", () => {
   ])("maps %s to %s", (code, typecode) => {
     expect(map.get(code)).toBe(typecode);
   });
+
+  // The 2026-12-13 drift triage (backend/README.md, Registry lookup drift).
+  // Each pair is a code whose FAA model string names the variant, and a
+  // designator DOC 8643 or the FAA characteristics table gives it.
+  it.each([
+    ["7102817", "P28U"], // PIPER PA-28RT-201T: DOC "PA-28RT-201T Turbo Arrow 4"
+    ["7102818", "P28T"], // PIPER PA-28RT-201: unchanged, the non-turbo Arrow 4
+    ["7103126", "PAY1"], // PIPER PA-31T1: DOC "PA-31T1-500 Cheyenne 1"
+    ["7103127", "PAY2"], // PIPER PA-31T2: unchanged Cheyenne
+    ["1152746", "B58T"], // BEECH 58TC: DOC "58TC Baron"
+    ["1152909", "BE9T"], // BEECH F90: DOC "90 (F90) King Air"
+    ["5870225", "M20P"], // MOONEY M20R: FAA characteristics put the Ovation under M20P
+    ["5870220", "M20T"], // MOONEY M20K: FAA characteristics put the Encore under M20T
+    ["1385278", "B77L"], // BOEING 777-232LR
+    ["3260306", "E35L"], // EMBRAER EMB-135BJ: Legacy 600
+    ["3260214", "E45X"], // EMBRAER EMB-145XR
+    ["2076603", "C501"], // CESSNA 501: DOC "501 Citation 1SP"
+    ["2076605", "C551"], // CESSNA 551: DOC "551 Citation 2SP"
+    ["2073460", "C240"], // CESSNA T240: DOC "T240 TTx"
+    ["1181420", "B212"], // BELL 212
+    ["5460112", "M4"], // MAULE M-4-210C
+    ["5460135", "M5"], // MAULE M-5-235C
+    ["5460160", "M6"], // MAULE M-6-235
+    ["5470414", "M7T"], // MAULE M-7-420AC
+    ["21101NN", "CH7A"], // CHAMPION 7ECA: FAA characteristics put the Citabria Aurora 7ECA under CH7A
+    ["8850402", "TAYD"], // TAYLORCRAFT DC-65
+    ["0141608", "AC6L"], // AERO COMMANDER 680FL
+    ["5150000", "COL3"], // LANCAIR LC-40-550FG
+    ["5150002", "COL4"], // LANCAIR LC42-550FG: unchanged
+  ])("maps the triaged code %s to %s", (code, typecode) => {
+    expect(map.get(code)).toBe(typecode);
+  });
 });

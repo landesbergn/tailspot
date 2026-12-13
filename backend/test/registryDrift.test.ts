@@ -2,10 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type AcceptedDrift,
+  type BaselineDrift,
   DEFAULT_DRIFT_OPTIONS,
   type DriftPlane,
+  assertNoOverlap,
   findDrift,
   parseAcceptedDrift,
+  parseBaselineDrift,
   parseTar1090,
   renderDriftReport,
 } from "../src/registry/drift.js";
@@ -36,6 +39,7 @@ function tarFor(ps: DriftPlane[], counts: Record<string, number>): Map<string, s
 }
 
 const NONE = new Map<string, AcceptedDrift>();
+const NO_BASELINE = new Map<string, BaselineDrift>();
 
 describe("parseTar1090", () => {
   it("reads icao24;registration;typecode and skips rows with no type or a bad hex", () => {
@@ -89,16 +93,33 @@ describe("findDrift", () => {
     expect(findDrift(ps, tarFor(ps, { B38M: 4 }), NONE).findings).toHaveLength(0);
     expect(findDrift(ps, tarFor(ps, { B38M: 5 }), NONE).findings).toHaveLength(1);
     expect(
-      findDrift(ps, tarFor(ps, { B38M: 5 }), NONE, { minPlanes: 6, minShare: 0.8 }).findings,
+      findDrift(ps, tarFor(ps, { B38M: 5 }), NONE, NO_BASELINE, { minPlanes: 6, minShare: 0.8 })
+        .findings,
     ).toHaveLength(0);
   });
 
-  it("counts an unmapped code as different", () => {
+  it("lists an unmapped code as a gap, never as a finding", () => {
     const ps = planes("4444444", null, 6, "SOME GLIDER");
     const r = findDrift(ps, tarFor(ps, { GLID: 6 }), NONE);
-    expect(r.findings).toHaveLength(1);
-    expect(r.findings[0].ours).toBeNull();
-    expect(renderDriftReport(r, "2026-12-13", DEFAULT_DRIFT_OPTIONS)).toContain("(unmapped)");
+    expect(r.findings).toHaveLength(0);
+    expect(r.unmapped).toHaveLength(1);
+    expect(r.unmapped[0]).toMatchObject({ code: "4444444", ours: null, theirs: "GLID" });
+    const md = renderDriftReport(r, "2026-12-13", DEFAULT_DRIFT_OPTIONS);
+    expect(md).toContain("## Unmapped");
+    expect(md).toContain("1 codes, 6 planes");
+  });
+
+  it("lists only the 30 biggest unmapped codes by name, but counts them all", () => {
+    const ps: DriftPlane[] = [];
+    for (let c = 0; c < 40; c++)
+      ps.push(...planes(`U${String(c).padStart(2, "0")}`, null, 6 + c, `GLIDER${c}`));
+    const tar = new Map<string, string>();
+    for (const p of ps) tar.set(p.icao24, "GLID");
+    const md = renderDriftReport(findDrift(ps, tar, NONE), "2026-12-13", DEFAULT_DRIFT_OPTIONS);
+    expect(md).toContain("40 FAA model codes");
+    expect(md).toContain("GLIDER39");
+    expect(md).not.toContain("GLIDER5 ");
+    expect(md).toContain("…and 10 more.");
   });
 
   it("uses our most common type for a code the serial rule splits, and sorts by plane count", () => {
@@ -168,6 +189,70 @@ describe("findDrift", () => {
   });
 });
 
+describe("baseline", () => {
+  const line: BaselineDrift = {
+    ours: "B738",
+    theirs: "B38M",
+    planes: 20,
+    added: "2026-12-13",
+    reason: "not proven",
+  };
+
+  it("keeps a wrong-type finding quiet while both types match, and reports it as waiting", () => {
+    const ps = planes("13844FZ", "B738", 20);
+    const r = findDrift(ps, tarFor(ps, { B38M: 20 }), NONE, new Map([["13844FZ", line]]));
+    expect(r.findings).toHaveLength(0);
+    expect(r.baseline).toHaveLength(1);
+    expect(r.baseline[0]).toMatchObject({ code: "13844FZ", added: "2026-12-13" });
+    const md = renderDriftReport(r, "2026-12-14", DEFAULT_DRIFT_OPTIONS);
+    expect(md).toContain("## Waiting for a decision");
+    expect(md).toContain("not proven");
+  });
+
+  it("returns as a new finding when either side's type for the code changes", () => {
+    const ps = planes("13844FZ", "B738", 20);
+    const theirsMoved = findDrift(ps, tarFor(ps, { B39M: 20 }), NONE, new Map([["13844FZ", line]]));
+    expect(theirsMoved.findings).toHaveLength(1);
+    expect(theirsMoved.staleBaseline[0].why).toContain("reported again");
+
+    const oursMoved = planes("13844FZ", "B739", 20);
+    const r = findDrift(
+      oursMoved,
+      tarFor(oursMoved, { B38M: 20 }),
+      NONE,
+      new Map([["13844FZ", line]]),
+    );
+    expect(r.findings).toHaveLength(1);
+  });
+
+  it("flags a baseline line whose code agrees now (the map was fixed)", () => {
+    const ps = planes("13844FZ", "B38M", 20);
+    const r = findDrift(ps, tarFor(ps, { B38M: 20 }), NONE, new Map([["13844FZ", line]]));
+    expect(r.findings).toHaveLength(0);
+    expect(r.baseline).toHaveLength(0);
+    expect(r.staleBaseline[0].why).toContain("agree");
+    expect(renderDriftReport(r, "2026-12-14", DEFAULT_DRIFT_OPTIONS)).toContain("no longer apply");
+  });
+
+  it("is an error for a model code to be in both files", () => {
+    const accepted = new Map([["13844FZ", { ours: "B738", theirs: "B38M", reason: "x" }]]);
+    expect(() => assertNoOverlap(accepted, new Map([["13844FZ", line]]))).toThrow(/both/);
+    const ps = planes("13844FZ", "B738", 20);
+    expect(() =>
+      findDrift(ps, tarFor(ps, { B38M: 20 }), accepted, new Map([["13844FZ", line]])),
+    ).toThrow(/both/);
+  });
+
+  it("refuses a malformed baseline entry", () => {
+    expect(() => parseBaselineDrift('{"1": {"ours": "A", "theirs": "B"}}')).toThrow(/bad entry/);
+    expect(() =>
+      parseBaselineDrift(
+        '{"1": {"ours": "A", "theirs": "B", "planes": 5, "added": "yesterday", "reason": "r"}}',
+      ),
+    ).toThrow(/bad entry/);
+  });
+});
+
 describe("renderDriftReport", () => {
   it("caps the listed findings but keeps the total, and neutralises text from outside data", () => {
     const ps: DriftPlane[] = [];
@@ -177,7 +262,7 @@ describe("renderDriftReport", () => {
     for (const p of ps) tar.set(p.icao24, "B38M");
     const r = findDrift(ps, tar, NONE);
     const md = renderDriftReport(r, "2026-12-13", DEFAULT_DRIFT_OPTIONS, 3);
-    expect(md).toContain("| Codes where tar1090 disagrees with our lookup (findings) | 5 |");
+    expect(md).toContain("| New wrong-type findings | 5 |");
     expect(md).toContain("…and 2 more.");
     expect(md).not.toContain("@user");
     expect(md).not.toContain("<b>");
@@ -196,6 +281,18 @@ describe("committed accepted file", () => {
       expect(line.reason.length, code).toBeGreaterThan(10);
       expect(line.ours, code).not.toBe(line.theirs);
     }
+  });
+
+  it("shares no model code with the committed baseline", () => {
+    const read = (f: string) => readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8");
+    const accepted = parseAcceptedDrift(read("registry-drift-accepted.json"));
+    const baseline = parseBaselineDrift(read("registry-drift-baseline.json"));
+    expect(baseline.size).toBeGreaterThan(0);
+    for (const [code, line] of baseline) {
+      expect(line.reason.length, code).toBeGreaterThan(10);
+      expect(line.ours, code).not.toBe(line.theirs);
+    }
+    expect(() => assertNoOverlap(accepted, baseline)).not.toThrow();
   });
 
   it("refuses a malformed entry", () => {

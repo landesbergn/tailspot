@@ -7,9 +7,11 @@
  *   npm run registry:drift -- --report report.md            # also write the report to a file
  *   npm run registry:drift -- --limit all                   # list every finding (default: the 60 biggest)
  *
- * Exit code 0 whenever it ran, findings or not. When there is at least one
- * finding it prints the line FINDINGS on its own; the workflow greps for it.
- * A failed or truncated download exits non-zero.
+ * Exit code 0 whenever it ran, findings or not. It prints the line FINDINGS on
+ * its own when there is a new wrong-type finding (one in neither the accepted
+ * file nor the baseline), and WAITING on its own when the baseline still has
+ * lines; the workflow greps for both. Unmapped codes print neither. A failed
+ * or truncated download exits non-zero.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -20,8 +22,10 @@ import { loadTypecodeMap } from "../ingest/typecodeMap.js";
 import {
   DEFAULT_DRIFT_OPTIONS,
   FINDINGS_MARKER,
+  WAITING_MARKER,
   findDrift,
   parseAcceptedDrift,
+  parseBaselineDrift,
   renderDriftReport,
 } from "./drift.js";
 import { downloadTar1090, readTar1090File, readUsPlanes } from "./driftInput.js";
@@ -30,6 +34,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Drift lines accepted as tar1090's mistake, keyed by FAA model code. */
 export const DRIFT_ACCEPTED_PATH = join(__dirname, "../../data/registry-drift-accepted.json");
+/** Wrong-type disagreements nobody has decided yet, keyed by FAA model code. */
+export const DRIFT_BASELINE_PATH = join(__dirname, "../../data/registry-drift-baseline.json");
 
 function argValue(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -50,11 +56,13 @@ async function main(): Promise<void> {
   const planes = await readUsPlanes(faaDir, loadTypecodeMap());
   const accepted = parseAcceptedDrift(readFileSync(DRIFT_ACCEPTED_PATH, "utf8"));
 
-  const result = findDrift(planes, tar.types, accepted, DEFAULT_DRIFT_OPTIONS);
+  const baseline = parseBaselineDrift(readFileSync(DRIFT_BASELINE_PATH, "utf8"));
+  const result = findDrift(planes, tar.types, accepted, baseline, DEFAULT_DRIFT_OPTIONS);
   const report = renderDriftReport(result, today, DEFAULT_DRIFT_OPTIONS, limit);
   if (reportPath) writeFileSync(reportPath, report);
   console.log(report);
   if (result.findings.length > 0) console.log(FINDINGS_MARKER);
+  if (result.baseline.length > 0 || result.staleBaseline.length > 0) console.log(WAITING_MARKER);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
