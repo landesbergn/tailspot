@@ -54,6 +54,13 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
     /// contains: the vintage T-6 slot's "texan" would otherwise swallow the
     /// TEX2 turboprop now that its canonical name is "T-6 Texan 2".
     let excludedTypecodes: [String]
+    /// Individual airframes (lowercase ICAO hex) that fill this slot whatever
+    /// their typecode or model text says. For a slot that is about specific
+    /// aircraft: the VC-25 slot takes the presidential airframes, one of
+    /// which is a 747-8 (the VC-25B Bridge) that no model token would catch.
+    /// Only hexes in `AircraftNaming.legendaryAirframes` can match (see
+    /// `CatchMatchKey.listedAirframe`).
+    let airframes: [String]
 
     /// Tier that colors the locked silhouette. Derives from the single
     /// source of truth (the activity table) when a typecode resolves;
@@ -72,6 +79,7 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
          representativeTypecode: String? = nil,
          ambiguousTypecode: Bool = false,
          excludedTypecodes: [String] = [],
+         airframes: [String] = [],
          matchesUnidentified: Bool = false) {
         self.id = id
         self.canonicalName = canonicalName
@@ -82,6 +90,7 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
         self.representativeTypecode = representativeTypecode
         self.ambiguousTypecode = ambiguousTypecode
         self.excludedTypecodes = excludedTypecodes
+        self.airframes = airframes
         self.matchesUnidentified = matchesUnidentified
     }
 }
@@ -263,12 +272,15 @@ nonisolated enum CardSets {
                       modelTokens: ["b-52"],
                       summary: "Long-serving strategic bomber. Eight engines.",
                       representativeTypecode: "B52"),
-                // No typecode in DOC 8643 table — AircraftClassifier .legendary gate
-                // (operator-gated USAF/Air Force rule) handles the post-catch path.
+                // No typecode of its own (the VC-25As are B742, the VC-25B
+                // Bridge is B748), so the slot is filled by airframe: the
+                // presidential 747s in `AircraftNaming.legendaryAirframes`.
+                // The "vc-25" token stays for a catch whose model text says so.
                 .init(id: "m-vc25",  canonicalName: "Boeing VC-25 (Air Force One)",rarity: .legendary,
                       modelTokens: ["vc-25"],
-                      summary: "747-200 in white & blue. Three of them; one is always Air Force One.",
-                      representativeTypecode: nil),
+                      summary: "The presidential 747s: two 747-200s and a 747-8. Whichever carries the President is Air Force One.",
+                      representativeTypecode: nil,
+                      airframes: Array(AircraftNaming.legendaryAirframes)),
             ]
         ),
         .init(
@@ -1785,6 +1797,12 @@ nonisolated enum CardSets {
         let rawModelLowercased: String
         /// `AircraftNaming.canonical(...).displayName?.lowercased() ?? ""`.
         let canonicalLowercased: String
+        /// The catch's lowercase ICAO hex, but ONLY when it is one of the few
+        /// individually listed airframes (`AircraftNaming.legendaryAirframes`);
+        /// nil for every other catch. Kept nil for ordinary planes so
+        /// `distinctMatchKeys` still collapses a big Hangar to a few hundred
+        /// keys instead of one per airframe.
+        let listedAirframe: String?
     }
 
     /// Derive a `CatchMatchKey` for one catch — the single place the per-catch
@@ -1799,7 +1817,11 @@ nonisolated enum CardSets {
                 typecode: c.typecode,
                 manufacturer: c.manufacturer,
                 model: c.model
-            ).displayName?.lowercased() ?? ""
+            ).displayName?.lowercased() ?? "",
+            listedAirframe: {
+                let hex = c.icao24.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return AircraftNaming.legendaryAirframes.contains(hex) ? hex : nil
+            }()
         )
     }
 
@@ -1822,11 +1844,13 @@ nonisolated enum CardSets {
             let typecode: String?
             let rawModel: String
             let canonical: String
+            let listedAirframe: String?
         }
         var seen = Set<MatchStrings>()
         return matchKeys(for: catches).filter { key in
             seen.insert(MatchStrings(typecode: key.typecode, rawModel: key.rawModelLowercased,
-                                     canonical: key.canonicalLowercased)).inserted
+                                     canonical: key.canonicalLowercased,
+                                     listedAirframe: key.listedAirframe)).inserted
         }
     }
 
@@ -1852,6 +1876,9 @@ nonisolated enum CardSets {
                $0.caseInsensitiveCompare(ctc) == .orderedSame
            }) {
             return false
+        }
+        if let hex = key.listedAirframe, entry.airframes.contains(hex) {
+            return true
         }
         if let ctc = key.typecode,
            entry.exactTypecodes.contains(where: {
