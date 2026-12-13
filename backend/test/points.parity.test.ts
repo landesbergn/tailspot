@@ -33,6 +33,7 @@ import {
   notableBonus,
   pointsForRarity,
 } from "../src/catches/points.js";
+import { NOTABLE_CALLSIGNS } from "../src/notable/callsigns.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const canonicalPath = resolve(here, "../../ios/Tailspot/Tailspot/scoring-points.json");
@@ -167,5 +168,9 @@ describe("Legendary callsigns parity (backend ↔ canonical legendary-callsigns.
     expect(isLegendaryCallsign("AF21")).toBe(false);
     expect(isLegendaryCallsign("")).toBe(false);
     expect(isLegendaryCallsign(null)).toBe(false);
+  });
+
+  it("every Legendary callsign is also notable by callsign, and no other is", () => {
+    expect([...NOTABLE_CALLSIGNS.keys()].sort()).toEqual([...LEGENDARY_CALLSIGNS].sort());
   });
 });

@@ -97,6 +97,26 @@ describe("GET /v1/aircraft: the notable field", () => {
     expect(res.body.match(/"notable"/g)).toHaveLength(2);
   });
 
+  it("is present on a plane flying as AF2, whatever the airframe", async () => {
+    class Af2Provider extends StubProvider {
+      override async aircraftInBbox(bbox: Bbox): Promise<ProviderSnapshot> {
+        const snap = await super.aircraftInBbox(bbox);
+        for (const ac of snap.aircraft) if (ac.icao24 === AIRLINER) ac.callsign = "AF2";
+        return snap;
+      }
+    }
+    app = await buildApp({
+      provider: new Af2Provider([JET, AIRLINER]),
+      notableDirectory: directory(),
+    });
+    const planes = byIcao((await get(app)).json<ProviderSnapshot>());
+    expect(planes.get(AIRLINER)?.notable).toMatchObject({
+      kind: "government",
+      name: "Air Force Two",
+    });
+    expect(planes.get(JET)?.notable).toEqual(JET_NOTABLE);
+  });
+
   it("is present on a tile-cache hit too, not only on the fetch that filled the tile", async () => {
     const provider = new StubProvider([JET, AIRLINER]);
     app = await buildApp({ provider, notableDirectory: directory(), now: () => 1_700_000_100_000 });
@@ -206,6 +226,31 @@ describe("catch routes: the notable claim, field and bonus", () => {
     });
     expect(row.scoringVersion).toBe(CURRENT_SCORING_VERSION);
     expect(CURRENT_SCORING_VERSION).toBe(14);
+  });
+
+  it("POST: a claimed catch flown as AF2 is notable by callsign, named Air Force Two", async () => {
+    // AIRLINER is not in the directory; the callsign alone makes it notable.
+    const res = await post({ ...claimed(AIRLINER, uuid(1)), callsign: "AF2" });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      rarity: "legendary",
+      points: 1000, // Legendary base 500 + first-of-type 250 + notable 250
+      notable: { kind: "government", label: expect.any(String), name: "Air Force Two" },
+    });
+    expect(await storedRow(uuid(1))).toMatchObject({
+      notableKind: "government",
+      notableName: "Air Force Two",
+    });
+  });
+
+  it("POST: the callsign's name wins over the airframe's directory entry", async () => {
+    const res = await post({ ...claimed(JET, uuid(1)), callsign: " af1 " });
+    expect(res.json()).toMatchObject({ notable: { kind: "government", name: "Air Force One" } });
+  });
+
+  it("POST: flown as AF2 but WITHOUT the claim there is no notable bonus", async () => {
+    const res = await post({ ...catchBody(AIRLINER, uuid(1)), callsign: "AF2" });
+    expect(res.json()).toMatchObject({ rarity: "legendary", notable: null });
   });
 
   it("POST: a catch flown as AF2 is Legendary whatever the airframe's tier", async () => {
