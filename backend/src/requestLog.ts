@@ -9,13 +9,28 @@
  * Fly-Proxy-set value the rate limiters key on, see identity/clientIp.ts) and
  * the user agent.
  *
- * Fly keeps app logs for about three days. Nothing here is stored in the
- * database or tied to a device. The privacy policy (web/public/privacy.html,
- * "Server logs") describes this; keep the two in step.
+ * Location query values are blanked before logging: /v1/aircraft's
+ * lamin/lomin/lamax/lomax box is drawn around the user and is polled every
+ * ~10 s, and /v1/routes' lat/lng is a plane near them. Next to an IP those
+ * would rebuild a movement trail, which the privacy policy promises we don't
+ * keep.
+ *
+ * Fly keeps app logs for about three days. IPs are never written to the
+ * database, but other log lines under the same reqId can carry a device ID,
+ * so a log can connect the two. The privacy policy (web/public/privacy.html,
+ * "Server logs") says so; keep the two in step.
  */
 
 import type { FastifyRequest } from "fastify";
 import { clientIp } from "./identity/clientIp.js";
+
+/** Query parameters whose values reveal where the user is. */
+const LOCATION_PARAMS = /([?&](?:lamin|lomin|lamax|lomax|lat|lng)=)[^&#]*/gi;
+
+/** The request URL with location values replaced by "-". */
+export function redactLocation(url: string): string {
+  return url.replace(LOCATION_PARAMS, "$1-");
+}
 
 /** Caps a client-written header so one request can't bloat a log line. */
 const MAX_USER_AGENT_LENGTH = 256;
@@ -24,7 +39,7 @@ export function serializeRequest(request: FastifyRequest) {
   const ua = request.headers["user-agent"];
   return {
     method: request.method,
-    url: request.url,
+    url: redactLocation(request.url),
     host: request.host,
     remoteAddress: request.ip,
     remotePort: request.socket?.remotePort,

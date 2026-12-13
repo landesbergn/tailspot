@@ -76,6 +76,11 @@
         <td>Our backend.</td>
       </tr>
       <tr>
+        <td><strong>Server request logs</strong></td>
+        <td>Each request to our server is logged with its time, the address requested, your IP address, and the app or browser name your device sends, for security, abuse prevention, and fixing problems. Location values are blanked out first. Kept for about three days (see §5).</td>
+        <td>Our backend's logs at Fly.io.</td>
+      </tr>
+      <tr>
         <td><strong>Usage analytics + session replay</strong></td>
         <td>Anonymous product events (e.g. "app opened", "catch uploaded" — with the aircraft's identity and a coarse place name, never your coordinates) and <strong>recordings of the app's screens</strong> as you use them, so we can find and fix problems. Your catch photos and the live camera view are masked out of these recordings. See §3.</td>
         <td>PostHog (our analytics processor), keyed to the anonymous device ID.</td>
@@ -178,7 +183,7 @@
 
   <p><strong>On our server:</strong> your device ID, optional handle, and catch records are retained while your device is active. Because catch records are on the server, reinstalling the app on the same device can <strong>restore your collection</strong> (cards and scores — not photos).</p>
 
-  <p><strong>Server logs:</strong> our server logs each request it receives: the time, the address requested, your IP address, and the app or browser name your device sends. We use these logs only for security, abuse prevention, and fixing problems. They are kept by our host, Fly.io, for about three days and then deleted. Some log lines also note the device ID a request came from, so a log can connect an IP address to a device ID. IP addresses are never saved in our database with your catches or device ID.</p>
+  <p><strong>Server logs:</strong> our server logs each request it receives: the time, the address requested, your IP address, and the app or browser name your device sends. We use these logs only for security, abuse prevention, and fixing problems. Location values in a request (such as the area the app asks about) are blanked out before a request is logged. We can search these logs for only about three days; Fly.io, our host, then removes them. Some log lines also note the device ID a request came from, so a log can connect an IP address to a device ID. IP addresses are never saved in our database with your catches or device ID.</p>
 
   <p><strong>Deletion:</strong> email <a href="mailto:privacy@tailspot.app">privacy@tailspot.app</a> with subject "Data deletion request." We will delete your device ID, handle, and all associated catch records within 30 days and confirm by reply. There is currently no in-app deletion flow for backend data; we plan to add one. Analytics deletion requests are forwarded to PostHog for the same device ID.</p>
 

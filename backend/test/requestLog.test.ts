@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { redactLocation } from "../src/requestLog.js";
 
 describe("incoming request log line", () => {
   let app: FastifyInstance;
@@ -53,5 +54,27 @@ describe("incoming request log line", () => {
   it("does not log the authorization header", async () => {
     const req = await incoming({ authorization: "Bearer secret-device-token" });
     expect(JSON.stringify(req)).not.toContain("secret-device-token");
+  });
+
+  it("blanks location query values before logging", async () => {
+    logLines.length = 0;
+    app = await buildApp({
+      logStream: { write: (line: string) => logLines.push(JSON.parse(line)) },
+    });
+    await app.inject({
+      method: "GET",
+      url: "/v1/aircraft?lamin=37.6&lomin=-122.5&lamax=37.9&lomax=-122.2",
+    });
+    const line = logLines.find((l) => l.msg === "incoming request");
+    const req = line?.req as Record<string, unknown>;
+    expect(req.url).toBe("/v1/aircraft?lamin=-&lomin=-&lamax=-&lomax=-");
+  });
+
+  it("redactLocation keeps other params and paths untouched", () => {
+    expect(redactLocation("/v1/routes/UAL1?lat=37.7&lng=-122.4&track=90")).toBe(
+      "/v1/routes/UAL1?lat=-&lng=-&track=90",
+    );
+    expect(redactLocation("/?rest_route=/batch/v1")).toBe("/?rest_route=/batch/v1");
+    expect(redactLocation("/v1/aircraft?LAMIN=1")).toBe("/v1/aircraft?LAMIN=-");
   });
 });
