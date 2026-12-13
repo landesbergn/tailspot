@@ -116,6 +116,37 @@ export const registryHistory = pgTable(
 );
 
 /**
+ * Audit trail of the daily registry import (migration 0016,
+ * `src/registry/import*.ts`). Every registry row the importer writes logs one
+ * line here, in the same transaction as the write: which run, which plane,
+ * what kind of write, the rule that made it, and the row's fields before and
+ * after. `npm run registry:undo -- --run <id>` reads these lines to put a run
+ * back. Append-only; nothing in the request path reads or writes it.
+ */
+export const registryChangeLog = pgTable(
+  "registry_change_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** One id per importer (or undo) run; groups the run's lines. */
+    runId: text("run_id").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().default(sql`now()`),
+    icao24: text("icao24").notNull(),
+    /** "insert" | "fill" | "correction" | "change" | "decision". */
+    kind: text("kind").notNull(),
+    /** The rule that made the write, e.g. "3a", "4b", "decision:take_theirs". */
+    rule: text("rule").notNull(),
+    /** The row's fields before the write (null for an insert). */
+    before: jsonb("before"),
+    /** The row's fields after the write. */
+    after: jsonb("after").notNull(),
+  },
+  (t) => ({
+    byRun: index("registry_change_log_run_idx").on(t.runId),
+    byIcao: index("registry_change_log_icao_idx").on(t.icao24, t.at),
+  }),
+);
+
+/**
  * ICAO DOC 8643 type designators (loaded from `AircraftTypes.json`).
  * Authoritative for clean manufacturer/model names + the app's type/rarity.
  */
@@ -134,6 +165,7 @@ export const typecodes = pgTable("typecodes", {
 
 export type RegistryInsert = typeof registry.$inferInsert;
 export type RegistryHistoryRow = typeof registryHistory.$inferSelect;
+export type RegistryChangeLogRow = typeof registryChangeLog.$inferSelect;
 export type TypecodeInsert = typeof typecodes.$inferInsert;
 
 /**

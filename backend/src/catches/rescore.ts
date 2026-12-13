@@ -51,7 +51,7 @@ import { eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { type Database, closeDb, getDb } from "../db/client.js";
 import { catches } from "../db/schema.js";
 import { DrizzleCatchStore, type GuessVerdict, type ScoredCatch } from "../identity/store.js";
-import { coveringHistory, loadHistory } from "../registry/entries.js";
+import { type Tx, coveringHistory, loadHistory } from "../registry/entries.js";
 import { isLegendaryCallsign } from "./legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION, ROUTE_GUESS_REBALANCE_CUTOVER, isGuessKind } from "./points.js";
 
@@ -130,9 +130,15 @@ const tierLabel = (r: string | null): string => r ?? "unknown";
  * scorer, shared with upload.
  */
 export async function rescoreCatches(
-  db: Database,
+  handle: Database | Tx,
   opts: RescoreOptions = {},
 ): Promise<RescoreReport> {
+  // A transaction handle is accepted so a caller (the registry importer) can
+  // run the re-score inside its own transaction: the apply below then nests
+  // as a SAVEPOINT (Drizzle does that on postgres-js and PGlite alike), and a
+  // rollback of the caller's transaction takes the re-score with it. That is
+  // how the importer's dry run reports the exact effect without a second path.
+  const db = handle as Database;
   if (opts.all && opts.icao24s) throw new Error("rescore: `all` and `icao24s` are exclusive");
   if (opts.refreezeFirstOfType && !opts.icao24s) {
     throw new Error("rescore: `refreezeFirstOfType` needs `icao24s` (it is for corrections)");

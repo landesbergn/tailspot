@@ -27,7 +27,7 @@
  * resolve to the old entry; catches after it were scored by the new one).
  */
 
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { type RegistryHistoryRow, registry, registryHistory } from "../db/schema.js";
 
@@ -189,6 +189,90 @@ export async function changeEntry(
 }
 
 /**
+ * BACK-DATE a change that is already recorded: move the boundary between the
+ * current entry and the history row that ended when it started, from the
+ * current `valid_from` to the earlier `at`. For a change the daily importer
+ * dated "the day it first saw it", when a reviewer knows the real date
+ * (catches between `at` and the old boundary then resolve to the new
+ * aircraft on the next rescore of the hex). Refused unless the current entry
+ * has a `valid_from`, a history row ends exactly there, and `at` is earlier
+ * than that boundary and later than the ended entry's own start (and not
+ * before an older history row's end). Returns the id of the history row it
+ * moved and the boundary it replaced.
+ */
+export async function backdateChange(
+  db: Database | Tx,
+  icao24: string,
+  at: Date,
+): Promise<{ historyId: string; previousBoundary: Date }> {
+  return db.transaction(async (tx) => {
+    const current = (
+      await tx
+        .select(entryColumns)
+        .from(registry)
+        .where(eq(registry.icao24, icao24))
+        .for("update")
+        .limit(1)
+    )[0];
+    if (!current) {
+      throw new RegistryEntryError("no_current_entry", `no registry entry for ${icao24}`);
+    }
+    if (current.validFrom === null) {
+      throw new RegistryEntryError(
+        "overlaps_current",
+        `${icao24}: the current entry has no start date, so there is no change to back-date`,
+      );
+    }
+    const boundary = current.validFrom;
+    const ended = (
+      await tx
+        .select()
+        .from(registryHistory)
+        .where(and(eq(registryHistory.icao24, icao24), eq(registryHistory.validTo, boundary)))
+        .limit(1)
+    )[0];
+    if (!ended) {
+      throw new RegistryEntryError(
+        "overlaps_history",
+        `${icao24}: no ended entry meets the current one at ${boundary.toISOString()}`,
+      );
+    }
+    if (at.getTime() >= boundary.getTime()) {
+      throw new RegistryEntryError(
+        "overlaps_current",
+        `${icao24}: ${at.toISOString()} is not earlier than the recorded change ${boundary.toISOString()}`,
+      );
+    }
+    if (ended.validFrom !== null && at.getTime() <= ended.validFrom.getTime()) {
+      throw new RegistryEntryError(
+        "overlaps_history",
+        `${icao24}: ${at.toISOString()} is not after the ended entry's start ${ended.validFrom.toISOString()}`,
+      );
+    }
+    const older = (
+      await tx
+        .select({ validTo: registryHistory.validTo })
+        .from(registryHistory)
+        .where(and(eq(registryHistory.icao24, icao24), lt(registryHistory.validTo, boundary)))
+        .orderBy(desc(registryHistory.validTo))
+        .limit(1)
+    )[0];
+    if (older && at.getTime() < older.validTo.getTime()) {
+      throw new RegistryEntryError(
+        "overlaps_history",
+        `${icao24}: ${at.toISOString()} is before an earlier entry's end ${older.validTo.toISOString()}`,
+      );
+    }
+    await tx.update(registryHistory).set({ validTo: at }).where(eq(registryHistory.id, ended.id));
+    await tx
+      .update(registry)
+      .set({ validFrom: at, updatedAt: sql`now()` })
+      .where(eq(registry.icao24, icao24));
+    return { historyId: ended.id, previousBoundary: boundary };
+  });
+}
+
+/**
  * The entry that covered `icao24` at `at`, as a one-row-at-most subquery for
  * the scorer: the covering history row (prio 0) unioned with the current row
  * (prio 1). Order by `prio, valid_to` and take the first. Without `at` it is
@@ -243,7 +327,7 @@ export function coveringHistory<T extends Pick<RegistryHistoryRow, "validFrom" |
 
 /** Every history row for the given hexes (all of them when omitted), oldest end first. */
 export async function loadHistory(
-  db: Database,
+  db: Database | Tx,
   icao24s?: readonly string[],
 ): Promise<Map<string, RegistryHistoryRow[]>> {
   const base = db.select().from(registryHistory);
