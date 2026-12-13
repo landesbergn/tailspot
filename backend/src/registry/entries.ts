@@ -54,7 +54,7 @@ export interface RegistryEntry extends RegistryEntryFields {
 /** Why a write was refused. `code` is stable; `message` is for people. */
 export class RegistryEntryError extends Error {
   constructor(
-    readonly code: "no_current_entry" | "overlaps_current" | "overlaps_history",
+    readonly code: "no_current_entry" | "overlaps_current" | "overlaps_history" | "in_future",
     message: string,
   ) {
     super(message);
@@ -117,7 +117,8 @@ export async function correctEntry(
  *     (`overlaps_current`; equal would leave a zero-length entry);
  *   - `at` before the `valid_to` of an existing history row for the hex
  *     (`overlaps_history`).
- * Throws `no_current_entry` when the hex has no row to end.
+ * Throws `no_current_entry` when the hex has no row to end, and `in_future`
+ * when `at` is later than `now` (the clock, injectable for tests).
  */
 export async function changeEntry(
   db: Database | Tx,
@@ -125,7 +126,16 @@ export async function changeEntry(
   newFields: Partial<RegistryEntryFields> & { source: string },
   at: Date,
   endedReason = "reregistered",
+  now: Date = new Date(),
 ): Promise<RegistryEntry> {
+  // A change is recorded once it has happened. A future `at` would leave the
+  // current row describing an aircraft that does not hold the hex yet.
+  if (at.getTime() > now.getTime()) {
+    throw new RegistryEntryError(
+      "in_future",
+      `change at ${at.toISOString()} is later than now (${now.toISOString()})`,
+    );
+  }
   return db.transaction(async (tx) => {
     const current = (
       await tx

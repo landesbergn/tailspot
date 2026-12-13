@@ -42,8 +42,8 @@
  * After a registry CORRECTION:
  *   npm run rescore -- --icao24 a,b,c [--icao24-file hexes.txt] [--refreeze-first-of-type] [--dry-run]
  *   (every catch of those hexes, whatever its staleness; the refreeze puts the
- *   first-of-type flags right for the types the correction moved catches
- *   between — see `refreezeFirstOfType`.)
+ *   first-of-type flags right for the (device, type) pairs those catches
+ *   touch — see `refreezeFirstOfType`.)
  */
 
 import { readFileSync } from "node:fs";
@@ -69,9 +69,9 @@ export interface RescoreOptions {
   /**
    * Corrections only (requires `icao24s`): after re-deriving typecodes, put
    * the frozen `first_of_type` flags right for every (device, typecode) pair
-   * whose type gained or lost a catch in this run, and re-score the rows whose
-   * flag moved. See `refreezeFirstOfType` below for the rules. The default
-   * rescore and `all` never recompute a flag.
+   * the targeted catches touch (stored or re-derived type), and re-score the
+   * rows whose flag moved. See `refreezeFirstOfType` below for the rule. The
+   * default rescore and `all` never recompute a flag.
    */
   refreezeFirstOfType?: boolean;
 }
@@ -101,6 +101,14 @@ export interface FlagMove {
   pointsDelta: number;
 }
 
+/** A catch whose stored typecode the refreeze rewrote as a side effect. */
+export interface TypeChange {
+  catchId: string;
+  icao24: string;
+  from: string | null;
+  to: string | null;
+}
+
 export interface RescoreReport {
   /** Catches considered (the stale set, all, or the targeted hexes; plus any
    *  other catch whose first-of-type flag the refreeze moved). */
@@ -118,6 +126,12 @@ export interface RescoreReport {
   transitions: RarityTransition[];
   /** First-of-type flags moved by `refreezeFirstOfType` (empty otherwise). */
   flagMoves: FlagMove[];
+  /**
+   * Catches of hexes OUTSIDE `icao24s` that the refreeze wrote (their flag
+   * moved) and whose stored type was stale: they land with the re-derived
+   * type, which is also the type the flag decision used.
+   */
+  outOfScopeTypeChanges: TypeChange[];
   /** False on a dry run — the report reflects what WOULD change. */
   applied: boolean;
 }
@@ -189,6 +203,7 @@ export async function rescoreCatches(
     pointsAfter: 0,
     transitions: [],
     flagMoves: [],
+    outOfScopeTypeChanges: [],
     applied: !opts.dryRun,
   };
   if (rows.length === 0) return report;
@@ -281,22 +296,36 @@ export async function rescoreCatches(
   // moved row is (re)scored with its new flag below.
   const flagMoved = new Map<string, boolean>(); // id → the flag's ORIGINAL value
   if (opts.refreezeFirstOfType) {
-    const moves = await refreezeFirstOfType(
-      db,
-      rows,
-      async (r) => (await scoreRow(r)).typecode,
-      (deviceIds) => db.select(columns).from(catches).where(inArray(catches.deviceId, deviceIds)),
-    );
-    const inScope = new Set(rows.map((r) => r.id));
-    // A moved flag can sit on a hex outside `icao24s`: load its history too,
-    // so its memo key names the entry that covers it.
+    // Catches of other hexes join the decision, so their history is loaded
+    // too: each is grouped by its RE-DERIVED type (the type it is written
+    // with if its flag moves), never its stored one.
     const loadedHexes = new Set(targetIcaos);
-    const extraHexes = [
-      ...new Set(moves.map((m) => m.row.icao24).filter((h) => !loadedHexes.has(h))),
-    ];
-    for (const [hex, list] of await loadHistory(db, extraHexes)) history.set(hex, list);
+    const typecodeMemo = new Map<string, Promise<string | null>>();
+    const rederive = (row: RescoreRow): Promise<string | null> => {
+      const key = `${row.icao24}:${entryKey(row)}`;
+      let tc = typecodeMemo.get(key);
+      if (!tc) {
+        tc = store.resolveRarity(row.icao24, row.caughtAt).then((r) => r.typecode);
+        typecodeMemo.set(key, tc);
+      }
+      return tc;
+    };
+    const moves = await refreezeFirstOfType(db, rows, rederive, async (deviceIds) => {
+      const loaded = await db
+        .select(columns)
+        .from(catches)
+        .where(inArray(catches.deviceId, deviceIds));
+      const extraHexes = [...new Set(loaded.map((r) => r.icao24))].filter(
+        (h) => !loadedHexes.has(h),
+      );
+      for (const [hex, list] of await loadHistory(db, extraHexes)) history.set(hex, list);
+      for (const h of extraHexes) loadedHexes.add(h);
+      return loaded;
+    });
+    const inScope = new Set(rows.map((r) => r.id));
     for (const { row, to } of moves) {
-      if (!inScope.has(row.id)) {
+      const outOfScope = !inScope.has(row.id);
+      if (outOfScope) {
         raisePress(row);
         rows.push(row);
         inScope.add(row.id);
@@ -313,6 +342,16 @@ export async function rescoreCatches(
         to,
         pointsDelta: after.points - before.points,
       });
+      // A catch of another hex, written because its flag moved, lands with
+      // its re-derived type. That is a correct heal, but never a silent one.
+      if (outOfScope && after.typecode !== row.typecode) {
+        report.outOfScopeTypeChanges.push({
+          catchId: row.id,
+          icao24: row.icao24,
+          from: row.typecode,
+          to: after.typecode,
+        });
+      }
       row.firstOfType = to;
     }
     report.scanned = rows.length;
@@ -392,19 +431,26 @@ export async function rescoreCatches(
  * upload per (device, server typecode). A correction that moves a hex's
  * catches from type A to type B leaves the flags wrong on both sides: the
  * device's first real B may have no flag, and the flag may sit on a catch
- * that left A. For each (device, T) where T is the OLD or NEW typecode of a
- * row whose typecode changed in this run, take ALL the device's catches of T
- * (after this run's re-derivation, any hex), ordered by created_at, caught_at,
- * id:
- *   - two or more flagged: keep the earliest flagged, clear the rest;
- *   - none flagged: flag the earliest, but only if its created_at is not
- *     earlier than the earliest flagged catch in the whole table
- *     (first-of-type started going-forward; never hand it to older catches);
- *   - exactly one flagged: leave it.
- * A row whose typecode became null in this run loses its flag (a null type
- * is never first of anything). Returns the rows whose flag changes, with
- * the new value; rows outside `rows` are returned as freshly loaded rows
- * (from `loadDevices`, every catch of the given devices).
+ * that left A.
+ *
+ * The pairs in scope: for EVERY catch of the targeted hexes, (device, stored
+ * type) and (device, re-derived type), whether or not they differ. So the
+ * refreeze still finds the pairs when something already wrote the corrected
+ * type (a plain `--icao24` rescore, `reconcilePress`, a guess re-credit), and
+ * a second run changes nothing.
+ *
+ * For each pair, over ALL the device's catches whose RE-DERIVED type is that
+ * type (any hex), ordered by created_at, caught_at, id: the flag belongs on
+ * the earliest catch whose created_at is not earlier than the floor (the
+ * earliest created_at of any flagged catch in the whole table, since
+ * first-of-type started going forward); every other catch of the pair is
+ * unflagged. If no catch qualifies, or no catch in the table is flagged,
+ * nobody is flagged.
+ *
+ * A catch whose re-derived type is null is never first of anything: it loses
+ * its flag when it is in scope or its stored type is one of the pairs.
+ * Returns the rows whose flag changes, with the new value; rows outside
+ * `rows` come from `loadDevices` (every catch of the given devices).
  */
 async function refreezeFirstOfType<
   R extends {
@@ -418,17 +464,14 @@ async function refreezeFirstOfType<
 >(
   db: Database,
   rows: R[],
-  newTypecode: (row: R) => Promise<string | null>,
+  rederive: (row: R) => Promise<string | null>,
   loadDevices: (deviceIds: string[]) => Promise<R[]>,
 ): Promise<{ row: R; to: boolean }[]> {
   const pairKey = (deviceId: string, tc: string) => `${deviceId}\u0000${tc}`;
   const pairs = new Set<string>();
-  const effective = new Map<string, string | null>(); // in-scope id → typecode after this run
   const moves: { row: R; to: boolean }[] = [];
   for (const row of rows) {
-    const tc = await newTypecode(row);
-    effective.set(row.id, tc);
-    if (tc === row.typecode) continue;
+    const tc = await rederive(row);
     if (row.typecode !== null) pairs.add(pairKey(row.deviceId, row.typecode));
     if (tc !== null) pairs.add(pairKey(row.deviceId, tc));
     else if (row.firstOfType) moves.push({ row, to: false });
@@ -448,8 +491,14 @@ async function refreezeFirstOfType<
   const groups = new Map<string, R[]>();
   for (const fresh of loaded) {
     const row = inScope.get(fresh.id) ?? fresh;
-    const tc = effective.has(row.id) ? (effective.get(row.id) ?? null) : row.typecode;
-    if (tc === null) continue;
+    const tc = await rederive(row);
+    if (tc === null) {
+      const storedInPair = row.typecode !== null && pairs.has(pairKey(row.deviceId, row.typecode));
+      if (row.firstOfType && !inScope.has(row.id) && storedInPair) {
+        moves.push({ row, to: false });
+      }
+      continue;
+    }
     const key = pairKey(row.deviceId, tc);
     if (!pairs.has(key)) continue;
     const g = groups.get(key) ?? [];
@@ -463,14 +512,11 @@ async function refreezeFirstOfType<
         a.caughtAt.getTime() - b.caughtAt.getTime() ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
-    const flagged = group.filter((r) => r.firstOfType);
-    if (flagged.length >= 2) {
-      for (const r of flagged.slice(1)) moves.push({ row: r, to: false });
-    } else if (flagged.length === 0) {
-      const earliest = group[0];
-      if (floor !== null && earliest.createdAt.getTime() >= floor.getTime()) {
-        moves.push({ row: earliest, to: true });
-      }
+    const owner =
+      floor === null ? undefined : group.find((r) => r.createdAt.getTime() >= floor.getTime());
+    for (const r of group) {
+      const want = r === owner;
+      if (r.firstOfType !== want) moves.push({ row: r, to: want });
     }
   }
   return moves;
@@ -514,6 +560,12 @@ export function formatReport(report: RescoreReport, opts: RescoreOptions): strin
       lines.push(
         `    ${m.to ? "grant" : "clear"} ${m.catchId}  device ${m.deviceId}  ${m.icao24} ${m.typecode ?? "-"}  ${d}`,
       );
+    }
+    lines.push(
+      `  out-of-scope type changes: ${report.outOfScopeTypeChanges.length} catch(es) of other hexes rewritten with their re-derived type`,
+    );
+    for (const c of report.outOfScopeTypeChanges) {
+      lines.push(`    ${c.catchId}  ${c.icao24}  ${c.from ?? "-"} → ${c.to ?? "-"}`);
     }
   }
   lines.push(

@@ -806,10 +806,12 @@ anything; the caller does that.
   with the new aircraft (omitted fields become null) and `valid_from = at`.
   `at` can be in the past; catches before it then resolve to the old entry.
   It refuses `at` at or before the current row's `valid_from`, or before an
-  existing history row's `valid_to` (`RegistryEntryError`, codes
-  `overlaps_current`, `overlaps_history`, `no_current_entry`). A change needs
-  no rescore, unless `at` was back-dated over catches already scored by the
-  new entry: then rescore those hexes with `--icao24`.
+  existing history row's `valid_to`, or later than now
+  (`RegistryEntryError`, codes `overlaps_current`, `overlaps_history`,
+  `in_future`, `no_current_entry`). A change needs no rescore, unless `at` was
+  back-dated: catches between `at` and the moment the change was recorded were
+  scored by the OLD entry and now belong to the new one, so rescore those hexes
+  with `--icao24`.
 
 `upsertRegistry` (the FAA overwrite) and `upsertRegistryFillMissing` never
 blank `serial` and never touch `valid_from`. Neither decides correction vs
@@ -818,17 +820,25 @@ change; the importer that does is separate work.
 **Rescore flags.** `--icao24 a,b,c` and/or `--icao24-file <path>` (one hex a
 line, `#` comments) re-score every catch of those hexes whatever their
 staleness. `--refreeze-first-of-type` (only with them, for corrections) then
-fixes the frozen first-of-type flags for each (device, typecode) pair whose
-type gained or lost a catch in the run, over all of that device's catches of
-the type: two or more flagged keeps the earliest flagged (by `created_at`, then
-`caught_at`) and clears the rest; none flagged flags the earliest, unless it
-was created before the earliest flagged catch in the table (the bonus started
-going forward); exactly one is left alone. A catch whose type became null
-loses its flag. Every moved flag is re-scored, and the dry run lists each move
-and its points. The default rescore and `--all` still read flags and never
-recompute them.
+fixes the frozen first-of-type flags. The pairs in scope are, for every catch
+of the targeted hexes, (device, stored type) and (device, re-derived type),
+whether or not they differ, so a rerun changes nothing. For each pair, over
+all of that device's catches whose re-derived type is that type (any hex), the
+flag belongs on the earliest catch (by `created_at`, then `caught_at`) whose
+`created_at` is not earlier than the earliest flagged catch in the table (the
+bonus started going forward); every other catch of the pair is unflagged; if
+none qualifies, or no catch is flagged anywhere, nobody is. A catch whose type
+became null loses its flag. Every moved flag is re-scored, and the dry run
+lists each move and its points. A catch of another hex whose flag moves is
+written with its re-derived type; the report counts those on their own line
+("out-of-scope type changes"). Run the refreeze in the same pass as the
+correction's rescore: once a plain `--icao24` run has written the new type,
+the OLD type is on no in-scope row and that side's pair can no longer be
+found. The default rescore and `--all` still read flags and never recompute
+them.
 
-**Prod order for 0015.** Apply migration 0015 first (it only adds a table and
+**Prod order for 0015.** Snapshot the database first (CLAUDE.md: snapshot
+the DB before migrations). Then apply migration 0015 (it only adds a table and
 two nullable columns, so the running server is unaffected), then deploy the
 v15 server (it reads the new table and columns and fails without them), then
 run `npm run rescore -- --all --dry-run` and confirm Δ 0 and 0 changed: with
@@ -1138,7 +1148,7 @@ exception: it applies to new catches only, so it needs migration 0014 and no
 rescore. Version 14 (Legendary callsigns AF1 and AF2, same file) is the same:
 deploy, then rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
 needs no data reload: deploy, then rescore. Version 15 (dated registry
-entries) needs migration 0015 BEFORE the deploy, then a rescore that must be
+entries) needs a DB snapshot, then migration 0015 BEFORE the deploy, then a rescore that must be
 zero-delta (see "Dated registry entries" above).
 
 After provisioning Postgres and setting `DATABASE_URL`, apply migrations and seed

@@ -21,7 +21,7 @@ const CESSNA = "a00005";
 const HMO = "c013c3"; // Bell 206 B06 (uncommon) → A220 BCS3 (common) at CHANGE_AT
 
 const CHANGE_AT = new Date("2026-09-01T00:00:00Z");
-// created_at instants, in order. FEATURE is when first-of-type started.
+// created_at instants, in order (t(0) is the earliest used).
 const t = (n: number) => new Date(Date.parse("2026-07-01T00:00:00Z") + n * 86_400_000);
 
 describe("rescore by hex and the first-of-type refreeze", () => {
@@ -289,15 +289,182 @@ describe("rescore by hex and the first-of-type refreeze", () => {
       expect(report.flagMoves).toEqual([]);
       expect(await row(jet)).toMatchObject({ typecode: "PA46", points: 15, firstOfType: true });
 
-      // ...and when no catch of the type is flagged, the only candidate is
-      // older than the feature, so it gets nothing.
+      // Unflag the jet: the flag goes to the earliest catch at or after the
+      // floor (the jet, t6), never to the older PA46 (t1).
       await db.update(catches).set({ firstOfType: false }).where(eq(catches.id, jet));
-      await correctEntry(db, JET, { typecode: "P46T" });
-      await rescoreCatches(db, { icao24s: [JET] });
-      await correctEntry(db, JET, { typecode: "PA46" });
       const second = await rescoreCatches(db, { icao24s: [JET], refreezeFirstOfType: true });
-      expect(second.flagMoves).toEqual([]);
+      expect(second.flagMoves).toEqual([
+        expect.objectContaining({ catchId: jet, from: false, to: true }),
+      ]);
       expect((await row(oldPA46)).firstOfType).toBe(false);
+
+      // A pair whose only catch predates the feature gets no flag at all.
+      await correctEntry(db, OTHER_PA46, { typecode: "C172" });
+      const third = await rescoreCatches(db, {
+        icao24s: [OTHER_PA46],
+        refreezeFirstOfType: true,
+      });
+      expect(third.flagMoves).toEqual([]);
+      expect(await row(oldPA46)).toMatchObject({ typecode: "C172", firstOfType: false });
+    });
+
+    it("exactly one flagged but on a later catch: the flag moves to the earliest", async () => {
+      // dev's earlier real P46T was uploaded unflagged (e.g. while the hex was
+      // mistyped elsewhere); the Meridian correction puts both in one pair.
+      const earlier = await insertCatch({
+        icao24: OTHER_P46T,
+        typecode: "P46T",
+        rarity: "rare",
+        points: 50,
+        createdAt: t(3),
+      });
+      const meridian = await insertCatch({
+        icao24: MERIDIAN,
+        typecode: "P46T",
+        rarity: "rare",
+        points: 75,
+        firstOfType: true,
+        createdAt: t(4),
+      });
+      await insertCatch({
+        icao24: CESSNA,
+        typecode: "C172",
+        rarity: "common",
+        points: 15,
+        firstOfType: true,
+        createdAt: t(1),
+        deviceId: dev2,
+      });
+      await correctEntry(db, MERIDIAN, { typecode: "P46T" });
+      const r = await rescoreCatches(db, { icao24s: [MERIDIAN], refreezeFirstOfType: true });
+      expect(r.flagMoves.map((m) => [m.catchId, m.to])).toEqual(
+        expect.arrayContaining([
+          [earlier, true],
+          [meridian, false],
+        ]),
+      );
+      expect(await row(earlier)).toMatchObject({ points: 75, firstOfType: true });
+      expect(await row(meridian)).toMatchObject({ points: 50, firstOfType: false });
+    });
+
+    it("groups other hexes by their RE-DERIVED type, so the decision and the write agree", async () => {
+      // Z (another hex) is stored PA46, unflagged, but its registry row now
+      // says C172 (an edit the default rescore never revisited).
+      const z = await insertCatch({
+        icao24: OTHER_PA46,
+        typecode: "PA46",
+        rarity: "common",
+        points: 10,
+        createdAt: t(3),
+      });
+      await db.update(registry).set({ typecode: "C172" }).where(eq(registry.icao24, OTHER_PA46));
+      // dev's only flagged PA46 is the Meridian; the correction moves it away.
+      await insertCatch({
+        icao24: MERIDIAN,
+        typecode: "PA46",
+        rarity: "common",
+        points: 15,
+        firstOfType: true,
+        createdAt: t(2),
+      });
+      await correctEntry(db, MERIDIAN, { typecode: "P46T" });
+
+      const r = await rescoreCatches(db, { icao24s: [MERIDIAN], refreezeFirstOfType: true });
+      // Z is not a PA46 any more, so it is not "first of PA46" written as C172.
+      expect(r.flagMoves).toEqual([]);
+      expect(r.outOfScopeTypeChanges).toEqual([]);
+      expect(await row(z)).toMatchObject({ typecode: "PA46", firstOfType: false, points: 10 });
+    });
+
+    it("an out-of-scope catch whose flag moves is written with its re-derived type, and reported", async () => {
+      // The floor comes from dev2 (t0); Z (t1) is dev's earliest real C172.
+      await insertCatch({
+        icao24: CESSNA,
+        typecode: "C172",
+        rarity: "common",
+        points: 15,
+        firstOfType: true,
+        createdAt: t(0),
+        deviceId: dev2,
+      });
+      const z = await insertCatch({
+        icao24: OTHER_PA46,
+        typecode: "PA46",
+        rarity: "common",
+        points: 10,
+        createdAt: t(1),
+      });
+      await db.update(registry).set({ typecode: "C172" }).where(eq(registry.icao24, OTHER_PA46));
+      const meridian = await insertCatch({
+        icao24: MERIDIAN,
+        typecode: "PA46",
+        rarity: "common",
+        points: 15,
+        firstOfType: true,
+        createdAt: t(2),
+      });
+      await correctEntry(db, MERIDIAN, { typecode: "C172" });
+
+      const dry = await rescoreCatches(db, {
+        icao24s: [MERIDIAN],
+        refreezeFirstOfType: true,
+        dryRun: true,
+      });
+      expect(dry.outOfScopeTypeChanges).toEqual([
+        { catchId: z, icao24: OTHER_PA46, from: "PA46", to: "C172" },
+      ]);
+      expect(formatReport(dry, { icao24s: [MERIDIAN], refreezeFirstOfType: true })).toContain(
+        "out-of-scope type changes: 1 catch(es)",
+      );
+      await rescoreCatches(db, { icao24s: [MERIDIAN], refreezeFirstOfType: true });
+      expect(await row(z)).toMatchObject({ typecode: "C172", firstOfType: true, points: 15 });
+      expect(await row(meridian)).toMatchObject({
+        typecode: "C172",
+        firstOfType: false,
+        points: 10,
+      });
+    });
+
+    it("still finds the pairs after a plain rescore wrote the type, and a rerun changes nothing", async () => {
+      const meridian = await insertCatch({
+        icao24: MERIDIAN,
+        typecode: "PA46",
+        rarity: "common",
+        points: 15,
+        firstOfType: true,
+        createdAt: t(2),
+      });
+      const realPA46 = await insertCatch({
+        icao24: OTHER_PA46,
+        typecode: "PA46",
+        rarity: "common",
+        points: 10,
+        createdAt: t(3),
+      });
+      await correctEntry(db, MERIDIAN, { typecode: "P46T" });
+      await rescoreCatches(db, { icao24s: [MERIDIAN] }); // wrote P46T, flags untouched
+      // A catch uploaded between the correction and the refreeze (as P46T).
+      const later = await insertCatch({
+        icao24: MERIDIAN,
+        typecode: "P46T",
+        rarity: "rare",
+        points: 75,
+        firstOfType: true,
+        createdAt: t(4),
+      });
+
+      const first = await rescoreCatches(db, { icao24s: [MERIDIAN], refreezeFirstOfType: true });
+      // The P46T pair is found from the stored types and put right.
+      expect(first.flagMoves.map((m) => [m.catchId, m.to])).toEqual([[later, false]]);
+      expect(await row(meridian)).toMatchObject({ points: 75, firstOfType: true });
+      expect(await row(later)).toMatchObject({ points: 50, firstOfType: false });
+      // The OLD type (PA46) is no longer on any in-scope row, so that pair is
+      // out of reach: run the refreeze in the same pass as the correction.
+      expect(await row(realPA46)).toMatchObject({ points: 10, firstOfType: false });
+
+      const second = await rescoreCatches(db, { icao24s: [MERIDIAN], refreezeFirstOfType: true });
+      expect(second.flagMoves).toEqual([]);
+      expect(second.written).toBe(0);
     });
 
     it("exactly one flagged: leaves it, and other devices and types are untouched", async () => {
