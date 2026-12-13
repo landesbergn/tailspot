@@ -767,7 +767,12 @@ nonisolated enum CardSets {
                   modelTokens: ["dash 8-400", "q400", "dhc-8-400", "dh8d"], summary: "Fast 78-seat Q400.",
                   representativeTypecode: "DH8D"),
         ]),
-        .init(id: "fam-dornier-328", type: .regional, title: "Dornier 328JET", entries: [
+        .init(id: "fam-dornier-328", type: .regional, title: "Dornier 328", entries: [
+            .init(id: "fd328-turboprop", canonicalName: "Dornier 328", rarity: .rare,
+                  modelTokens: ["dornier 328"],
+                  summary: "Thirty-seat regional turboprop and foundation of the later 328JET.",
+                  representativeTypecode: "D328",
+                  excludedTypecodes: ["J328"]),
             .init(id: "fd328-jet", canonicalName: "Dornier 328JET", rarity: .common,
                   modelTokens: ["fairchild dornier 328jet", "dornier 328jet"],
                   summary: "Thirty-seat regional jet built around the Dornier 328.",

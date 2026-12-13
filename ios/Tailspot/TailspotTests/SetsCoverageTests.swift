@@ -316,6 +316,8 @@ struct SetsCoverageTests {
         ("GLF2", "Gulfstream", "II"),
         // Public catalog coverage addition validated 2026-11-24.
         ("SH33", "Short", "330"),
+        // Public catalog coverage addition validated 2026-12-13.
+        ("D328", "Dornier", "328"),
     ]
 
     private func mk(_ row: (String, String, String)) -> Catch {
@@ -396,6 +398,7 @@ struct SetsCoverageTests {
             (("T34T", "Beechcraft", "T-34C Turbo Mentor"), "fam-beech", "fbt34"),
             (("COZY", "Aerocad", "AeroCanard"), "fam-sport-classics", "fsc-cozy"),
             (("J328", "Fairchild Dornier", "328JET"), "fam-dornier-328", "fd328-jet"),
+            (("D328", "Dornier", "328"), "fam-dornier-328", "fd328-turboprop"),
             (("RV6", "Aiep", "Air Beetle"), "fam-sport-classics", "fsc-air-beetle"),
             (("SONX", "Sonex", "Sonex"), "fam-sport-classics", "fsc-sonex"),
             (("SREY", "Progressive Aerodyne", "SeaRey"), "fam-sport-classics", "fsc-searey"),
@@ -514,6 +517,19 @@ struct SetsCoverageTests {
         // earlier ordinary 747-8 with the same type and model strings.
         let keys = CardSets.distinctMatchKeys(for: [cargo, bridge])
         #expect(keys.contains { CardSets.matches(key: $0, entry: slot) })
+    }
+
+    @Test func dornier328VariantsStaySeparated() {
+        let family = CardSets.families.first { $0.id == "fam-dornier-328" }!
+        let turbopropEntry = family.entries.first { $0.id == "fd328-turboprop" }!
+        let jetEntry = family.entries.first { $0.id == "fd328-jet" }!
+        let turboprop = CardSets.matchKey(for: mk(("D328", "Dornier", "328")))
+        let jet = CardSets.matchKey(for: mk(("J328", "Fairchild Dornier", "328JET")))
+
+        #expect(CardSets.matches(key: turboprop, entry: turbopropEntry))
+        #expect(!CardSets.matches(key: turboprop, entry: jetEntry))
+        #expect(CardSets.matches(key: jet, entry: jetEntry))
+        #expect(!CardSets.matches(key: jet, entry: turbopropEntry))
     }
 
     @Test func untypedPublicAliasesFillTheirEstablishedFamilySlots() {
