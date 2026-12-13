@@ -6,7 +6,10 @@
  *              rarity, points, firstOfType, guessKind, guessValue,
  *              guessCorrect, caughtAt, observerLat, observerLon,
  *              aircraftAltitudeMeters, registration, manufacturer, model,
- *              notable }…] }
+ *              notable, pressSize }…] }
+ *     `pressSize` (additive, 2026-12-13) is the stored press size, as the
+ *     upload reply reports it, so a restored card can show the multi-catch
+ *     bonus that `points` already includes.
  *       401 bad/absent token
  *     Returns ONLY the authenticated device's catches, oldest first. `total`
  *     is the device's full count so the client can page (limit ≤ 500) and
