@@ -5,12 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot
+## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot ([PR #487](https://github.com/landesbergn/tailspot/pull/487))
 
 - Noah checked Planespotters: `af83f3` is the ex-Qatari 747-8 (MSN 37075), now the "VC-25B Bridge", in service as Air Force One since 2026-07-01. tar1090-db, hexdb and plane-alert-db all say B748. Our registry row said B742, from an adsb.lol import on 2026-10-10 that was never refreshed.
 - Prod: the registry row is now B748 (source `manual`), and a full rescore restamped the two catches' typecode (2 rows, Δ 0 points). Their frozen first-of-type flags are unchanged.
 - App: the Military set's "Boeing VC-25 (Air Force One)" slot now fills for the three presidential airframes by hex (`CardSetEntry.airframes`), since one is a 747-8 no model token would match. Its description no longer says all three are 747-200s. The set and trophy de-duplication keep a listed airframe's key separate from an ordinary plane of the same type.
 - The serial is 25-3300 in some sources and 25-33000 in others; left as is.
+- Merged 2026-12-13 and on TestFlight in 1.3.1 Xcode Cloud run 134 (40666e9), which also carries the bracket-snap changes (#480, #485). Not yet checked on a phone.
 - Audit of every caught airframe's type against tar1090-db (15,888 airframes): 1,457 disagree. 799 are 737 MAX 8/9s our FAA map types as 737-800/900 (3,261 catches, same tier); 272 airframes (538 catches) differ in tier; 91 come from the mictronics and adsb.lol imports, mostly re-registered Canadian marks and reassigned hexes. Upstream is not always right (it calls Horizon E175s E195s), so nothing was changed. Files: `~/code/tailspot_utils/registry-audit-2026-12-12/`.
 
 
