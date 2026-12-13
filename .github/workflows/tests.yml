@@ -159,6 +159,13 @@ jobs:
           restore-keys: |
             ios-build-xcode26.6-
 
+      # A restore that fails part-way (a download timeout, seen 2026-12-13)
+      # reports no matched key. Whatever it left on disk is not a cache to
+      # trust, so clear it and let this run compile cold.
+      - name: Clear a half-restored cache
+        if: steps.scope.outputs.ios == 'true' && steps.buildcache.outputs.cache-matched-key == ''
+        run: rm -rf "$HOME/ci-build-cache"
+
       # The compilation cache only grows: every changed file adds outputs
       # and nothing removes old ones. When a run on main restores more than
       # 3 GB, it starts over, compiles cold once, and saves a small cache.
