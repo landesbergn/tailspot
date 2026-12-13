@@ -5,7 +5,13 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { registry, typecodes } from "../src/db/schema.js";
-import { importFaa, parseAcftRef, parseMaster, splitFaaLine } from "../src/ingest/faa.js";
+import {
+  importFaa,
+  parseAcftRef,
+  parseMaster,
+  refineTypecodeBySerial,
+  splitFaaLine,
+} from "../src/ingest/faa.js";
 import { upsertRegistry } from "../src/ingest/registryUpsert.js";
 import type { TypecodeMap } from "../src/ingest/typecodeMap.js";
 import { DrizzleMetadataStore } from "../src/metadata/store.js";
@@ -112,6 +118,38 @@ describe("parseMaster typecode enrichment (WP 1.4b)", () => {
     const rows = parseMaster(MASTER, parseAcftRef(ACFTREF), undefined, TEST_TYPECODE_MAP);
     const orphan = rows.find((r) => r.icao24 === "adcafe");
     expect(orphan?.typecode).toBeNull();
+  });
+});
+
+describe("Challenger 300 / 350 split by serial number", () => {
+  // Both are FAA model "BD-100-1A10" under one model code, so the map says CL30.
+  const HEADER = "N-NUMBER,SERIAL NUMBER,MFR MDL CODE,MODE S CODE HEX,";
+  const REF = parseAcftRef(
+    "CODE,MFR,MODEL,TYPE-ACFT,TYPE-ENG,\n1390044,BOMBARDIER INC,BD-100-1A10,5,5,",
+  );
+  const MAP: TypecodeMap = new Map([["1390044", "CL30"]]);
+  const typed = (serial: string) =>
+    parseMaster(`${HEADER}\n500QS,${serial},1390044,A5F3B1 ,`, REF, undefined, MAP)[0]?.typecode;
+
+  it("keeps serials up to 20500 as the Challenger 300", () => {
+    expect(typed("20001")).toBe("CL30");
+    expect(typed("20500")).toBe("CL30");
+  });
+
+  it("types serials from 20501 as the Challenger 350", () => {
+    expect(typed("20501")).toBe("CL35");
+    expect(typed("21130")).toBe("CL35");
+  });
+
+  it("leaves a serial that is not a plain number alone", () => {
+    expect(typed("")).toBe("CL30");
+    expect(typed("20-501")).toBe("CL30");
+  });
+
+  it("touches no other model, whatever its serial", () => {
+    expect(refineTypecodeBySerial("B738", "737-8H4", "30001")).toBe("B738");
+    expect(refineTypecodeBySerial("CL30", "SOMETHING ELSE", "30001")).toBe("CL30");
+    expect(refineTypecodeBySerial(null, "BD-100-1A10", "30001")).toBeNull();
   });
 });
 

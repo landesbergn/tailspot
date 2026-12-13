@@ -1,0 +1,223 @@
+{
+  "0141404": {
+    "ours": "AC56",
+    "theirs": "AC50",
+    "reason": "DOC 8643: AC56 is 'Aero Commander 560', the FAA model series; AC50 is the 500."
+  },
+  "0141406": {
+    "ours": "AC56",
+    "theirs": "AC50",
+    "reason": "DOC 8643: AC56 is 'Aero Commander 560', the FAA model series; AC50 is the 500."
+  },
+  "0141408": {
+    "ours": "AC56",
+    "theirs": "AC50",
+    "reason": "DOC 8643: AC56 is 'Aero Commander 560', the FAA model series; AC50 is the 500."
+  },
+  "0141602": {
+    "ours": "AC68",
+    "theirs": "AC80",
+    "reason": "ACFTREF engine type 1 (reciprocating) for model 680; AC80 is the Turbo Commander 680 (FAA characteristics: turboprop; ACFTREF 680T and 681 are engine type 2). FAA characteristics list the 680 Super under AC68."
+  },
+  "0141606": {
+    "ours": "AC68",
+    "theirs": "AC80",
+    "reason": "ACFTREF engine type 1 (reciprocating) for model 680; AC80 is the Turbo Commander 680 (FAA characteristics: turboprop; ACFTREF 680T and 681 are engine type 2). FAA characteristics list the 680 Super under AC68."
+  },
+  "0141608": {
+    "ours": "AC6L",
+    "theirs": "AC80",
+    "reason": "FAA characteristics: AC6L is 'Aero Commander 680FL' (DOC: 685), the FAA model string; ACFTREF engine type 1 (reciprocating), AC80 is the turboprop Turbo Commander."
+  },
+  "0141612": {
+    "ours": "AC6L",
+    "theirs": "AC80",
+    "reason": "DOC 8643: AC6L is 'Aero Commander 685', the FAA model string; ACFTREF engine type 1 (reciprocating), AC80 is the turboprop Turbo Commander."
+  },
+  "0144701": {
+    "ours": "AC11",
+    "theirs": "VO10",
+    "reason": "DOC 8643: AC11 is 'Rockwell 112 Commander 112', the FAA model string; VO10 is the Volaircraft Volaire 10."
+  },
+  "060002H": {
+    "ours": "CC11",
+    "theirs": "PA11",
+    "reason": "DOC 8643: CC11 is 'Cub Crafters CC-11 Sport Cub', the FAA make and model CC11-160/CC11-100; PA11 is the Piper PA-11 Cub Special."
+  },
+  "060006N": {
+    "ours": "CC11",
+    "theirs": "PA11",
+    "reason": "DOC 8643: CC11 is 'Cub Crafters CC-11 Sport Cub', the FAA make and model CC11-160/CC11-100; PA11 is the Piper PA-11 Cub Special."
+  },
+  "1152012": {
+    "ours": "T34P",
+    "theirs": "BE18",
+    "reason": "DOC 8643: T34P is 'Beechcraft 45 Mentor', the FAA model D-45; ACFTREF has one engine for D-45 and BE18 is a twin (two engines in the FAA characteristics)."
+  },
+  "1152812": {
+    "ours": "BE80",
+    "theirs": "BE65",
+    "reason": "FAA characteristics list the Queen Air 80 ('Beech 80 Queen Air') under BE80, the FAA model 65-B80; BE65 is the 65 Queen Air."
+  },
+  "1152931": {
+    "ours": "BE30",
+    "theirs": "B350",
+    "reason": "The FAA model string is 300LW; FAA characteristics: BE30 is the Super King Air 300, B350 the 350."
+  },
+  "2072401": {
+    "ours": "C172",
+    "theirs": "C72R",
+    "reason": "FAA model 172R is the fixed-gear Skyhawk built from 1996; tar1090 reads the R as retractable. The 172RG Cutlass is a different FAA code, mapped to C72R."
+  },
+  "2072701": {
+    "ours": "C182",
+    "theirs": "C82S",
+    "reason": "FAA model 182S is a normally aspirated fixed-gear Skylane, not the turbo."
+  },
+  "2072703": {
+    "ours": "C182",
+    "theirs": "C82T",
+    "reason": "FAA model 182T is the normally aspirated Skylane; the T is the model letter. The turbo is T182T."
+  },
+  "2072731": {
+    "ours": "C182",
+    "theirs": "C82R",
+    "reason": "FAA model 182R is a normally aspirated fixed-gear Skylane; the retractable is filed as 182RG (R182)."
+  },
+  "2072735": {
+    "ours": "C82T",
+    "theirs": "C182",
+    "reason": "FAA model TR182 is the turbocharged retractable Skylane RG, which is C82T."
+  },
+  "2073306": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206 is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073316": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206A is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073322": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206B is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073332": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206C is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073333": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206F is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073342": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206D is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073350": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206E is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2073356": {
+    "ours": "C206",
+    "theirs": "T206",
+    "reason": "FAA model U206G is the normally aspirated utility 206, not the turbo T206."
+  },
+  "2075730": {
+    "ours": "C337",
+    "theirs": "P337",
+    "reason": "The FAA model string is 337G with no P; DOC 8643: C337 is '337 Super Skymaster', P337 is 'P337 Pressurized Skymaster'."
+  },
+  "3371302": {
+    "ours": "KR21",
+    "theirs": "KR2",
+    "reason": "DOC 8643: KR21 is 'Fairchild KR-21', the FAA make and model; KR2 is the Rand KR-2."
+  },
+  "3930312": {
+    "ours": "A306",
+    "theirs": "A30B",
+    "reason": "FAA characteristics list 'A300B4-622' under A306, the FAA model A300 B4-622R; A30B is the A300B2/B4-2."
+  },
+  "3940322": {
+    "ours": "A306",
+    "theirs": "A30B",
+    "reason": "FAA characteristics list 'A300B4-622' under A306, the FAA model A300 B4-622R; A30B is the A300B2/B4-2."
+  },
+  "5870220": {
+    "ours": "M20T",
+    "theirs": "M20P",
+    "reason": "FAA characteristics: M20T is 'Mooney M20K Encore / M20M Bravo', the FAA model string; M20P is the M-20C Ranger / M20R Ovation line."
+  },
+  "5870222": {
+    "ours": "M20T",
+    "theirs": "M20P",
+    "reason": "FAA characteristics: M20T is 'Mooney M20K Encore / M20M Bravo', the FAA model string; M20P is the M-20C Ranger / M20R Ovation line."
+  },
+  "7102813": {
+    "ours": "P28S",
+    "theirs": "P28R",
+    "reason": "DOC 8643: P28S is 'PA-28R-201T Turbo Arrow', the FAA model string; P28R is 'PA-28R-201 Arrow'."
+  },
+  "7102817": {
+    "ours": "P28U",
+    "theirs": "P28R",
+    "reason": "DOC 8643: P28U is 'PA-28RT-201T Turbo Arrow 4', the FAA model string; P28R is the PA-28R-201 Arrow (FAA characteristics: no RT, no turbo)."
+  },
+  "7102818": {
+    "ours": "P28T",
+    "theirs": "P28R",
+    "reason": "FAA characteristics: P28T is 'PA-28RT-201' (Piper 28T Arrow 4), the FAA model string; P28R is 'PA-28R-201'."
+  },
+  "7103124": {
+    "ours": "PAY2",
+    "theirs": "PA31",
+    "reason": "ACFTREF engine type 2 (turboprop) for PA-31T and PA-31T2, and FAA characteristics list PA-31T2 Cheyenne 2XL under PAY2; PA31 is the piston Navajo (ACFTREF engine type 1 for PA-31-310)."
+  },
+  "7103126": {
+    "ours": "PAY1",
+    "theirs": "PA31",
+    "reason": "FAA characteristics list 'PA-31T1 Cheyenne IA' under PAY1 (DOC: PA-31T1-500 Cheyenne 1) and ACFTREF has engine type 2 (turboprop); PA31 is the piston Navajo."
+  },
+  "7103127": {
+    "ours": "PAY2",
+    "theirs": "PA31",
+    "reason": "ACFTREF engine type 2 (turboprop) for PA-31T and PA-31T2, and FAA characteristics list PA-31T2 Cheyenne 2XL under PAY2; PA31 is the piston Navajo (ACFTREF engine type 1 for PA-31-310)."
+  },
+  "7103216": {
+    "ours": "P32T",
+    "theirs": "P32R",
+    "reason": "FAA characteristics: P32T is 'PA-32RT-300T Turbo Lance', the FAA model string; P32R is the PA-32R Lance."
+  },
+  "7103221": {
+    "ours": "P32R",
+    "theirs": "P32T",
+    "reason": "FAA characteristics list 'PA-32R-301T Turbo Saratoga' under P32R, the FAA model string; P32T is the PA-32RT Lance."
+  },
+  "7104308": {
+    "ours": "P32R",
+    "theirs": "P32T",
+    "reason": "FAA characteristics list 'PA-32R-301T Turbo Saratoga' under P32R, the FAA model string; P32T is the PA-32RT Lance."
+  },
+  "7104610": {
+    "ours": "PA46",
+    "theirs": "P46T",
+    "reason": "PA46R-350T is the piston Matrix; P46T is the Meridian turboprop."
+  },
+  "7150007": {
+    "ours": "B350",
+    "theirs": "BE30",
+    "reason": "B300 is the King Air 350; DOC 8643 types it B350 (BE30 is the 300)."
+  },
+  "7150008": {
+    "ours": "BT36",
+    "theirs": "B36T",
+    "reason": "B36TC is the turbocharged piston Bonanza; B36T is a turbine conversion."
+  },
+  "_comment": "Disagreements with tar1090-db where our lookup is right, keyed by FAA MFR MDL CODE. A line stays quiet only while both types still match: if either side changes for that code it is reported again. See backend/README.md, Registry lookup drift."
+}

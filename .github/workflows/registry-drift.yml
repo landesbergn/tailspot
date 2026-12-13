@@ -1,0 +1,156 @@
+name: Registry lookup drift
+
+# Once a week: compare the type our FAA lookup gives every US plane with the
+# type the community database tar1090-db has for it, and report whole FAA model
+# codes where the two disagree (the "737 MAX typed as a 737 NG" mistake).
+# The command and its rules: backend/src/registry/drift.ts.
+#
+# Three kinds of line, in two data files:
+#   - a NEW wrong-type finding: our map gives a type and tar1090's majority is
+#     a different one, and the code is in neither file. This is the mistake.
+#   - waiting for a decision: the same, but listed in
+#     backend/data/registry-drift-baseline.json until someone settles it.
+#   - accepted: tar1090 is the wrong one, with the evidence, in
+#     backend/data/registry-drift-accepted.json.
+# Codes our map leaves unmapped are gaps, not errors (the daily import fills
+# the type from tar1090): they are listed in the report and never fail anything.
+#
+# WHAT IT LEAVES BEHIND
+# An issue titled "Registry lookup drift" holding the report (new findings
+# first, then the ones waiting for a decision), opened or replaced while there
+# is at least one of either, and closed when there are none. Nothing else: no
+# branch, no push, no secrets.
+#
+# It never fails silently: a failed or truncated download fails the run, and
+# GitHub emails the repo owner about a failed scheduled run. Findings are not
+# a failed run on the schedule; they are the issue.
+#
+# A pull request that touches the map, the script that builds it, the data
+# files or the code this runs gets the same command as a dry run (report in
+# the job summary, nothing posted), and the job FAILS when there is a NEW
+# wrong-type finding, so a map change that reintroduces a mistake cannot merge
+# quietly. Baseline lines and unmapped codes do not fail it.
+
+on:
+  schedule:
+    # 15:41 UTC on Mondays. Off the hour, when Actions is quieter.
+    - cron: "41 15 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/registry-drift.yml"
+      - "backend/data/faa-typecode-map.json"
+      - "backend/data/registry-drift-accepted.json"
+      - "backend/data/registry-drift-baseline.json"
+      - "backend/tools/build-typecode-map.py"
+      - "backend/src/registry/**"
+      - "backend/src/ingest/faa.ts"
+      - "backend/src/ingest/typecodeMap.ts"
+      - "backend/src/ingest/faaDownload.ts"
+      - "backend/src/reportText.ts"
+      - "backend/package.json"
+
+# Least privilege by default; only the scheduled job asks for more, and it
+# never runs on a pull request.
+permissions:
+  contents: read
+
+concurrency:
+  group: registry-drift-${{ github.event_name == 'pull_request' && github.head_ref || 'scheduled' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ISSUE_TITLE: Registry lookup drift
+
+jobs:
+  dry-run:
+    name: Dry run
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      # The real downloads (about 73 MB from the FAA, 9 MB from GitHub), nothing
+      # posted. The job fails after the summary is written if there is a finding.
+      - name: Check the lookup against tar1090-db
+        working-directory: backend
+        run: |
+          set -o pipefail
+          npm run registry:drift -- --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/drift.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -qx "FINDINGS" "$RUNNER_TEMP/drift.log"; then
+            echo "::error::The lookup has a wrong type that is in neither registry-drift file. Fix the map, or add an accepted line (tar1090 is wrong, with the evidence) or a baseline line (not proven) to backend/data. See the job summary."
+            exit 1
+          fi
+
+  report:
+    name: Report
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # open or update the report issue
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      # Downloads the FAA registry (about 73 MB) and tar1090-db (about 9 MB).
+      # Both are read as data.
+      - name: Check the lookup against tar1090-db
+        working-directory: backend
+        run: |
+          set -o pipefail
+          npm run registry:drift -- --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/drift.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, replace or close the report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # One open issue at a time: a later run replaces the report.
+          existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
+            --jq "[.[] | select(.title | startswith(\"$ISSUE_TITLE\"))][0].number // empty")
+
+          if ! grep -qx -e "FINDINGS" -e "WAITING" "$RUNNER_TEMP/drift.log"; then
+            echo "No new findings and nothing waiting for a decision." >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "Clean as of $(date -u +%F): nothing new and nothing waiting. [Workflow run]($RUN_URL)."
+            fi
+            exit 0
+          fi
+
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "New findings first, then the lines waiting for a decision. [Workflow run]($RUN_URL); run \`npm run registry:drift -- --limit all\` in \`backend/\` for every new finding."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } > "$body"
+
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body-file "$body"
+            gh issue comment "$existing" --body "Replaced with the report from $(date -u +%F)."
+          else
+            gh issue create --title "$ISSUE_TITLE" --body-file "$body"
+          fi
