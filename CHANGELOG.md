@@ -5,13 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-12 — CI: two waits removed from the iOS test job ([PR #486](https://github.com/landesbergn/tailspot/pull/486))
+## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot
 
-- Noah: with four sessions open, every merge makes the other PRs re-run a 23-minute iOS job. Measured the last green run on main: about 4 min of setup before the build starts, 7 min of package fetch and build, 11 min of tests.
-- The "background" simulator pre-boot in `tests.yml` had no `&`, so it waited out the boot (about 1 min), and the "Show toolchain" step after it waited another 2.5 min, all before the build started. The boot is now a real background job and the toolchain listing runs only when the job fails.
-- `renderReveals()` in `CardFillLayoutTests` took 178 s in CI, the slowest test by far: 38 reveal screens, each mounted and then given 3.5 s for the reveal's wall clock. It and `renderDetails()` (44 s) now mount every screen first and wait once. Locally (iOS 26.5 Simulator): 155 s → about 12 s and 38 s → about 9 s. All 76 PNGs are byte-identical before and after.
-- No test is skipped and no assertion changed.
-- Noah's call the same day: the "branch must be up to date" rule on `main` is off (ruleset `main protection`, `strict_required_status_checks_policy: false`). "Unit tests" is still required on every PR. Two green PRs can now break main together, so the run on each push to main is the backstop and main must be green before a TestFlight build. Revisit with a merge queue if main goes red more than once or twice.
+- Noah checked Planespotters: `af83f3` is the ex-Qatari 747-8 (MSN 37075), now the "VC-25B Bridge", in service as Air Force One since 2026-07-01. tar1090-db, hexdb and plane-alert-db all say B748. Our registry row said B742, from an adsb.lol import on 2026-10-10 that was never refreshed.
+- Prod: the registry row is now B748 (source `manual`), and a full rescore restamped the two catches' typecode (2 rows, Δ 0 points). Their frozen first-of-type flags are unchanged.
+- App: the Military set's "Boeing VC-25 (Air Force One)" slot now fills for the three presidential airframes by hex (`CardSetEntry.airframes`), since one is a 747-8 no model token would match. Its description no longer says all three are 747-200s. The set and trophy de-duplication keep a listed airframe's key separate from an ordinary plane of the same type.
+- The serial is 25-3300 in some sources and 25-33000 in others; left as is.
+- Audit of every caught airframe's type against tar1090-db (15,888 airframes): 1,457 disagree. 799 are 737 MAX 8/9s our FAA map types as 737-800/900 (3,261 catches, same tier); 272 airframes (538 catches) differ in tier; 91 come from the mictronics and adsb.lol imports, mostly re-registered Canadian marks and reassigned hexes. Upstream is not always right (it calls Horizon E175s E195s), so nothing was changed. Files: `~/code/tailspot_utils/registry-audit-2026-12-12/`.
+
 
 ## 2026-12-12 — Bracket snap: contrail stage and zoom reach ([PR #485](https://github.com/landesbergn/tailspot/pull/485))
 
@@ -29,7 +30,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Code review of the PR found five things, fixed before merge: a trail whose plane had left the frame could put the bracket on its faded tail end (the end in view must now be at least 70% as bright as the trail); the contrail window did not grow with the zoom the way its reach did; a second contrail out of reach could still veto the answer (fixing this is what took the replay from 5 answers to 7); the heal file was deleted even when it matched no catch; and the zoom reach left no reason in the diagnostics.
 - Tests: `SnapReachTests` (contrail decision rules, zoom reach, stage order, the heal file).
 - Seen and left alone: the detector's fine ring covers about 286 of its 300 ref px, so a plane near the edge of the radius is clipped by the last tile; that is the other reason UAL1970 was missed.
-
 ## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14) ([PR #483](https://github.com/landesbergn/tailspot/pull/483))
 
 - Noah asked whether Air Force Two had the same treatment as Air Force One. It did not, and it cannot be done by airframe: AF2 is whichever plane carries the Vice President. His call: go by callsign.
@@ -57,6 +57,14 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
 - No schema change and no migration. Merged and the backend deployed 2026-12-12 on Noah's go (Fly v75): `/v1/aircraft` routes carry `confidence` and `check` in production. The quiz gate and metro exclusion reach players with the next 1.3.1 build; until then apps ignore the new fields and get only the upload re-check fix.
 
+## 2026-12-12 — CI: two waits removed from the iOS test job ([PR #486](https://github.com/landesbergn/tailspot/pull/486))
+
+- Noah: with four sessions open, every merge makes the other PRs re-run a 23-minute iOS job. Measured the last green run on main: about 4 min of setup before the build starts, 7 min of package fetch and build, 11 min of tests.
+- The "background" simulator pre-boot in `tests.yml` had no `&`, so it waited out the boot (about 1 min), and the "Show toolchain" step after it waited another 2.5 min, all before the build started. The boot is now a real background job and the toolchain listing runs only when the job fails.
+- `renderReveals()` in `CardFillLayoutTests` took 178 s in CI, the slowest test by far: 38 reveal screens, each mounted and then given 3.5 s for the reveal's wall clock. It and `renderDetails()` (44 s) now mount every screen first and wait once. Locally (iOS 26.5 Simulator): 155 s → about 12 s and 38 s → about 9 s. All 76 PNGs are byte-identical before and after.
+- No test is skipped and no assertion changed.
+- Noah's call the same day: the "branch must be up to date" rule on `main` is off (ruleset `main protection`, `strict_required_status_checks_policy: false`). "Unit tests" is still required on every PR. Two green PRs can now break main together, so the run on each push to main is the backstop and main must be green before a TestFlight build. Revisit with a merge queue if main goes red more than once or twice.
+
 ## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
 
 - A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and changes no screen or prompt: Noah's call (2026-12-12) is to understand the report before touching any launch prompt.
@@ -72,6 +80,18 @@ Git history + PLAN.md §9 remain the authoritative record.
 - A second full run measured 4,988 → 880 ms at launch and 2,066 → 15 ms per foreground; the Mac was under load from other builds both times.
 - Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
 
+## 2026-12-12 — Bracket snap: fewer model passes, same answers ([PR #480](https://github.com/landesbergn/tailspot/pull/480))
+
+- Noah, 2026-12-10: can the catch-photo bracket snap be faster? About three quarters of catches are planes too small for the detector, so the usual catch paid the worst case: 18 model passes.
+- Where the time goes (Mac, optimized build of the app's own snapper, sensor-sized 2268×4032 stills): one model pass is about 28 ms and 25 ms of that is the model itself. A detector miss was 604 ms: 18 passes 518 ms, JPEG decode and upright redraw 43 ms, coarse downscale 23 ms, speck stage 17 ms. Not measured on a phone.
+- Change 1: the coarse pass runs one crop on the prediction instead of nine. Since the snap radius came down to 300 px in August, that one 640 px crop already holds every point a snap may land on. A detector miss is now 10 passes.
+- Change 2: a multi-plane press decodes the JPEG and builds the coarse image once and shares them (`CatchPhotoSnapper.snapOutcomes`). It did both once per target.
+- After: one target, detector miss 604 → 368 ms. Three targets, all missing, 1,810 → 965 ms. `catch_pipeline_timing` gains `snap_passes` so the field numbers can be read against the pass count.
+- Backtest, old code against new, on the 252 August labeled photos and the 451 November holdout photos with the saved bracket painted out (the app searches the still before the bracket is drawn):
+  - Starting where each catch started: 702 of 703 give the identical point. The one that differs is a streetlight head the old outer tile snapped to (the plane is 900 px away); the new code leaves it unsnapped.
+  - Starting 60 to 330 reference px away, two starts per photo: 1,403 of 1,406 identical, 1 moves under 3 px, 2 differ. In one the old code snapped to a utility-pole crossarm and the new code does not. In the other the old outer tile found a real small plane the single crop misses; the speck stage then puts the bracket 7 px from the same spot. The bracket is right, but that catch no longer counts as detector evidence for the plane-in-photo check.
+- Not shipped, measured for Noah: asking the speck stage right after the first detector crop finds nothing. It cuts the average from 7.7 passes to 5.3, but on one holdout photo it snaps to a gull instead of the airliner the detector finds, and it turns some detector snaps into speck snaps, which the plane-in-photo check does not count.
+- The replay tool leaked memory and took Noah's Mac down on 12-10 and 12-11. It now runs 100 photos per process, one process at a time, with a 3 GB kill switch. Harness and results: `~/code/tailspot_utils/snap-speed-2026-12/`.
 ## 2026-12-12 — 1.3.1 train opened
 
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.

@@ -495,6 +495,27 @@ struct SetsCoverageTests {
         }
     }
 
+    @Test func presidentialAirframesFillTheVC25SlotWhateverTheirModelSays() {
+        func caught(_ hex: String, model: String?, typecode: String?) -> Catch {
+            Catch(icao24: hex, callsign: nil, model: model, manufacturer: "Boeing",
+                  caughtAt: Date(), observerLat: 0, observerLon: 0,
+                  slantDistanceMeters: 0, typecode: typecode)
+        }
+        let military = CardSets.all.first { $0.id == "mil" }!
+        let slot = military.entries.first { $0.id == "m-vc25" }!
+        // The VC-25B Bridge: a 747-8 by typecode and model text.
+        let bridge = caught("af83f3", model: "747-8", typecode: "B748")
+        #expect(CardSets.matches(catch: bridge, entry: slot))
+        #expect(CardSets.matches(catch: caught(" ADFDF8 ", model: nil, typecode: "B742"), entry: slot))
+        // Any other 747-8 does not.
+        let cargo = caught("a00001", model: "747-8", typecode: "B748")
+        #expect(!CardSets.matches(catch: cargo, entry: slot))
+        // De-duplication must not fold the presidential catch into an
+        // earlier ordinary 747-8 with the same type and model strings.
+        let keys = CardSets.distinctMatchKeys(for: [cargo, bridge])
+        #expect(keys.contains { CardSets.matches(key: $0, entry: slot) })
+    }
+
     @Test func untypedPublicAliasesFillTheirEstablishedFamilySlots() {
         let longEZ = Catch(icao24: "alias-longez", callsign: nil,
                            model: "LongEZ", manufacturer: "Rutan",
