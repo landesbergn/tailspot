@@ -69,17 +69,37 @@ enum WeeklyRecapReminder {
         enabled: Bool,
         authorized: Bool
     ) -> Plan? {
+        guard let t = target(now: now, timeZone: timeZone) else { return nil }
+        return plan(
+            facts: HangarBackgroundWork.reminderFacts(
+                rows: catches, weekStartKey: t.weekStart, timeZone: timeZone),
+            now: now, timeZone: timeZone, enabled: enabled, authorized: authorized)
+    }
+
+    /// The plan from precomputed Hangar facts (see `HangarBackgroundWork`),
+    /// so the re-plan on every foreground doesn't walk the Hangar on the
+    /// main thread. Facts gathered for a different week than the one that
+    /// is due now (the clock crossed Monday 09:00 in between) plan nothing;
+    /// the next re-plan picks it up.
+    @MainActor
+    static func plan(
+        facts: HangarBackgroundWork.ReminderFacts,
+        now: Date,
+        timeZone: TimeZone = .current,
+        enabled: Bool,
+        authorized: Bool
+    ) -> Plan? {
         guard enabled, authorized,
               let t = target(now: now, timeZone: timeZone),
-              let recap = WeeklyRecap.week(startingAt: t.weekStart, catches: catches, timeZone: timeZone),
-              recap.catchCount > 0 else { return nil }
+              facts.weekStartKey == t.weekStart,
+              facts.weekCatchCount > 0 else { return nil }
         return Plan(
             fireDayKey: t.fire,
             weekStartKey: t.weekStart,
-            catchCount: recap.catchCount,
-            newTypes: recap.newTypes,
+            catchCount: facts.weekCatchCount,
+            newTypes: facts.weekNewTypes,
             title: "Your week in planes",
-            body: body(catchCount: recap.catchCount, newTypes: recap.newTypes)
+            body: body(catchCount: facts.weekCatchCount, newTypes: facts.weekNewTypes)
         )
     }
 
@@ -111,9 +131,10 @@ enum WeeklyRecapReminderScheduler {
     }
 
     /// Replace the pending notification with the current plan (or none).
-    static func sync(catches: [Catch], now: Date, center: UNUserNotificationCenter, authorized: Bool) async {
+    static func sync(facts: HangarBackgroundWork.ReminderFacts, now: Date,
+                     center: UNUserNotificationCenter, authorized: Bool) async {
         let plan = WeeklyRecapReminder.plan(
-            catches: catches, now: now, enabled: enabled, authorized: authorized)
+            facts: facts, now: now, enabled: enabled, authorized: authorized)
         center.removePendingNotificationRequests(withIdentifiers: [WeeklyRecapReminder.notificationId])
         guard let plan, let comps = WeeklyRecapReminder.triggerComponents(dayKey: plan.fireDayKey) else { return }
         let content = UNMutableNotificationContent()
