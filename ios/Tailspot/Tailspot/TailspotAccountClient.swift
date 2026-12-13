@@ -153,6 +153,12 @@ nonisolated struct UploadCatchRequest: Encodable {
         let lon: Double
         let altitudeMeters: Double
         let positionTimestamp: Double?
+        /// Ground track (degrees true) and vertical rate (m/s, climb
+        /// positive) at the fix. Optional and OMITTED when nil (additive
+        /// 2026-12-12; the server treats absent as unknown). Only the
+        /// route-guess check reads them.
+        var trackDeg: Double? = nil
+        var verticalRateMps: Double? = nil
 
         // Same explicit-null rule as the pose angles: the backend accepts
         // `positionTimestamp` as a number OR null, and the synthesized
@@ -164,10 +170,12 @@ nonisolated struct UploadCatchRequest: Encodable {
             try c.encode(altitudeMeters, forKey: .altitudeMeters)
             if let positionTimestamp { try c.encode(positionTimestamp, forKey: .positionTimestamp) }
             else { try c.encodeNil(forKey: .positionTimestamp) }
+            try c.encodeIfPresent(trackDeg, forKey: .trackDeg)
+            try c.encodeIfPresent(verticalRateMps, forKey: .verticalRateMps)
         }
 
         enum CodingKeys: String, CodingKey {
-            case lat, lon, altitudeMeters, positionTimestamp
+            case lat, lon, altitudeMeters, positionTimestamp, trackDeg, verticalRateMps
         }
     }
 
@@ -179,6 +187,10 @@ nonisolated struct UploadCatchRequest: Encodable {
     struct Guess: Encodable {
         let kind: String
         let value: String
+        /// What the reveal showed the player (additive 2026-12-12). NOT a
+        /// claim: the server ignores it for scoring and only logs when its
+        /// own verdict differs. Omitted when nil.
+        var localCorrect: Bool? = nil
     }
 
     let catchUuid: String
@@ -647,6 +659,7 @@ nonisolated struct TailspotAccountClient {
         aircraft: UploadCatchRequest.Aircraft? = nil,
         guessKind: String? = nil,
         guessValue: String? = nil,
+        guessLocalCorrect: Bool? = nil,
         notableClaim: Bool = false
     ) async throws -> UploadCatchResponse {
         guard let token = storedToken else { throw AccountError.notRegistered }
@@ -660,7 +673,7 @@ nonisolated struct TailspotAccountClient {
         let guess: UploadCatchRequest.Guess? = {
             guard let kind = guessKind, !kind.isEmpty,
                   let value = guessValue, !value.isEmpty else { return nil }
-            return .init(kind: kind, value: value)
+            return .init(kind: kind, value: value, localCorrect: guessLocalCorrect)
         }()
 
         let payload = UploadCatchRequest(

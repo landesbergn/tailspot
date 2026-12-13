@@ -523,4 +523,101 @@ struct CatchTelemetryTests {
         let q = CatchTelemetry.guessRoundSkippedProperties(kind: .route)
         #expect(q["elapsed_ms"] == nil)
     }
+
+    // MARK: - Route context on the guess events (2026-12-12)
+
+    private var routeContext: CatchTelemetry.GuessRouteContext {
+        .init(
+            check: RouteCheck(source: .catchTimeResolve, confidence: "high", filing: "leg",
+                              check: "arrival", trackErrDeg: 12, corridorKm: 4, endKm: 31),
+            askedEndpoint: "origin", askedIcao: "KONT",
+            callsign: "UAL1375", originIcao: "KONT", destIcao: "KSFO"
+        )
+    }
+
+    @Test func guessRoundShownCarriesTheRouteContext() {
+        let p = CatchTelemetry.guessRoundShownProperties(kind: .route, route: routeContext)
+        #expect(p["kind"]?.jsonValue as? String == "route")
+        #expect(p["route_source"]?.jsonValue as? String == "catch_time_resolve")
+        #expect(p["route_confidence"]?.jsonValue as? String == "high")
+        #expect(p["route_filing"]?.jsonValue as? String == "leg")
+        #expect(p["route_check"]?.jsonValue as? String == "arrival")
+        #expect(p["route_track_err_deg"]?.jsonValue as? Double == 12)
+        #expect(p["route_corridor_km"]?.jsonValue as? Double == 4)
+        #expect(p["route_end_km"]?.jsonValue as? Double == 31)
+        #expect(p["asked_endpoint"]?.jsonValue as? String == "origin")
+        #expect(p["asked_icao"]?.jsonValue as? String == "KONT")
+        #expect(p["callsign"]?.jsonValue as? String == "UAL1375")
+        #expect(p["origin_icao"]?.jsonValue as? String == "KONT")
+        #expect(p["dest_icao"]?.jsonValue as? String == "KSFO")
+    }
+
+    @Test func guessRoundAnsweredCarriesTheRouteContextNextToTheVerdict() {
+        let p = CatchTelemetry.guessRoundAnsweredProperties(
+            kind: .route, correct: false, elapsedMs: 900, route: routeContext)
+        #expect(p["correct"]?.jsonValue as? Bool == false)
+        #expect(p["elapsed_ms"]?.jsonValue as? Int == 900)
+        #expect(p["route_source"]?.jsonValue as? String == "catch_time_resolve")
+        #expect(p["asked_endpoint"]?.jsonValue as? String == "origin")
+    }
+
+    @Test func aRoundOnAnOlderServerOmitsWhatItDoesNotKnow() {
+        // Feed route, no verdict: the source is known, the check fields are
+        // absent (not "unknown", not 0).
+        let p = CatchTelemetry.guessRoundShownProperties(kind: .route, route: .init(
+            check: RouteCheck(source: .feed), askedEndpoint: "destination", askedIcao: "VHHH"))
+        #expect(p["route_source"]?.jsonValue as? String == "feed")
+        #expect(p["route_confidence"] == nil)
+        #expect(p["route_check"] == nil)
+        #expect(p["route_track_err_deg"] == nil)
+        #expect(p["callsign"] == nil)
+    }
+
+    @Test func guessRoundSuppressedCarriesTheCheckThatDeclinedIt() {
+        let p = CatchTelemetry.guessRoundSuppressedProperties(route: .init(
+            check: RouteCheck(source: .feed, confidence: "low", filing: "fixed", check: "track",
+                              trackErrDeg: 171),
+            callsign: "SWA1234", originIcao: "KSFO", destIcao: "KLAX"))
+        #expect(p["kind"]?.jsonValue as? String == "route")
+        #expect(p["route_confidence"]?.jsonValue as? String == "low")
+        #expect(p["route_check"]?.jsonValue as? String == "track")
+        #expect(p["route_track_err_deg"]?.jsonValue as? Double == 171)
+        #expect(p["asked_endpoint"] == nil)
+    }
+
+    @Test func theQuestionSuppliesTheAskedEndpoint() throws {
+        var rng = SeededRNG(seed: 1)
+        let route = try #require(GuessOptions.routeQuestion(
+            originIcao: "KSFO", destIcao: "VHHH",
+            observerLat: 37.87, observerLon: -122.27, using: &rng))
+        let question = GuessRoundQuestion(route: route, routeCheck: RouteCheck(source: .feed))
+        let context = CatchTelemetry.GuessRouteContext(
+            question: question, callsign: "CPA873", originIcao: "KSFO", destIcao: "VHHH")
+        #expect(context.askedEndpoint == "destination")
+        #expect(context.askedIcao == "VHHH")
+        #expect(context.check?.source == .feed)
+    }
+
+    @Test func uploadedCarriesTheLocalVerdictAndWhetherTheServerDisagreed() {
+        func uploaded(local: Bool?, server: Bool?) -> [String: AnalyticsValue] {
+            CatchTelemetry.uploadedProperties(
+                icao24: "ac5c1f", rarity: "rare", points: 10, duplicate: false,
+                registration: nil, typecode: nil, manufacturer: nil, model: nil,
+                operatorName: nil, aircraftType: nil, category: nil, callsign: nil,
+                placeName: nil, guessKind: "route", guessCorrect: server,
+                guessLocalCorrect: local
+            )
+        }
+        // The reveal showed a bonus the server did not pay.
+        let drift = uploaded(local: true, server: false)
+        #expect(drift["guess_local_correct"]?.jsonValue as? Bool == true)
+        #expect(drift["guess_correct"]?.jsonValue as? Bool == false)
+        #expect(drift["guess_verdict_mismatch"]?.jsonValue as? Bool == true)
+        // Agreement is recorded too, so the rate has a denominator.
+        #expect(uploaded(local: true, server: true)["guess_verdict_mismatch"]?.jsonValue as? Bool == false)
+        // No guess on the catch: none of it.
+        let none = uploaded(local: nil, server: nil)
+        #expect(none["guess_local_correct"] == nil)
+        #expect(none["guess_verdict_mismatch"] == nil)
+    }
 }

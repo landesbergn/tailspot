@@ -42,6 +42,8 @@ describe("rescoreCatches", () => {
     guessCorrect?: boolean;
     /** Frozen press size (defaults to the column default: a lone catch). */
     pressSize?: number;
+    /** The callsign frozen on the row at catch time (default: none). */
+    callsign?: string | null;
     /** Defaults PRE the 2026-08-13 route re-balance cutover (legacy +10% era). */
     caughtAt?: Date;
   }): Promise<string> {
@@ -51,6 +53,7 @@ describe("rescoreCatches", () => {
         catchUuid: uuid(),
         deviceId,
         icao24: opts.icao24,
+        callsign: opts.callsign ?? null,
         typecode: opts.typecode ?? null,
         rarity: opts.rarity ?? null,
         points: opts.points,
@@ -181,6 +184,63 @@ describe("rescoreCatches", () => {
       const after = await db.select().from(catches).where(eq(catches.id, id));
       expect(after[0].points).toBe(100);
       expect(after[0].rarity).toBe("epic");
+    });
+  });
+
+  describe("Legendary callsigns (scoring v14)", () => {
+    // KNOWN resolves to C172 → common (base 10): any plane can fly as AF2.
+    it("lifts a past catch flown as AF2 to Legendary and leaves the airframe's other catches alone", async () => {
+      const af2 = await insertCatch({
+        icao24: KNOWN,
+        callsign: "AF2",
+        typecode: "C172",
+        rarity: "common",
+        points: 15,
+        scoringVersion: 13,
+        firstOfType: true,
+      });
+      const ordinary = await insertCatch({
+        icao24: KNOWN,
+        callsign: "SAM123",
+        typecode: "C172",
+        rarity: "common",
+        points: 10,
+        scoringVersion: 13,
+      });
+
+      const report = await rescoreCatches(db, {});
+      expect(report.transitions).toEqual([
+        { from: "common", to: "legendary", catches: 1, pointsDelta: 735 },
+      ]);
+      const [lifted] = await db.select().from(catches).where(eq(catches.id, af2));
+      // 500 base + 250 first-of-type. The typecode stays the plane's own.
+      expect(lifted).toMatchObject({ points: 750, rarity: "legendary", typecode: "C172" });
+      const [same] = await db.select().from(catches).where(eq(catches.id, ordinary));
+      expect(same).toMatchObject({ points: 10, rarity: "common" });
+    });
+
+    it("counts AF1 on any airframe, whatever the case or padding", async () => {
+      const id = await insertCatch({
+        icao24: KNOWN,
+        callsign: " af1 ",
+        points: 10,
+        scoringVersion: 13,
+      });
+      await rescoreCatches(db, {});
+      const [after] = await db.select().from(catches).where(eq(catches.id, id));
+      expect(after).toMatchObject({ points: 500, rarity: "legendary" });
+    });
+
+    it("does not match a longer callsign that only starts with AF2", async () => {
+      const id = await insertCatch({
+        icao24: KNOWN,
+        callsign: "AF21",
+        points: 10,
+        scoringVersion: 13,
+      });
+      await rescoreCatches(db, {});
+      const [after] = await db.select().from(catches).where(eq(catches.id, id));
+      expect(after).toMatchObject({ points: 10, rarity: "common" });
     });
   });
 

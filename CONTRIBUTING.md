@@ -112,6 +112,11 @@ cycle. It is also the only place the app runs on hardware that isn't Noah's
 iPhone 16, which matters — every device-compatibility assumption in this
 codebase has exactly one data point behind it.
 
+Before cutting a build, check that the latest `tests` run on `main` is green
+(`gh run list --workflow tests.yml --branch main --limit 1`). Since 2026-12-12
+a PR no longer has to be up to date with `main` to merge, so two green PRs can
+break `main` together, and Xcode Cloud does not run the unit tests.
+
 To cut a build: `bin/xcode-cloud-build` from the terminal (`--watch` polls it
 to completion, `--list` shows workflows and recent runs). It needs an App Store
 Connect API key with the **App Manager** role in the gitignored
@@ -268,7 +273,7 @@ gh api -X DELETE repos/landesbergn/tailspot/branches/main/protection
 # 3. Restore protection
 gh api -X PUT repos/landesbergn/tailspot/branches/main/protection --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "contexts": ["Unit tests"] },
+  "required_status_checks": { "strict": false, "contexts": ["Unit tests"] },
   "enforce_admins": true,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null

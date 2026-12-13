@@ -35,7 +35,33 @@ export interface AircraftRoute {
   originName?: string;
   /** Human-readable destination airport/city (e.g. "London"). */
   destName?: string;
+  /**
+   * How well the plane's own position, track and climb/descent agree with
+   * this filing (additive 2026-12-12; see `assessRoute` in adsblolRoutes.ts).
+   * The route DB is keyed by callsign with no flight date, so a filing can be
+   * stale or reversed and still pass the corridor gate. "low" means the
+   * route is still the one on file but should not be treated as an answer
+   * key (the app skips the route quiz on it). Absent on older servers;
+   * clients treat absent as "unknown" and behave as before.
+   */
+  confidence?: RouteConfidence;
+  /** Which kind of filing this came from: a plain two-airport filing, or a
+   *  leg picked out of a multi-leg one. Telemetry only. */
+  filing?: "fixed" | "leg";
+  /** The check that decided `confidence` (e.g. "enroute", "arrival",
+   *  "track", "climbing_at_destination"). Telemetry only: values may be
+   *  added, so clients must not switch on it. */
+  check?: string;
+  /** Degrees between the plane's ground track and the bearing to the filed
+   *  destination, when the track was known. Telemetry only. */
+  trackErrDeg?: number;
+  /** km from the plane to the filed great-circle segment. Telemetry only. */
+  corridorKm?: number;
+  /** km from the plane to the nearer filed endpoint. Telemetry only. */
+  endKm?: number;
 }
+
+export type RouteConfidence = "high" | "low";
 
 /** A geographic bounding box in decimal degrees. */
 export interface Bbox {
@@ -71,6 +97,13 @@ export interface NormalizedAircraft {
   velocityMps: number | null;
   /** True track over ground in degrees, or null if unknown. */
   trackDeg: number | null;
+  /**
+   * Climb (+) or descent (-) rate in m/s, when the feed reports one
+   * (barometric preferred, geometric fallback). Optional and omitted when
+   * absent, like `typecode`. Additive 2026-12-12: the route plausibility
+   * check reads it, and the app echoes it back on a catch-time route lookup.
+   */
+  verticalRateMps?: number;
   onGround: boolean;
   /** Unix seconds of the last position update, or null if unknown. */
   positionTimestamp: number | null;

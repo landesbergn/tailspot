@@ -16,6 +16,95 @@ Git history + PLAN.md §9 remain the authoritative record.
 - New events: `plane_label_tap` (with `outcome`, including the taps that still do nothing) and `catch_press_with_skips`.
 - Frame catch rule only. Nothing changes after the shutter: removing a caught plane is still a Hangar delete. No SwiftData or server change.
 
+## 2026-12-12 — The interim Air Force One is a 747-8, and it fills the VC-25 slot ([PR #487](https://github.com/landesbergn/tailspot/pull/487))
+
+- Noah checked Planespotters: `af83f3` is the ex-Qatari 747-8 (MSN 37075), now the "VC-25B Bridge", in service as Air Force One since 2026-07-01. tar1090-db, hexdb and plane-alert-db all say B748. Our registry row said B742, from an adsb.lol import on 2026-10-10 that was never refreshed.
+- Prod: the registry row is now B748 (source `manual`), and a full rescore restamped the two catches' typecode (2 rows, Δ 0 points). Their frozen first-of-type flags are unchanged.
+- App: the Military set's "Boeing VC-25 (Air Force One)" slot now fills for the three presidential airframes by hex (`CardSetEntry.airframes`), since one is a 747-8 no model token would match. Its description no longer says all three are 747-200s. The set and trophy de-duplication keep a listed airframe's key separate from an ordinary plane of the same type.
+- The serial is 25-3300 in some sources and 25-33000 in others; left as is.
+- Merged 2026-12-13 and on TestFlight in 1.3.1 Xcode Cloud run 134 (40666e9), which also carries the bracket-snap changes (#480, #485). Not yet checked on a phone.
+- Audit of every caught airframe's type against tar1090-db (15,888 airframes): 1,457 disagree. 799 are 737 MAX 8/9s our FAA map types as 737-800/900 (3,261 catches, same tier); 272 airframes (538 catches) differ in tier; 91 come from the mictronics and adsb.lol imports, mostly re-registered Canadian marks and reassigned hexes. Upstream is not always right (it calls Horizon E175s E195s), so nothing was changed. Files: `~/code/tailspot_utils/registry-audit-2026-12-12/`.
+
+
+## 2026-12-12 — Bracket snap: contrail stage and zoom reach ([PR #485](https://github.com/landesbergn/tailspot/pull/485))
+
+- Noah: two catches "had fast but inaccurate bracket snapping" (UAL1970, an A319 at 6.9 km; AIH2821, a 747 at FL353 with a long contrail). The plane was plainly visible in both photos and the bracket sat a third of the frame away.
+- What the rows say: both are `snapOutcome: fallback`. Neither stage answered, so the bracket was drawn on the compass prediction. It was fast because there was nothing to do.
+- UAL1970: the plane was 273 ref px from the prediction and the speck stage's pick radius is 180 (`speckReason: too_far`). The compass was about 7° off, which is normal; at 2.14x zoom the same angle is 2.14 times as many pixels. The radii never accounted for zoom.
+- AIH2821: the compass was about 20° off (456 ref px at 1.17x), and the plane was the tip of a contrail. The speck stage drops a streak by design (`speckReason: no_candidate`), and the plane is under the detector's size floor.
+- Fix 1, `ContrailFinder`: finds a long, thin, straight, bright trail on open sky and snaps to the plane's end of it (the end still in view, or the brighter and narrower end). Runs only for a target at or above 7,000 m, after the detector and the standard speck search found nothing. Reach is 450 ref px at 1x, scaled by zoom up to 3x.
+- Fix 2, zoom reach: when everything else found nothing and the zoom is 1.15x or more, the speck search runs once more with both radii multiplied by the zoom (capped at 3x). The wider window takes in cars and walls, so this pass also requires the blob's background to be at least 60% as bright as the window's bright level.
+- Stage order is detector, speck, contrail, zoom reach, each only when the ones before found nothing. Catches that snapped before snap the same way now. Only detector snaps count for the L4 gate, as before.
+- Check on the 770 photos pulled 2026-12-10, replayed through a command-line build of the Swift code: the contrail stage answered on 7 of 91 high-altitude catches, all seven on the plane, and on none of the other 84. Without the altitude gate it fires on road stripes, lens flare and roof edges (32 false ends on about 650 low-altitude photos), so the gate stays. The zoom reach added 10 answers on 105 zoomed catches. Noah marked them on 2026-12-12: 7 right, 1 wrong, 2 he couldn't tell. The wrong one (a Global Express at 27 km, 2.5x zoom) is a bright dot 300 px from a prediction that sat on the plane's own short contrail, too short for the contrail stage. That is 7 of 8 judged, against 63 of 68 for the standard speck stage in November, so the zoom reach ships as is.
+- Cost: both new stages run only on catches that would otherwise fall back. The whole fallback path took a median 114 ms a photo on the Mac (max 480 ms). The zoom reach scans a large window: the replay process peaked at 211 MB on the UAL1970 photo. Not measured on the phone.
+- Telemetry: `catch_photo_snap` gains `source` values `contrail` and `speck_zoom`, plus `contrail_reason` and `zoom`. `catch_photo_snap` also gains `speck_zoom_reason`. The diagnostics blob gains `contrailReason` and `speckZoomReason`; `snapStage` can now be `contrail` or `speck_zoom`.
+- The two catches on Noah's phone were repaired: the old bracket painted out and redrawn on the plane, and the crop focus moved through `DebugFocusHeal` (Debug builds only: reads `Documents/focus-heal.json` once at Hangar open). Originals are kept in `~/code/tailspot_utils/snap-tuning-2026-11/heal-2026-12-12/originals/`.
+- Code review of the PR found five things, fixed before merge: a trail whose plane had left the frame could put the bracket on its faded tail end (the end in view must now be at least 70% as bright as the trail); the contrail window did not grow with the zoom the way its reach did; a second contrail out of reach could still veto the answer (fixing this is what took the replay from 5 answers to 7); the heal file was deleted even when it matched no catch; and the zoom reach left no reason in the diagnostics.
+- Tests: `SnapReachTests` (contrail decision rules, zoom reach, stage order, the heal file).
+- Seen and left alone: the detector's fine ring covers about 286 of its 300 ref px, so a plane near the edge of the radius is clipped by the last tile; that is the other reason UAL1970 was missed.
+## 2026-12-12 — Air Force Two is Legendary, by callsign (scoring v14) ([PR #483](https://github.com/landesbergn/tailspot/pull/483))
+
+- Noah asked whether Air Force Two had the same treatment as Air Force One. It did not, and it cannot be done by airframe: AF2 is whichever plane carries the Vice President. His call: go by callsign.
+- A catch whose own callsign is exactly `AF1` or `AF2` is Legendary whatever plane flew it. Server: `scoreCatch` now takes the catch's callsign and `isLegendaryCallsign` (`backend/src/catches/legendaryAirframes.ts`) lifts the tier; upload, rescore, press reconcile and guess re-credit all pass it. App: `AircraftNaming.rarity(forTypecode:icao24:callsign:)` on the catch card, reveal and Hangar. One canonical list, `legendary-callsigns.json`, pinned by parity tests on both sides.
+- Only the tier changes, as with Air Force One: typecode and first-of-type are untouched, other bonuses scale with the Legendary base. The live label before a catch still shows the type's tier.
+- Also notable by callsign (Noah: "AF2 should also be notable"). A plane flying as AF1 or AF2 carries the notable flag on the live feed, named "Air Force One" or "Air Force Two", and a claimed upload is confirmed by callsign (`backend/src/notable/callsigns.ts`). Server only; the app already reads the flag from the feed. Going forward only, so past catches are not flagged.
+- Merged, deployed and rescored the same day. The rescore changed no points: no one had caught AF2, and the two AF1 catches were already Legendary. The Legendary card is in 1.3.1 TestFlight build run 133 (30b0795), which also carries the launch fix (#474). Not yet seen against a real AF2 flight.
+
+## 2026-12-12 — Route quiz: only ask when the plane agrees with the filing ([PR #477](https://github.com/landesbergn/tailspot/pull/477))
+
+- A tester reported the "where's it coming from / headed?" quiz sometimes has faulty data; Noah has seen it too. The only free route data (adsb.lol's standing data) is keyed by callsign with no flight date, so it returns whatever that callsign was last filed for. The July gates only asked whether the plane was near the filing's corridor, and the app quizzed on any route it had.
+- PostHog, 4 weeks to 2026-12-12: about 2,400 rounds shown a month. Players are right about 75% of the time by the app's own verdict, but the server paid the bonus on only 59 to 65% of uploaded guesses, so roughly one answered round in six showed a bonus that was never paid.
+- Backend: every route now carries `confidence` ("high" or "low") from `assessRoute` in `adsblolRoutes.ts`, which compares the filing with the plane itself. Enroute, the ground track must point within 60° of the filed destination (catches a callsign filed A → B flying B → A). Within 60 km of an endpoint, climb or descent is checked: climbing next to the filed destination or descending next to the filed origin is low. Past 20 km from the origin the track must have turned toward the destination (catches a stale filing that only shares the departure hub). Cruising altitude over an endpoint, more than 100 km beyond an endpoint, missing airport coordinates, or nothing to check a direction with are all low.
+- The gates that withhold a route are unchanged, so cards and older app versions see the same routes as before. `confidence`, `filing`, `check` and the check's margins are additive fields on `route` in `/v1/aircraft` and `/v1/routes`.
+- The feed normalizer now passes the vertical rate through (`verticalRateMps`, additive), and `/v1/routes` accepts `alt` and `vrate`.
+- The upload re-check resolves with the catch's recorded plane position (and track and vertical rate when the app sends them). It used to resolve the bare callsign, so every guess on a multi-leg filing scored wrong on the server. A guess is accepted against either endpoint of any leg the position allows.
+- A catch-time route lookup that lands while the poll's own lookup for the same callsign is in flight now waits for it. It used to answer "no route", which skipped the quiz in the window where the route arrives one poll late.
+- Server log: one "route guess verdict" line per route guess, and a warning "route guess verdict mismatch" when the app's verdict (new optional `guess.localCorrect`, never scored) differs. The July game-layer plan promised this log; it had not been built.
+- App: the quiz runs only when the route's confidence is not "low". A missing field (older server) behaves as before. The route still shows on the card.
+- App: wrong options never come from the same metro (within 80 km, or the same city name) as the correct answer or the route's other endpoint. The distance weighting used to favour LGA as a wrong answer against JFK.
+- Telemetry: `guess_round_shown` and `guess_round_answered` carry `route_source` (feed or catch_time_resolve), `route_filing`, `route_confidence`, `route_check`, the check's margins, `asked_endpoint`, `asked_icao`, `callsign` and both endpoints. New `guess_round_suppressed` counts rounds the confidence gate declined (fired before the cadence roll, so about two in three would have been rounds). `catch_uploaded` gains `guess_local_correct` and `guess_verdict_mismatch`.
+- Code review (medium) found five things; three fixed: a lookup waiting on one already in flight is capped at 2 s (it could have sat behind two upstream timeouts), the re-check widens to several legs only when the upload carried no track, and the verdict log is written once per fresh catch, not on replays (now tested). Left as is: the enroute track check can mark a wide arrival pattern 60 to 100 km out as low; `guess_round_suppressed` by `route_check` will show how often.
+- Backtest, 13 minutes of live traffic around 12 hubs: 163 flights seen landing or taking off give the true airport for one end. Of 853 samples with a route shown, the filed airport was wrong on 8.6%; among those the gate still calls confident it is wrong on 3.0%, for 7.2% of rounds dropped (a fifth of the dropped ones had a correct filing). The run added one check: a plane below 3,000 m more than 120 km from both filed airports is using a third airport (`low_far_from_endpoints`). What still passes is a wrong filing on a plane already above 3,000 m near a third airport. Small sample, US-heavy; scripts and data are outside the repo.
+- Not caught, by design of the data: a stale filing whose geometry agrees with the real flight (same hub, similar direction; an arrival into a shared hub; a departure inside 20 km of the runway). A test pins one such case. Only per-flight data fixes these.
+- Open for Noah: whether a low-confidence route should be hidden or marked on the card (today it shows as before), and whether to pay for FR24. The comparison and costs are in `~/code/tailspot_utils/route-quiz-accuracy-2026-12/README.md`.
+- No schema change and no migration. Merged and the backend deployed 2026-12-12 on Noah's go (Fly v75): `/v1/aircraft` routes carry `confidence` and `check` in production. The quiz gate and metro exclusion reach players with the next 1.3.1 build; until then apps ignore the new fields and get only the upload re-check fix.
+
+## 2026-12-12 — CI: two waits removed from the iOS test job ([PR #486](https://github.com/landesbergn/tailspot/pull/486))
+
+- Noah: with four sessions open, every merge makes the other PRs re-run a 23-minute iOS job. Measured the last green run on main: about 4 min of setup before the build starts, 7 min of package fetch and build, 11 min of tests.
+- The "background" simulator pre-boot in `tests.yml` had no `&`, so it waited out the boot (about 1 min), and the "Show toolchain" step after it waited another 2.5 min, all before the build started. The boot is now a real background job and the toolchain listing runs only when the job fails.
+- `renderReveals()` in `CardFillLayoutTests` took 178 s in CI, the slowest test by far: 38 reveal screens, each mounted and then given 3.5 s for the reveal's wall clock. It and `renderDetails()` (44 s) now mount every screen first and wait once. Locally (iOS 26.5 Simulator): 155 s → about 12 s and 38 s → about 9 s. All 76 PNGs are byte-identical before and after.
+- No test is skipped and no assertion changed.
+- Measured in CI after the change: the card-fill suite went from about 280 s to about 100 s, and a whole job saves roughly 2 to 3 minutes. Most of that is the tests; the boot fix mostly moved its wait into the build and test step. Runner speed varies by more than the saving from day to day (main took 24 min on 2026-12-12 and 28 to 29 min on 2026-12-13), and a run can also queue for a runner (11 min for one PR run).
+- Noah's call the same day: the "branch must be up to date" rule on `main` is off (ruleset `main protection`, `strict_required_status_checks_policy: false`). "Unit tests" is still required on every PR. Two green PRs can now break main together, so the run on each push to main is the backstop and main must be green before a TestFlight build. Revisit with a merge queue if main goes red more than once or twice.
+
+## 2026-12-12 — Launch and foreground stop walking the Hangar on the main thread ([PR #474](https://github.com/landesbergn/tailspot/pull/474))
+
+- A tester with thousands of catches: "When I fire up the app, the game nag banner sometimes slows me down." Which banner is not known yet (Noah to ask). This round removes the launch cost that grows with the Hangar and changes no screen or prompt: Noah's call (2026-12-12) is to understand the report before touching any launch prompt.
+- Measured at 10,000 catches on an on-disk store (Debug build, iOS 26.5 Simulator, `LargeHangarLaunchBudgetTests`; a phone's optimized build is several times faster, the ratio is what carries over). Main-thread work at cold launch: 4,788 ms before, 721 ms after. Each return to the foreground: 2,104 ms before, 4 ms after.
+- Launch, before: two full fetches of every catch (566 + 564 ms; `RootView` and the camera screen each ran an `@Query`), the trophy diff (3,625 ms: a hash, a full `Trophies.inputs` pass and one achievement-date probe) and the press-size backfill (33 ms). After: one fetch (529 ms, the camera screen's `@Query`) and the trophy diff's hash and ledger check (192 ms). The inputs pass and the press-size scan run on a background context (`HangarBackgroundWork`) and hand back plain values.
+- Foreground, before: three full main-thread fetches (the streak re-plan twice, the forgiven-day check once), each with its own pass over the rows. After: one background read of three columns feeds the streak re-plan, the Monday recap plan and the forgiven-day check; the second re-plan only runs when the forgiven list changed.
+- The off-main trophy diff is the first diff of a launch only, and only at 500 catches or more. Smaller Hangars and every later diff (after a catch, a sheet close) are synchronous as before, so the seed still lands before a new user's first catch and a celebration is still queued by the time the reveal closes. If the background context saw a different Hangar than the screen holds (an unsaved row), the old path runs.
+- What a returning user may notice: after an update that adds trophies, the cards now appear about a second after the camera instead of together with a frozen first second.
+- Still on the main thread at launch: the camera screen's `@Query` of every catch (about three quarters of what is left). Removing it means the catch flow stops reading the whole Hangar from memory; not attempted here because another session is working in `ContentView`.
+- Not changed: `TailspotApp.init`. Opening the store took 1 to 3 ms at 10k rows; MetricKit, PostHog setup and the Challenges model do not scale with the Hangar, and PostHog has to be up before the first frame for app-open capture and the catch-rule flag.
+- New `launch_timing` event, once per cold launch: `init_ms`, `camera_ms` (init start to the camera screen's first task) and `catch_count`, so launch time by Hangar size can be read from real phones.
+- Code review found two crashes in the new background paths, both fixed before merge: a press-size fix applied to a row deleted while the scan ran, and the launch diff reading rows it held across a wait. Fixes are now fetched by id, and the diff re-checks its rows after each wait.
+- A second full run measured 4,988 → 880 ms at launch and 2,066 → 15 ms per foreground; the Mac was under load from other builds both times.
+- Not field-tested: nothing was deployed to a phone. Tests: full `TailspotTests` suite green locally.
+
+## 2026-12-12 — Bracket snap: fewer model passes, same answers ([PR #480](https://github.com/landesbergn/tailspot/pull/480))
+
+- Noah, 2026-12-10: can the catch-photo bracket snap be faster? About three quarters of catches are planes too small for the detector, so the usual catch paid the worst case: 18 model passes.
+- Where the time goes (Mac, optimized build of the app's own snapper, sensor-sized 2268×4032 stills): one model pass is about 28 ms and 25 ms of that is the model itself. A detector miss was 604 ms: 18 passes 518 ms, JPEG decode and upright redraw 43 ms, coarse downscale 23 ms, speck stage 17 ms. Not measured on a phone.
+- Change 1: the coarse pass runs one crop on the prediction instead of nine. Since the snap radius came down to 300 px in August, that one 640 px crop already holds every point a snap may land on. A detector miss is now 10 passes.
+- Change 2: a multi-plane press decodes the JPEG and builds the coarse image once and shares them (`CatchPhotoSnapper.snapOutcomes`). It did both once per target.
+- After: one target, detector miss 604 → 368 ms. Three targets, all missing, 1,810 → 965 ms. `catch_pipeline_timing` gains `snap_passes` so the field numbers can be read against the pass count.
+- Backtest, old code against new, on the 252 August labeled photos and the 451 November holdout photos with the saved bracket painted out (the app searches the still before the bracket is drawn):
+  - Starting where each catch started: 702 of 703 give the identical point. The one that differs is a streetlight head the old outer tile snapped to (the plane is 900 px away); the new code leaves it unsnapped.
+  - Starting 60 to 330 reference px away, two starts per photo: 1,403 of 1,406 identical, 1 moves under 3 px, 2 differ. In one the old code snapped to a utility-pole crossarm and the new code does not. In the other the old outer tile found a real small plane the single crop misses; the speck stage then puts the bracket 7 px from the same spot. The bracket is right, but that catch no longer counts as detector evidence for the plane-in-photo check.
+- Not shipped, measured for Noah: asking the speck stage right after the first detector crop finds nothing. It cuts the average from 7.7 passes to 5.3, but on one holdout photo it snaps to a gull instead of the airliner the detector finds, and it turns some detector snaps into speck snaps, which the plane-in-photo check does not count.
+- The replay tool leaked memory and took Noah's Mac down on 12-10 and 12-11. It now runs 100 photos per process, one process at a time, with a 3 GB kill switch. Harness and results: `~/code/tailspot_utils/snap-speed-2026-12/`.
 ## 2026-12-12 — 1.3.1 train opened
 
 - 1.3.0 has been live on the App Store since 2026-11-30 (App Store Connect: READY_FOR_DISTRIBUTION), so its train is closed to new builds. `MARKETING_VERSION` 1.3.0 → 1.3.1 in both config blocks of the app target.
@@ -803,7 +892,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Still open: challenge create/join sheets gate on the local handle, and a
   409 is not surfaced to the user in the app.
 
-
 ## 2026-09-29 — Standings catcher count
 
 - All Time, Weekly, and Monthly show at most 50 positive-point public catchers,
@@ -1085,7 +1173,6 @@ which challenge it meant.
 
 Review doc: `docs/reviews/2026-09-26-challenge-notifications-v2.html`.
 
-
 ## 2026-09-21 — Challenge invite links open the app (universal links) — branch `feat/challenges-universal-links`
 
 `https://tailspot.app/c/CODE` now opens Tailspot straight into the invite's
@@ -1193,7 +1280,6 @@ the review of the fixes themselves, each with a test.
   against a foreground refresh; a create against the permission ask) each read
   the pending list before the other's adds landed, so both reported the same
   reminders as newly scheduled.
-
 
 ## 2026-09-21 — Challenges review fixes (backend) — branch `fix/challenges-backend-review`
 

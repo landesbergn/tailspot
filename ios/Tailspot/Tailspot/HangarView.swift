@@ -79,6 +79,10 @@ struct HangarView: View {
                     // Press sizes first (sync, no network): rows a restore
                     // just brought in have none until this runs.
                     CatchBackfill.backfillPressSizes(catches, in: modelContext)
+                    #if DEBUG
+                    // A bracket repair pushed from the Mac (see the file).
+                    DebugFocusHeal.applyIfPresent(catches, in: modelContext)
+                    #endif
                     // The lookups run in the background and write NOTHING
                     // as they go. Everything they found lands in one write
                     // once no list is scrolling (or as the Hangar closes):

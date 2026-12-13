@@ -797,7 +797,9 @@ struct ContentView: View {
                 }
                 steeringRetired = true
             }
-            unlockCenter.enqueueNewUnlocks(from: catches)
+            // The first diff of a big Hangar computes off the main thread
+            // (see `enqueueLaunchUnlocks`); every later one is synchronous.
+            await unlockCenter.enqueueLaunchUnlocks(from: catches, container: modelContext.container)
             // Upgrade/restore date backfill, off the first frame (1.2.0
             // shipped it synchronously here and hung big Hangars at launch).
             await unlockCenter.finishAchievementDates()
@@ -818,13 +820,23 @@ struct ContentView: View {
         // allowlist, so on every other install this returns immediately
         // without touching the network. Delete once it has run.
         .task {
+            LaunchTiming.cameraAppeared(catchCount: catches.count)
+            await missedCatchRepair.runIfNeeded(context: modelContext)
             // Press sizes for multi-catches made before the field existed
             // (and for restored rows, which arrive without one), so their
             // points include the multi-catch bonus the server now pays.
-            // Cheap and idempotent. Rides this task rather than its own
-            // modifier: `body` is at the type-check budget.
-            CatchBackfill.backfillPressSizes(catches, in: modelContext)
-            await missedCatchRepair.runIfNeeded(context: modelContext)
+            // Idempotent. Rides this task rather than its own modifier:
+            // `body` is at the type-check budget.
+            // The scan runs on a background context and hands back only
+            // the rows to fix (none, on almost every launch); it used to
+            // walk every catch on the main thread at launch. Nothing waits
+            // on it, so it starts a few seconds in, clear of the camera
+            // start and the launch trophy diff's own background read.
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            HangarBackgroundWork.apply(
+                await HangarBackgroundWork.pressSizeFixes(in: modelContext.container),
+                in: modelContext)
         }
         // When any primary sheet closes, re-diff the trophies. Hangar: a
         // country backfill done inside CatchDetailView can cross Mr.
@@ -1028,7 +1040,8 @@ struct ContentView: View {
                 onGuessShown: (reveal.guess == nil && reveal.loader == nil) ? nil : {
                     guessShownAt = Date()
                     if !reveal.isSimulated {
-                        CatchTelemetry.fireGuessRoundShown(kind: .route)
+                        CatchTelemetry.fireGuessRoundShown(
+                            kind: .route, route: guessRouteContext(for: reveal))
                     }
                 },
                 onGuessResolved: (reveal.guess == nil && reveal.loader == nil) ? nil : { answeredValue, correct in
@@ -1045,7 +1058,8 @@ struct ContentView: View {
                         if !reveal.isSimulated {
                             try? modelContext.save()
                             CatchTelemetry.fireGuessRoundAnswered(
-                                kind: .route, correct: correct, elapsedMs: elapsedMs)
+                                kind: .route, correct: correct, elapsedMs: elapsedMs,
+                                route: guessRouteContext(for: reveal))
                         }
                     } else if !reveal.isSimulated {
                         CatchTelemetry.fireGuessRoundSkipped(kind: .route, elapsedMs: elapsedMs)
@@ -2353,7 +2367,9 @@ struct ContentView: View {
             aircraftLat: observed.map { r5($0.aircraft.latitude) },
             aircraftLon: observed.map { r5($0.aircraft.longitude) },
             aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
-            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp
+            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp,
+            aircraftTrackDeg: observed?.aircraft.trackDeg.map(r1),
+            aircraftVerticalRateMps: observed?.aircraft.verticalRateMps.map(r1)
         )
         if let snap { diag.apply(snap) }
         return diag.jsonString()
@@ -2701,9 +2717,15 @@ struct ContentView: View {
                 let lat = obs.aircraft.latitude
                 let lng = obs.aircraft.longitude
                 let track = obs.aircraft.trackDeg
+                // Altitude + vertical rate (2026-12-12): near an airport they
+                // tell the server an arrival from a departure, which decides
+                // whether the route is safe to quiz on.
+                let altitude = obs.aircraft.onGround ? nil : obs.aircraft.altitudeMeters
+                let verticalRate = obs.aircraft.verticalRateMps
                 return Task {
                     await CatchBackfill.resolveCatchTimeRoute(
-                        callsign: callsign, lat: lat, lng: lng, track: track
+                        callsign: callsign, lat: lat, lng: lng, track: track,
+                        altitudeMeters: altitude, verticalRateMps: verticalRate
                     )
                 }
             }()
@@ -2720,6 +2742,7 @@ struct ContentView: View {
             }
             let now = Date()
             var snapMs: Int? = nil
+            var snapPasses: Int? = nil
             var composeMs: Int? = nil
 
             // Bracket snap (D4·2 — catch-time-only assignment, 2026-08-28):
@@ -2760,38 +2783,45 @@ struct ContentView: View {
             // moves the bracket; only the detector counts as L4 evidence.
             // The legacy rule snaps single catches only, as shipped: a
             // multi-catch there is a zone cluster, and per-target searches
-            // (each up to ~19 CoreML passes, sequential) would slow the
+            // (each up to ~11 CoreML passes, sequential) would slow the
             // reveal for every flag-off user.
             let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
-                let predictions: [(icao: String, predicted: CGPoint)] = icaos.compactMap { icao in
+                let predictions: [(icao: String, predicted: CGPoint, altitude: Double?)] = icaos.compactMap { icao in
                     let predicted = pressScreenPosition(
                         for: icao, in: pressObserved, screenSize: screenSize,
                         headingDeg: pressHeading, cameraElevationDeg: pressElevationDeg,
                         rollDeg: pressRollDeg, zoom: pressZoom
                     ) ?? positions[icao]
-                    return predicted.map { (icao, $0) }
+                    let altitude = pressObserved
+                        .first { $0.aircraft.icao24 == icao }?.aircraft.altitudeMeters
+                    return predicted.map { (icao, $0, altitude) }
                 }
-                // Detached: each search is up to ~19 CoreML passes (fine
-                // ring + coarse ring + refine) plus a 12 MP resample; never
-                // on the MainActor. Sequential inside the one task — CoreML
-                // serializes on the ANE anyway.
+                // Detached: each search is up to ~11 CoreML passes (fine
+                // ring + coarse crop + refine), after one decode and at
+                // most one resample of the still shared by every target;
+                // never on the MainActor. Sequential inside the one task —
+                // CoreML serializes on the ANE anyway.
                 let snapStart = Date()
                 let outcomes = await Task.detached(priority: .userInitiated) {
                     () -> [(icao: String, predicted: CGPoint, snap: CatchPhotoSnapper.Snap)] in
-                    predictions.map { p in
-                        (p.icao, p.predicted, CatchPhotoSnapper.snapOutcome(
-                            jpegData: data,
-                            predictedScreen: p.predicted,
-                            screenSize: screenSize
-                        ))
-                    }
+                    let snaps = CatchPhotoSnapper.snapOutcomes(
+                        jpegData: data,
+                        targets: predictions.map {
+                            .init(predictedScreen: $0.predicted, altitudeMeters: $0.altitude)
+                        },
+                        screenSize: screenSize,
+                        zoom: pressZoom
+                    )
+                    return zip(predictions, snaps).map { ($0.icao, $0.predicted, $1) }
                 }.value
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
+                snapPasses = outcomes.reduce(0) { $0 + $1.snap.detectorPasses }
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
                                snapped: $0.snap.screenPoint,
-                               fromDetector: $0.snap.source != .speck)
+                               fromDetector: $0.snap.source == nil
+                                   || $0.snap.source == .detector)
                 })
                 for snap in resolved {
                     let outcome: String
@@ -2814,13 +2844,17 @@ struct ContentView: View {
                     let searched = outcomes.first { $0.icao == snap.icao24 }?.snap
                     let source = snap.snapped == nil ? nil : searched?.source
                     let speckReason = searched?.speckAbstain?.rawValue
+                    let contrailReason = searched?.contrailAbstain?.rawValue
+                    let speckZoomReason = searched?.speckZoomAbstain?.rawValue
                     snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
                         outcome: outcome,
                         stage: searched?.source?.rawValue,
                         predicted: searched?.predictedNormalized,
                         lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
                         speckReason: speckReason,
-                        speckRejects: searched?.speckRejections?.nonZero
+                        speckRejects: searched?.speckRejections?.nonZero,
+                        contrailReason: contrailReason,
+                        speckZoomReason: speckZoomReason
                     )
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
@@ -2833,6 +2867,9 @@ struct ContentView: View {
                     ]
                     if let source { snapProps["source"] = .string(source.rawValue) }
                     if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
+                    if let contrailReason { snapProps["contrail_reason"] = .string(contrailReason) }
+                    if let speckZoomReason { snapProps["speck_zoom_reason"] = .string(speckZoomReason) }
+                    snapProps["zoom"] = .double(Double(pressZoom))
                     Analytics.capture("catch_photo_snap", snapProps)
                 }
                 // `resolveSnapConflicts` returns the input's order, so the
@@ -3285,13 +3322,28 @@ struct ContentView: View {
             // question builds, the reveal is presented immediately WITH the
             // question threaded in (no separate cover); otherwise, plain reveal.
             let firstFresh = newCatches.first
+            // The server's check of the route the row just froze (feed route
+            // if the feed had one, else the catch-time lookup). A route it
+            // marked low confidence is still shown on the card, but is not
+            // used as a quiz answer key: the filing may be stale or reversed.
+            let routeCheck = GuessRoundPlanner.routeCheck(
+                feed: firstFresh.flatMap { visibleByIcao[$0.icao24]?.aircraft },
+                resolved: resolvedRoute
+            )
             let guessInputs = GuessRoundPlanner.inputs(
                 freshCount: newCatches.count,
                 duplicateCount: duplicates.count,
                 suspectReason: firstFresh?.suspectReason,
                 originIcao: firstFresh?.originIcao,
-                destIcao: firstFresh?.destIcao
+                destIcao: firstFresh?.destIcao,
+                routeCheck: routeCheck
             )
+            if guessInputs.isFreshSingle, guessInputs.suppressedForConfidence, let row = firstFresh {
+                CatchTelemetry.fireGuessRoundSuppressed(route: .init(
+                    check: routeCheck, callsign: row.callsign,
+                    originIcao: row.originIcao, destIcao: row.destIcao
+                ))
+            }
             var guessPayload: (question: GuessRoundQuestion, row: Catch)?
             if guessInputs.isFreshSingle, let row = firstFresh {
                 let kind = guessScheduler.decideForRecordedCatch(
@@ -3300,7 +3352,7 @@ struct ContentView: View {
                     isSuspect: guessInputs.isSuspect,
                     routeAvailable: guessInputs.routeAvailable
                 )
-                if kind != nil, let question = buildGuessQuestion(row: row) {
+                if kind != nil, let question = buildGuessQuestion(row: row, routeCheck: routeCheck) {
                     guessPayload = (question, row)
                 }
             }
@@ -3380,6 +3432,7 @@ struct ContentView: View {
                 mode: revealMode,
                 shutterMs: shutterMs,
                 snapMs: snapMs,
+                snapPasses: snapPasses,
                 composeMs: composeMs,
                 presentMs: presentMs,
                 totalMs: Int(Date().timeIntervalSince(tapAt) * 1000),
@@ -3403,7 +3456,7 @@ struct ContentView: View {
     /// Build the route guess question off a fresh catch row, or nil when no
     /// honest option set can be rendered (e.g. the airport distractor pool is
     /// too thin for the correct answer's region). Production RNG.
-    private func buildGuessQuestion(row: Catch) -> GuessRoundQuestion? {
+    private func buildGuessQuestion(row: Catch, routeCheck: RouteCheck? = nil) -> GuessRoundQuestion? {
         var rng = SystemRandomNumberGenerator()
         return GuessOptions.routeQuestion(
             originIcao: row.originIcao,
@@ -3411,7 +3464,18 @@ struct ContentView: View {
             observerLat: row.observerLat,
             observerLon: row.observerLon,
             using: &rng
-        ).map { GuessRoundQuestion(route: $0) }
+        ).map { GuessRoundQuestion(route: $0, routeCheck: routeCheck) }
+    }
+
+    /// The route context for a reveal's guess telemetry: where the route came
+    /// from, what the server made of it, and which endpoint was asked. The
+    /// shell path's question and row arrive via the loader, so read those
+    /// first. Outside `body` (type-check budget).
+    private func guessRouteContext(for reveal: PendingReveal) -> CatchTelemetry.GuessRouteContext {
+        let row = reveal.loader?.row ?? reveal.row
+        return .init(question: reveal.loader?.guess ?? reveal.guess,
+                     callsign: row?.callsign,
+                     originIcao: row?.originIcao, destIcao: row?.destIcao)
     }
 
     /// One ~1 Hz tick of the ambient-label suppression debounce: read the
@@ -3855,8 +3919,11 @@ struct ContentView: View {
         // Same derivations as `Catch.resolvedRarity` / `resolvedType`:
         // typecode is authoritative; no typecode → conservative `.common`
         // plus the string classifier for the type bucket. The one exception
-        // is by airframe (`AircraftNaming.legendaryAirframes`, Air Force One).
-        let rarity = AircraftNaming.rarity(forTypecode: typecode, icao24: aircraft.icao24) ?? .common
+        // is by airframe or callsign (`AircraftNaming.legendaryAirframes` and
+        // `legendaryCallsigns`: Air Force One and Two).
+        let rarity = AircraftNaming.rarity(
+            forTypecode: typecode, icao24: aircraft.icao24, callsign: aircraft.callsign
+        ) ?? .common
         let type = AircraftNaming.aircraftType(forTypecode: typecode)
             ?? AircraftClassifier.classify(
                 manufacturer: metadata?.manufacturerName,
@@ -5775,8 +5842,9 @@ func shouldTapReveal(reason: String) -> Bool {
 ///   1. Typecode → `AircraftNaming.rarity(forTypecode:)` from the
 ///      activity-based AircraftTypes.json table. This matches the
 ///      post-catch tier so the HUD and the Hangar agree, except for the
-///      few airframes in `AircraftNaming.legendaryAirframes` (Air Force
-///      One). Those keep their type's tier here ON PURPOSE: the label
+///      few airframes in `AircraftNaming.legendaryAirframes` and the
+///      callsigns in `legendaryCallsigns` (Air Force One and Two). Those
+///      keep their type's tier here ON PURPOSE: the label
 ///      must not give the plane away before the catch. Don't "fix" it.
 ///   2. No typecode → a single conservative default (`.common`).
 ///

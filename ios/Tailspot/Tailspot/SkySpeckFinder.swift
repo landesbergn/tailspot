@@ -83,8 +83,43 @@ nonisolated enum SkySpeckFinder {
         var dominance: Float = 2
         /// More surviving blobs than this means a busy scene: abstain.
         var maxCandidates: Int = 6
+        /// Sky-brightness gate, used by the zoom reach only (0 = off).
+        /// The blob's local background must be at least this share of
+        /// the window's bright level (`Speck.skyRatio`). A wide window
+        /// takes in car bodies and walls, which are smooth like sky but
+        /// much darker than it.
+        var minSkyRatio: Float = 0
 
         static let `default` = Params()
+
+        /// Zoom below this searches only the standard radius.
+        static let zoomReachMinZoom: CGFloat = 1.15
+        /// The radii stop growing past this zoom.
+        static let zoomReachMaxFactor: CGFloat = 3
+
+        /// The wider second look for a zoomed-in catch. The snapper runs
+        /// it only after the standard search and the contrail stage found
+        /// nothing, so a catch never loses a snap it had. A compass error
+        /// is an angle, so the same error puts the plane `zoom` times as
+        /// many pixels from the prediction: UAL1970 on 2026-12-12 sat 273
+        /// ref px out at 2.14x, which is 128 at 1x. Both radii scale with
+        /// the zoom (up to `zoomReachMaxFactor`), and the sky-brightness
+        /// gate pays for the extra area.
+        /// Nil when the zoom is too low to change anything.
+        func zoomReach(zoom: CGFloat) -> Params? {
+            guard zoom.isFinite, zoom >= Self.zoomReachMinZoom else { return nil }
+            let k = min(zoom, Self.zoomReachMaxFactor)
+            var p = self
+            // The window keeps its 300:180 proportion to the pick radius.
+            // A tighter one (pick radius + 60) was tried to save memory
+            // and picked worse: with less sky around it the search lost
+            // the rivals and noise level that made it abstain on a row of
+            // reflections and a windshield mark (2026-12 replay).
+            p.windowRadiusRef *= k
+            p.pickRadiusRef *= k
+            p.minSkyRatio = 0.6
+            return p
+        }
     }
 
     struct Speck: Sendable, Equatable {
@@ -100,6 +135,9 @@ nonisolated enum SkySpeckFinder {
         var nearRatio: Float
         var distance: CGFloat
         var score: Float
+        /// Local background luma over the window's 90th-percentile
+        /// background luma: near 1 on open sky, low on a dark surface.
+        var skyRatio: Float = 1
     }
 
     /// Why the stage gave no answer. Raw values go into the catch's
@@ -274,6 +312,9 @@ nonisolated enum SkySpeckFinder {
         //    clamped to the window), and its histogram.
         var diff = [Float](repeating: 0, count: n)
         var histogram = [Int](repeating: 0, count: 1024)
+        // Background (box-mean) luma, whole levels: its 90th percentile
+        // is the window's "bright sky" level for `skyRatio`.
+        var backgroundHistogram = [Int](repeating: 0, count: 256)
         let stride = w + 1
         // Scoped: this table is ~8 bytes a pixel and only this pass reads it.
         do {
@@ -286,6 +327,7 @@ nonisolated enum SkySpeckFinder {
                 lumaSums.table.withUnsafeBufferPointer { t in
                     diff.withUnsafeMutableBufferPointer { out in
                         histogram.withUnsafeMutableBufferPointer { hist in
+                          backgroundHistogram.withUnsafeMutableBufferPointer { bgHist in
                             left.withUnsafeBufferPointer { lo in
                                 right.withUnsafeBufferPointer { hi in
                                     for y in 0..<h {
@@ -297,8 +339,10 @@ nonisolated enum SkySpeckFinder {
                                             let x0 = lo[x], x1 = hi[x]
                                             let sum = t[bottom + x1] - t[top + x1]
                                                 - t[bottom + x0] + t[top + x0]
-                                            let d = src[rowStart + x]
-                                                - Float(sum) / (Float(x1 - x0) * rows)
+                                            let background = Float(sum) / (Float(x1 - x0) * rows)
+                                            let level = Int(background)
+                                            bgHist[level < 0 ? 0 : (level > 255 ? 255 : level)] += 1
+                                            let d = src[rowStart + x] - background
                                             out[rowStart + x] = d
                                             let bin = Int((d < 0 ? -d : d) * 4)
                                             hist[bin > 1023 ? 1023 : bin] += 1
@@ -306,10 +350,17 @@ nonisolated enum SkySpeckFinder {
                                     }
                                 }
                             }
+                          }
                         }
                     }
                 }
             }
+        }
+        var brightLevel: Float = 1
+        var seenBackground = 0
+        for level in 0..<256 {
+            seenBackground += backgroundHistogram[level]
+            if seenBackground * 10 >= n * 9 { brightLevel = Float(max(1, level)); break }
         }
 
         // 2. Robust noise level of the window (median |contrast|, in
@@ -438,10 +489,14 @@ nonisolated enum SkySpeckFinder {
             stack.removeAll(keepingCapacity: true)
             guard staysSmall else { rejections.grew += 1; continue }
             let score = peak / sigma * Float(area).squareRoot() / Float(scale)
+            // The blob's own background: its centre luma minus its contrast.
+            let centre = iy * w + ix
+            let skyRatio = (luma[centre] - diff[centre]) / brightLevel
             out.append(Speck(
                 center: CGPoint(x: cx, y: cy), width: bw, height: bh, area: area,
                 peak: peak, localNoise: localNoise, localSNR: localSNR,
-                clutter: clutter, nearRatio: nearRatio, distance: distance, score: score
+                clutter: clutter, nearRatio: nearRatio, distance: distance, score: score,
+                skyRatio: skyRatio
             ))
         }
         return out.sorted { $0.score > $1.score }
@@ -464,11 +519,13 @@ nonisolated enum SkySpeckFinder {
             $0.localSNR >= p.minLocalSNR && $0.localNoise <= p.maxLocalNoise
                 && $0.nearRatio <= p.maxNearRatio
                 && $0.distance <= radius
+                && $0.skyRatio >= p.minSkyRatio
         }
         guard let best = gated.first else {
             if strongest.distance > radius { return (nil, .tooFar) }
             if strongest.localNoise > p.maxLocalNoise { return (nil, .notSky) }
             if strongest.nearRatio > p.maxNearRatio { return (nil, .notIsolated) }
+            if strongest.skyRatio < p.minSkyRatio { return (nil, .notSky) }
             return (nil, .weak)
         }
         guard gated.count <= p.maxCandidates else { return (nil, .busy) }
@@ -476,10 +533,10 @@ nonisolated enum SkySpeckFinder {
         return (best, nil)
     }
 
-    private static func roundInt(_ v: CGFloat) -> Int { Int((v + 0.5).rounded(.down)) }
+    static func roundInt(_ v: CGFloat) -> Int { Int((v + 0.5).rounded(.down)) }
 
     /// Summed-area table: box sums in O(1), boxes clamped to the buffer.
-    private struct Integral {
+    struct Integral {
         let w: Int
         let h: Int
         var table: [Double]

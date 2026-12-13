@@ -49,6 +49,7 @@ import {
 } from "./providers/index.js";
 import { UpstreamBudget } from "./providers/upstreamBudget.js";
 import { type ApnsTransport, Http2ApnsTransport, createApnsTransport } from "./push/apns.js";
+import { serializeRequest } from "./requestLog.js";
 import { registerAircraftRoute } from "./routes/aircraft.js";
 import { registerCatchesRoute } from "./routes/catches.js";
 import { type ChallengesAvailability, registerChallengesRoutes } from "./routes/challenges.js";
@@ -216,9 +217,13 @@ export interface BuildAppOptions {
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
+    // Request lines carry the real client IP and user agent (see requestLog.ts).
     logger: options.logStream
-      ? { level: "info", stream: options.logStream }
-      : process.env.NODE_ENV !== "test",
+      ? { level: "info", stream: options.logStream, serializers: { req: serializeRequest } }
+      : process.env.NODE_ENV !== "test" && {
+          level: "info",
+          serializers: { req: serializeRequest },
+        },
     // ── Resource ceilings (256 MB shared-cpu VM — see fly.toml) ──────────────
     // Fastify ships with NO request timeout and NO connection timeout, so a
     // client that opens a socket and dribbles bytes (or never finishes a body)

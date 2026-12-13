@@ -40,6 +40,7 @@ import {
 
 const FEET_TO_METERS = 0.3048;
 const KNOTS_TO_MPS = 0.514444;
+const FEET_PER_MINUTE_TO_MPS = 0.3048 / 60;
 /** adsb.lol /v2/point radius hard cap (OpenAPI: integer, max 250 NM). */
 const MAX_RADIUS_NM = 250;
 const DEFAULT_BASE_URL = "https://api.adsb.lol";
@@ -56,6 +57,9 @@ export interface AdsbLolAircraft {
   gs?: number | null;
   /** true track, degrees. */
   track?: number | null;
+  /** barometric / geometric rate of climb, feet per minute. */
+  baro_rate?: number | null;
+  geom_rate?: number | null;
   lat?: number | null;
   lon?: number | null;
   /** seconds since this position was last updated. */
@@ -138,6 +142,19 @@ function normalizeOne(a: AdsbLolAircraft, fetchedAt: number): NormalizedAircraft
     typeof a.gs === "number" && Number.isFinite(a.gs) ? a.gs * KNOTS_TO_MPS : null;
   const trackDeg = typeof a.track === "number" && Number.isFinite(a.track) ? a.track : null;
 
+  // Vertical rate: barometric preferred (what most transponders send), geometric
+  // fallback. Feet per minute → m/s. Not reported on the ground.
+  const rateFpm =
+    typeof a.baro_rate === "number" && Number.isFinite(a.baro_rate)
+      ? a.baro_rate
+      : typeof a.geom_rate === "number" && Number.isFinite(a.geom_rate)
+        ? a.geom_rate
+        : undefined;
+  const verticalRateMps =
+    onGround || rateFpm === undefined
+      ? undefined
+      : Math.round(rateFpm * FEET_PER_MINUTE_TO_MPS * 100) / 100;
+
   // seen_pos is "seconds ago"; absolute timestamp = fetchedAt - seen_pos.
   const positionTimestamp =
     typeof a.seen_pos === "number" && Number.isFinite(a.seen_pos)
@@ -155,6 +172,7 @@ function normalizeOne(a: AdsbLolAircraft, fetchedAt: number): NormalizedAircraft
     altitudeMeters,
     velocityMps,
     trackDeg,
+    verticalRateMps,
     onGround,
     positionTimestamp,
     // Pass the readsb DB's type/registration straight through. `undefined`

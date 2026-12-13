@@ -31,7 +31,7 @@ export const UNKNOWN_RARITY_POINTS = 10;
  * re-score can find rows scored under an older regime and re-derive them.
  *
  * BUMP THIS when the scoring LOGIC changes — the `POINTS` ladder below, the
- * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe list, or the
+ * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe or callsign lists, or the
  * icao24→typecode→rarity resolution chain (`DrizzleCatchStore.resolveRarity`). After bumping, run `npm run rescore`
  * (see catches/rescore.ts) to bring every older-regime catch up to the new one.
  *
@@ -99,8 +99,12 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       (the planes that fly as Air Force One) score as Legendary by hex,
  *       whatever their typecode's tier (catches/legendaryAirframes.ts). No
  *       data reload; deploy, then rescore so past catches float up.
+ *  14 — Legendary callsigns (2026-12-12, Noah's call): a catch whose own
+ *       callsign is AF1 or AF2 scores as Legendary whatever plane flew it
+ *       (Air Force Two is a callsign, not an airframe). Reads the callsign
+ *       frozen on the row. No data reload; deploy, then rescore.
  */
-export const CURRENT_SCORING_VERSION = 13;
+export const CURRENT_SCORING_VERSION = 14;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {
