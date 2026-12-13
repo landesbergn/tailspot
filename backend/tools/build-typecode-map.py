@@ -596,7 +596,7 @@ FAMILY_RULES = [
     ("BOEING", r"^767[\s-]*2", "B762"),  # DOC: 767-200
     ("BOEING", r"^767[\s-]*3", "B763"),  # DOC: 767-300
     ("BOEING", r"^767[\s-]*4", "B764"),  # DOC: 767-400
-    ("BOEING", r"^777[\s-]*2\d\d[\s-]*LR", "B77L"),  # DOC: 777-200LR (the LR is in the model string)
+    ("BOEING", r"^777[\s-]*2[0-9A-Z]{2}[\s-]*LR", "B77L"),  # DOC: 777-200LR (the LR is in the model string)
     ("BOEING", r"^777[\s-]*2", "B772"),  # DOC: 777-200
     ("BOEING", r"^777[\s-]*3", "B77W"),  # DOC: 777-300ER
     ("BOEING", r"^787[\s-]*8", "B788"),  # DOC: 787-8 Dreamliner
@@ -812,7 +812,9 @@ FAMILY_RULES = [
     ("MAULE", r"^M[\s-]*4(?!\d)", "M4"),         # DOC: Maule M-4
     ("MAULE", r"^M[\s-]*5(?!\d)", "M5"),         # DOC: Maule M-5
     ("MAULE", r"^M[\s-]*6(?!\d)", "M6"),         # DOC: Maule M-6 Super Rocket
-    ("MAULE", r"^M[\s-]*7[\s-]*420", "M7T"),     # DOC: Maule M-7-420
+    # ACFTREF engine type 2 (turboprop) for M-7-420*, MX-7-420; MT-7-420 is type 1
+    # (reciprocating) and MXT-7-420 type 3 (turboshaft), so neither is M7T here.
+    ("MAULE", r"^MX?[\s-]*7[\s-]*420", "M7T"),    # DOC: Maule M-7-420
     ("MAULE", r"^M[\s-]*(7|8|9|X)", "M7"),        # DOC: Maule M-7 (the catchable family)
     # The 7ECA, 7AC and 7BCM are CH7A in the FAA characteristics table
     # (7ECA) and DOC (7BCM); the rest of the 7-series below stays CH7B.
@@ -858,6 +860,7 @@ FAMILY_RULES = [
     ("LANCAIR", r"^LC[\s-]*4?0?[\s-]*550", "COL4"),  # DOC: Cessna 400 (Columbia 400/LC41-550)
     ("LANCAIR", r"^LC4", "COL4"),                    # Lancair LC40/41/42 -> Columbia/Cessna 400
     ("LANCAIR", r"^IV", "LNC4"),                     # DOC: Lancair 4 (Legacy)
+    ("COLUMBIA AIRCRAFT", r"^LC[\s-]*40", "COL3"),  # FAA characteristics: COL3 is the Lancair LC-40 Columbia 300
     ("COLUMBIA AIRCRAFT", r"^LC4", "COL4"),          # DOC: Cessna 400 (Columbia-built)
     ("CESSNA", r"^LC4", "COL4"),                     # Cessna-badged Columbia 400
     # --- Grumman American light singles & Cougar twin -----------------------
@@ -1129,6 +1132,9 @@ SPOT_CHECKS = [
     ("MOONEY", "M20R", "M20P"),
     ("MOONEY", "M20M", "M20T"),
     ("BOEING", "777-232LR", "B77L"),
+    ("BOEING", "777-2DZLR", "B77L"),     # Boeing customer codes carry letters
+    ("BOEING", "777-2FBLR", "B77L"),
+    ("BOEING", "777-232", "B772"),
     ("EMBRAER", "EMB-135BJ", "E35L"),
     ("EMBRAER", "EMB-145XR", "E45X"),
     ("CESSNA", "501", "C501"),
@@ -1139,13 +1145,14 @@ SPOT_CHECKS = [
     ("MAULE", "M-5-235C", "M5"),
     ("MAULE", "M-6-235", "M6"),
     ("MAULE", "M-7-420AC", "M7T"),
+    ("MAULE", "MX-7-420", "M7T"),
     ("MAULE", "MX-7-180", "M7"),
     ("CHAMPION", "7ECA", "CH7A"),
     ("CHAMPION", "7GCBC", "CH7B"),
     ("TAYLORCRAFT", "DC-65", "TAYD"),
     ("AERO COMMANDER", "680FL", "AC6L"),
     ("LANCAIR COMPANY", "LC-40-550FG", "COL3"),
-    ("LANCAIR COMPANY", "LC42-550FG", "COL4"),
+    ("COLUMBIA AIRCRAFT MFG", "LC40-550FG", "COL3"),
 ]
 
 

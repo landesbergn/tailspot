@@ -266,12 +266,29 @@ export function findDrift(
   const baselineHits: DriftResult["baseline"] = [];
   const unmapped: CodeStats[] = [];
   const matched = new Set<string>();
+  /** Why a code with planes did not count as a disagreement, for stale lines. */
+  const notDisagreeing = new Map<string, string>();
   for (const [code, a] of byCode) {
-    if (a.tarTyped < opts.minPlanes) continue;
+    if (a.tarTyped < opts.minPlanes) {
+      notDisagreeing.set(
+        code,
+        `only ${a.tarTyped} of its planes have a tar1090 type now (the minimum is ${opts.minPlanes}), so the code is not checked; the line may still be valid`,
+      );
+      continue;
+    }
     const top = majority(a.theirs);
-    if (top.count / a.tarTyped < opts.minShare) continue;
+    if (top.count / a.tarTyped < opts.minShare) {
+      notDisagreeing.set(
+        code,
+        `tar1090's most common type (${top.key}) holds only ${pct(top.count, a.tarTyped)} of its typed planes now (the minimum is ${Math.round(opts.minShare * 100)}%), so the code is not checked; the line may still be valid`,
+      );
+      continue;
+    }
     const ours = majority(a.ours).key;
-    if (ours === top.key) continue;
+    if (ours === top.key) {
+      notDisagreeing.set(code, "tar1090 and our lookup agree on this code now");
+      continue;
+    }
     const stats: CodeStats = {
       code,
       aircraft: a.aircraft,
@@ -310,7 +327,7 @@ export function findDrift(
         ? "the types for this code changed, so it is reported again as a finding"
         : unmapped.some((f) => f.code === code)
           ? "our lookup has no type for this code now, so it is listed as unmapped"
-          : "tar1090 and our lookup agree on this code now"
+          : (notDisagreeing.get(code) ?? "this code no longer disagrees")
       : "no US plane has this model code any more";
   const staleAccepted: DriftResult["staleAccepted"] = [];
   for (const [code, line] of accepted) {
@@ -342,6 +359,15 @@ const pct = (n: number, d: number) => `${Math.round((n / d) * 100)}%`;
 export const FINDINGS_MARKER = "FINDINGS";
 /** Alone on a line when the baseline has lines waiting for a decision (the weekly issue stays open). */
 export const WAITING_MARKER = "WAITING";
+
+/**
+ * True when something is waiting for a person: a baseline line, or a stale
+ * line in either file. The weekly issue stays open while this holds, so a dead
+ * line is shown instead of silently closing the issue.
+ */
+export function hasWaiting(r: DriftResult): boolean {
+  return r.baseline.length > 0 || r.staleBaseline.length > 0 || r.staleAccepted.length > 0;
+}
 
 /** Unmapped codes the report lists by name. */
 const UNMAPPED_LIST_LIMIT = 30;

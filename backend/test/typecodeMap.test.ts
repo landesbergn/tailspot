@@ -114,7 +114,10 @@ describe("committed faa-typecode-map.json", () => {
     ["8850402", "TAYD"], // TAYLORCRAFT DC-65
     ["0141608", "AC6L"], // AERO COMMANDER 680FL
     ["5150000", "COL3"], // LANCAIR LC-40-550FG
-    ["5150002", "COL4"], // LANCAIR LC42-550FG: unchanged
+    ["5150010", "COL3"], // COLUMBIA AIRCRAFT MFG LC40-550FG
+    ["5470210", "M7T"], // MAULE MX-7-420 (ACFTREF engine type 2, turboprop)
+    ["138526J", "B77L"], // BOEING 777-2DZLR
+    ["1385292", "B77L"], // BOEING 777-2FBLR
   ])("maps the triaged code %s to %s", (code, typecode) => {
     expect(map.get(code)).toBe(typecode);
   });

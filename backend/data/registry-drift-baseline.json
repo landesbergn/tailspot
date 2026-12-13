@@ -124,14 +124,14 @@
     "theirs": "CH7A",
     "planes": 44,
     "added": "2026-12-13",
-    "reason": "CH7A is DOC '7BCM' and, in the FAA characteristics, '7AC' and '7ECA'; the FAA model of this code (7FC, 7EC, 7KCAB, 7CCM, 7DC, 7HC, 7ACA) is named by neither CH7A nor CH7B ('7GCAA') in any source in the repo."
+    "reason": "The FAA model 7ACA is named by neither designator: CH7A's sources name 7BCM, 7AC and 7ECA and CH7B's name 7GCAA and 7GCBC, so 7ACA being a near miss of 7AC proves nothing."
   },
   "2073321": {
     "ours": "COL4",
     "theirs": "COL3",
     "planes": 16,
     "added": "2026-12-13",
-    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'; the string LC42-550FG is named by neither."
+    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'. No source in the repo names LC42, and tar1090 itself types the Columbia-badged LC42-550FG (5150012, 60 of 61) as COL4 while typing these as COL3, so its own split is inconsistent."
   },
   "2073602": {
     "ours": "C07T",
@@ -257,7 +257,7 @@
     "theirs": "COL3",
     "planes": 75,
     "added": "2026-12-13",
-    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'; the string LC42-550FG is named by neither."
+    "reason": "DOC COL4 is 'Cessna 400' and COL3 'Cessna 350'; the FAA characteristics call them 'Lancair LC-41 Columbia 400' and 'LC-40 Columbia 300'. No source in the repo names LC42, and tar1090 itself types the Columbia-badged LC42-550FG (5150012, 60 of 61) as COL4 while typing these as COL3, so its own split is inconsistent."
   },
   "5870221": {
     "ours": "M20T",

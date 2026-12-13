@@ -24,6 +24,7 @@ import {
   FINDINGS_MARKER,
   WAITING_MARKER,
   findDrift,
+  hasWaiting,
   parseAcceptedDrift,
   parseBaselineDrift,
   renderDriftReport,
@@ -62,7 +63,7 @@ async function main(): Promise<void> {
   if (reportPath) writeFileSync(reportPath, report);
   console.log(report);
   if (result.findings.length > 0) console.log(FINDINGS_MARKER);
-  if (result.baseline.length > 0 || result.staleBaseline.length > 0) console.log(WAITING_MARKER);
+  if (hasWaiting(result)) console.log(WAITING_MARKER);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

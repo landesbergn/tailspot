@@ -7,6 +7,7 @@ import {
   type DriftPlane,
   assertNoOverlap,
   findDrift,
+  hasWaiting,
   parseAcceptedDrift,
   parseBaselineDrift,
   parseTar1090,
@@ -162,6 +163,19 @@ describe("findDrift", () => {
     expect(theirsMoved.staleAccepted[0].why).toContain("reported again");
   });
 
+  it("says why a line is stale when the code is no longer checked, not that it agrees", () => {
+    const line = { ours: "B738", theirs: "B38M", reason: "x" };
+    const ps = planes("8888888", "B738", 20);
+    // Only 4 planes have a tar1090 type now.
+    const few = findDrift(ps, tarFor(ps, { B38M: 4 }), new Map([["8888888", line]]));
+    expect(few.staleAccepted[0].why).toContain("only 4");
+    expect(few.staleAccepted[0].why).not.toContain("agree");
+    // tar1090's majority fell under 80%.
+    const split = findDrift(ps, tarFor(ps, { B38M: 12, B738: 8 }), new Map([["8888888", line]]));
+    expect(split.staleAccepted[0].why).toContain("holds only 60%");
+    expect(split.staleAccepted[0].why).not.toContain("agree");
+  });
+
   it("lists accepted lines that no longer describe anything", () => {
     const ps = planes("8888888", "B738", 10);
     const r = findDrift(
@@ -241,6 +255,19 @@ describe("baseline", () => {
     expect(() =>
       findDrift(ps, tarFor(ps, { B38M: 20 }), accepted, new Map([["13844FZ", line]])),
     ).toThrow(/both/);
+  });
+
+  it("counts a stale accepted line as waiting, so the weekly issue does not close over it", () => {
+    const ps = planes("8888888", "B738", 20);
+    const tar = tarFor(ps, { B738: 20 });
+    const stale = findDrift(
+      ps,
+      tar,
+      new Map([["8888888", { ours: "B738", theirs: "B38M", reason: "x" }]]),
+    );
+    expect(stale.findings).toHaveLength(0);
+    expect(hasWaiting(stale)).toBe(true);
+    expect(hasWaiting(findDrift(ps, tar, NONE))).toBe(false);
   });
 
   it("refuses a malformed baseline entry", () => {

@@ -1,7 +1,7 @@
 {
   "name": "tailspot-api",
   "version": "0.1.0",
-  "description": "Tailspot backend API \u2014 position proxy, metadata, catches, and leaderboard",
+  "description": "Tailspot backend API — position proxy, metadata, catches, and leaderboard",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
