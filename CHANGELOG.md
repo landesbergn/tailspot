@@ -12,6 +12,17 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Not paced: the points transaction (a few thousand rows) and the undo (one statement per kind in one transaction). The README now says not to rehearse a full-size undo straight after a large import, and to watch the database log and Sentry, not only locks.
 - Tests: `test/registryPace.test.ts` (12). Not exercised against production: the checkpoint rule has only run against injected readings.
 
+## 2026-12-14 — Weekly and monthly boards end at midnight Eastern (backend)
+
+- Why: Noah asked for the contests to end at midnight ET. They ended at midnight UTC, which is Sunday 7 PM Eastern (4 PM Pacific), in the middle of the US evening.
+- `backend/src/identity/windows.ts`: a week starts Monday 00:00 `America/New_York` and a month on the 1st 00:00, following daylight saving (two weeks a year are 167 or 169 hours). No timezone library: midnight Eastern is whichever of 04:00 and 05:00 UTC reads as hour 0 of that date through `Intl.DateTimeFormat`.
+- Changeover: the week of Monday 2026-12-14 and December 2026, and everything before them, keep their 00:00 UTC start. Each period ends where the next starts, so those two run five hours long (to 05:00 UTC on Dec 21 and Jan 1). Champions already decided are untouched, and a never-decided old week is still decided on its UTC bounds.
+- Functions renamed without the `Utc` suffix (`weekStart`, `nextWeekStart`, `previousWeekStart`, `monthStart`, `nextMonthStart`, `previousMonthStart`, `periodKey`); the route and both decide-on-read loops step with them, not with 7-day arithmetic.
+- No app change and no migration: the app's countdown and "resets Jan 1" read `resetsAt`, the weekly recap derives the week's Monday from `resetsAt` in UTC (04:00 or 05:00 UTC is still that Monday), and `week_start` / `month_start` stay the Monday and the 1st.
+- Tests: `test/windows.test.ts` rewritten (UTC periods unchanged, the changeover hour by hour, winter, summer, both daylight-saving weeks, year wraps) and a new `test/leaderboardEasternWindows.route.test.ts` (the changeover week and month end to end, a summer week, a backfill across the change).
+- Merged as e79c27bd ([PR #506](https://github.com/landesbergn/tailspot/pull/506)) and deployed the same day (API v80), before the first changed boundary. Live check: `window=week` `resetsAt` 2026-12-21T05:00:00.000Z, `window=month` 2027-01-01T05:00:00.000Z, standings and last week's champion unchanged.
+- Known side effect: east of about UTC+4 the Monday 9 AM weekly recap opens before the board closes and shows no rank until it does (1 PM in Bali). The app compares the server's last closed week with the recap's local week; nothing on the server fixes it.
+
 ## 2026-12-14 — Backup-feed alert names the real fault (backend)
 
 - Why: on 2026-12-14 adsb.fi was down from about 14:50 to 15:05 UTC (requests timed out, then HTTP 521). The backup served everything, but the Sentry warning said "adsb.fi is slow (no answer in 2 s)". Each request to a dead primary reports twice, "slow" when the hedge starts and the real error a few seconds later, and the alert used whichever report crossed the five-minute line, which is usually the hedge.

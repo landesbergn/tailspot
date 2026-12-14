@@ -434,8 +434,9 @@ export const catches = pgTable(
 /**
  * Weekly champions (dynamic leaderboards PR1, migration 0007).
  *
- * One row per (closed week, champion device). Weeks are CALENDAR weeks on
- * Monday 00:00 **UTC** boundaries; `week_start` is that Monday's date. Rows are
+ * One row per (closed week, champion device). Weeks are CALENDAR weeks that
+ * start Monday 00:00 US Eastern (00:00 UTC up to the week of 2026-12-14, see
+ * `identity/windows.ts`); `week_start` is that Monday's date. Rows are
  * written by the DECIDE-ON-READ path (`CatchStore.ensureWeeksDecided`): the
  * first `window=week` leaderboard request after a week closes computes that
  * week's top in-window points and freezes the champion(s) here. Design calls
@@ -459,7 +460,7 @@ export const catches = pgTable(
 export const weeklyChampions = pgTable(
   "weekly_champions",
   {
-    /** The Monday (UTC) the won week STARTED on. */
+    /** The Monday the won week STARTED on. */
     weekStart: date("week_start").notNull(),
     deviceId: uuid("device_id")
       .notNull()
@@ -481,14 +482,15 @@ export const weeklyChampions = pgTable(
  * Monthly champions.
  *
  * Mirrors `weekly_champions`, using calendar-month boundaries (the first day
- * of the month at 00:00 UTC). The first leaderboard read after a month closes
+ * of the month at 00:00 US Eastern; 00:00 UTC up to December 2026). The first
+ * leaderboard read after a month closes
  * freezes every points-tied winner, so later rescoring cannot rewrite a crown
  * somebody has already seen.
  */
 export const monthlyChampions = pgTable(
   "monthly_champions",
   {
-    /** The first day (UTC) of the won month. */
+    /** The first day of the won month. */
     monthStart: date("month_start").notNull(),
     deviceId: uuid("device_id")
       .notNull()
