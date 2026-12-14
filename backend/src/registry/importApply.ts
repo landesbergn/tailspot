@@ -27,9 +27,11 @@
  * `maxRows` rows in all, is refused (nothing written) unless `allowLarge`.
  * A dry run computes the effect anyway and says the real run would be refused.
  *
- * REVIEW EFFECTS (report only) are measured after the commit, in their own
+ * REVIEW EFFECTS (report only) are measured after the points transaction
+ * has ended (committed, or rolled back on a dry run), in their own
  * transaction that is always rolled back, one savepoint per review line, so
- * an error there cannot undo a good run or hold the run's locks longer.
+ * an error there cannot undo a good run or hold the run's locks longer. On a
+ * dry run they are therefore measured against the registry as it was.
  */
 
 import { and, gte, inArray, sql } from "drizzle-orm";
@@ -104,6 +106,8 @@ export interface ApplyOptions {
   reviewEffectLimit?: number;
   /** Rows per no-points transaction (default 1,000 inserts / 500 updates). */
   batchSize?: number;
+  /** Called at each stage with a one-line message (the CLI prints it with a clock). */
+  onProgress?: (message: string) => void;
 }
 
 export interface ReviewEffect {
@@ -137,6 +141,11 @@ export interface ApplyResult {
   /** Set when measuring failed (the run itself is unaffected). */
   reviewEffectsError?: string;
   logLines: number;
+  /**
+   * Wall-clock milliseconds per stage. `pointsTx` is how long the points
+   * transaction was open, which is how long it held its row locks.
+   */
+  timings: { noPoints: number; pointsTx: number; reviewEffects: number };
 }
 
 class DryRunRollback extends Error {
@@ -204,34 +213,51 @@ export async function applyPlan(
     reviewEffectsTotal: 0,
     reviewEffectsMeasured: 0,
     logLines: 0,
+    timings: { noPoints: 0, pointsTx: 0, reviewEffects: 0 },
   };
   // A refused real run writes nothing and opens no transaction.
   if (refused && !opts.dryRun) return result;
   const real = !opts.dryRun && !refused;
+  const say = opts.onProgress ?? (() => {});
 
   // 1. The no-points part: written for real, or only counted.
+  let started = Date.now();
+  say(
+    `no-points part: ${noPoints.length} rows ${real ? "to write in short batches" : "(counted, not written)"}`,
+  );
   if (real) await writeNoPoints(db, noPoints, result, opts.batchSize);
   else for (const a of noPoints) result.written[a.kind] += 1;
+  result.timings.noPoints = Date.now() - started;
 
-  // 2. The points transaction.
+  // 2. The points transaction. Its row locks are held from here to its end,
+  //    so nothing that is only for the report runs inside it.
+  started = Date.now();
+  say(
+    `points transaction: ${points.length} rows${real ? "" : " (dry run: rolled back at the end)"}`,
+  );
   try {
     await db.transaction(async (tx) => {
       // The pool's 5 s statement ceiling is for the request path; the
       // re-score gets longer, for this transaction only.
       await tx.execute(sql`set local statement_timeout = '600s'`);
-      await writePoints(tx, points, result);
-      if (!real) {
-        // The dry run's measurements see its own (rolled-back) writes.
-        if (opts.reviewEffects !== false) await measureSafely(tx, plan, result, opts);
-        throw new DryRunRollback();
-      }
+      await writePoints(tx, points, result, say);
+      if (!real) throw new DryRunRollback();
     });
   } catch (err) {
     if (!(err instanceof DryRunRollback)) throw err;
   }
+  result.timings.pointsTx = Date.now() - started;
+  say(`points transaction ended after ${(result.timings.pointsTx / 1000).toFixed(1)} s`);
 
-  // 3. Report only: after the commit, in a transaction that never commits.
-  if (real && opts.reviewEffects !== false) {
+  // 3. Report only: afterwards, in a transaction that never commits. Each
+  //    line is its own savepoint, so a lock lasts for one line at most. After
+  //    a real run the lines are measured against the registry as written; on
+  //    a dry run against the registry as it was (the run's writes were rolled
+  //    back), so a line whose device also has a plane corrected by this run
+  //    can differ by a first-of-type bonus.
+  if (opts.reviewEffects !== false) {
+    started = Date.now();
+    say("measuring the points effect of the review lines");
     try {
       await db.transaction(async (tx) => {
         await tx.execute(sql`set local statement_timeout = '600s'`);
@@ -243,6 +269,10 @@ export async function applyPlan(
         result.reviewEffectsError = err instanceof Error ? err.message : String(err);
       }
     }
+    result.timings.reviewEffects = Date.now() - started;
+    say(
+      `measured ${result.reviewEffectsMeasured} of ${result.reviewEffectsTotal} review lines in ${(result.timings.reviewEffects / 1000).toFixed(1)} s`,
+    );
   }
   return result;
 }
@@ -427,7 +457,12 @@ async function writeLog(tx: Tx, log: LogInsert[], result: ApplyResult): Promise<
 
 // ── Part 2 ───────────────────────────────────────────────────────────────────
 
-async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult): Promise<void> {
+async function writePoints(
+  tx: Tx,
+  actions: PlannedAction[],
+  result: ApplyResult,
+  say: (message: string) => void,
+): Promise<void> {
   // The transaction's own start: every change of this run is dated here.
   const [{ t }] = await rowsOf<{ t: string }>(
     tx.execute(sql`select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as t`),
@@ -487,7 +522,11 @@ async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult
   }
 
   const changedNow: string[] = [];
-  for (const a of live.filter((x) => x.op === "change" || x.op === "backdate")) {
+  const dated = live.filter((x) => x.op === "change" || x.op === "backdate");
+  say(
+    `locked ${current.size} rows; ${live.length - dated.length} in-place writes done, ${dated.length} changes to write`,
+  );
+  for (const a of dated) {
     const before = a.before as OurEntry;
     const at = a.decision ? (a.at as Date) : txStart;
     try {
@@ -568,6 +607,7 @@ async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult
     for (const r of late) rescore.add(r.icao24);
   }
   result.rescoredPlanes = [...rescore];
+  say(`re-scoring the catches of ${rescore.size} planes`);
   if (rescore.size > 0) {
     result.rescore = await rescoreCatches(tx, {
       icao24s: [...rescore],

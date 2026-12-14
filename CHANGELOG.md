@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-13 — Registry import: bulk re-score, plan-only mode, locks held for the writes only (branch `registry/import-fast-rescore`)
+
+- Why: the first production dry run of the import was stopped after 11 minutes with its points transaction still open. The re-score sent one query per catch and per plane, and the run went through `fly proxy`, so every query paid a network round trip while about 900 registry rows stayed locked. Nothing was written and no other session was ever blocked, but the apply would have held the same locks for as long. The tests ran on an in-process database, where a query costs nothing.
+- `rescoreCatches` resolves types in memory from bulk reads (history rows, current `registry` typecodes, rarities; 1,000 keys a query) and writes with `UPDATE ... FROM (VALUES ...)`, 500 rows a statement. The rule is `resolveRarity`'s, through the shared `finishResolution`; the arithmetic is the canonical scorer's, through the new pure `scoreResolved` (`scoreCatch` is now `resolveRarity` then `scoreResolved`). A targeted run counts presses for its rows' devices only.
+- The import measures the review lines ("Points if theirs") after the points transaction has ended, on a dry run too, so report-only work never holds the run's locks. On a dry run they are measured against the registry as it is; the report says so.
+- `npm run registry:import -- --plan-only`: reads and counts, opens no transaction. The import prints each stage with the elapsed time on stderr, including how long the points transaction was open.
+- Tests (`test/rescoreBulk.test.ts`): the query count of a re-score is the same for 4 planes as for 400 (targeted with the refreeze, default and `all`, dry run and apply); the bulk resolver agrees with `scoreCatch` for a current row, an ended entry, a missing row, an unknown typecode and a Legendary airframe; no `FOR UPDATE` after the points transaction ends; plan-only sends only SELECTs.
+- Production on 2026-12-13: database dumped and volume snapshot taken, migrations 0015 and 0016 applied, backend v77 deployed, `rescore --all --dry-run` read 665,193 → 665,193 with 0 changed. The import has not run; the version restamp (`npm run rescore`) has not run.
+
 ## 2026-12-13 — Daily registry import: corrections automatic, changes dated, a review list for the rest (branch `registry/daily-import`, not yet a PR)
 
 - Why: the registry is only as current as the last full `ingest:faa`, which overwrites every US row (it would blank types on hundreds of caught planes) and cannot tell a correction from a change. Noah's rules (2026-12-13): a correction is applied and re-scores past catches automatically, up or down; a change is never applied to the past; where the job cannot prove which, for a caught plane, it writes nothing and lists the line for review.

@@ -1,0 +1,250 @@
+/**
+ * The re-score's cost and its bulk resolver (src/catches/rescore.ts).
+ *
+ * The first production dry run of the registry import (2026-12-13) was
+ * stopped after 11 minutes: the re-score sent one query per catch, and the
+ * import ran through a proxied connection while its transaction held row
+ * locks. These tests fail if the number of queries grows with the number of
+ * catches again, and if the in-memory resolver ever disagrees with
+ * `DrizzleCatchStore.resolveRarity`, the one the upload path uses.
+ */
+
+import { describe, expect, it } from "vitest";
+import { LEGENDARY_AIRFRAMES } from "../src/catches/legendaryAirframes.js";
+import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
+import { rescoreCatches } from "../src/catches/rescore.js";
+import type { Database } from "../src/db/client.js";
+import { catches, devices, registry, typecodes } from "../src/db/schema.js";
+import { DrizzleCatchStore } from "../src/identity/store.js";
+import { changeEntry } from "../src/registry/entries.js";
+import { applyPlan } from "../src/registry/importApply.js";
+import { planCounts, planOnly, runImport } from "../src/registry/importCli.js";
+import type { ImportPlan } from "../src/registry/importPlan.js";
+import { seedRegistryImportFixture } from "../src/tools/seed-registry-import-fixture.js";
+import { makeTestDb } from "./helpers/pgliteDb.js";
+
+const hex = (n: number) => `a1${n.toString(16).padStart(4, "0")}`;
+const day = (n: number) => new Date(Date.parse("2026-07-01T00:00:00Z") + n * 86_400_000);
+
+/**
+ * `planes` planes stored as PA46 (common), one catch each, shared by two
+ * devices; every plane is then corrected to P46T (rare) without a re-score.
+ */
+async function seed(planes: number, onQuery?: (sql: string) => void): Promise<Database> {
+  const db = await makeTestDb({ onQuery: onQuery ? (q) => onQuery(q) : undefined });
+  await db.insert(typecodes).values([
+    { typecode: "PA46", manufacturer: "Piper", model: "PA-46", type: "ga", rarity: "common" },
+    { typecode: "P46T", manufacturer: "Piper", model: "Meridian", type: "ga", rarity: "rare" },
+  ]);
+  const devs = await db
+    .insert(devices)
+    .values([{ tokenHash: "bulk-1" }, { tokenHash: "bulk-2" }])
+    .returning({ id: devices.id });
+  const ids = Array.from({ length: planes }, (_, i) => hex(i));
+  await db
+    .insert(registry)
+    .values(ids.map((icao24) => ({ icao24, typecode: "PA46", source: "faa" })));
+  await db.insert(catches).values(
+    ids.map((icao24, i) => ({
+      catchUuid: `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`,
+      deviceId: devs[i % 2].id,
+      icao24,
+      typecode: "PA46",
+      rarity: "common",
+      points: 10,
+      scoringVersion: CURRENT_SCORING_VERSION,
+      firstOfType: i < 2,
+      caughtAt: day(i),
+      createdAt: day(i),
+      observerLat: 37.8,
+      observerLon: -122.3,
+    })),
+  );
+  await db.update(registry).set({ typecode: "P46T" });
+  return db;
+}
+
+describe("re-score cost", () => {
+  for (const mode of ["dry run", "apply"] as const) {
+    it(`a targeted re-score with the refreeze sends the same number of queries for 4 planes as for 400 (${mode})`, async () => {
+      const count = async (planes: number) => {
+        let n = 0;
+        let counting = false;
+        const db = await seed(planes, () => {
+          if (counting) n += 1;
+        });
+        counting = true;
+        const report = await rescoreCatches(db, {
+          icao24s: Array.from({ length: planes }, (_, i) => hex(i)),
+          refreezeFirstOfType: true,
+          dryRun: mode === "dry run",
+        });
+        counting = false;
+        expect(report.changed).toBe(planes);
+        return n;
+      };
+      const small = await count(4);
+      const large = await count(400);
+      expect(large).toBe(small);
+      expect(small).toBeLessThanOrEqual(12);
+    });
+  }
+
+  it("the default and `all` modes do not query per catch either", async () => {
+    for (const opts of [{ all: true }, {}] as const) {
+      const count = async (planes: number) => {
+        let n = 0;
+        let counting = false;
+        const db = await seed(planes, () => {
+          if (counting) n += 1;
+        });
+        // Make every row stale so the default mode has work.
+        await db.update(catches).set({ scoringVersion: CURRENT_SCORING_VERSION - 1 });
+        counting = true;
+        const report = await rescoreCatches(db, opts);
+        counting = false;
+        expect(report.written).toBe(planes);
+        return n;
+      };
+      expect(await count(400)).toBe(await count(4));
+    }
+  });
+
+  it("writes every row of a large apply (more than one batch)", async () => {
+    const db = await seed(1203);
+    const report = await rescoreCatches(db, { all: true });
+    expect(report.written).toBe(1203);
+    const rows = await db.select().from(catches);
+    expect(rows.every((r) => r.typecode === "P46T" && r.rarity === "rare")).toBe(true);
+    // The flags were read, never written, outside the refreeze.
+    expect(rows.filter((r) => r.firstOfType).length).toBe(2);
+    const again = await rescoreCatches(db, { all: true, dryRun: true });
+    expect(again.changed).toBe(0);
+    expect(again.written).toBe(0);
+  });
+});
+
+describe("the bulk resolver agrees with resolveRarity", () => {
+  it("for a current row, an ended entry, a missing row, an unknown typecode and a Legendary airframe", async () => {
+    const db = await seed(3);
+    const legendary = [...LEGENDARY_AIRFRAMES][0];
+    const [{ id: dev }] = await db
+      .insert(devices)
+      .values({ tokenHash: "bulk-3" })
+      .returning({ id: devices.id });
+    await db.insert(registry).values([
+      { icao24: "c0ffee", typecode: "ZZZZ", source: "tar1090" }, // not in `typecodes`
+      { icao24: "c0ffe0", typecode: null, source: "tar1090" },
+      { icao24: legendary, typecode: "PA46", source: "faa" },
+    ]);
+    // hex(0) became another aircraft on day 10: a catch before resolves to
+    // the ended entry (P46T), a catch after to the new one (PA46).
+    await changeEntry(db, hex(0), { typecode: "PA46", source: "faa" }, day(10));
+    const cases: [string, Date][] = [
+      [hex(0), day(5)],
+      [hex(0), day(20)],
+      [hex(1), day(5)],
+      ["c0ffee", day(5)],
+      ["c0ffe0", day(5)],
+      ["dead01", day(5)], // not in the registry at all
+      [legendary, day(5)],
+    ];
+    await db.insert(catches).values(
+      cases.map(([icao24, caughtAt], i) => ({
+        catchUuid: `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`,
+        deviceId: dev,
+        icao24,
+        typecode: "XXXX",
+        rarity: "epic",
+        points: 1,
+        scoringVersion: 1,
+        caughtAt,
+        createdAt: day(30 + i),
+        observerLat: 0,
+        observerLon: 0,
+      })),
+    );
+    await rescoreCatches(db, { all: true });
+    const store = new DrizzleCatchStore(db);
+    const rows = (await db.select().from(catches)).filter((r) => r.deviceId === dev);
+    expect(rows.length).toBe(cases.length);
+    for (const r of rows) {
+      const want = await store.scoreCatch(r.icao24, {
+        firstOfType: r.firstOfType,
+        caughtAt: r.caughtAt,
+        pressSize: r.pressSize,
+        notable: r.notableKind !== null,
+        callsign: r.callsign,
+      });
+      expect([r.icao24, r.typecode, r.rarity, r.points]).toEqual([
+        r.icao24,
+        want.typecode,
+        want.rarity,
+        want.points,
+      ]);
+    }
+    // The two catches of hex(0) landed on different entries.
+    const zero = rows.filter((r) => r.icao24 === hex(0)).sort((a, b) => +a.caughtAt - +b.caughtAt);
+    expect(zero.map((r) => r.typecode)).toEqual(["P46T", "PA46"]);
+  });
+});
+
+describe("the import keeps report-only work out of the points transaction", () => {
+  it("ends the points transaction before measuring review lines, on a dry run too, and times each stage", async () => {
+    const { readFaaPlanes, readTar1090Planes } = await import("../src/registry/importInput.js");
+    const { loadTypecodeMap } = await import("../src/ingest/typecodeMap.js");
+    const { join } = await import("node:path");
+    const fixtures = join(__dirname, "fixtures/registry-import");
+    const statements: string[] = [];
+    const db = await makeTestDb({ onQuery: (q) => statements.push(q) });
+    await seedRegistryImportFixture(db);
+    const faa = await readFaaPlanes(fixtures, loadTypecodeMap(), 1);
+    const tar = await readTar1090Planes(join(fixtures, "aircraft.csv"), 1);
+    const messages: string[] = [];
+    statements.length = 0;
+    const { result, plan } = await runImport(db, {
+      faa: faa.planes,
+      tar: tar.planes,
+      now: new Date("2026-12-13T12:00:00Z"),
+      allowLarge: true,
+      dryRun: true,
+      onProgress: (m) => {
+        messages.push(m);
+        statements.push(`-- ${m}`);
+      },
+    });
+    expect(result.reviewEffectsMeasured).toBeGreaterThan(0);
+    const ended = messages.findIndex((m) => m.startsWith("points transaction ended"));
+    const measuring = messages.findIndex((m) => m.startsWith("measuring"));
+    expect(ended).toBeGreaterThan(-1);
+    expect(measuring).toBeGreaterThan(ended);
+    // No registry row is locked after the points transaction ended, except
+    // inside the measurement's savepoints, which lock nothing FOR UPDATE.
+    const after = statements.slice(statements.indexOf(`-- ${messages[ended]}`));
+    expect(after.some((q) => /for update/i.test(q))).toBe(false);
+    expect(result.timings.pointsTx).toBeGreaterThanOrEqual(0);
+    expect(messages.some((m) => /^re-scoring the catches of \d+ planes$/.test(m))).toBe(true);
+
+    // Plan only: reads, counts, opens no transaction and writes nothing.
+    statements.length = 0;
+    const counted = planCounts(
+      await planOnly(db, {
+        faa: faa.planes,
+        tar: tar.planes,
+        now: new Date("2026-12-13T12:00:00Z"),
+      }),
+    );
+    expect(counted).toContain("PLAN ONLY");
+    expect(counted).toMatch(/Points transaction[^\n]*\n\s+\d+\s+update, caught, type changes/);
+    expect(statements.every((q) => /^\s*select/i.test(q))).toBe(true);
+    expect(plan.actions.length).toBeGreaterThan(0);
+  });
+
+  it("a refused real run opens no transaction and reports zero timings", async () => {
+    const db = await makeTestDb();
+    const plan = { actions: [], review: [], counts: {}, inputs: {} } as unknown as ImportPlan;
+    const result = await applyPlan(db, plan, { runId: "t", limits: { maxCaught: 0, maxRows: -1 } });
+    expect(result.refused).toBe(true);
+    expect(result.timings).toEqual({ noPoints: 0, pointsTx: 0, reviewEffects: 0 });
+  });
+});

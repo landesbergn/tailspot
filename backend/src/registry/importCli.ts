@@ -3,6 +3,7 @@
  * for the rules, importApply.ts for how a run is written, and
  * backend/README.md, "Daily registry import", for operating it.
  *
+ *   npm run registry:import -- --plan-only                     # read and count only: no transaction, no locks
  *   npm run registry:import -- --dry-run                       # download both sources, write nothing
  *   npm run registry:import                                    # download and apply
  *   npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
@@ -28,7 +29,13 @@ import { downloadFaaRegistry } from "../ingest/faaDownload.js";
 import { loadTypecodeMap } from "../ingest/typecodeMap.js";
 import { loadNotableSnapshot } from "../notable/directory.js";
 import { DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH } from "./driftCli.js";
-import { type ApplyResult, type BrakeLimits, DEFAULT_BRAKE, applyPlan } from "./importApply.js";
+import {
+  type ApplyResult,
+  type BrakeLimits,
+  DEFAULT_BRAKE,
+  applyPlan,
+  inPointsPart,
+} from "./importApply.js";
 import {
   downloadTar1090File,
   loadCaught,
@@ -69,6 +76,8 @@ export interface ImportRunOptions {
   limits?: BrakeLimits;
   /** Most review lines whose points effect is measured (default 200). */
   reviewEffectLimit?: number;
+  /** One line per stage (the CLI prints them with the elapsed time). */
+  onProgress?: (message: string) => void;
 }
 
 export interface ImportRun {
@@ -80,7 +89,30 @@ export interface ImportRun {
 /** Plan, apply (or dry-run) and report one import. Shared by the CLI and the tests. */
 export async function runImport(db: Database, opts: ImportRunOptions): Promise<ImportRun> {
   const now = opts.now ?? new Date();
+  const plan = await planOnly(db, opts);
+  const result = await applyPlan(db, plan, {
+    runId: opts.runId ?? randomUUID(),
+    dryRun: opts.dryRun,
+    allowLarge: opts.allowLarge,
+    limits: opts.limits,
+    reviewEffectLimit: opts.reviewEffectLimit,
+    onProgress: opts.onProgress,
+  });
+  const report = renderImportReport(plan, result, {
+    today: now.toISOString().slice(0, 10),
+    rarity: await loadRarities(db),
+    notable: opts.notable ?? new Set(),
+    sources: opts.sources ?? [],
+  });
+  return { plan, result, report };
+}
+
+/** Read the registry and the caught set and plan the import. Reads only. */
+export async function planOnly(db: Database, opts: ImportRunOptions): Promise<ImportPlan> {
+  const now = opts.now ?? new Date();
   const decisions = opts.decisions ?? new Map();
+  const say = opts.onProgress ?? (() => {});
+  say("reading the registry and the caught planes");
   const registry = await loadRegistrySnapshot(db);
   const caught = await loadCaught(db);
   const entryDates = await loadEntryDates(db, [...decisions.keys()]);
@@ -95,20 +127,29 @@ export async function runImport(db: Database, opts: ImportRunOptions): Promise<I
     faaAmbiguous: opts.faaAmbiguous,
     now,
   });
-  const result = await applyPlan(db, plan, {
-    runId: opts.runId ?? randomUUID(),
-    dryRun: opts.dryRun,
-    allowLarge: opts.allowLarge,
-    limits: opts.limits,
-    reviewEffectLimit: opts.reviewEffectLimit,
-  });
-  const report = renderImportReport(plan, result, {
-    today: now.toISOString().slice(0, 10),
-    rarity: await loadRarities(db),
-    notable: opts.notable ?? new Set(),
-    sources: opts.sources ?? [],
-  });
-  return { plan, result, report };
+  say(`planned ${plan.actions.length} writes and ${plan.review.length} review lines`);
+  return plan;
+}
+
+/** What a plan would do, by part and operation. For `--plan-only`. */
+export function planCounts(plan: ImportPlan): string {
+  const count = (pointsPart: boolean) => {
+    const by = new Map<string, number>();
+    for (const a of plan.actions) {
+      if (inPointsPart(a) !== pointsPart) continue;
+      const key = `${a.op}${a.caught ? ", caught" : ""}${a.typeChanged ? ", type changes" : ""}`;
+      by.set(key, (by.get(key) ?? 0) + 1);
+    }
+    return [...by].sort((x, y) => y[1] - x[1]).map(([k, n]) => `  ${n}  ${k}`);
+  };
+  return [
+    "PLAN ONLY: nothing written, no transaction opened.",
+    "No-points part (short batches):",
+    ...count(false),
+    "Points transaction (one transaction, rows locked):",
+    ...count(true),
+    `Review lines: ${plan.review.filter((l) => !l.info).length}; information lines: ${plan.review.filter((l) => l.info).length}`,
+  ].join("\n");
 }
 
 function argValue(args: string[], flag: string): string | undefined {
@@ -129,6 +170,7 @@ function numberArg(args: string[], flag: string): number | undefined {
 
 const KNOWN_FLAGS = new Set([
   "--dry-run",
+  "--plan-only",
   "--allow-large",
   "--faa-dir",
   "--tar1090",
@@ -146,11 +188,12 @@ async function main(): Promise<number> {
     if (a.startsWith("--") && !KNOWN_FLAGS.has(a)) throw new Error(`unknown flag ${a}`);
   }
   const dryRun = args.includes("--dry-run");
+  const planOnlyMode = args.includes("--plan-only");
   const allowLarge = args.includes("--allow-large");
   const reportPath = argValue(args, "--report");
   const minFaa = numberArg(args, "--min-faa-rows");
   const minTar = numberArg(args, "--min-tar1090-rows");
-  if ((minFaa !== undefined || minTar !== undefined) && !dryRun) {
+  if ((minFaa !== undefined || minTar !== undefined) && !dryRun && !planOnlyMode) {
     throw new Error("--min-faa-rows / --min-tar1090-rows are for fixture files and need --dry-run");
   }
   const limits: BrakeLimits = {
@@ -182,8 +225,13 @@ async function main(): Promise<number> {
   // can still be found in the change log (and undone).
   const runId = randomUUID();
   console.log(`RUN_ID=${runId}`);
+  // Progress goes to stderr with the elapsed time, so a long stage is visible
+  // while it runs and the report on stdout stays clean.
+  const began = Date.now();
+  const onProgress = (message: string) =>
+    console.error(`[${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s] ${message}`);
   try {
-    const run = await runImport(db, {
+    const runOpts: ImportRunOptions = {
       runId,
       faa: faa.planes,
       faaAmbiguous: faa.ambiguous,
@@ -195,7 +243,13 @@ async function main(): Promise<number> {
       dryRun,
       allowLarge,
       limits,
-    });
+      onProgress,
+    };
+    if (planOnlyMode) {
+      console.log(planCounts(await planOnly(db, runOpts)));
+      return 0;
+    }
+    const run = await runImport(db, runOpts);
     if (reportPath) writeFileSync(reportPath, run.report);
     console.log(run.report);
     if (run.plan.review.length > 0) console.log(NEEDS_REVIEW_MARKER);

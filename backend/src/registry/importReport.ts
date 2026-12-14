@@ -187,6 +187,12 @@ export function renderImportReport(
             "",
           ]
         : []),
+      ...(result.dryRun && result.reviewEffectsMeasured > 0
+        ? [
+            "On a dry run, Points if theirs is measured against the registry as it is now, before this run's corrections. A line can differ by a first-of-type bonus after the real run.",
+            "",
+          ]
+        : []),
       ...(result.reviewEffectsError
         ? [
             `Measuring the points effect failed (${result.reviewEffectsError}); the run itself is unaffected.`,
