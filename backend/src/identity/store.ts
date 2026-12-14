@@ -484,7 +484,7 @@ export interface MyStanding {
  * One champion of a closed week, as the leaderboard response serves it.
  * `handle` is null for an anonymous champion (a handle-less device CAN win —
  * it occupies a real rank; the client renders "anonymous spotter").
- * `weekStart` is the won week's Monday as "YYYY-MM-DD" (UTC calendar date).
+ * `weekStart` is the won week's Monday as "YYYY-MM-DD".
  */
 export interface ChampionEntry {
   handle: string | null;
