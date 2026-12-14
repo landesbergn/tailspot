@@ -11,7 +11,7 @@
 //  Everything except the rank is computed on the device from the Hangar.
 //  Last week's final rank comes from the leaderboard (`me.lastWeekRank`,
 //  see WeeklyRecapRank below) and is shown only when the server's closed
-//  UTC week starts on the recap's local Monday.
+//  week starts on the recap's local Monday.
 //
 //  Week math reuses the streak engine's frozen day keys (Streaks.swift), so
 //  a catch lands in the same day here as it does for the streak, even after
@@ -296,10 +296,12 @@ enum WeeklyRecapTelemetry {
 
 /// The recap's WEEKLY RANK: this device's final rank in the last closed
 /// week, from `GET /v1/leaderboard?window=week` (`me.lastWeekRank`, server
-/// 2026-11-09). The board's weeks are Monday 00:00 UTC; the recap's are the
-/// local Monday. The rank is used only when the server's last closed week
-/// starts on the same date as the recap's week — east of UTC, early Monday,
-/// the board's week hasn't closed yet and the rank would be the week before.
+/// 2026-11-09). The board's weeks start Monday 00:00 US Eastern (00:00 UTC
+/// until 2026-12-21); the recap's are the local Monday. The rank is used only
+/// when the server's last closed week starts on the same date as the recap's
+/// week — east of the board's zone, early Monday, the board's week hasn't
+/// closed yet and the rank would be the week before. `resetsAt` is 04:00 or
+/// 05:00 UTC on a Monday, so its UTC date is still that Monday.
 enum WeeklyRecapRank {
     static let cacheKey = "tailspot.weeklyRecap.rank"
 
