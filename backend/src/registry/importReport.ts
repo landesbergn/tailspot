@@ -187,6 +187,12 @@ export function renderImportReport(
             "",
           ]
         : []),
+      ...(result.dryRun && result.reviewEffectsMeasured > 0
+        ? [
+            "On a dry run, Points if theirs is measured with this run's correction to that plane applied, but not its corrections to other planes. A line can differ by a first-of-type bonus after the real run, when the same player also caught another plane this run corrects.",
+            "",
+          ]
+        : []),
       ...(result.reviewEffectsError
         ? [
             `Measuring the points effect failed (${result.reviewEffectsError}); the run itself is unaffected.`,

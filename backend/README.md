@@ -883,6 +883,7 @@ for a plane somebody has caught, it writes nothing and puts the line on the
 **review list**.
 
 ```sh
+DATABASE_URL=… npm run registry:import -- --plan-only          # read and count only: no transaction, no locks
 DATABASE_URL=… npm run registry:import -- --dry-run            # download both sources, report, write nothing
 DATABASE_URL=… npm run registry:import                         # apply
 DATABASE_URL=… npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
@@ -945,10 +946,26 @@ under the same run id:
    hex made at or after that instant (uploaded between plan and apply) are
    re-scored.
 
-How long the points transaction holds its locks: on the first run about 900
-rows (the caught planes of the 2026-12 audit backlog, less the review lines)
-and the re-score of their catches, expected to be seconds to a few tens of
-seconds. On a normal day it is the few caught planes under the brake's 25
+How long the points transaction holds its locks: the import prints it
+("points transaction ended after N s", on stderr with each stage and the
+elapsed time). The first production dry run (2026-12-13) was stopped after 11
+minutes with the transaction still open: the re-score sent one query per
+catch and per plane, and the run went through `fly proxy`, where every query
+pays a network round trip. The re-score now resolves types in memory from
+bulk reads (history, current typecodes, rarities, 1,000 keys a query) and
+writes with `UPDATE ... FROM (VALUES ...)`, 500 rows a statement, so its
+query count depends on the number of chunks and not on the number of
+catches (`test/rescoreBulk.test.ts` fails if that changes). On the first run
+the transaction covers about 900 rows (the caught planes of the 2026-12 audit
+backlog, less the review lines) and the re-score of their catches. The run's
+own changes (rules 3b, 4a) are written 500 rows a statement; a decision's
+change or back-date, which carries its own date, is still written on its own
+(several queries each, and there are few).
+
+`registry:undo` is NOT batched yet: it walks the change log one line at a
+time inside one transaction. That is fine for a normal day's run and not
+practical for the first run's 334,000 lines through a proxy. Batch it before
+the first apply. On a normal day it is the few caught planes under the brake's 25
 plus any changes, well under a second. The no-points part of the first run
 (about 598,000 rows, mostly the first serial fills and tar1090 inserts) is
 some 1,200 short transactions, each holding its rows only for its own
@@ -957,16 +974,28 @@ feed's fill-missing writes wait at most for one batch, or for the points
 transaction on the rows it locks.
 
 The points effect of each review line ("Points if theirs") is measured after
-the commit, in its own transaction that is always rolled back: one savepoint
+the points transaction has ended (committed, or rolled back on a dry run), in
+its own transaction that is always rolled back: one savepoint
 per line (correct that plane, re-score it as a dry run, read the delta, roll
 back), so one line's first-of-type moves are not counted on another. At most
 200 lines are measured; the report says so when the list is longer. A failure
 there is reported and does not affect the run.
 
+**Plan only.** `--plan-only` downloads the sources, reads the registry and
+the caught planes, and prints how many rows each part would write, by
+operation, and how many review lines there are. It opens no transaction and
+takes no locks. Run it first on anything unusual.
+
 **Dry run.** `--dry-run` counts the no-points part without writing it, runs
-the points transaction for real (writes, re-score, review effects) and rolls
-it back, so its numbers (rows per kind, the points delta, tier moves,
-first-of-type grants and clears) are the apply's.
+the points transaction for real (writes and re-score) and rolls it back, so
+its numbers (rows per kind, the points delta, tier moves, first-of-type
+grants and clears) are the apply's. While that transaction is open it holds
+the same row locks the apply would. The review lines are measured after the
+rollback. For each line the run's own planned type write for that plane is
+replayed inside the line's savepoint first, so "Points if theirs" is against
+what the real run leaves for that plane; the run's corrections to OTHER
+planes are not there, so a line can differ by a first-of-type bonus after the
+real run, and the report says so.
 
 **Brake.** A run that would move points on more than 25 caught planes, or
 write more than 2,000 rows, is refused: exit 3, the reason printed, nothing
@@ -1114,10 +1143,14 @@ part). It is run by hand.
 2. Apply migration 0016 (adds `registry_change_log` only; the running server
    never reads it). Deploy this code (the server is unaffected; the import is
    a CLI).
-3. Through `fly proxy 15432:5432 -a tailspot-db`:
-   `DATABASE_URL=… npm run registry:import -- --dry-run --allow-large --report first-run.md`.
-   The owner reads the report: rows per rule, the points table, first-of-type
-   moves, the review list.
+3. Through `fly proxy 15432:5432 -a tailspot-db`, first
+   `DATABASE_URL=… npm run registry:import -- --plan-only` and read the counts
+   of the points transaction (it takes no locks). Then
+   `DATABASE_URL=… npm run registry:import -- --dry-run --allow-large --report first-run.md`,
+   watching the stage lines: stop it if the points transaction stays open
+   for more than a minute, and check `pg_locks` for waiters (`not granted`)
+   while it runs. The owner reads the report: rows per rule, the points
+   table, first-of-type moves, the review list.
 4. Answer what can be answered in the decisions file (optional before the
    first run: unanswered lines simply stay on the list).
 5. `DATABASE_URL=… npm run registry:import -- --allow-large --report first-run-applied.md`.

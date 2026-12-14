@@ -27,9 +27,13 @@
  * `maxRows` rows in all, is refused (nothing written) unless `allowLarge`.
  * A dry run computes the effect anyway and says the real run would be refused.
  *
- * REVIEW EFFECTS (report only) are measured after the commit, in their own
+ * REVIEW EFFECTS (report only) are measured after the points transaction
+ * has ended (committed, or rolled back on a dry run), in their own
  * transaction that is always rolled back, one savepoint per review line, so
- * an error there cannot undo a good run or hold the run's locks longer.
+ * an error there cannot undo a good run or hold the run's locks longer. On a
+ * dry run they are therefore measured against the registry as it was, plus
+ * the run's own planned type write for the line's plane (replayed inside the
+ * line's savepoint).
  */
 
 import { and, gte, inArray, sql } from "drizzle-orm";
@@ -104,6 +108,8 @@ export interface ApplyOptions {
   reviewEffectLimit?: number;
   /** Rows per no-points transaction (default 1,000 inserts / 500 updates). */
   batchSize?: number;
+  /** Called at each stage with a one-line message (the CLI prints it with a clock). */
+  onProgress?: (message: string) => void;
 }
 
 export interface ReviewEffect {
@@ -137,6 +143,11 @@ export interface ApplyResult {
   /** Set when measuring failed (the run itself is unaffected). */
   reviewEffectsError?: string;
   logLines: number;
+  /**
+   * Wall-clock milliseconds per stage. `pointsTx` is how long the points
+   * transaction was open, which is how long it held its row locks.
+   */
+  timings: { noPoints: number; pointsTx: number; reviewEffects: number };
 }
 
 class DryRunRollback extends Error {
@@ -204,34 +215,52 @@ export async function applyPlan(
     reviewEffectsTotal: 0,
     reviewEffectsMeasured: 0,
     logLines: 0,
+    timings: { noPoints: 0, pointsTx: 0, reviewEffects: 0 },
   };
   // A refused real run writes nothing and opens no transaction.
   if (refused && !opts.dryRun) return result;
   const real = !opts.dryRun && !refused;
+  const say = opts.onProgress ?? (() => {});
 
   // 1. The no-points part: written for real, or only counted.
+  let started = Date.now();
+  say(
+    `no-points part: ${noPoints.length} rows ${real ? "to write in short batches" : "(counted, not written)"}`,
+  );
   if (real) await writeNoPoints(db, noPoints, result, opts.batchSize);
   else for (const a of noPoints) result.written[a.kind] += 1;
+  result.timings.noPoints = Date.now() - started;
 
-  // 2. The points transaction.
+  // 2. The points transaction. Its row locks are held from here to its end,
+  //    so nothing that is only for the report runs inside it.
+  started = Date.now();
+  say(
+    `points transaction: ${points.length} rows${real ? "" : " (dry run: rolled back at the end)"}`,
+  );
   try {
     await db.transaction(async (tx) => {
       // The pool's 5 s statement ceiling is for the request path; the
       // re-score gets longer, for this transaction only.
       await tx.execute(sql`set local statement_timeout = '600s'`);
-      await writePoints(tx, points, result);
-      if (!real) {
-        // The dry run's measurements see its own (rolled-back) writes.
-        if (opts.reviewEffects !== false) await measureSafely(tx, plan, result, opts);
-        throw new DryRunRollback();
-      }
+      await writePoints(tx, points, result, say);
+      if (!real) throw new DryRunRollback();
     });
   } catch (err) {
     if (!(err instanceof DryRunRollback)) throw err;
   }
+  result.timings.pointsTx = Date.now() - started;
+  say(`points transaction ended after ${(result.timings.pointsTx / 1000).toFixed(1)} s`);
 
-  // 3. Report only: after the commit, in a transaction that never commits.
-  if (real && opts.reviewEffects !== false) {
+  // 3. Report only: afterwards, in a transaction that never commits. Each
+  //    line is its own savepoint, so a lock lasts for one line at most. After
+  //    a real run the lines are measured against the registry as written; on
+  //    a dry run against the registry as it was (the run's writes were rolled
+  //    back) plus the run's planned write for the line's own plane, so only
+  //    a line whose device also has ANOTHER plane corrected by this run can
+  //    differ, by a first-of-type bonus.
+  if (opts.reviewEffects !== false) {
+    started = Date.now();
+    say("measuring the points effect of the review lines");
     try {
       await db.transaction(async (tx) => {
         await tx.execute(sql`set local statement_timeout = '600s'`);
@@ -243,6 +272,10 @@ export async function applyPlan(
         result.reviewEffectsError = err instanceof Error ? err.message : String(err);
       }
     }
+    result.timings.reviewEffects = Date.now() - started;
+    say(
+      `measured ${result.reviewEffectsMeasured} of ${result.reviewEffectsTotal} review lines in ${(result.timings.reviewEffects / 1000).toFixed(1)} s`,
+    );
   }
   return result;
 }
@@ -427,7 +460,12 @@ async function writeLog(tx: Tx, log: LogInsert[], result: ApplyResult): Promise<
 
 // ── Part 2 ───────────────────────────────────────────────────────────────────
 
-async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult): Promise<void> {
+async function writePoints(
+  tx: Tx,
+  actions: PlannedAction[],
+  result: ApplyResult,
+  say: (message: string) => void,
+): Promise<void> {
   // The transaction's own start: every change of this run is dated here.
   const [{ t }] = await rowsOf<{ t: string }>(
     tx.execute(sql`select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as t`),
@@ -487,7 +525,43 @@ async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult
   }
 
   const changedNow: string[] = [];
-  for (const a of live.filter((x) => x.op === "change" || x.op === "backdate")) {
+  const dated = live.filter((x) => x.op === "change" || x.op === "backdate");
+  say(
+    `locked ${current.size} rows; ${live.length - dated.length} in-place writes done, ${dated.length} changes to write`,
+  );
+  // The run's own changes are all dated at the transaction's start, so they
+  // are written 500 rows a statement. (One at a time, the 2,125 changes of
+  // the first production run would have been some 17,000 queries inside this
+  // transaction.) Decisions and back-dates carry their own dates and are few.
+  const batched = dated.filter((a) => a.op === "change" && !a.decision);
+  for (let i = 0; i < batched.length; i += 500) {
+    const batch = batched.slice(i, i + 500);
+    const done = await batchChange(tx, batch, txStart);
+    for (const a of batch) {
+      const d = done.get(a.icao24);
+      if (!d) {
+        result.skipped.push({
+          icao24: a.icao24,
+          why: "change refused: it would overlap an entry that already starts or ends later",
+        });
+        continue;
+      }
+      log.push(
+        logLine(
+          a,
+          result,
+          { ...entryJson(a.before as OurEntry), validFrom: d.priorValidFrom },
+          {
+            ...entryJson(insertFields(a.fields)),
+            validFrom: txStart.toISOString(),
+            historyId: d.historyId,
+          },
+        ),
+      );
+      changedNow.push(a.icao24);
+    }
+  }
+  for (const a of dated.filter((x) => !batched.includes(x))) {
     const before = a.before as OurEntry;
     const at = a.decision ? (a.at as Date) : txStart;
     try {
@@ -568,12 +642,90 @@ async function writePoints(tx: Tx, actions: PlannedAction[], result: ApplyResult
     for (const r of late) rescore.add(r.icao24);
   }
   result.rescoredPlanes = [...rescore];
+  say(`re-scoring the catches of ${rescore.size} planes`);
   if (rescore.size > 0) {
     result.rescore = await rescoreCatches(tx, {
       icao24s: [...rescore],
       refreezeFirstOfType: true,
     });
   }
+}
+
+/**
+ * `changeEntry` for a batch, all dated `at`: end each current row into
+ * `registry_history` and overwrite it with the new aircraft, in one
+ * statement. The same refusals apply, row by row: a row whose current entry
+ * starts at or after `at`, or that has a history row ending after `at`, is
+ * left alone and is absent from the result. The caller holds the row locks.
+ * `at` is bound as text: postgres.js cannot bind a JS Date in a raw template.
+ */
+async function batchChange(
+  tx: Tx,
+  batch: PlannedAction[],
+  at: Date,
+): Promise<Map<string, { priorValidFrom: string | null; historyId: string }>> {
+  if (batch.length === 0) return new Map();
+  const values = sql.join(
+    batch.map((a) => {
+      const f = insertFields(a.fields);
+      return sql`(${a.icao24}::text, ${f.registration}::text, ${f.serial}::text, ${f.manufacturerRaw}::text, ${f.modelRaw}::text, ${f.typecode}::text, ${f.source}::text, ${endedReason(a)}::text)`;
+    }),
+    sql`, `,
+  );
+  const atText = at.toISOString();
+  const rows = await rowsOf<{ icao24: string; prior: Date | string | null; history_id: string }>(
+    tx.execute(sql`
+      with v(icao24, registration, serial, manufacturer_raw, model_raw, typecode, source, ended_reason) as (
+        values ${values}
+      ),
+      ok as (
+        select r.icao24, r.registration, r.serial, r.manufacturer_raw, r.model_raw, r.typecode,
+               r.source, r.valid_from, v.ended_reason
+        from registry r
+        join v on v.icao24 = r.icao24
+        where (r.valid_from is null or r.valid_from < ${atText}::timestamptz)
+          and not exists (
+            select 1 from registry_history h
+            where h.icao24 = r.icao24 and h.valid_to > ${atText}::timestamptz
+          )
+      ),
+      hist as (
+        insert into registry_history
+          (icao24, registration, serial, manufacturer_raw, model_raw, typecode, source,
+           valid_from, valid_to, ended_reason)
+        select icao24, registration, serial, manufacturer_raw, model_raw, typecode, source,
+               valid_from, ${atText}::timestamptz, ended_reason
+        from ok
+        returning id, icao24
+      ),
+      upd as (
+        update registry as r set
+          registration = v.registration,
+          serial = v.serial,
+          manufacturer_raw = v.manufacturer_raw,
+          model_raw = v.model_raw,
+          typecode = v.typecode,
+          source = v.source,
+          valid_from = ${atText}::timestamptz,
+          updated_at = now()
+        from v
+        where r.icao24 = v.icao24 and r.icao24 in (select icao24 from ok)
+        returning r.icao24
+      )
+      select ok.icao24, ok.valid_from as prior, hist.id as history_id
+      from ok
+      join hist on hist.icao24 = ok.icao24
+      join upd on upd.icao24 = ok.icao24`),
+  );
+  return new Map(
+    rows.map((r) => [
+      r.icao24,
+      {
+        priorValidFrom: r.prior === null ? null : new Date(r.prior).toISOString(),
+        historyId: r.history_id,
+      },
+    ]),
+  );
 }
 
 // ── Review effects (report only) ─────────────────────────────────────────────
@@ -595,10 +747,27 @@ async function measureSafely(
   );
   const limit = opts.reviewEffectLimit ?? 200;
   result.reviewEffectsTotal = lines.length;
+  // On a dry run the points transaction was rolled back, so a line whose own
+  // plane the run also re-types (a 3f line: FAA wins, tar1090 disagrees) would
+  // be measured from the old type. Its planned write is replayed first, inside
+  // the line's savepoint, so the delta is "theirs" against what the real run
+  // leaves. After a real run the write is already there.
+  const planned = new Map<string, string>();
+  if (result.dryRun) {
+    for (const a of plan.actions) {
+      const tc = a.fields.typecode;
+      if (a.op === "update" && a.typeChanged && inPointsPart(a) && tc) planned.set(a.icao24, tc);
+    }
+  }
   try {
     for (const l of lines.slice(0, limit)) {
       try {
         await tx.transaction(async (sp) => {
+          const first = planned.get(l.icao24);
+          if (first !== undefined) {
+            await correctEntry(sp, l.icao24, { typecode: first });
+            await rescoreCatches(sp, { icao24s: [l.icao24], refreezeFirstOfType: true });
+          }
           await correctEntry(sp, l.icao24, { typecode: l.theirs.typecode });
           const r = await rescoreCatches(sp, {
             icao24s: [l.icao24],
