@@ -19,6 +19,13 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Review fixes (2026-12-13): the two-part apply, the identity-unproven guard, the serial-rule review, the brake count, the serial check under decisions, ambiguous FAA hexes, the plan-to-apply race, zoned `changeDate`, and the workflow's proxy check, issue-size cut and report artifact.
 - Not applied to prod. Order: snapshot, migration 0015, deploy, `rescore --all --dry-run` Δ 0, migration 0016, `registry:import --dry-run --allow-large` reviewed by Noah, then apply with `--allow-large` (runbook in backend/README.md).
 
+## 2026-12-13 — Feed types come from the registry, behind a switch ([PR #497](https://github.com/landesbergn/tailspot/pull/497))
+
+- Why: the phone shows a caught plane's type from `GET /v1/aircraft`, which carries the outside network's community type. The server scores the same catch from its own `registry` table, so a card and the leaderboard could disagree. Decision: the registry is the one answer.
+- With `REGISTRY_FEED_TYPES=1`, each fresh upstream snapshot has its `typecode` and `registration` replaced by the registry's value wherever the registry has a non-null one (`src/registry/feedStamp.ts`). Anything the registry lacks passes through and is still saved into the registry by the enrich sink, which sees the feed's original values. Old apps follow with no change. The wire shape is the same; `category` is not type-derived and is left alone.
+- One batched query per upstream fetch, inside the single flight, capped at 250 ms. A DB error or timeout serves the snapshot unstamped with one warning a minute; at most one lookup runs at a time and a failure pauses lookups for 30 s, so a slow database cannot fill the shared connection pool. Cache hits do no DB work. Each fetch logs `position feed registry stamp` counts (seen, replaced, filled, unchanged) so the feed-versus-registry disagreement can be watched.
+- Off by default and byte-for-byte unchanged when off. It must not be turned on until the registry backlog fix (the 2026-12-12 audit's wrong types) is applied in production, or those types go onto cards.
+
 ## 2026-12-12 — Tap a lit plane to skip it ([PR #482](https://github.com/landesbergn/tailspot/pull/482))
 
 - A tester could not keep tree-covered planes out of a multi-catch, and neither could Noah. Nothing could take a plane out of a press: tapping a lit plane was a deliberate no-op (decision D7 of the frame-is-the-catch plan), and a stray tap could add a plane with no undo.

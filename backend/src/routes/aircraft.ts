@@ -82,6 +82,12 @@ export interface AircraftRouteOptions {
   ipLimiter?: RateLimiter;
   /** Upstream request cap (see providers/upstreamBudget.ts). Omitted → none. */
   throttle?: TileCacheThrottle;
+  /**
+   * Registry stamp (registry/feedStamp.ts): rewrites each fresh snapshot's
+   * typecode/registration from the registry before it is cached, once per
+   * upstream fetch. Omitted → the feed is served as fetched.
+   */
+  stampSnapshot?: (snapshot: ProviderSnapshot) => Promise<ProviderSnapshot>;
 }
 
 /** Parse a query value to a finite number, or undefined if absent/non-numeric. */
@@ -121,6 +127,7 @@ export function registerAircraftRoute(app: FastifyInstance, opts: AircraftRouteO
     opts.onFreshSnapshot,
     opts.onUpstreamFetch,
     opts.throttle,
+    opts.stampSnapshot,
   );
 
   app.get("/v1/aircraft", async (request, reply) => {
