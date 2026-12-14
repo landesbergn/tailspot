@@ -82,6 +82,19 @@ export interface RescoreOptions {
   refreezeFirstOfType?: boolean;
 }
 
+/** One plane whose catches change tier (targeted runs only), for the import's report. */
+export interface PlaneTierMove {
+  icao24: string;
+  /** Stored type and tier before ("unknown" tier when null). */
+  typecodeFrom: string | null;
+  from: string;
+  typecodeTo: string | null;
+  to: string;
+  catches: number;
+  devices: number;
+  pointsDelta: number;
+}
+
 /** One rarity movement, aggregated across the catches that made it. */
 export interface RarityTransition {
   /** As-stored tier before re-scoring ("unknown" when null). */
@@ -130,6 +143,11 @@ export interface RescoreReport {
   pointsAfter: number;
   /** Rarity movements, most catches first. Excludes no-op (from === to) moves. */
   transitions: RarityTransition[];
+  /**
+   * Per plane, the catches that change TIER, largest loss first. Filled on a
+   * targeted run (`icao24s`) only; empty for the default run and `all`.
+   */
+  tierMoves: PlaneTierMove[];
   /** First-of-type flags moved by `refreezeFirstOfType` (empty otherwise). */
   flagMoves: FlagMove[];
   /**
@@ -194,10 +212,17 @@ export async function rescoreCatches(
     createdAt: catches.createdAt,
   };
   const baseSelect = db.select(columns).from(catches);
+  const targeted = async () => {
+    // Chunked: one bound parameter per hex, and postgres.js allows 65,535.
+    const out: Awaited<typeof baseSelect> = [];
+    for (let i = 0; i < (targetIcaos?.length ?? 0); i += IN_CHUNK) {
+      const chunk = (targetIcaos ?? []).slice(i, i + IN_CHUNK);
+      out.push(...(await db.select(columns).from(catches).where(inArray(catches.icao24, chunk))));
+    }
+    return out;
+  };
   const rows = targetIcaos
-    ? targetIcaos.length === 0
-      ? []
-      : await baseSelect.where(inArray(catches.icao24, targetIcaos))
+    ? await targeted()
     : opts.all
       ? await baseSelect
       : await baseSelect.where(
@@ -212,6 +237,7 @@ export async function rescoreCatches(
     pointsBefore: 0,
     pointsAfter: 0,
     transitions: [],
+    tierMoves: [],
     flagMoves: [],
     outOfScopeTypeChanges: [],
     applied: !opts.dryRun,
@@ -428,6 +454,7 @@ export async function rescoreCatches(
   // group. (`firstOfType` and the guess columns are frozen — read above,
   // never written below, except a flag the refreeze moved.)
   const transitions = new Map<string, RarityTransition>();
+  const tierMoves = new Map<string, { move: PlaneTierMove; devices: Set<string> }>();
   const writes = new Map<string, { score: ScoredCatch; ids: string[] }>();
   for (const row of rows) {
     const scored = scoredByKey.get(scoreKey(row));
@@ -453,6 +480,27 @@ export async function rescoreCatches(
       t.catches += 1;
       t.pointsDelta += scored.points - row.points;
       transitions.set(key, t);
+      if (targetIcaos && t.from !== t.to) {
+        const moveKey = `${row.icao24}:${row.typecode}:${key}`;
+        const m = tierMoves.get(moveKey) ?? {
+          move: {
+            icao24: row.icao24,
+            typecodeFrom: row.typecode,
+            from: t.from,
+            typecodeTo: scored.typecode,
+            to: t.to,
+            catches: 0,
+            devices: 0,
+            pointsDelta: 0,
+          },
+          devices: new Set<string>(),
+        };
+        m.move.catches += 1;
+        m.move.pointsDelta += scored.points - row.points;
+        m.devices.add(row.deviceId);
+        m.move.devices = m.devices.size;
+        tierMoves.set(moveKey, m);
+      }
     }
 
     if (projectionChanged || needsRestamp || flagMoved.has(row.id)) {
@@ -464,6 +512,9 @@ export async function rescoreCatches(
   }
   report.written = [...writes.values()].reduce((n, b) => n + b.ids.length, 0);
   report.transitions = [...transitions.values()].sort((a, b) => b.catches - a.catches);
+  report.tierMoves = [...tierMoves.values()]
+    .map((m) => m.move)
+    .sort((a, b) => a.pointsDelta - b.pointsDelta || (a.icao24 < b.icao24 ? -1 : 1));
 
   if (opts.dryRun) return report;
 

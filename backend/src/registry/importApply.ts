@@ -587,12 +587,19 @@ async function writePoints(
             .from(registryHistory)
             .where(inArray(registryHistory.icao24, [a.icao24]))
         ).find((h) => h.validTo.getTime() === at.getTime());
+        // Undo finds the ended entry by this id. Without it the line would
+        // read as a plain field write and be undone only in part.
+        if (!hist) {
+          throw new Error(
+            `change of ${a.icao24}: the ended entry it wrote was not found; nothing committed`,
+          );
+        }
         log.push(
           logLine(
             a,
             result,
             { ...entryJson(before), validFrom: prior?.validFrom?.toISOString() ?? null },
-            { ...entryJson(f), validFrom: at.toISOString(), historyId: hist?.id },
+            { ...entryJson(f), validFrom: at.toISOString(), historyId: hist.id },
           ),
         );
         if (!a.decision) changedNow.push(a.icao24);
