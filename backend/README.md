@@ -957,9 +957,15 @@ writes with `UPDATE ... FROM (VALUES ...)`, 500 rows a statement, so its
 query count depends on the number of chunks and not on the number of
 catches (`test/rescoreBulk.test.ts` fails if that changes). On the first run
 the transaction covers about 900 rows (the caught planes of the 2026-12 audit
-backlog, less the review lines) and the re-score of their catches. Each
-change (rules 3b, 4a) is still written on its own, several queries each; read
-the `--plan-only` counts before a run that has many. On a normal day it is the few caught planes under the brake's 25
+backlog, less the review lines) and the re-score of their catches. The run's
+own changes (rules 3b, 4a) are written 500 rows a statement; a decision's
+change or back-date, which carries its own date, is still written on its own
+(several queries each, and there are few).
+
+`registry:undo` is NOT batched yet: it walks the change log one line at a
+time inside one transaction. That is fine for a normal day's run and not
+practical for the first run's 334,000 lines through a proxy. Batch it before
+the first apply. On a normal day it is the few caught planes under the brake's 25
 plus any changes, well under a second. The no-points part of the first run
 (about 598,000 rows, mostly the first serial fills and tar1090 inserts) is
 some 1,200 short transactions, each holding its rows only for its own

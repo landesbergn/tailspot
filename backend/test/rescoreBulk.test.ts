@@ -15,7 +15,7 @@ import { LEGENDARY_AIRFRAMES } from "../src/catches/legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
 import { rescoreCatches } from "../src/catches/rescore.js";
 import type { Database } from "../src/db/client.js";
-import { catches, devices, registry, typecodes } from "../src/db/schema.js";
+import { catches, devices, registry, registryHistory, typecodes } from "../src/db/schema.js";
 import { DrizzleCatchStore } from "../src/identity/store.js";
 import { changeEntry } from "../src/registry/entries.js";
 import { applyPlan } from "../src/registry/importApply.js";
@@ -285,6 +285,83 @@ describe("the import keeps report-only work out of the points transaction", () =
     expect(dry).toBeDefined();
     expect(dry?.pointsDelta).not.toBe(0);
     expect(dry).toEqual(await effects(false));
+  });
+
+  it("writes N registration changes with the same number of queries as 3, and each as changeEntry would", async () => {
+    const nonUs = (n: number) => `40${n.toString(16).padStart(4, "0")}`;
+    const run = async (planes: number, dryRun: boolean, future?: string) => {
+      let n = 0;
+      let counting = false;
+      const db = await makeTestDb({
+        onQuery: () => {
+          if (counting) n += 1;
+        },
+      });
+      const ids = Array.from({ length: planes }, (_, i) => nonUs(i));
+      await db.insert(registry).values(
+        ids.map((icao24, i) => ({
+          icao24,
+          registration: `G-OLD${i}`,
+          typecode: "C172",
+          source: "tar1090",
+          // One row "already changed later": the batch must leave it alone.
+          validFrom: icao24 === future ? new Date(Date.now() + 86_400_000) : null,
+        })),
+      );
+      const tar = new Map(
+        ids.map((icao24, i) => [
+          icao24,
+          { icao24, registration: `G-NEW${i}`, typecode: "P28A", military: false },
+        ]),
+      );
+      counting = true;
+      const out = await runImport(db, { faa: new Map(), tar, allowLarge: true, dryRun });
+      counting = false;
+      return { db, n, ...out };
+    };
+    expect((await run(300, true)).n).toBe((await run(3, true)).n);
+
+    const { db, result } = await run(600, false, nonUs(7));
+    expect(result.written.change).toBe(599);
+    expect(result.skipped).toEqual([
+      {
+        icao24: nonUs(7),
+        why: "change refused: it would overlap an entry that already starts or ends later",
+      },
+    ]);
+    const at = result.changesAt as Date;
+    const now = await db
+      .select()
+      .from(registry)
+      .where(eq(registry.icao24, nonUs(5)));
+    expect(now[0]).toMatchObject({ registration: "G-NEW5", typecode: "P28A", validFrom: at });
+    const ended = await db
+      .select()
+      .from(registryHistory)
+      .where(eq(registryHistory.icao24, nonUs(5)));
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({
+      registration: "G-OLD5",
+      typecode: "C172",
+      validFrom: null,
+      validTo: at,
+      endedReason: "import 4a: new registration",
+    });
+    expect(await db.select().from(registryHistory)).toHaveLength(599);
+    const untouched = await db
+      .select()
+      .from(registry)
+      .where(eq(registry.icao24, nonUs(7)));
+    expect(untouched[0].registration).toBe("G-OLD7");
+    // The change log lets undo put every row back.
+    const { undoRun } = await import("../src/registry/undo.js");
+    await undoRun(db, result.runId, {});
+    expect(await db.select().from(registryHistory)).toHaveLength(0);
+    const back = await db
+      .select()
+      .from(registry)
+      .where(eq(registry.icao24, nonUs(5)));
+    expect(back[0]).toMatchObject({ registration: "G-OLD5", typecode: "C172", validFrom: null });
   });
 
   it("a refused real run opens no transaction and reports zero timings", async () => {

@@ -529,7 +529,39 @@ async function writePoints(
   say(
     `locked ${current.size} rows; ${live.length - dated.length} in-place writes done, ${dated.length} changes to write`,
   );
-  for (const a of dated) {
+  // The run's own changes are all dated at the transaction's start, so they
+  // are written 500 rows a statement. (One at a time, the 2,125 changes of
+  // the first production run would have been some 17,000 queries inside this
+  // transaction.) Decisions and back-dates carry their own dates and are few.
+  const batched = dated.filter((a) => a.op === "change" && !a.decision);
+  for (let i = 0; i < batched.length; i += 500) {
+    const batch = batched.slice(i, i + 500);
+    const done = await batchChange(tx, batch, txStart);
+    for (const a of batch) {
+      const d = done.get(a.icao24);
+      if (!d) {
+        result.skipped.push({
+          icao24: a.icao24,
+          why: "change refused: it would overlap an entry that already starts or ends later",
+        });
+        continue;
+      }
+      log.push(
+        logLine(
+          a,
+          result,
+          { ...entryJson(a.before as OurEntry), validFrom: d.priorValidFrom },
+          {
+            ...entryJson(insertFields(a.fields)),
+            validFrom: txStart.toISOString(),
+            historyId: d.historyId,
+          },
+        ),
+      );
+      changedNow.push(a.icao24);
+    }
+  }
+  for (const a of dated.filter((x) => !batched.includes(x))) {
     const before = a.before as OurEntry;
     const at = a.decision ? (a.at as Date) : txStart;
     try {
@@ -617,6 +649,83 @@ async function writePoints(
       refreezeFirstOfType: true,
     });
   }
+}
+
+/**
+ * `changeEntry` for a batch, all dated `at`: end each current row into
+ * `registry_history` and overwrite it with the new aircraft, in one
+ * statement. The same refusals apply, row by row: a row whose current entry
+ * starts at or after `at`, or that has a history row ending after `at`, is
+ * left alone and is absent from the result. The caller holds the row locks.
+ * `at` is bound as text: postgres.js cannot bind a JS Date in a raw template.
+ */
+async function batchChange(
+  tx: Tx,
+  batch: PlannedAction[],
+  at: Date,
+): Promise<Map<string, { priorValidFrom: string | null; historyId: string }>> {
+  if (batch.length === 0) return new Map();
+  const values = sql.join(
+    batch.map((a) => {
+      const f = insertFields(a.fields);
+      return sql`(${a.icao24}::text, ${f.registration}::text, ${f.serial}::text, ${f.manufacturerRaw}::text, ${f.modelRaw}::text, ${f.typecode}::text, ${f.source}::text, ${endedReason(a)}::text)`;
+    }),
+    sql`, `,
+  );
+  const atText = at.toISOString();
+  const rows = await rowsOf<{ icao24: string; prior: Date | string | null; history_id: string }>(
+    tx.execute(sql`
+      with v(icao24, registration, serial, manufacturer_raw, model_raw, typecode, source, ended_reason) as (
+        values ${values}
+      ),
+      ok as (
+        select r.icao24, r.registration, r.serial, r.manufacturer_raw, r.model_raw, r.typecode,
+               r.source, r.valid_from, v.ended_reason
+        from registry r
+        join v on v.icao24 = r.icao24
+        where (r.valid_from is null or r.valid_from < ${atText}::timestamptz)
+          and not exists (
+            select 1 from registry_history h
+            where h.icao24 = r.icao24 and h.valid_to > ${atText}::timestamptz
+          )
+      ),
+      hist as (
+        insert into registry_history
+          (icao24, registration, serial, manufacturer_raw, model_raw, typecode, source,
+           valid_from, valid_to, ended_reason)
+        select icao24, registration, serial, manufacturer_raw, model_raw, typecode, source,
+               valid_from, ${atText}::timestamptz, ended_reason
+        from ok
+        returning id, icao24
+      ),
+      upd as (
+        update registry as r set
+          registration = v.registration,
+          serial = v.serial,
+          manufacturer_raw = v.manufacturer_raw,
+          model_raw = v.model_raw,
+          typecode = v.typecode,
+          source = v.source,
+          valid_from = ${atText}::timestamptz,
+          updated_at = now()
+        from v
+        where r.icao24 = v.icao24 and r.icao24 in (select icao24 from ok)
+        returning r.icao24
+      )
+      select ok.icao24, ok.valid_from as prior, hist.id as history_id
+      from ok
+      join hist on hist.icao24 = ok.icao24
+      join upd on upd.icao24 = ok.icao24`),
+  );
+  return new Map(
+    rows.map((r) => [
+      r.icao24,
+      {
+        priorValidFrom: r.prior === null ? null : new Date(r.prior).toISOString(),
+        historyId: r.history_id,
+      },
+    ]),
+  );
 }
 
 // ── Review effects (report only) ─────────────────────────────────────────────
