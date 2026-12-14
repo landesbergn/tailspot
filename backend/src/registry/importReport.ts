@@ -135,6 +135,32 @@ export function renderImportReport(
         "",
       );
     }
+    if (r.tierMoves.length > 0) {
+      const reg = new Map(
+        plan.actions.map((a) => [
+          a.icao24,
+          a.fields.registration ?? a.before?.registration ?? null,
+        ]),
+      );
+      const down = r.tierMoves.filter((m) => m.pointsDelta < 0);
+      out.push(
+        `Planes whose catches change tier: ${r.tierMoves.length} (${down.length} lose points). Largest loss first.`,
+        "",
+        table(
+          ["Plane ID", "Registration", "Type", "Tier", "Catches (devices)", "Points"],
+          r.tierMoves.map((m) => [
+            m.icao24,
+            reg.get(m.icao24) ?? "",
+            `${typ(m.typecodeFrom)} → ${typ(m.typecodeTo)}`,
+            `${m.from} → ${m.to}`,
+            `${m.catches} (${m.devices})`,
+            signed(m.pointsDelta),
+          ]),
+          200,
+        ),
+        "",
+      );
+    }
     if (r.flagMoves.length > 0) {
       out.push(
         table(
