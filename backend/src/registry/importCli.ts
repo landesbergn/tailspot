@@ -1,0 +1,229 @@
+/**
+ * The daily registry import (`npm run registry:import`). See importPlan.ts
+ * for the rules, importApply.ts for how a run is written, and
+ * backend/README.md, "Daily registry import", for operating it.
+ *
+ *   npm run registry:import -- --dry-run                       # download both sources, write nothing
+ *   npm run registry:import                                    # download and apply
+ *   npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
+ *   npm run registry:import -- --report report.md              # also write the report to a file
+ *   npm run registry:import -- --decisions <file>              # another decisions file
+ *   npm run registry:import -- --allow-large                   # past the brake (the first run)
+ *   npm run registry:import -- --max-caught 25 --max-rows 2000 # the brake's limits
+ *
+ * Reads DATABASE_URL. Exit codes: 0 when it ran (review list or not; it
+ * prints NEEDS_REVIEW on its own line when the list is not empty), 3 when the
+ * brake refused the run (a dry run exits 3 when the real run would be
+ * refused), 1 on any error, including a failed or truncated download, which
+ * writes nothing.
+ *
+ * `--min-faa-rows N` / `--min-tar1090-rows N` lower the truncated-download
+ * guards for small fixture files. They are accepted with `--dry-run` only.
+ */
+
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { type Database, closeDb, getDb } from "../db/client.js";
+import { downloadFaaRegistry } from "../ingest/faaDownload.js";
+import { loadTypecodeMap } from "../ingest/typecodeMap.js";
+import { loadNotableSnapshot } from "../notable/directory.js";
+import { DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH } from "./driftCli.js";
+import { type ApplyResult, type BrakeLimits, DEFAULT_BRAKE, applyPlan } from "./importApply.js";
+import {
+  downloadTar1090File,
+  loadCaught,
+  loadDriftCoverage,
+  loadEntryDates,
+  loadRarities,
+  loadRegistrySnapshot,
+  readFaaPlanes,
+  readTar1090Planes,
+} from "./importInput.js";
+import {
+  type DriftCoverage,
+  type FaaPlane,
+  type ImportPlan,
+  type TarPlane,
+  planImport,
+} from "./importPlan.js";
+import { NEEDS_REVIEW_MARKER, renderImportReport } from "./importReport.js";
+import {
+  REVIEW_DECISIONS_PATH,
+  type ReviewDecision,
+  loadReviewDecisions,
+} from "./reviewDecisions.js";
+
+export interface ImportRunOptions {
+  faa: ReadonlyMap<string, FaaPlane>;
+  /** Hexes on more than one MASTER.txt row (see readFaaPlanes). */
+  faaAmbiguous?: ReadonlySet<string>;
+  tar: ReadonlyMap<string, TarPlane>;
+  decisions?: ReadonlyMap<string, ReviewDecision>;
+  driftCovered?: DriftCoverage;
+  notable?: ReadonlySet<string>;
+  sources?: string[];
+  runId?: string;
+  now?: Date;
+  dryRun?: boolean;
+  allowLarge?: boolean;
+  limits?: BrakeLimits;
+  /** Most review lines whose points effect is measured (default 200). */
+  reviewEffectLimit?: number;
+}
+
+export interface ImportRun {
+  plan: ImportPlan;
+  result: ApplyResult;
+  report: string;
+}
+
+/** Plan, apply (or dry-run) and report one import. Shared by the CLI and the tests. */
+export async function runImport(db: Database, opts: ImportRunOptions): Promise<ImportRun> {
+  const now = opts.now ?? new Date();
+  const decisions = opts.decisions ?? new Map();
+  const registry = await loadRegistrySnapshot(db);
+  const caught = await loadCaught(db);
+  const entryDates = await loadEntryDates(db, [...decisions.keys()]);
+  const plan = planImport({
+    registry,
+    faa: opts.faa,
+    tar: opts.tar,
+    caught,
+    decisions,
+    entryDates,
+    driftCovered: opts.driftCovered,
+    faaAmbiguous: opts.faaAmbiguous,
+    now,
+  });
+  const result = await applyPlan(db, plan, {
+    runId: opts.runId ?? randomUUID(),
+    dryRun: opts.dryRun,
+    allowLarge: opts.allowLarge,
+    limits: opts.limits,
+    reviewEffectLimit: opts.reviewEffectLimit,
+  });
+  const report = renderImportReport(plan, result, {
+    today: now.toISOString().slice(0, 10),
+    rarity: await loadRarities(db),
+    notable: opts.notable ?? new Set(),
+    sources: opts.sources ?? [],
+  });
+  return { plan, result, report };
+}
+
+function argValue(args: string[], flag: string): string | undefined {
+  const i = args.indexOf(flag);
+  if (i < 0) return undefined;
+  const v = args[i + 1];
+  if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
+  return v;
+}
+
+function numberArg(args: string[], flag: string): number | undefined {
+  const v = argValue(args, flag);
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${flag} must be a whole number, got ${v}`);
+  return n;
+}
+
+const KNOWN_FLAGS = new Set([
+  "--dry-run",
+  "--allow-large",
+  "--faa-dir",
+  "--tar1090",
+  "--report",
+  "--decisions",
+  "--max-caught",
+  "--max-rows",
+  "--min-faa-rows",
+  "--min-tar1090-rows",
+]);
+
+async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  for (const a of args) {
+    if (a.startsWith("--") && !KNOWN_FLAGS.has(a)) throw new Error(`unknown flag ${a}`);
+  }
+  const dryRun = args.includes("--dry-run");
+  const allowLarge = args.includes("--allow-large");
+  const reportPath = argValue(args, "--report");
+  const minFaa = numberArg(args, "--min-faa-rows");
+  const minTar = numberArg(args, "--min-tar1090-rows");
+  if ((minFaa !== undefined || minTar !== undefined) && !dryRun) {
+    throw new Error("--min-faa-rows / --min-tar1090-rows are for fixture files and need --dry-run");
+  }
+  const limits: BrakeLimits = {
+    maxCaught: numberArg(args, "--max-caught") ?? DEFAULT_BRAKE.maxCaught,
+    maxRows: numberArg(args, "--max-rows") ?? DEFAULT_BRAKE.maxRows,
+  };
+  // Read and check the repo files first: a malformed decision fails before
+  // anything is downloaded.
+  const decisions = loadReviewDecisions(argValue(args, "--decisions") ?? REVIEW_DECISIONS_PATH);
+  const driftCovered = loadDriftCoverage(DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH);
+  const notable = new Set(loadNotableSnapshot().keys());
+
+  // Both sources in full before the database is touched. A failed or short
+  // download throws here, and the run writes nothing.
+  const faaDir = argValue(args, "--faa-dir") ?? (await downloadFaaRegistry());
+  const faa = await readFaaPlanes(faaDir, loadTypecodeMap(), minFaa);
+  const tarPath = argValue(args, "--tar1090") ?? (await downloadTar1090File());
+  const tar = await readTar1090Planes(tarPath, minTar);
+  const sources = [
+    `FAA file, ${faa.rows} rows, ${faa.planes.size} unique Mode S hexes${faa.ambiguous.size ? `, ${faa.ambiguous.size} hexes on more than one row (left alone)` : ""}`,
+    `tar1090-db, ${tar.rows} rows, ${tar.planes.size} with a registration or type`,
+  ];
+  if (minFaa !== undefined || minTar !== undefined) {
+    sources.push("download guards lowered for fixture files");
+  }
+
+  const db = getDb();
+  // Printed first, so a run that fails after its no-points part committed
+  // can still be found in the change log (and undone).
+  const runId = randomUUID();
+  console.log(`RUN_ID=${runId}`);
+  try {
+    const run = await runImport(db, {
+      runId,
+      faa: faa.planes,
+      faaAmbiguous: faa.ambiguous,
+      tar: tar.planes,
+      decisions,
+      driftCovered,
+      notable,
+      sources,
+      dryRun,
+      allowLarge,
+      limits,
+    });
+    if (reportPath) writeFileSync(reportPath, run.report);
+    console.log(run.report);
+    if (run.plan.review.length > 0) console.log(NEEDS_REVIEW_MARKER);
+    if (run.result.refused) {
+      console.error(
+        `registry:import: refused by the brake: ${run.result.brake.reasons.join("; ")}. Nothing written. Re-run with --allow-large if the numbers are right.`,
+      );
+      return 3;
+    }
+    return 0;
+  } catch (err) {
+    if (!dryRun) {
+      console.error(
+        `registry:import: failed. The points transaction was rolled back; writes of the no-points part that had committed are logged under run id ${runId} (re-running the import is safe; \`npm run registry:undo -- --run ${runId}\` takes them back).`,
+      );
+    }
+    throw err;
+  } finally {
+    await closeDb();
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().then(
+    (code) => process.exit(code),
+    (err) => {
+      console.error(err);
+      process.exit(1);
+    },
+  );
+}
