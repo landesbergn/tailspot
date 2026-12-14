@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FallbackProvider } from "../src/providers/fallback.js";
+import { FallbackProvider, SlowPrimaryError } from "../src/providers/fallback.js";
 import {
   type SustainedFallbackAlert,
   SustainedFallbackAlerter,
@@ -141,6 +141,43 @@ describe("SustainedFallbackAlerter", () => {
     advance(5_000);
     alerter.recordFallback(new Error("down"));
     expect(alerts).toHaveLength(2);
+  });
+
+  it("names the real failure when a hedge crosses the threshold", () => {
+    // 2026-12-14: each request reported "slow" at the hedge and the timeout
+    // five seconds later; the alert fired on a hedge and said "slow".
+    const { alerter, alerts, advance } = harness();
+    const timeout = new Error("adsbfi request failed: This operation was aborted");
+    for (let i = 0; i < 3; i++) {
+      alerter.recordFallback(new SlowPrimaryError("adsbfi", "adsblolreapi", 2000));
+      advance(5_000);
+      if (i < 2) alerter.recordFallback(timeout);
+      advance(3 * MINUTE - 5_000);
+    }
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.primaryError).toBe(timeout);
+  });
+
+  it("still says slow when the primary has only been slow", () => {
+    const { alerter, alerts, advance } = harness();
+    const slow = new SlowPrimaryError("adsbfi", "adsblolreapi", 2000);
+    alerter.recordFallback(slow);
+    advance(6 * MINUTE);
+    alerter.recordFallback(slow);
+    expect(alerts[0]?.primaryError).toBe(slow);
+  });
+
+  it("forgets a failure once the primary has served again", () => {
+    const { alerter, alerts, advance } = harness();
+    alerter.recordFallback(new Error("HTTP 521"));
+    advance(MINUTE);
+    alerter.recordRecovery();
+    advance(MINUTE);
+    const slow = new SlowPrimaryError("adsbfi", "adsblolreapi", 2000);
+    alerter.recordFallback(slow);
+    advance(5 * MINUTE);
+    alerter.recordFallback(slow);
+    expect(alerts[0]?.primaryError).toBe(slow);
   });
 });
 

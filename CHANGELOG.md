@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-14 — Backup-feed alert names the real fault (backend)
+
+- Why: on 2026-12-14 adsb.fi was down from about 14:50 to 15:05 UTC (requests timed out, then HTTP 521). The backup served everything, but the Sentry warning said "adsb.fi is slow (no answer in 2 s)". Each request to a dead primary reports twice, "slow" when the hedge starts and the real error a few seconds later, and the alert used whichever report crossed the five-minute line, which is usually the hedge.
+- `SustainedFallbackAlerter` now remembers the last error that was not a hedge starting and reports that one. It forgets it when the primary next serves, so a primary that is only slow still reads as slow.
+- Not deployed yet.
+
 ## 2026-12-13 — First registry import applied to production (run `517542a9-9e1d-4649-a604-06515c98cdb6`)
 
 - Noah's go, after two clean dry runs. Run from commit 286daff8 (the code of PRs #501 and #502) through `fly proxy`, with a watcher that would stop it on a lock waiter or a points transaction open for more than 60 s. A dump was taken just before (`~/code/tailspot_utils/db-snapshots/tailspot_api-2026-12-13-pre-import.sql.gz`, and the catches table alone as `catches-pre-import-2026-12-13.copy.gz`), plus a volume snapshot.

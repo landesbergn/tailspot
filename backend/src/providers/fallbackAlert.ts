@@ -30,12 +30,24 @@
  *
  * The rate-limit clock is NOT reset by a recovery. A feed that flaps in and out
  * every few minutes for an hour is one incident, and should read as one alert.
+ *
+ * The alert names the primary's real failure, not the hedge. Every request to
+ * a dead primary reports twice: "slow" when the hedge starts, then the real
+ * error when the request fails a few seconds later. The event that crosses the
+ * five-minute line is usually the hedge, so on 2026-12-14 the alert said
+ * adsb.fi was slow while it was timing out and then answering HTTP 521. A
+ * failure is remembered until the primary next serves.
  */
+
+import { SlowPrimaryError } from "./fallback.js";
 
 export interface SustainedFallbackAlert {
   /** How long the fallback had been continuously engaged when we alerted (ms). */
   engagedForMs: number;
-  /** The primary's most recent error — the "why", for the alert body. */
+  /**
+   * Why the primary is failing: its most recent error, except that a "slow"
+   * report gives way to the last real failure since the primary last served.
+   */
   primaryError: unknown;
 }
 
@@ -73,6 +85,8 @@ export class SustainedFallbackAlerter {
   private recoveredAt: number | undefined;
   /** When we last emitted an alert (unix ms) — drives the rate limit. */
   private lastAlertAt: number | undefined;
+  /** The last error that was not a hedge starting, since the primary last served. */
+  private lastFailure: { error: unknown } | undefined;
 
   constructor(options: SustainedFallbackAlerterOptions = {}) {
     this.sustainedForMs = options.sustainedForMs ?? FIVE_MINUTES_MS;
@@ -96,6 +110,7 @@ export class SustainedFallbackAlerter {
       this.engagedAt = undefined;
     }
     this.recoveredAt = undefined;
+    if (!(primaryError instanceof SlowPrimaryError)) this.lastFailure = { error: primaryError };
     // First failure of this run: start the clock. Note we do NOT alert here even
     // if the threshold were zero — an alert needs a second event to prove the
     // outage persisted, which is exactly the point.
@@ -107,7 +122,7 @@ export class SustainedFallbackAlerter {
     if (engagedForMs < this.sustainedForMs) return;
     if (this.lastAlertAt !== undefined && now - this.lastAlertAt < this.minIntervalMs) return;
     this.lastAlertAt = now;
-    this.onAlert?.({ engagedForMs, primaryError });
+    this.onAlert?.({ engagedForMs, primaryError: this.lastFailure?.error ?? primaryError });
   }
 
   /**
@@ -115,6 +130,8 @@ export class SustainedFallbackAlerter {
    * fallback arrives within `quietMs`; see the header.
    */
   recordRecovery(): void {
+    // The primary served: whatever failed before no longer explains a hedge.
+    this.lastFailure = undefined;
     if (this.engagedAt !== undefined && this.recoveredAt === undefined) {
       this.recoveredAt = this.now();
     }
