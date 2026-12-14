@@ -13,7 +13,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Functions renamed without the `Utc` suffix (`weekStart`, `nextWeekStart`, `previousWeekStart`, `monthStart`, `nextMonthStart`, `previousMonthStart`, `periodKey`); the route and both decide-on-read loops step with them, not with 7-day arithmetic.
 - No app change and no migration: the app's countdown and "resets Jan 1" read `resetsAt`, the weekly recap derives the week's Monday from `resetsAt` in UTC (04:00 or 05:00 UTC is still that Monday), and `week_start` / `month_start` stay the Monday and the 1st.
 - Tests: `test/windows.test.ts` rewritten (UTC periods unchanged, the changeover hour by hour, winter, summer, both daylight-saving weeks, year wraps) and a new `test/leaderboardEasternWindows.route.test.ts` (the changeover week and month end to end, a summer week, a backfill across the change).
-- Not deployed. It has to be live before 2026-12-21 00:00 UTC to take this week's boundary.
+- Merged as e79c27bd ([PR #506](https://github.com/landesbergn/tailspot/pull/506)) and deployed the same day (API v80), before the first changed boundary. Live check: `window=week` `resetsAt` 2026-12-21T05:00:00.000Z, `window=month` 2027-01-01T05:00:00.000Z, standings and last week's champion unchanged.
+- Known side effect: east of about UTC+4 the Monday 9 AM weekly recap opens before the board closes and shows no rank until it does (1 PM in Bali). The app compares the server's last closed week with the recap's local week; nothing on the server fixes it.
 
 ## 2026-12-14 — Backup-feed alert names the real fault (backend)
 
