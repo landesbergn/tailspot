@@ -14,7 +14,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
 import { rescoreCatches } from "../src/catches/rescore.js";
 import type { Database } from "../src/db/client.js";
-import { catches, registry, registryChangeLog, registryHistory } from "../src/db/schema.js";
+import {
+  catches,
+  registry,
+  registryChangeLog,
+  registryHistory,
+  typecodes,
+} from "../src/db/schema.js";
 import { DrizzleCatchStore } from "../src/identity/store.js";
 import { refuseNonEmptyRegistry } from "../src/ingest/faa.js";
 import { loadTypecodeMap } from "../src/ingest/typecodeMap.js";
@@ -298,6 +304,42 @@ describe("registry import against the fixture", () => {
     expect(report).toContain("## Review list");
     expect(report).toContain('"c013c3": {"ours"');
     expect(NEEDS_REVIEW_MARKER).toBe("NEEDS_REVIEW");
+  });
+
+  it("the report lists each plane whose catches change tier, largest loss first", async () => {
+    // Make one plane lose a tier too: a01820 stored as an epic type it never was.
+    await db.insert(typecodes).values({
+      typecode: "A388",
+      manufacturer: "Airbus",
+      model: "A380",
+      type: "wide",
+      rarity: "epic",
+    });
+    await db.update(registry).set({ typecode: "A388" }).where(eq(registry.icao24, "a01820"));
+    await rescoreCatches(db, { icao24s: ["a01820"], refreezeFirstOfType: true });
+    const { result, report } = await run({ dryRun: true });
+    const moves = result.rescore?.tierMoves ?? [];
+    expect(moves[0]).toMatchObject({
+      icao24: "a01820",
+      typecodeFrom: "A388",
+      typecodeTo: "B38M",
+      from: "epic",
+      devices: 1,
+    });
+    expect(moves[0].pointsDelta).toBeLessThan(0);
+    expect(moves.find((m) => m.icao24 === "ac733a")).toMatchObject({
+      typecodeFrom: "PA46",
+      typecodeTo: "P46T",
+      from: "common",
+      to: "uncommon",
+    });
+    expect(moves.map((m) => m.pointsDelta)).toEqual(
+      [...moves.map((m) => m.pointsDelta)].sort((x, y) => x - y),
+    );
+    expect(report).toMatch(/Planes whose catches change tier: \d+ \(1 lose points\)/);
+    expect(report).toMatch(/\| a01820 \| N\S+ \| A388 → B38M \| epic → /);
+    // Untargeted runs do not collect them.
+    expect((await rescoreCatches(db, { all: true, dryRun: true })).tierMoves).toEqual([]);
   });
 
   it("undo puts a run back: fields, inserts, changes, and the points", async () => {
