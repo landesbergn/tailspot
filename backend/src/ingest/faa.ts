@@ -42,7 +42,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Database } from "../db/client.js";
 import { getDb } from "../db/client.js";
-import type { RegistryInsert } from "../db/schema.js";
+import { type RegistryInsert, registry } from "../db/schema.js";
 import { upsertRegistry } from "./registryUpsert.js";
 import { type TypecodeMap, loadTypecodeMap } from "./typecodeMap.js";
 
@@ -200,15 +200,14 @@ function masterRowToRegistry(
   const registration = nNumber ? `N${nNumber}` : null;
   // WP 1.4b: attach the ICAO designator if the model code is in the map.
   // The serial number then splits the one model the code can't (see above).
-  const typecode = ingestTypecode(
-    code,
-    typecodeMap,
-    ref?.model,
-    serialCol !== undefined ? f[serialCol] : undefined,
-  );
+  const serial = serialCol !== undefined ? (f[serialCol] ?? "").trim() : "";
+  const typecode = ingestTypecode(code, typecodeMap, ref?.model, serial || undefined);
   return {
     icao24: hex,
     registration,
+    // The manufacturer serial (migration 0015) tells the daily import
+    // (src/registry/importPlan.ts) "same aircraft" from "another aircraft".
+    serial: serial || null,
     manufacturerRaw: ref?.manufacturer || null,
     modelRaw: ref?.model || null,
     typecode,
@@ -304,20 +303,42 @@ async function streamAcftRef(path: string): Promise<Map<string, AcftRef>> {
   return map;
 }
 
-/** Script entrypoint:  node dist/ingest/faa.js <extracted-dir> [--limit N] */
+/**
+ * The full overwrite above is for SEEDING an empty registry. On a registry
+ * that already has rows it would blank types other sources filled in (it
+ * writes the FAA's null for every unmapped model code, hundreds of them on
+ * caught planes) and turn every "this registration is now another aircraft"
+ * into a correction of past catches. Day-to-day updates go through
+ * `npm run registry:import`, which writes only what differs, by rule.
+ */
+export async function refuseNonEmptyRegistry(db: Database, force: boolean): Promise<void> {
+  if (force) return;
+  const any = await db.select({ icao24: registry.icao24 }).from(registry).limit(1);
+  if (any.length > 0) {
+    throw new Error(
+      "ingest:faa overwrites every US row and the registry already has rows. Use `npm run registry:import` " +
+        "(the daily import: corrections, changes and a review list; see backend/README.md, Daily registry import). " +
+        "Pass --force only to re-seed on purpose.",
+    );
+  }
+}
+
+/** Script entrypoint:  node dist/ingest/faa.js <extracted-dir> [--limit N] [--force] */
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const dir = args.find((a) => !a.startsWith("--"));
+  const dir = args.find((a) => !a.startsWith("--") && !/^\d+$/.test(a));
   if (!dir) {
     console.error(
-      "usage: ingest:faa <extracted-dir> [--limit N]\n" +
-        "  <extracted-dir> contains MASTER.txt and ACFTREF.txt (unzip ReleasableAircraft.zip first).",
+      "usage: ingest:faa <extracted-dir> [--limit N] [--force]\n" +
+        "  <extracted-dir> contains MASTER.txt and ACFTREF.txt (unzip ReleasableAircraft.zip first).\n" +
+        "  Seeds an EMPTY registry. For an existing one use `npm run registry:import`.",
     );
     process.exit(2);
   }
   const limitIx = args.indexOf("--limit");
   const limit = limitIx >= 0 ? Number(args[limitIx + 1]) : undefined;
   const db = getDb();
+  await refuseNonEmptyRegistry(db, args.includes("--force"));
   const n = await importFaa(db, dir, { limit });
   console.log(`faa: upserted ${n} registry rows from ${dir}`);
 }

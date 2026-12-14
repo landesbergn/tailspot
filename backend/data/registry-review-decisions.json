@@ -1,0 +1,3 @@
+{
+  "_comment": "Answers to the registry import's review list, keyed by icao24 (lowercase hex). Each line: ours and theirs (the disagreement it was made on), answer keep_ours | take_theirs | take_theirs_as_change (with changeDate), reason, by, at. An answer applies only while its ours/theirs still match; otherwise the line comes back. Changed by pull request; see backend/README.md, Daily registry import."
+}

@@ -1,0 +1,5 @@
+CODE,MFR,MODEL,TYPE-ACFT,TYPE-ENG,
+7104622,PIPER                         ,PA46-500TP          ,4,2 ,
+13844FZ,BOEING                        ,737-8               ,5,5 ,
+2072401,CESSNA                        ,172R                ,4,1 ,
+2072701,CESSNA                        ,182S                ,4,1 ,
