@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels (branch `claude/jolly-pare-15890d`)
+## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels ([PR #504](https://github.com/landesbergn/tailspot/pull/504))
 
 - Noah asked whether two Common cards were right: a JSX ATR 42-600 (callsign XE1196) and a Diamond DA40. The DA40 stays Common. The ATR 42 family (AT43, AT44, AT45, AT46) moves to Uncommon, Noah's call: about 200 fly worldwide against roughly 1,000 ATR 72s, and in the US only JSX's few 42-600s carry passengers. The ATR 72 stays Common. Pinned in the generator overrides, the catalog and the `fatr42` Sets slot. Scoring version 15 → 16.
 - The ATR's card said "Private". JSX broadcast its 2-letter IATA code (XE1196), and the operator label only knew 3-letter designators. `Airlines.byIATA` is a curated list (one entry, XE → JSX), not a full IATA table, because two letters and digits is also a registration in many countries (HL1234, YV1234).
