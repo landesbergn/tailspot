@@ -1166,7 +1166,11 @@ part). It is run by hand.
 6. If anything is wrong: `npm run registry:undo -- --run <id> --dry-run`, then
    without `--dry-run`. If a row was changed after the run, undo refuses,
    lists the rows and writes nothing. The pre-run dump from step 0 is the
-   last resort.
+   last resort. Undo puts the registry back exactly; it re-derives first-of-type
+   flags rather than restoring them, so catch scores can differ from the
+   state before the run where an old flag did not follow the rule (385
+   points on the first run). For exact catch scores, restore the catches
+   table's score columns from the pre-run dump.
 7. Then create the two secrets and enable the schedule.
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)
