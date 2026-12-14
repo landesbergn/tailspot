@@ -10,6 +10,7 @@
  *   npm run registry:import -- --report report.md              # also write the report to a file
  *   npm run registry:import -- --decisions <file>              # another decisions file
  *   npm run registry:import -- --allow-large                   # past the brake (the first run)
+ *   npm run registry:import -- --no-pace                       # no rests between bulk-write batches (a throwaway database only)
  *   npm run registry:import -- --max-caught 25 --max-rows 2000 # the brake's limits
  *
  * Reads DATABASE_URL. Exit codes: 0 when it ran (review list or not; it
@@ -55,6 +56,7 @@ import {
   planImport,
 } from "./importPlan.js";
 import { NEEDS_REVIEW_MARKER, renderImportReport } from "./importReport.js";
+import type { PaceOptions } from "./pace.js";
 import {
   REVIEW_DECISIONS_PATH,
   type ReviewDecision,
@@ -79,6 +81,8 @@ export interface ImportRunOptions {
   reviewEffectLimit?: number;
   /** One line per stage (the CLI prints them with the elapsed time). */
   onProgress?: (message: string) => void;
+  /** Rests between the bulk-write batches (see pace.ts); `false` turns them off. */
+  pace?: PaceOptions | false;
 }
 
 export interface ImportRun {
@@ -98,6 +102,7 @@ export async function runImport(db: Database, opts: ImportRunOptions): Promise<I
     limits: opts.limits,
     reviewEffectLimit: opts.reviewEffectLimit,
     onProgress: opts.onProgress,
+    pace: opts.pace,
   });
   const report = renderImportReport(plan, result, {
     today: now.toISOString().slice(0, 10),
@@ -177,6 +182,7 @@ const KNOWN_FLAGS = new Set([
   "--dry-run",
   "--plan-only",
   "--allow-large",
+  "--no-pace",
   "--faa-dir",
   "--tar1090",
   "--report",
@@ -252,6 +258,7 @@ async function main(): Promise<number> {
       allowLarge,
       limits,
       onProgress,
+      pace: args.includes("--no-pace") ? false : undefined,
     };
     if (planOnlyMode) {
       console.log(planCounts(await planOnly(db, runOpts), limits));
