@@ -318,6 +318,9 @@ struct SetsCoverageTests {
         ("SH33", "Short", "330"),
         // Public catalog coverage addition validated 2026-12-13.
         ("D328", "Dornier", "328"),
+        // Public catalog coverage additions validated 2026-12-14.
+        ("DA50", "Diamond", "DA-50"),
+        ("TAIL", "Wittman", "W-8 Tailwind"),
     ]
 
     private func mk(_ row: (String, String, String)) -> Catch {
@@ -487,6 +490,8 @@ struct SetsCoverageTests {
             (("SLH4", "Sling Aircraft", "4 High Wing"), "fam-sport-classics", "fsc-sling-high-wing"),
             (("GLF2", "Gulfstream", "II"), "fam-gulfstream", "fg-ii"),
             (("SH33", "Short", "330"), "fam-commuter-props", "fcp-short330"),
+            (("DA50", "Diamond", "DA-50"), "fam-diamond", "fda50"),
+            (("TAIL", "Wittman", "W-8 Tailwind"), "fam-sport-classics", "fsc-tailwind"),
         ]
 
         for (row, setID, entryID) in assignments {
@@ -530,6 +535,19 @@ struct SetsCoverageTests {
         #expect(!CardSets.matches(key: turboprop, entry: jetEntry))
         #expect(CardSets.matches(key: jet, entry: jetEntry))
         #expect(!CardSets.matches(key: jet, entry: turbopropEntry))
+    }
+
+    @Test func da50AndTailwindLookAlikesStaySeparated() {
+        let diamond = CardSets.families.first { $0.id == "fam-diamond" }!
+        let da50Entry = diamond.entries.first { $0.id == "fda50" }!
+        let classics = CardSets.families.first { $0.id == "fam-sport-classics" }!
+        let tailwindEntry = classics.entries.first { $0.id == "fsc-tailwind" }!
+
+        let davisDA5 = CardSets.matchKey(for: mk(("DA5", "Davis", "DA-5")))
+        let wittmanButtercup = CardSets.matchKey(for: mk(("W5BC", "Wittman", "W-5 Buttercup")))
+
+        #expect(!CardSets.matches(key: davisDA5, entry: da50Entry))
+        #expect(!CardSets.matches(key: wittmanButtercup, entry: tailwindEntry))
     }
 
     @Test func untypedPublicAliasesFillTheirEstablishedFamilySlots() {
