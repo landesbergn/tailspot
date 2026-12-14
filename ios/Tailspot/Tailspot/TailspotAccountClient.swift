@@ -273,6 +273,12 @@ nonisolated struct UploadCatchResponse: Decodable {
     /// all (a backend that predates the feature). The uploader makes the
     /// row's notable fields match it.
     var notable: NotableVerdict = .unknown
+    /// Distinct airframes in this catch's shutter press AS OF this call
+    /// (scoring v10; `points` already includes the multi-catch bonus for
+    /// it). The first row of a press to arrive reports 1, and the server
+    /// raises it (and its points) when the siblings land. nil on a backend
+    /// that predates the key.
+    var pressSize: Int? = nil
 }
 
 /// One catch record from GET /v1/catches — the server's copy of a catch this
@@ -287,8 +293,8 @@ nonisolated struct RestoredCatchRow: Decodable {
     let icao24: String
     let callsign: String?
     let typecode: String?
-    /// Server-resolved tier at upload time (audit value; display re-derives
-    /// live via `Catch.resolvedRarity`, same as organic catches).
+    /// The server's CURRENT tier for this catch (it re-scores rows after a
+    /// registry correction). Cards follow it: see ServerScore.swift.
     let rarity: String?
     let points: Int
     let firstOfType: Bool
@@ -309,6 +315,9 @@ nonisolated struct RestoredCatchRow: Decodable {
     /// `NotableVerdict`). The Hangar restore applies the object and treats
     /// the rest as "not notable".
     var notable: NotableVerdict = .unknown
+    /// The press size the server scored this catch with, when the server
+    /// sends it (an additive key; nil on servers that predate it).
+    var pressSize: Int? = nil
 }
 
 /// Response from GET /v1/catches.

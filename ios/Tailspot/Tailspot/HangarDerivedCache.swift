@@ -85,6 +85,14 @@ enum CatchFingerprint {
         hasher.combine(c.notableKind)
         hasher.combine(c.notableLabel)
         hasher.combine(c.notableName)
+        // The server's answer (ServerScore.swift) lands after the row exists
+        // and moves the tier, the points and first-of-type.
+        hasher.combine(c.serverSyncedAt)
+        hasher.combine(c.serverRarity)
+        hasher.combine(c.serverPoints)
+        hasher.combine(c.serverFirstOfType)
+        hasher.combine(c.serverGuessCorrect)
+        hasher.combine(c.serverPressSize)
     }
 }
 
