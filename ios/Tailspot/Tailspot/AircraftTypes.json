@@ -1323,7 +1323,7 @@
   "lengthFt": 74.4,
   "make": "ATR",
   "model": "ATR-42-300",
-  "rarity": "common",
+  "rarity": "uncommon",
   "type": "regional",
   "wingspanFt": 80.7
  },
@@ -1331,7 +1331,7 @@
   "lengthFt": 74.4,
   "make": "ATR",
   "model": "ATR-42-400",
-  "rarity": "common",
+  "rarity": "uncommon",
   "type": "regional",
   "wingspanFt": 80.7
  },
@@ -1339,7 +1339,7 @@
   "lengthFt": 74.4,
   "make": "ATR",
   "model": "ATR-42-500",
-  "rarity": "common",
+  "rarity": "uncommon",
   "type": "regional",
   "wingspanFt": 80.7
  },
@@ -1347,7 +1347,7 @@
   "lengthFt": 74.4,
   "make": "ATR",
   "model": "ATR-42-600",
-  "rarity": "common",
+  "rarity": "uncommon",
   "type": "regional",
   "wingspanFt": 80.7
  },
@@ -4740,7 +4740,7 @@
  "DA40": {
   "lengthFt": 26.3,
   "make": "Diamond",
-  "model": "DA-40 Katana",
+  "model": "DA-40 Star",
   "rarity": "common",
   "type": "ga",
   "wingspanFt": 39.2

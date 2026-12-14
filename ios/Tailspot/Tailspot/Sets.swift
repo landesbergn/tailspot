@@ -745,7 +745,7 @@ nonisolated enum CardSets {
                   representativeTypecode: "E145"),
         ]),
         .init(id: "fam-atr", type: .regional, title: "ATR", entries: [
-            .init(id: "fatr42", canonicalName: "ATR 42", rarity: .common,
+            .init(id: "fatr42", canonicalName: "ATR 42", rarity: .uncommon,
                   modelTokens: ["atr 42", "atr-42", "atr42"], summary: "Short twin turboprop.",
                   representativeTypecode: "AT45"),
             .init(id: "fatr72", canonicalName: "ATR 72", rarity: .common,

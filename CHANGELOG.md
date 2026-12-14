@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels (branch `claude/jolly-pare-15890d`)
+
+- Noah asked whether two Common cards were right: a JSX ATR 42-600 (callsign XE1196) and a Diamond DA40. The DA40 stays Common. The ATR 42 family (AT43, AT44, AT45, AT46) moves to Uncommon, Noah's call: about 200 fly worldwide against roughly 1,000 ATR 72s, and in the US only JSX's few 42-600s carry passengers. The ATR 72 stays Common. Pinned in the generator overrides, the catalog and the `fatr42` Sets slot. Scoring version 15 → 16.
+- The ATR's card said "Private". JSX broadcast its 2-letter IATA code (XE1196), and the operator label only knew 3-letter designators. `Airlines.byIATA` is a curated list (one entry, XE → JSX), not a full IATA table, because two letters and digits is also a registration in many countries (HL1234, YV1234).
+- The DA40 was named "DA-40 Katana". The Katana is the DA20; the generator's shortest-name rule picked the wrong ICAO row. Pinned to "DA-40 Star".
+- Left as it is: the title "ATR ATR-42-600" repeats the make. All seven ATR types are named that way on purpose (the AT76 override), so changing it is its own decision.
+- After merge: reload `typecodes` (`npm run ingest:doc8643` in `backend/`) BEFORE deploying the server, then `npm run rescore`. That rescore also does the version restamp still owed from v15.
+
 ## 2026-12-13 — First registry import applied to production (run `517542a9-9e1d-4649-a604-06515c98cdb6`)
 
 - Noah's go, after two clean dry runs. Run from commit 286daff8 (the code of PRs #501 and #502) through `fly proxy`, with a watcher that would stop it on a lock waiter or a points transaction open for more than 60 s. A dump was taken just before (`~/code/tailspot_utils/db-snapshots/tailspot_api-2026-12-13-pre-import.sql.gz`, and the catches table alone as `catches-pre-import-2026-12-13.copy.gz`), plus a volume snapshot.

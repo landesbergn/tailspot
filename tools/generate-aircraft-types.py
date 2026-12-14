@@ -251,6 +251,11 @@ OVERRIDES = {
     "DH8B": ("De Havilland Canada", "DHC-8-200 Dash 8"),
     "DH8C": ("De Havilland Canada", "DHC-8-300 Dash 8"),
 
+    # ----- Diamond DA40 -----
+    # The shortest-name rule picks "DA-40 Katana", but the Katana is the
+    # DA20 (DV20). The DA40 is the Diamond Star.
+    "DA40": ("Diamond", "DA-40 Star"),
+
     # ----- ATR 72-600 -----
     # "ATR P-72" (8 chars) beats "ATR-72-600" (10 chars).
     "AT76": ("ATR", "ATR-72-600"),
@@ -973,6 +978,11 @@ RARITY_OVERRIDES = {
     # GA Common floor by one, but the US fleet is ~350, Uncommon by fleet
     # size. Noah's call 2026-12-05.
     "SLG4": "uncommon",
+    # ATR 42 family: about 200 in service worldwide against roughly 1,000
+    # ATR 72s, and in the US only JSX's handful of 42-600s carry passengers.
+    # The ATR 72 keeps the scheduled-regional Common default. Noah's call
+    # 2026-12-14.
+    "AT43": "uncommon", "AT44": "uncommon", "AT45": "uncommon", "AT46": "uncommon",
     # ── legendary — icons / extinct / sole-example / no civil signal ──
     # (grounded in 2025-26 fleet data — see docs/archive/plans/2026-06-29-002 plan §R1)
     "B2":   "legendary",  # B-2 Spirit (no ADS-B — aspirational)

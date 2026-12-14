@@ -61,7 +61,7 @@ struct SetsCoverageTests {
         ("E75S", "Embraer", "175"), ("BE20", "Beechcraft", "200 Super King Air"),
         ("E295", "Embraer", "E195-E2"), ("B350", "Beechcraft", "350 Super King Air"),
         ("TBM7", "Socata", "TBM-700A"), ("B712", "Boeing", "717-200"),
-        ("DA40", "Diamond", "DA-40 Katana"), ("C750", "Cessna", "750 Citation 10"),
+        ("DA40", "Diamond", "DA-40 Star"), ("C750", "Cessna", "750 Citation 10"),
         ("C150", "Cessna", "150"), ("AA5", "Grumman American", "AA-5 Tiger"),
         ("P28R", "Piper", "PA-28R-201 Arrow"), ("B429", "Bell", "429 GlobalRanger"),
         ("F2TH", "Dassault", "Falcon 2000"), ("C17", "Boeing", "C-17 Globemaster 3"),
@@ -915,7 +915,7 @@ struct SetsCoverageTests {
         #expect(!CardSets.matches(key: CardSets.matchKey(for: blackHawk), entry: zodiacEntry),
                 "An H60 Black Hawk must not fill the CH60 Zodiac slot")
         let dimonaEntry = sportSet.entries.first { $0.id == "fsc-dimona" }!
-        let diamondDA40 = mk(("DA40", "Diamond", "DA-40 Katana"))
+        let diamondDA40 = mk(("DA40", "Diamond", "DA-40 Star"))
         #expect(!CardSets.matches(key: CardSets.matchKey(for: diamondDA40), entry: dimonaEntry),
                 "A Diamond DA40 must not fill the HK36 Dimona slot")
         let faetaEntry = sportSet.entries.first { $0.id == "fsc-faeta" }!
