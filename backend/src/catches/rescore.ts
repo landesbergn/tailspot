@@ -49,8 +49,14 @@
 import { readFileSync } from "node:fs";
 import { eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { type Database, closeDb, getDb } from "../db/client.js";
-import { catches } from "../db/schema.js";
-import { DrizzleCatchStore, type GuessVerdict, type ScoredCatch } from "../identity/store.js";
+import { catches, registry, type registryHistory, typecodes } from "../db/schema.js";
+import {
+  type GuessVerdict,
+  type RarityResolution,
+  type ScoredCatch,
+  finishResolution,
+  scoreResolved,
+} from "../identity/store.js";
 import { type Tx, coveringHistory, loadHistory } from "../registry/entries.js";
 import { isLegendaryCallsign } from "./legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION, ROUTE_GUESS_REBALANCE_CUTOVER, isGuessKind } from "./points.js";
@@ -143,6 +149,11 @@ const tierLabel = (r: string | null): string => r ?? "unknown";
  * Pure-ish: all DB access goes through `db`; the only "logic" is the canonical
  * scorer, shared with upload.
  */
+/** Hexes, devices or typecodes per `IN (...)` list of a bulk read. */
+const IN_CHUNK = 1000;
+/** Catch rows per UPDATE of the apply. */
+const WRITE_BATCH = 500;
+
 export async function rescoreCatches(
   handle: Database | Tx,
   opts: RescoreOptions = {},
@@ -157,7 +168,6 @@ export async function rescoreCatches(
   if (opts.refreezeFirstOfType && !opts.icao24s) {
     throw new Error("rescore: `refreezeFirstOfType` needs `icao24s` (it is for corrections)");
   }
-  const store = new DrizzleCatchStore(db);
   const targetIcaos = opts.icao24s
     ? [...new Set(opts.icao24s.map((h) => h.trim().toLowerCase()).filter((h) => h !== ""))]
     : undefined;
@@ -215,13 +225,20 @@ export async function rescoreCatches(
   // insert-time `reconcilePress` failed. Re-count every press here and RAISE a
   // stale size (never lower: a deleted sibling keeps the survivor's bonus), so
   // the dry-run shows the delta and the apply writes the size with the points.
-  const counted = await db
+  // A targeted run only needs the presses of its rows' devices (the refreeze
+  // adds rows of the same devices, never of others).
+  const rowDevices = targetIcaos ? [...new Set(rows.map((r) => r.deviceId))] : [];
+  const pressCount = db
     .select({
       deviceId: catches.deviceId,
       caughtAt: catches.caughtAt,
       n: sql<number>`count(distinct ${catches.icao24})::integer`,
     })
-    .from(catches)
+    .from(catches);
+  const counted = await (targetIcaos && rowDevices.length <= IN_CHUNK
+    ? pressCount.where(inArray(catches.deviceId, rowDevices))
+    : pressCount
+  )
     .groupBy(catches.deviceId, catches.caughtAt)
     .having(sql`count(distinct ${catches.icao24}) >= 2`);
   const pressKey = (deviceId: string, caughtAt: Date) => `${deviceId}:${caughtAt.getTime()}`;
@@ -237,7 +254,62 @@ export async function rescoreCatches(
   // targeted hexes when there are any; the table is small otherwise) and key
   // the memo by the covering entry, so two catches of one hex on either side
   // of a change never share a score.
-  const history = await loadHistory(db, targetIcaos);
+  //
+  // Resolution is done in memory, from three bulk reads (the history rows,
+  // the current `registry` typecode of each hex, the rarity of each typecode),
+  // each in chunks of IN_CHUNK. The number of queries depends on the number
+  // of chunks, never on the number of catches: one query per catch made a
+  // first import hold its row locks for minutes over a proxied connection.
+  // `resolveRow` applies the same rule as `DrizzleCatchStore.resolveRarity`
+  // (covering history row with the smallest `valid_to`, else the current
+  // row; then `finishResolution`).
+  type HistoryRow = typeof registryHistory.$inferSelect;
+  const history = new Map<string, HistoryRow[]>();
+  if (!targetIcaos) for (const [hex, list] of await loadHistory(db)) history.set(hex, list);
+  const currentType = new Map<string, string | null>();
+  const typeRarity = new Map<string, string | null>();
+  const loadedHexes = new Set<string>();
+  const ensureHexes = async (hexes: Iterable<string>) => {
+    const fresh = [...new Set(hexes)].filter((h) => !loadedHexes.has(h));
+    for (const h of fresh) loadedHexes.add(h);
+    const wanted = new Set<string>();
+    for (let i = 0; i < fresh.length; i += IN_CHUNK) {
+      const chunk = fresh.slice(i, i + IN_CHUNK);
+      if (targetIcaos) {
+        for (const [hex, list] of await loadHistory(db, chunk)) history.set(hex, list);
+      }
+      const current = await db
+        .select({ icao24: registry.icao24, typecode: registry.typecode })
+        .from(registry)
+        .where(inArray(registry.icao24, chunk));
+      for (const r of current) currentType.set(r.icao24, r.typecode);
+      for (const hex of chunk) {
+        const tc = currentType.get(hex);
+        if (tc) wanted.add(tc);
+        for (const h of history.get(hex) ?? []) if (h.typecode) wanted.add(h.typecode);
+      }
+    }
+    const missing = [...wanted].filter((tc) => !typeRarity.has(tc));
+    for (let i = 0; i < missing.length; i += IN_CHUNK) {
+      const chunk = missing.slice(i, i + IN_CHUNK);
+      const found = await db
+        .select({ typecode: typecodes.typecode, rarity: typecodes.rarity })
+        .from(typecodes)
+        .where(inArray(typecodes.typecode, chunk));
+      for (const tc of chunk) typeRarity.set(tc, null);
+      for (const r of found) typeRarity.set(r.typecode, r.rarity);
+    }
+  };
+  await ensureHexes(rows.map((r) => r.icao24));
+  const resolveRow = (row: RescoreRow): RarityResolution => {
+    const past = coveringHistory(history.get(row.icao24), row.caughtAt);
+    const typecode = (past ? past.typecode : currentType.get(row.icao24)) ?? null;
+    return finishResolution(
+      row.icao24,
+      typecode,
+      typecode === null ? null : (typeRarity.get(typecode) ?? null),
+    );
+  };
   const entryKey = (row: RescoreRow) =>
     coveringHistory(history.get(row.icao24), row.caughtAt)?.id ?? "current";
 
@@ -273,11 +345,11 @@ export async function rescoreCatches(
     return `${row.icao24}:${entryKey(row)}:${firstOfType ? 1 : 0}:${guessPart}:${row.pressSize}:${row.notableKind === null ? 0 : 1}:${isLegendaryCallsign(row.callsign) ? 1 : 0}`;
   };
   const scoredByKey = new Map<string, ScoredCatch>();
-  const scoreRow = async (row: RescoreRow, firstOfType = row.firstOfType) => {
+  const scoreRow = (row: RescoreRow, firstOfType = row.firstOfType) => {
     const key = scoreKey(row, firstOfType);
     let scored = scoredByKey.get(key);
     if (!scored) {
-      scored = await store.scoreCatch(row.icao24, {
+      scored = scoreResolved(resolveRow(row), {
         firstOfType,
         guess: rowGuess(row),
         caughtAt: row.caughtAt,
@@ -289,7 +361,7 @@ export async function rescoreCatches(
     }
     return scored;
   };
-  for (const row of rows) await scoreRow(row);
+  for (const row of rows) scoreRow(row);
 
   // First-of-type refreeze (corrections only). Moves flags on the in-scope
   // rows and on other catches of the affected (device, type) pairs; every
@@ -299,27 +371,19 @@ export async function rescoreCatches(
     // Catches of other hexes join the decision, so their history is loaded
     // too: each is grouped by its RE-DERIVED type (the type it is written
     // with if its flag moves), never its stored one.
-    const loadedHexes = new Set(targetIcaos);
-    const typecodeMemo = new Map<string, Promise<string | null>>();
-    const rederive = (row: RescoreRow): Promise<string | null> => {
-      const key = `${row.icao24}:${entryKey(row)}`;
-      let tc = typecodeMemo.get(key);
-      if (!tc) {
-        tc = store.resolveRarity(row.icao24, row.caughtAt).then((r) => r.typecode);
-        typecodeMemo.set(key, tc);
-      }
-      return tc;
-    };
+    const rederive = (row: RescoreRow): string | null => resolveRow(row).typecode;
     const moves = await refreezeFirstOfType(db, rows, rederive, async (deviceIds) => {
-      const loaded = await db
-        .select(columns)
-        .from(catches)
-        .where(inArray(catches.deviceId, deviceIds));
-      const extraHexes = [...new Set(loaded.map((r) => r.icao24))].filter(
-        (h) => !loadedHexes.has(h),
-      );
-      for (const [hex, list] of await loadHistory(db, extraHexes)) history.set(hex, list);
-      for (const h of extraHexes) loadedHexes.add(h);
+      const loaded: RescoreRow[] = [];
+      for (let i = 0; i < deviceIds.length; i += IN_CHUNK) {
+        loaded.push(
+          ...(await db
+            .select(columns)
+            .from(catches)
+            .where(inArray(catches.deviceId, deviceIds.slice(i, i + IN_CHUNK)))),
+        );
+      }
+      // Loaded before `rederive` sees any of these rows.
+      await ensureHexes(loaded.map((r) => r.icao24));
       return loaded;
     });
     const inScope = new Set(rows.map((r) => r.id));
@@ -330,8 +394,8 @@ export async function rescoreCatches(
         rows.push(row);
         inScope.add(row.id);
       }
-      const before = await scoreRow(row, row.firstOfType);
-      const after = await scoreRow(row, to);
+      const before = scoreRow(row, row.firstOfType);
+      const after = scoreRow(row, to);
       flagMoved.set(row.id, row.firstOfType);
       report.flagMoves.push({
         catchId: row.id,
@@ -403,23 +467,34 @@ export async function rescoreCatches(
 
   if (opts.dryRun) return report;
 
-  // Apply: one UPDATE per score-variant group, all within a single
-  // transaction so a re-score is all-or-nothing.
+  // Apply: UPDATE ... FROM (VALUES ...) in batches of WRITE_BATCH rows, all
+  // within a single transaction so a re-score is all-or-nothing. The number
+  // of statements depends on the number of rows written, not on how many
+  // score variants they fall into.
+  const flat = [...writes.values()].flatMap(({ score, ids }) => ids.map((id) => ({ id, score })));
+  // Only the refreeze ever writes the flag (the variant's flag IS the row's
+  // new flag); every other mode leaves the column alone.
+  const flagSet = opts.refreezeFirstOfType ? sql`, first_of_type = v.first_of_type` : sql``;
   await db.transaction(async (tx) => {
-    for (const { score, ids } of writes.values()) {
-      await tx
-        .update(catches)
-        .set({
-          typecode: score.typecode,
-          rarity: score.rarity,
-          points: score.points,
-          scoringVersion: score.scoringVersion,
-          pressSize: score.pressSize,
-          // Only the refreeze ever writes the flag (the variant's flag IS the
-          // row's new flag); every other mode leaves the column alone.
-          ...(opts.refreezeFirstOfType ? { firstOfType: score.firstOfType } : {}),
-        })
-        .where(ids.length === 1 ? eq(catches.id, ids[0]) : inArray(catches.id, ids));
+    for (let i = 0; i < flat.length; i += WRITE_BATCH) {
+      const values = sql.join(
+        flat
+          .slice(i, i + WRITE_BATCH)
+          .map(
+            ({ id, score }) =>
+              sql`(${id}::uuid, ${score.typecode}::text, ${score.rarity}::text, ${score.points}::integer, ${score.scoringVersion}::integer, ${score.pressSize}::integer, ${score.firstOfType}::boolean)`,
+          ),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        update catches as c set
+          typecode = v.typecode,
+          rarity = v.rarity,
+          points = v.points,
+          scoring_version = v.scoring_version,
+          press_size = v.press_size${flagSet}
+        from (values ${values}) as v(id, typecode, rarity, points, scoring_version, press_size, first_of_type)
+        where c.id = v.id`);
     }
   });
 
@@ -464,14 +539,14 @@ async function refreezeFirstOfType<
 >(
   db: Database,
   rows: R[],
-  rederive: (row: R) => Promise<string | null>,
+  rederive: (row: R) => string | null,
   loadDevices: (deviceIds: string[]) => Promise<R[]>,
 ): Promise<{ row: R; to: boolean }[]> {
   const pairKey = (deviceId: string, tc: string) => `${deviceId}\u0000${tc}`;
   const pairs = new Set<string>();
   const moves: { row: R; to: boolean }[] = [];
   for (const row of rows) {
-    const tc = await rederive(row);
+    const tc = rederive(row);
     if (row.typecode !== null) pairs.add(pairKey(row.deviceId, row.typecode));
     if (tc !== null) pairs.add(pairKey(row.deviceId, tc));
     else if (row.firstOfType) moves.push({ row, to: false });
@@ -491,7 +566,7 @@ async function refreezeFirstOfType<
   const groups = new Map<string, R[]>();
   for (const fresh of loaded) {
     const row = inScope.get(fresh.id) ?? fresh;
-    const tc = await rederive(row);
+    const tc = rederive(row);
     if (tc === null) {
       const storedInPair = row.typecode !== null && pairs.has(pairKey(row.deviceId, row.typecode));
       if (row.firstOfType && !inScope.has(row.id) && storedInPair) {

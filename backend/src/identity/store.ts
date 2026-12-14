@@ -665,6 +665,68 @@ export interface CatchStore {
   countCatches(): Promise<number>;
 }
 
+/** Options of the canonical scorer (`CatchStore.scoreCatch`). */
+export interface ScoreOptions {
+  firstOfType?: boolean;
+  guess?: GuessVerdict;
+  caughtAt?: Date;
+  pressSize?: number;
+  notable?: boolean;
+  callsign?: string | null;
+}
+
+/**
+ * The last step of `resolveRarity`, over values already read: the entry's
+ * typecode and that typecode's DOC 8643 rarity (null when the typecode is not
+ * in `typecodes`). Shared with the re-score's bulk resolver so both end the
+ * same way.
+ */
+export function finishResolution(
+  icao24: string,
+  typecode: string | null,
+  typeRarity: string | null,
+): RarityResolution {
+  // A few individual airframes are Legendary whatever their type (Air Force
+  // One is an Epic 747-8 by typecode), and even when the registry has no
+  // typecode for them.
+  if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
+  if (!typecode) return { typecode: null, rarity: null };
+  return { typecode, rarity: typeRarity };
+}
+
+/**
+ * The canonical scorer's arithmetic, over a resolution already made. Pure.
+ * `scoreCatch` is `resolveRarity` then this; the re-score resolves in bulk and
+ * calls this directly.
+ */
+export function scoreResolved(resolved: RarityResolution, opts: ScoreOptions = {}): ScoredCatch {
+  const typecode = resolved.typecode;
+  // Air Force Two is a callsign, not an airframe: the catch's own callsign
+  // can lift it to Legendary whatever the plane's tier.
+  const rarity = isLegendaryCallsign(opts.callsign) ? "legendary" : resolved.rarity;
+  const firstOfType = opts.firstOfType ?? false;
+  const guessCorrect = opts.guess?.correct ?? false;
+  const pressSize = Math.max(1, opts.pressSize ?? 1);
+  const base = pointsForRarity(rarity);
+  const notable = opts.notable ?? false;
+  const points =
+    base +
+    (firstOfType ? firstOfTypeBonus(base) : 0) +
+    (opts.guess?.correct ? guessBonus(base, opts.guess.kind, opts.caughtAt ?? new Date()) : 0) +
+    multiCatchBonus(base, pressSize) +
+    (notable ? notableBonus(base) : 0);
+  return {
+    typecode,
+    rarity,
+    points,
+    scoringVersion: CURRENT_SCORING_VERSION,
+    firstOfType,
+    pressSize,
+    guessCorrect,
+    notable,
+  };
+}
+
 export class DrizzleCatchStore implements CatchStore {
   constructor(private readonly db: Database) {}
 
@@ -691,13 +753,7 @@ export class DrizzleCatchStore implements CatchStore {
         .orderBy(entry.prio, entry.validTo)
         .limit(1),
     );
-    const typecode = rows[0]?.typecode ?? null;
-    // A few individual airframes are Legendary whatever their type (Air Force
-    // One is an Epic 747-8 by typecode), and even when the registry has no
-    // typecode for them.
-    if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
-    if (!typecode) return { typecode: null, rarity: null };
-    return { typecode, rarity: rows[0]?.rarity ?? null };
+    return finishResolution(icao24, rows[0]?.typecode ?? null, rows[0]?.rarity ?? null);
   }
 
   async scoreCatch(
@@ -711,32 +767,7 @@ export class DrizzleCatchStore implements CatchStore {
       callsign?: string | null;
     } = {},
   ): Promise<ScoredCatch> {
-    const resolved = await this.resolveRarity(icao24, opts.caughtAt);
-    const typecode = resolved.typecode;
-    // Air Force Two is a callsign, not an airframe: the catch's own callsign
-    // can lift it to Legendary whatever the plane's tier.
-    const rarity = isLegendaryCallsign(opts.callsign) ? "legendary" : resolved.rarity;
-    const firstOfType = opts.firstOfType ?? false;
-    const guessCorrect = opts.guess?.correct ?? false;
-    const pressSize = Math.max(1, opts.pressSize ?? 1);
-    const base = pointsForRarity(rarity);
-    const notable = opts.notable ?? false;
-    const points =
-      base +
-      (firstOfType ? firstOfTypeBonus(base) : 0) +
-      (opts.guess?.correct ? guessBonus(base, opts.guess.kind, opts.caughtAt ?? new Date()) : 0) +
-      multiCatchBonus(base, pressSize) +
-      (notable ? notableBonus(base) : 0);
-    return {
-      typecode,
-      rarity,
-      points,
-      scoringVersion: CURRENT_SCORING_VERSION,
-      firstOfType,
-      pressSize,
-      guessCorrect,
-      notable,
-    };
+    return scoreResolved(await this.resolveRarity(icao24, opts.caughtAt), opts);
   }
 
   async isFirstOfType(deviceId: string, typecode: string | null): Promise<boolean> {
