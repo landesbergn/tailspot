@@ -207,6 +207,82 @@ describe("undo of each kind of line on the fixture", () => {
     expect(await snapshot(db)).toEqual(start);
   });
 
+  it("review decisions: a change dated in the past and a plain take-theirs both undo to the start", async () => {
+    for (const answer of ["take_theirs_as_change", "take_theirs"] as const) {
+      const db = await makeTestDb();
+      await seedRegistryImportFixture(db);
+      const start = await snapshot(db);
+      const decisions = parseReviewDecisions(
+        JSON.stringify({
+          c013c3: {
+            ours: { registration: "C-FHMO", typecode: "B06" },
+            theirs: { source: "tar1090", registration: "C-FHMO", typecode: "BCS3" },
+            answer,
+            ...(answer === "take_theirs_as_change" ? { changeDate: "2026-05-01T00:00:00Z" } : {}),
+            reason: "test",
+            by: "test",
+            at: "2026-12-14",
+          },
+        }),
+      );
+      const { result } = await fixtureRun(db, { decisions });
+      expect(result.written.decision).toBe(1);
+      const hmo = (await db.select().from(registry).where(eq(registry.icao24, "c013c3")))[0];
+      expect(hmo.typecode).toBe("BCS3");
+      const undone = await undoRun(db, result.runId);
+      expect(undone.applied).toBe(true);
+      expect(await snapshot(db)).toEqual(start);
+    }
+  });
+
+  it("refuses a change line that lost its history id, and a run with two lines for one plane", async () => {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const { result } = await fixtureRun(db);
+    const lines = await db
+      .select()
+      .from(registryChangeLog)
+      .where(eq(registryChangeLog.icao24, "400001"));
+    const { historyId: _gone, ...after } = lines[0].after as Record<string, unknown>;
+    await db.update(registryChangeLog).set({ after }).where(eq(registryChangeLog.id, lines[0].id));
+    const before = await snapshot(db);
+    const r = await undoRun(db, result.runId);
+    expect(r.applied).toBe(false);
+    expect(r.conflicts).toEqual([
+      {
+        icao24: "400001",
+        why: "the log line of a change has no history id; undo this plane by hand",
+      },
+    ]);
+    expect(await snapshot(db)).toEqual(before);
+
+    await db.insert(registryChangeLog).values({
+      runId: result.runId,
+      icao24: "400001",
+      kind: "fill",
+      rule: "2",
+      before: lines[0].before,
+      after: lines[0].after,
+    });
+    await expect(undoRun(db, result.runId)).rejects.toThrow(/more than one change-log line/);
+    expect(await snapshot(db)).toEqual(before);
+  });
+
+  it("re-scores more target planes than one query can carry", async () => {
+    const { rescoreCatches } = await import("../src/catches/rescore.js");
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const padding = Array.from({ length: 70_000 }, (_, i) => `f${i.toString(16).padStart(5, "0")}`);
+    const all = await rescoreCatches(db, { all: true, dryRun: true });
+    const targeted = await rescoreCatches(db, {
+      icao24s: [...padding, "ac733a", "a01820"],
+      dryRun: true,
+    });
+    expect(targeted.scanned).toBeGreaterThan(0);
+    expect(targeted.scanned).toBeLessThanOrEqual(all.scanned);
+    expect(targeted.distinctIcaos).toBe(2);
+  });
+
   it("a back-date: the boundary returns to where the first run put it, and the catch to its type", async () => {
     const db = await makeTestDb();
     await seedRegistryImportFixture(db);

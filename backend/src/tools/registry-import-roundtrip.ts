@@ -20,20 +20,24 @@
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { type Database, closeDb, getDb } from "../db/client.js";
-import { catches, registry, registryHistory } from "../db/schema.js";
 import { loadTypecodeMap } from "../ingest/typecodeMap.js";
 import { runImport } from "../registry/importCli.js";
 import { readFaaPlanes, readTar1090Planes } from "../registry/importInput.js";
 import { formatUndoReport, undoRun } from "../registry/undo.js";
 
+/**
+ * Everything the import and the undo may touch, rendered by the server
+ * (`to_jsonb`), so timestamps compare at their full stored precision and not
+ * as millisecond JS Dates.
+ */
 async function snapshot(db: Database): Promise<string> {
-  const reg = await db.select().from(registry).orderBy(registry.icao24);
-  const cat = await db.select().from(catches).orderBy(catches.catchUuid);
-  const hist = await db.select().from(registryHistory).orderBy(registryHistory.id);
+  const rows = (q: ReturnType<typeof sql>) => db.execute(q) as unknown as Promise<unknown[]>;
   return JSON.stringify({
-    reg: reg.map(({ updatedAt, ...r }) => r),
-    cat: cat.map((c) => [c.catchUuid, c.typecode, c.rarity, c.points, c.firstOfType, c.pressSize]),
-    hist,
+    reg: await rows(sql`select to_jsonb(r) - 'updated_at' as j from registry r order by r.icao24`),
+    hist: await rows(sql`select to_jsonb(h) as j from registry_history h order by h.id`),
+    cat: await rows(sql`
+      select catch_uuid, typecode, rarity, points, scoring_version, first_of_type, press_size
+      from catches order by catch_uuid`),
   });
 }
 
@@ -84,6 +88,25 @@ async function main(): Promise<number> {
     const undone = await undoRun(db, result.runId);
     console.log(formatUndoReport(undone));
     if (!undone.applied) return fail("the undo did not apply");
+    const restored =
+      undone.restored.deleted +
+      undone.restored.fields +
+      undone.restored.changes +
+      undone.restored.backdates;
+    if (restored !== result.logLines || undone.lines !== result.logLines) {
+      return fail(
+        `the run logged ${result.logLines} lines; the undo read ${undone.lines} and put back ${restored}`,
+      );
+    }
+    if (undone.restored.deleted !== w.insert || undone.restored.changes !== w.change) {
+      return fail("the undo's counts by kind do not match what the run wrote");
+    }
+    const [{ n: undoLines }] = (await db.execute(
+      sql`select count(*)::int as n from registry_change_log where run_id = ${undone.undoRunId}`,
+    )) as unknown as { n: number }[];
+    if (undoLines !== result.logLines) {
+      return fail(`the undo logged ${undoLines} lines, not ${result.logLines}`);
+    }
     if ((await snapshot(db)) !== before) {
       return fail("the registry, history or catch scores differ from before the import");
     }

@@ -130,6 +130,8 @@ export async function undoRun(
             or r.typecode is distinct from l.after->>'typecode'
             or r.source is distinct from l.after->>'source'
             then 'the row changed after this run'
+          when not ${hasHist} and l.after->>'validFrom' is not null
+            then 'the log line of a change has no history id; undo this plane by hand'
           when ${isInsert} and exists (select 1 from registry_history x where x.icao24 = l.icao24)
             then 'the inserted row has history since'
           when ${hasHist} and (

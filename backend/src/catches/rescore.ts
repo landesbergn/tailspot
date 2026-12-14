@@ -212,10 +212,17 @@ export async function rescoreCatches(
     createdAt: catches.createdAt,
   };
   const baseSelect = db.select(columns).from(catches);
+  const targeted = async () => {
+    // Chunked: one bound parameter per hex, and postgres.js allows 65,535.
+    const out: Awaited<typeof baseSelect> = [];
+    for (let i = 0; i < (targetIcaos?.length ?? 0); i += IN_CHUNK) {
+      const chunk = (targetIcaos ?? []).slice(i, i + IN_CHUNK);
+      out.push(...(await db.select(columns).from(catches).where(inArray(catches.icao24, chunk))));
+    }
+    return out;
+  };
   const rows = targetIcaos
-    ? targetIcaos.length === 0
-      ? []
-      : await baseSelect.where(inArray(catches.icao24, targetIcaos))
+    ? await targeted()
     : opts.all
       ? await baseSelect
       : await baseSelect.where(
