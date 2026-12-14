@@ -2,7 +2,8 @@
  * Undo one registry import run from its change log
  * (`npm run registry:undo -- --run <id> [--dry-run]`).
  *
- * For each line the run logged, in one transaction:
+ * For the lines the run logged, in one transaction, one statement per kind of
+ * line (never one per line: the first production run logs about 334,000):
  *   - insert: delete the row (refused if the hex has history since);
  *   - fill / correction / decision correction: put the fields back to `before`;
  *   - change: delete the history row the change wrote and put the old entry
@@ -20,21 +21,10 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { and, eq, like, sql } from "drizzle-orm";
+import { like, sql } from "drizzle-orm";
 import { type RescoreReport, formatReport, rescoreCatches } from "../catches/rescore.js";
 import { type Database, closeDb, getDb } from "../db/client.js";
-import { registry, registryChangeLog, registryHistory } from "../db/schema.js";
-
-interface LoggedFields {
-  registration: string | null;
-  serial: string | null;
-  manufacturerRaw: string | null;
-  modelRaw: string | null;
-  typecode: string | null;
-  source: string;
-  validFrom?: string | null;
-  historyId?: string;
-}
+import { registryChangeLog } from "../db/schema.js";
 
 export interface UndoReport {
   runId: string;
@@ -42,36 +32,33 @@ export interface UndoReport {
   dryRun: boolean;
   lines: number;
   restored: { deleted: number; fields: number; changes: number; backdates: number };
+  /** The first conflicts, by plane ID (at most 1,000); `conflictsTotal` counts them all. */
   conflicts: { icao24: string; why: string }[];
+  conflictsTotal: number;
   rescore: RescoreReport | null;
   /** False when nothing was undone (dry run, or a conflict). */
   applied: boolean;
+  /** How long the transaction was open (it holds the run's row locks), in ms. */
+  lockedMs: number;
 }
 
 class Rollback extends Error {}
 
-const cols = (f: LoggedFields) => ({
-  registration: f.registration,
-  serial: f.serial,
-  manufacturerRaw: f.manufacturerRaw,
-  modelRaw: f.modelRaw,
-  typecode: f.typecode,
-  source: f.source,
-});
+/** Rows of a raw `execute`: postgres-js returns an array, PGlite `{ rows }`. */
+async function rowsOf<T>(result: Promise<unknown>): Promise<T[]> {
+  const r = (await result) as T[] | { rows?: T[] };
+  return Array.isArray(r) ? r : (r.rows ?? []);
+}
 
-const sameCols = (a: LoggedFields, b: ReturnType<typeof cols>) =>
-  a.registration === b.registration &&
-  a.serial === b.serial &&
-  a.manufacturerRaw === b.manufacturerRaw &&
-  a.modelRaw === b.modelRaw &&
-  a.typecode === b.typecode &&
-  a.source === b.source;
+/** Conflicts kept in the report (the count is always complete). */
+const CONFLICT_SAMPLE = 1000;
 
 export async function undoRun(
   db: Database,
   runId: string,
-  opts: { dryRun?: boolean } = {},
+  opts: { dryRun?: boolean; onProgress?: (message: string) => void } = {},
 ): Promise<UndoReport> {
+  const say = opts.onProgress ?? (() => {});
   const report: UndoReport = {
     runId,
     undoRunId: randomUUID(),
@@ -79,13 +66,24 @@ export async function undoRun(
     lines: 0,
     restored: { deleted: 0, fields: 0, changes: 0, backdates: 0 },
     conflicts: [],
+    conflictsTotal: 0,
     rescore: null,
     applied: false,
+    lockedMs: 0,
   };
-  const lines = await db.select().from(registryChangeLog).where(eq(registryChangeLog.runId, runId));
-  if (lines.length === 0) throw new Error(`no change-log lines for run ${runId}`);
-  if (lines.some((l) => l.rule.startsWith("undo:"))) {
+  const [counts] = await rowsOf<{ lines: number; hexes: number; undos: number }>(
+    db.execute(sql`
+      select count(*)::int as lines,
+             count(distinct icao24)::int as hexes,
+             (count(*) filter (where rule like 'undo:%'))::int as undos
+      from registry_change_log where run_id = ${runId}`),
+  );
+  if (!counts || counts.lines === 0) throw new Error(`no change-log lines for run ${runId}`);
+  if (counts.undos > 0)
     throw new Error(`run ${runId} is itself an undo; re-run the import instead`);
+  // The import writes each plane once per run; the statements below rely on it.
+  if (counts.hexes !== counts.lines) {
+    throw new Error(`run ${runId} has more than one change-log line for a plane; undo it by hand`);
   }
   const done = await db
     .select({ id: registryChangeLog.id })
@@ -93,114 +91,156 @@ export async function undoRun(
     .where(like(registryChangeLog.rule, `undo:${runId}:%`))
     .limit(1);
   if (done.length > 0) throw new Error(`run ${runId} has already been undone`);
-  report.lines = lines.length;
+  report.lines = counts.lines;
 
+  // Everything below is set-based: each statement joins the run's change-log
+  // lines to the tables in the database, so the number of statements is the
+  // same for 5 lines as for 334,000 (the first production run). Line by line
+  // it was three or more queries per line inside one transaction.
+  //
+  // What a line is, from its logged JSON:
+  //   insert     before is null
+  //   fields     before set, after has no historyId   (fill, correction)
+  //   change     after has a historyId, before has none
+  //   back-date  both have a historyId
+  const isInsert = sql`(l.before is null or jsonb_typeof(l.before) = 'null')`;
+  const hasHist = sql`(jsonb_exists(l.after, 'historyId'))`;
+  const isBackdate = sql`(${hasHist} and jsonb_exists(l.before, 'historyId'))`;
+  const boundary = sql`(l.after->>'validFrom')::timestamptz`;
+  const oldStart = sql`(l.before->>'validFrom')::timestamptz`;
+  const started = Date.now();
   try {
     await db.transaction(async (tx) => {
       await tx.execute(sql`set local statement_timeout = '600s'`);
-      const rescoreHexes = new Set<string>();
-      for (const line of lines) {
-        const before = line.before as LoggedFields | null;
-        const after = line.after as LoggedFields;
-        const current = (
-          await tx.select().from(registry).where(eq(registry.icao24, line.icao24)).for("update")
-        )[0];
-        const conflict = (why: string) => report.conflicts.push({ icao24: line.icao24, why });
-        if (!current) {
-          conflict("the row is gone");
-          continue;
-        }
-        if (!sameCols(after, cols(current as LoggedFields))) {
-          conflict("the row changed after this run");
-          continue;
-        }
-        const typeMoved = (before?.typecode ?? null) !== after.typecode;
-        if (before === null) {
-          // insert
-          const hist = await tx
-            .select({ id: registryHistory.id })
-            .from(registryHistory)
-            .where(eq(registryHistory.icao24, line.icao24))
-            .limit(1);
-          if (hist.length > 0) {
-            conflict("the inserted row has history since");
-            continue;
-          }
-          await tx.delete(registry).where(eq(registry.icao24, line.icao24));
-          report.restored.deleted++;
-          if (after.typecode !== null) rescoreHexes.add(line.icao24);
-        } else if (after.historyId === undefined) {
-          await tx
-            .update(registry)
-            .set({ ...cols(before), updatedAt: sql`now()` })
-            .where(eq(registry.icao24, line.icao24));
-          report.restored.fields++;
-          if (typeMoved) rescoreHexes.add(line.icao24);
-        } else {
-          const boundary = after.validFrom ? new Date(after.validFrom) : null;
-          if (
-            boundary === null ||
-            current.validFrom === null ||
-            current.validFrom.getTime() !== boundary.getTime()
-          ) {
-            conflict("the entry's start date changed after this run");
-            continue;
-          }
-          const hist = (
-            await tx
-              .select()
-              .from(registryHistory)
-              .where(
-                and(
-                  eq(registryHistory.id, after.historyId),
-                  eq(registryHistory.icao24, line.icao24),
-                ),
-              )
-          )[0];
-          if (!hist || hist.validTo.getTime() !== boundary.getTime()) {
-            conflict("the ended entry this run wrote has moved or gone");
-            continue;
-          }
-          const oldStart = before.validFrom ? new Date(before.validFrom) : null;
-          if (before.historyId !== undefined) {
-            // back-date: move the boundary back.
-            if (oldStart === null) {
-              conflict("the log has no earlier boundary to restore");
-              continue;
-            }
-            await tx
-              .update(registryHistory)
-              .set({ validTo: oldStart })
-              .where(eq(registryHistory.id, hist.id));
-            await tx
-              .update(registry)
-              .set({ validFrom: oldStart, updatedAt: sql`now()` })
-              .where(eq(registry.icao24, line.icao24));
-            report.restored.backdates++;
-          } else {
-            // change: drop the ended entry, put the old one back as current.
-            await tx.delete(registryHistory).where(eq(registryHistory.id, hist.id));
-            await tx
-              .update(registry)
-              .set({ ...cols(before), validFrom: oldStart, updatedAt: sql`now()` })
-              .where(eq(registry.icao24, line.icao24));
-            report.restored.changes++;
-          }
-          rescoreHexes.add(line.icao24);
-        }
-        await tx.insert(registryChangeLog).values({
-          runId: report.undoRunId,
-          icao24: line.icao24,
-          kind: line.kind,
-          rule: `undo:${runId}:${line.rule}`,
-          before: line.after,
-          after: line.before ?? { deleted: true },
-        });
+      // Lock the run's rows, then judge them: nothing may change in between.
+      await tx.execute(sql`
+        select 1 from registry r
+        where r.icao24 in (select icao24 from registry_change_log where run_id = ${runId})
+        for update of r`);
+      say(`locked the registry rows of ${report.lines} lines`);
+
+      // The same checks, in the same order, as the line-by-line undo made.
+      const conflictOf = sql`
+        case
+          when r.icao24 is null then 'the row is gone'
+          when r.registration is distinct from l.after->>'registration'
+            or r.serial is distinct from l.after->>'serial'
+            or r.manufacturer_raw is distinct from l.after->>'manufacturerRaw'
+            or r.model_raw is distinct from l.after->>'modelRaw'
+            or r.typecode is distinct from l.after->>'typecode'
+            or r.source is distinct from l.after->>'source'
+            then 'the row changed after this run'
+          when ${isInsert} and exists (select 1 from registry_history x where x.icao24 = l.icao24)
+            then 'the inserted row has history since'
+          when ${hasHist} and (
+                 ${boundary} is null or r.valid_from is null
+                 or date_trunc('milliseconds', r.valid_from) <> ${boundary})
+            then 'the entry''s start date changed after this run'
+          when ${hasHist} and not exists (
+                 select 1 from registry_history h
+                 where h.id = (l.after->>'historyId')::uuid and h.icao24 = l.icao24
+                   and date_trunc('milliseconds', h.valid_to) = ${boundary})
+            then 'the ended entry this run wrote has moved or gone'
+          when ${isBackdate} and ${oldStart} is null
+            then 'the log has no earlier boundary to restore'
+        end`;
+      const judged = sql`
+        select l.icao24, ${conflictOf} as why
+        from registry_change_log l
+        left join registry r on r.icao24 = l.icao24
+        where l.run_id = ${runId}`;
+      const [{ n }] = await rowsOf<{ n: number }>(
+        tx.execute(sql`select count(*)::int as n from (${judged}) j where j.why is not null`),
+      );
+      report.conflictsTotal = n;
+      if (n > 0) {
+        report.conflicts = await rowsOf<{ icao24: string; why: string }>(
+          tx.execute(
+            sql`select j.icao24, j.why from (${judged}) j where j.why is not null
+                order by j.icao24 limit ${CONFLICT_SAMPLE}`,
+          ),
+        );
+        throw new Rollback();
       }
-      if (report.conflicts.length > 0) throw new Rollback();
-      if (rescoreHexes.size > 0) {
+
+      // The caught planes whose type moves back, read before the rows change.
+      const rescoreHexes = (
+        await rowsOf<{ icao24: string }>(
+          tx.execute(sql`
+            select l.icao24 from registry_change_log l
+            where l.run_id = ${runId}
+              and (${hasHist}
+                   or (${isInsert} and l.after->>'typecode' is not null)
+                   or (not ${isInsert} and l.before->>'typecode' is distinct from l.after->>'typecode'))
+              and exists (select 1 from catches c where c.icao24 = l.icao24)`),
+        )
+      ).map((r) => r.icao24);
+
+      const affected = async (q: ReturnType<typeof sql>) =>
+        (await rowsOf<{ icao24: string }>(tx.execute(q))).length;
+
+      report.restored.deleted = await affected(sql`
+        delete from registry r using registry_change_log l
+        where l.run_id = ${runId} and r.icao24 = l.icao24 and ${isInsert}
+        returning r.icao24`);
+      report.restored.fields = await affected(sql`
+        update registry r set
+          registration = l.before->>'registration',
+          serial = l.before->>'serial',
+          manufacturer_raw = l.before->>'manufacturerRaw',
+          model_raw = l.before->>'modelRaw',
+          typecode = l.before->>'typecode',
+          source = l.before->>'source',
+          updated_at = now()
+        from registry_change_log l
+        where l.run_id = ${runId} and r.icao24 = l.icao24
+          and not ${isInsert} and not ${hasHist}
+        returning r.icao24`);
+      // Change: drop the ended entry, put the old one back as current.
+      await tx.execute(sql`
+        delete from registry_history h using registry_change_log l
+        where l.run_id = ${runId} and ${hasHist} and not ${isBackdate}
+          and h.id = (l.after->>'historyId')::uuid and h.icao24 = l.icao24`);
+      report.restored.changes = await affected(sql`
+        update registry r set
+          registration = l.before->>'registration',
+          serial = l.before->>'serial',
+          manufacturer_raw = l.before->>'manufacturerRaw',
+          model_raw = l.before->>'modelRaw',
+          typecode = l.before->>'typecode',
+          source = l.before->>'source',
+          valid_from = ${oldStart},
+          updated_at = now()
+        from registry_change_log l
+        where l.run_id = ${runId} and r.icao24 = l.icao24
+          and ${hasHist} and not ${isBackdate}
+        returning r.icao24`);
+      // Back-date: move the boundary back.
+      await tx.execute(sql`
+        update registry_history h set valid_to = ${oldStart}
+        from registry_change_log l
+        where l.run_id = ${runId} and ${isBackdate}
+          and h.id = (l.after->>'historyId')::uuid and h.icao24 = l.icao24`);
+      report.restored.backdates = await affected(sql`
+        update registry r set valid_from = ${oldStart}, updated_at = now()
+        from registry_change_log l
+        where l.run_id = ${runId} and r.icao24 = l.icao24 and ${isBackdate}
+        returning r.icao24`);
+      await tx.execute(sql`
+        insert into registry_change_log (run_id, icao24, kind, rule, before, after)
+        select ${report.undoRunId}, l.icao24, l.kind, 'undo:' || ${runId}::text || ':' || l.rule,
+               l.after,
+               case when ${isInsert} then '{"deleted": true}'::jsonb else l.before end
+        from registry_change_log l
+        where l.run_id = ${runId}`);
+      say(
+        `rows put back: ${report.restored.deleted} deleted, ${report.restored.fields} fields, ${report.restored.changes} changes, ${report.restored.backdates} back-dates`,
+      );
+
+      if (rescoreHexes.length > 0) {
+        say(`re-scoring the catches of ${rescoreHexes.length} planes`);
         report.rescore = await rescoreCatches(tx, {
-          icao24s: [...rescoreHexes],
+          icao24s: rescoreHexes,
           refreezeFirstOfType: true,
         });
       }
@@ -209,6 +249,9 @@ export async function undoRun(
     });
   } catch (err) {
     if (!(err instanceof Rollback)) throw err;
+  } finally {
+    report.lockedMs = Date.now() - started;
+    say(`transaction ended after ${(report.lockedMs / 1000).toFixed(1)} s`);
   }
   return report;
 }
@@ -221,8 +264,8 @@ export function formatUndoReport(r: UndoReport): string {
     `  changes reversed: ${r.restored.changes}`,
     `  back-dates reversed: ${r.restored.backdates}`,
   ];
-  if (r.conflicts.length > 0) {
-    lines.push(`  REFUSED, nothing undone: ${r.conflicts.length} row(s) changed after the run:`);
+  if (r.conflictsTotal > 0) {
+    lines.push(`  REFUSED, nothing undone: ${r.conflictsTotal} row(s) changed after the run:`);
     for (const c of r.conflicts.slice(0, 50)) lines.push(`    ${c.icao24}: ${c.why}`);
     lines.push("  Undo the later run(s) first, or put these rows right by hand.");
   }
@@ -249,9 +292,14 @@ async function main(): Promise<number> {
   }
   const db = getDb();
   try {
-    const report = await undoRun(db, runId, { dryRun: args.includes("--dry-run") });
+    const began = Date.now();
+    const report = await undoRun(db, runId, {
+      dryRun: args.includes("--dry-run"),
+      onProgress: (m) =>
+        console.error(`[${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s] ${m}`),
+    });
     console.log(formatUndoReport(report));
-    return report.conflicts.length > 0 ? 3 : 0;
+    return report.conflictsTotal > 0 ? 3 : 0;
   } finally {
     await closeDb();
   }

@@ -29,7 +29,8 @@ name: Registry import
 # FAA ingest, the decisions file or this workflow runs the importer end to end
 # as a DRY RUN against a throwaway Postgres (migrations applied, a small
 # fixture registry and catches seeded, small fixture source files, no
-# download), with the report in the job summary.
+# download), with the report in the job summary. It then applies the import
+# to that container, undoes it, and fails unless the database is as it was.
 
 on:
   # The daily run. Enable it (uncomment) once both secrets above exist.
@@ -45,6 +46,8 @@ on:
       - "backend/src/ingest/faa.ts"
       - "backend/src/ingest/faaDownload.ts"
       - "backend/src/tools/seed-registry-import-fixture.ts"
+      - "backend/src/tools/registry-import-roundtrip.ts"
+      - "backend/src/identity/store.ts"
       - "backend/data/registry-review-decisions.json"
       - "backend/test/fixtures/registry-import/**"
       - "backend/drizzle/**"
@@ -72,7 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # The major version production runs (flyio/postgres-flex 17).
+        image: postgres:17
         env:
           POSTGRES_USER: fixture
           POSTGRES_PASSWORD: fixture
@@ -124,6 +128,15 @@ jobs:
             echo "::error::The fixture has review lines, but the import printed no NEEDS_REVIEW."
             exit 1
           }
+
+      # The unit tests run on an in-process database. This applies the import
+      # for real to the throwaway container, undoes it, and compares the
+      # registry, its history and every catch's score with the state before,
+      # so the raw SQL of the import, the re-score and the undo is exercised
+      # through the production driver against a real server.
+      - name: Import, undo, compare
+        working-directory: backend
+        run: node dist/tools/registry-import-roundtrip.js test/fixtures/registry-import
 
   import:
     name: Import (production)

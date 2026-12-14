@@ -962,10 +962,15 @@ own changes (rules 3b, 4a) are written 500 rows a statement; a decision's
 change or back-date, which carries its own date, is still written on its own
 (several queries each, and there are few).
 
-`registry:undo` is NOT batched yet: it walks the change log one line at a
-time inside one transaction. That is fine for a normal day's run and not
-practical for the first run's 334,000 lines through a proxy. Batch it before
-the first apply. On a normal day it is the few caught planes under the brake's 25
+`registry:undo` is set-based: it locks the run's registry rows, checks every
+line against the row as it is now, and puts the rows back with one statement
+per kind of line (insert, field write, change, back-date), all joined to the
+change log inside the database, then re-scores the caught planes whose type
+moved. The number of statements is the same for 5 lines as for 334,000
+(`test/registryUndo.test.ts`). It is one transaction, all or nothing, and it
+holds the run's row locks while it is open; it prints how long that was. Row
+locks do not block readers (the feed, scoring a new catch), only other
+writers of those registry rows. On a normal day it is the few caught planes under the brake's 25
 plus any changes, well under a second. The no-points part of the first run
 (about 598,000 rows, mostly the first serial fills and tar1090 inserts) is
 some 1,200 short transactions, each holding its rows only for its own
@@ -1159,7 +1164,9 @@ part). It is run by hand.
    1,200 short batches); the points transaction then holds locks on about
    900 rows for the re-score.
 6. If anything is wrong: `npm run registry:undo -- --run <id> --dry-run`, then
-   without `--dry-run`.
+   without `--dry-run`. If a row was changed after the run, undo refuses,
+   lists the rows and writes nothing. The pre-run dump from step 0 is the
+   last resort.
 7. Then create the two secrets and enable the schedule.
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)

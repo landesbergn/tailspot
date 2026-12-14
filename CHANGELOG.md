@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-13 — Registry undo works at the size of the first run (branch `registry/undo-batched`)
+
+- Why: undo walked the change log one line at a time inside one transaction, three or more queries a line. The first production run logs about 334,000 lines, so its undo was not usable through a proxy, and an apply without a working undo is not recoverable quickly.
+- `undoRun` is set-based: lock the run's rows, judge every line in one query (same checks, same order, same messages), then one statement per kind of line (insert, field write, change, back-date) joined to `registry_change_log` in the database, the undo's own log lines in one insert, and the re-score of the caught planes whose type moved. Still one transaction, all or nothing. The report keeps the first 1,000 conflicts and counts them all (`conflictsTotal`); `lockedMs` and the progress lines say how long the transaction was open. A run with two lines for one plane is refused (the import writes each plane once).
+- `src/tools/registry-import-roundtrip.ts` and a new step in the registry-import workflow's PR job: apply the import to the throwaway Postgres (now version 17, as production), undo it, and fail unless the registry, its history and every catch's score are as before. This is the only place the raw SQL of the import, re-score and undo runs through postgres.js against a real server before production.
+- Tests (`test/registryUndo.test.ts`): 3,600 lines put back exactly with the same statement count as 15; each of the five refusals, writing nothing; an unknown run, an undo run, a run undone twice; a full fixture run with caught planes restored to the catch; a back-date undone.
+- Production, same day: PR #501 merged. The import dry run completed against production: the points transaction was open for 3.1 s (11 minutes and stopped before #501), no session waited on a lock, nothing written. It would write 334,243 rows, re-score 3,665 catches of 972 caught planes (41,513 → 44,027 points) and leave 337 review lines. Not applied.
+
 ## 2026-12-13 — Registry import: bulk re-score, plan-only mode, locks held for the writes only (branch `registry/import-fast-rescore`)
 
 - Why: the first production dry run of the import was stopped after 11 minutes with its points transaction still open. The re-score sent one query per catch and per plane, and the run went through `fly proxy`, so every query paid a network round trip while about 900 registry rows stayed locked. Nothing was written and no other session was ever blocked, but the apply would have held the same locks for as long. The tests ran on an in-process database, where a query costs nothing.
