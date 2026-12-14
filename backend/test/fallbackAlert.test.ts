@@ -179,6 +179,57 @@ describe("SustainedFallbackAlerter", () => {
     alerter.recordFallback(slow);
     expect(alerts[0]?.primaryError).toBe(slow);
   });
+
+  it("drops an old failure once the primary is only slow", () => {
+    // Nothing reports a late answer from a primary that lost the hedge race,
+    // so a hedge that no failure followed is the sign it has stopped failing.
+    const { alerter, alerts, advance } = harness();
+    const slow = () => new SlowPrimaryError("adsbfi", "adsblolreapi", 2000);
+    alerter.recordFallback(slow());
+    advance(5_000);
+    alerter.recordFallback(new Error("HTTP 521"));
+    for (let i = 0; i < 6; i++) {
+      advance(MINUTE);
+      alerter.recordFallback(slow());
+    }
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.primaryError).toBeInstanceOf(SlowPrimaryError);
+  });
+});
+
+describe("FallbackProvider feeding the alerter", () => {
+  it("reports the timeout, not the hedge, for a primary that hangs and then fails", async () => {
+    let now = 1_000_000;
+    const alerts: SustainedFallbackAlert[] = [];
+    const alerter = new SustainedFallbackAlerter({
+      now: () => now,
+      onAlert: (alert) => alerts.push(alert),
+    });
+    const timeout = new Error("primary timed out");
+    const primary: PositionProvider = {
+      name: "primary",
+      aircraftInBbox: () =>
+        new Promise<ProviderSnapshot>((_, reject) => setTimeout(() => reject(timeout), 30)),
+    };
+    const secondary: PositionProvider = {
+      name: "secondary",
+      async aircraftInBbox() {
+        return { fetchedAt: 2, aircraft: [] };
+      },
+    };
+    const fallback = new FallbackProvider(primary, secondary, {
+      hedgeAfterMs: 5,
+      onFallback: (error) => alerter.recordFallback(error),
+      onRecovered: () => alerter.recordRecovery(),
+    });
+    for (let i = 0; i < 3; i++) {
+      await fallback.aircraftInBbox(BBOX); // served by the secondary
+      await new Promise((resolve) => setTimeout(resolve, 60)); // the primary fails late
+      now += 3 * MINUTE;
+    }
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.primaryError).toBe(timeout);
+  });
 });
 
 /** Stub provider that flips between throwing and succeeding on demand. */
