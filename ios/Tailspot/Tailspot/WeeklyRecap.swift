@@ -165,20 +165,11 @@ struct WeeklyRecap {
         return t
     }
 
-    /// Same derivation as the Hangar's TailCard: base for the live tier,
-    /// plus first-of-type and a recorded CORRECT guess.
+    /// Same derivation as the Hangar's TailCard: the server's total once it
+    /// has answered, else the phone's own (base for the tier, plus
+    /// first-of-type and a recorded CORRECT guess; ServerScore.swift).
     static func displayPoints(_ c: Catch, isFirstOfType: Bool) -> Int {
-        let guessKind: GuessKind? = (c.guessCorrect == true)
-            ? c.guessKind.flatMap(GuessKind.init(rawValue:))
-            : nil
-        return ScoringBonuses.displayPoints(
-            base: c.resolvedRarity.basePoints,
-            isFirstOfType: isFirstOfType,
-            guessKind: guessKind,
-            caughtAt: c.caughtAt,
-            pressSize: c.pressSize ?? 1,
-            isNotablePlane: c.notableInfo != nil
-        ).total
+        c.pointsLedger(localFirstOfType: isFirstOfType).total
     }
 
     /// Ordering for the standout catch, compared lexicographically.

@@ -106,23 +106,17 @@ struct TailCard: View {
         let model = AircraftNaming.canonical(
             typecode: c.typecode, manufacturer: c.manufacturer, model: c.model
         ).displayName
-        // The full display total — base plus the bonuses the server
-        // awarded, re-derived live like resolvedRarity so a re-tier
-        // floats the whole readout. Guess bonus only for a recorded
-        // CORRECT call; the catch's own caughtAt picks the route
-        // fraction era (the 2026-08-13 re-balance is going-forward only).
-        let base = row.rarity.basePoints
-        let guessKind: GuessKind? = (c.guessCorrect == true)
-            ? c.guessKind.flatMap(GuessKind.init(rawValue:))
-            : nil
+        // The full display total: the server's total once it has answered
+        // (with its tier, flags and guess verdict), else the phone's own
+        // derivation (ServerScore.swift). `base` is nil when the server's
+        // total can't be split into lines the phone knows; the row then
+        // shows the total alone.
+        let ledger = c.pointsLedger(localFirstOfType: isFirstOfType)
+        let base = ledger.base
         // The star, the name line and the bonus all come from the catch
         // shown, so they always appear together.
         let notable = c.notableInfo
-        let points = ScoringBonuses.displayPoints(
-            base: base, isFirstOfType: isFirstOfType, guessKind: guessKind, caughtAt: c.caughtAt,
-            pressSize: c.pressSize ?? 1,
-            isNotablePlane: c.notableInfo != nil
-        )
+        let points = (total: ledger.total, bonus: ledger.bonus)
 
         // One spoken line for the whole row — otherwise VoiceOver walks the
         // fragments and reads the "·" separators as "middle dot" and the
@@ -150,7 +144,7 @@ struct TailCard: View {
                 if isFirstOfType { parts.append("first of type") }
                 parts.append(
                     points.bonus > 0
-                        ? "\(points.total) points, \(base) base plus \(points.bonus) bonus"
+                        ? "\(points.total) points, \(base ?? 0) base plus \(points.bonus) bonus"
                         : "\(points.total) points"
                 )
             }
@@ -296,7 +290,7 @@ struct TailCard: View {
                         // (`textTint`: epic's frame violet is under 4.5:1
                         // on this card). The 20 pt total above is large
                         // text and keeps the frame `tint`.
-                        Text("\(base) +\(points.bonus)")
+                        Text("\(base ?? 0) +\(points.bonus)")
                             .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
                             .foregroundStyle(row.rarity.textTint)
                             .monospacedDigit()

@@ -90,6 +90,10 @@ enum HangarRestore {
         // locally (nil = "no bonus round", not "guessed wrong").
         restored.guessCorrect = row.guessKind != nil ? row.guessCorrect : nil
         restored.setNotable(row.notable.plane)
+        // The server's answer, so the restored card shows exactly what the
+        // leaderboard counts (ServerScore.swift). The typecode already is
+        // the server's, so this only stores the tier, total and flags.
+        restored.applyServerScore(ServerScore(row))
         return restored
     }
 

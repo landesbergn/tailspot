@@ -291,13 +291,9 @@ struct CatchShareCompactCard: View {
     /// photo's corners follow the frame's instead of pinching inside it.
     private static let heroRadius: CGFloat = Brand.Radius.hero - inner
 
-    private var points: Int {
-        let base = plane.rarity.basePoints
-        let bonus = plane.isFirstOfType ? ScoringBonuses.firstOfTypeBonus(base: base) : 0
-        let notable = plane.notable != nil ? ScoringBonuses.notableBonus(base: base) : 0
-        return base + bonus + notable
-            + ScoringBonuses.multiCatchBonus(base: base, pressSize: plane.pressSize)
-    }
+    /// The card's total: the server's once it has answered, else the
+    /// phone's own sum (`PointsLedger`, ServerScore.swift).
+    private var points: Int { plane.ledger().total }
 
     var body: some View {
         let accent = plane.rarity.tint
