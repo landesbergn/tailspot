@@ -311,6 +311,7 @@ async function writeNoPoints(
   // A rest goes between two batches, never after the last one, so a run of
   // one batch is not slowed at all.
   let lastBatchMs: number | null = null;
+  await pacer?.start();
   const paced = async (write: () => Promise<void>) => {
     if (pacer && lastBatchMs !== null) await pacer.rest(lastBatchMs);
     const began = Date.now();

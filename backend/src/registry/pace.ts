@@ -18,7 +18,8 @@
  *    the disk.
  *
  * A daily run is one or two batches, so pacing costs it nothing. A
- * first-run-sized one takes about four times as long as it did unpaced.
+ * first-run-sized one takes at least four times as long as it did unpaced,
+ * and longer while checkpoints are firing.
  */
 import { sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
@@ -47,6 +48,8 @@ export interface PaceTotals {
 }
 
 export interface Pacer {
+  /** Call once before the first batch: takes the checkpoint baseline. */
+  start(): Promise<void>;
   /** Call between two batches with how long the last one took. */
   rest(batchMs: number): Promise<void>;
   totals: PaceTotals;
@@ -60,8 +63,14 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * Checkpoints requested by write volume so far. Postgres 17 has
  * `pg_stat_checkpointer`; anything that lacks it (an older server, the
  * in-process test database) reads as null and only the duration rule applies.
+ * A missing view is remembered and not asked for again; any other failure (a
+ * timeout or a dropped connection, likeliest when the database is busiest) is
+ * null for that one reading only.
  */
-export function checkpointReader(db: Database): () => Promise<number | null> {
+export function checkpointReader(
+  db: Database,
+  say: (message: string) => void = () => {},
+): () => Promise<number | null> {
   let unavailable = false;
   return async () => {
     if (unavailable) return null;
@@ -74,8 +83,16 @@ export function checkpointReader(db: Database): () => Promise<number | null> {
         : ((result as { rows?: { n: number }[] }).rows ?? []);
       const n = rows[0]?.n;
       if (typeof n === "number") return n;
-    } catch {
-      // Fall through: not readable here.
+    } catch (err) {
+      const e = err as { code?: string; cause?: { code?: string }; message?: string };
+      const missing =
+        e.code === "42P01" ||
+        e.cause?.code === "42P01" ||
+        /pg_stat_checkpointer.*does not exist/.test(`${e.message} ${String(e.cause ?? "")}`);
+      if (!missing) {
+        say(`could not read the checkpoint count this time (${e.message ?? err})`);
+        return null;
+      }
     }
     unavailable = true;
     return null;
@@ -91,28 +108,30 @@ export function makePacer(
   const maxPauseMs = opts.maxPauseMs ?? DEFAULT_PACE.maxPauseMs;
   const checkpointPauseMs = opts.checkpointPauseMs ?? DEFAULT_PACE.checkpointPauseMs;
   const sleep = opts.sleep ?? wait;
-  const read = opts.readCheckpoints ?? checkpointReader(db);
+  const read = opts.readCheckpoints ?? checkpointReader(db, say);
   const totals: PaceTotals = { pausedMs: 0, checkpoints: 0 };
-  let seen: number | null | undefined;
+  // The last count read. The baseline is taken before the first batch, so
+  // checkpoints from before the run do not count and the first batch's do.
+  let seen: number | null = null;
 
   return {
     totals,
+    async start() {
+      seen = await read();
+    },
     async rest(batchMs: number) {
       let pause = Math.min(Math.max(0, Math.round(batchMs * factor)), maxPauseMs);
       const now = await read();
-      if (seen === undefined) {
-        // The first reading is the baseline, whatever came before the run.
-        seen = now;
-      } else if (now !== null && seen !== null && now > seen) {
-        totals.checkpoints += now - seen;
+      if (now !== null && seen !== null && now > seen) {
+        const more = now - seen;
+        totals.checkpoints += more;
         pause += checkpointPauseMs;
         say(
-          `the database started a checkpoint for write volume: resting ${(checkpointPauseMs / 1000).toFixed(0)} s more`,
+          `the database started ${more} checkpoint(s) for write volume: resting ${(checkpointPauseMs / 1000).toFixed(0)} s more`,
         );
-        seen = now;
-      } else if (now !== null) {
-        seen = now;
       }
+      // A reading that failed keeps the last good count as the baseline.
+      if (now !== null) seen = now;
       if (pause <= 0) return;
       totals.pausedMs += pause;
       await sleep(pause);

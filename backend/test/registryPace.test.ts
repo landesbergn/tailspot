@@ -22,12 +22,16 @@ function recorder(checkpoints: (number | null)[] = []) {
   return {
     slept,
     said,
+    /** How many times the checkpoint count was read. */
+    reads: () => i,
     opts: {
       sleep: async (ms: number) => {
         slept.push(ms);
       },
-      readCheckpoints: async () =>
-        checkpoints.length === 0 ? null : checkpoints[Math.min(i++, checkpoints.length - 1)],
+      readCheckpoints: async () => {
+        const at = i++;
+        return checkpoints.length === 0 ? null : checkpoints[Math.min(at, checkpoints.length - 1)];
+      },
     },
   };
 }
@@ -36,6 +40,7 @@ describe("makePacer", () => {
   it("rests three times as long as the batch took, up to the cap", async () => {
     const r = recorder();
     const pacer = makePacer(noDb, r.opts);
+    await pacer.start();
     await pacer.rest(300);
     await pacer.rest(0);
     await pacer.rest(60_000);
@@ -52,23 +57,44 @@ describe("makePacer", () => {
   });
 
   it("rests longer when a write-volume checkpoint started since the last batch", async () => {
-    // Readings per rest: 7 is the baseline (checkpoints from before the run
-    // do not count), then no change, then two more.
+    // 7 is the baseline read at the start (checkpoints from before the run
+    // do not count), then per rest: no change, two more, no change.
     const r = recorder([7, 7, 9, 9]);
     const pacer = makePacer(noDb, r.opts, (m) => r.said.push(m));
+    await pacer.start();
     await pacer.rest(100);
     await pacer.rest(100);
     await pacer.rest(100);
-    await pacer.rest(100);
-    expect(r.slept).toEqual([300, 300, 20_300, 300]);
+    expect(r.slept).toEqual([300, 20_300, 300]);
     expect(pacer.totals.checkpoints).toBe(2);
     expect(r.said).toHaveLength(1);
-    expect(r.said[0]).toContain("checkpoint");
+    expect(r.said[0]).toContain("2 checkpoint(s)");
+  });
+
+  it("counts a checkpoint the first batch set off", async () => {
+    const r = recorder([3, 4]);
+    const pacer = makePacer(noDb, r.opts);
+    await pacer.start();
+    await pacer.rest(100);
+    expect(r.slept).toEqual([20_300]);
+    expect(pacer.totals.checkpoints).toBe(1);
+  });
+
+  it("keeps its baseline through a reading that failed", async () => {
+    const r = recorder([3, null, 4, 4]);
+    const pacer = makePacer(noDb, r.opts);
+    await pacer.start();
+    await pacer.rest(100);
+    await pacer.rest(100);
+    await pacer.rest(100);
+    expect(r.slept).toEqual([300, 20_300, 300]);
+    expect(pacer.totals.checkpoints).toBe(1);
   });
 
   it("falls back to the duration rule when checkpoints cannot be read", async () => {
     const r = recorder([null, null]);
     const pacer = makePacer(noDb, r.opts);
+    await pacer.start();
     await pacer.rest(100);
     await pacer.rest(100);
     expect(r.slept).toEqual([300, 300]);
@@ -94,6 +120,23 @@ describe("checkpointReader", () => {
     expect(await readBroken()).toBeNull();
     expect(await readBroken()).toBeNull();
     expect(asked).toBe(1);
+  });
+
+  it("asks again after a failure that is not a missing view, and says so", async () => {
+    let asked = 0;
+    const said: string[] = [];
+    const flaky = {
+      execute: async () => {
+        asked += 1;
+        if (asked === 1) throw new Error("canceling statement due to statement timeout");
+        return [{ n: 12 }];
+      },
+    } as unknown as Database;
+    const read = checkpointReader(flaky, (m) => said.push(m));
+    expect(await read()).toBeNull();
+    expect(await read()).toBe(12);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("statement timeout");
   });
 });
 
@@ -121,24 +164,23 @@ describe("the import's no-points part", () => {
   }
 
   it("rests between batches and never after the last one", async () => {
-    const r = recorder();
-    // 7 inserts in batches of 2 are 4 batches, so 3 rests.
-    const { result, rows } = await run(7, { ...r.opts, factor: 0, maxPauseMs: 0 });
-    expect(rows).toHaveLength(7);
+    // 7 inserts in batches of 2 are 4 batches: one reading at the start and
+    // one per rest, so 3 rests and 4 readings. A rest after the last batch
+    // would be a fifth reading, and would sleep for the checkpoint at the
+    // end of the list.
+    const r = recorder([1, 1, 2, 2, 3]);
+    const { result, rows } = await run(7, { ...r.opts, factor: 0, checkpointPauseMs: 5 });
+    expect(r.reads()).toBe(4);
+    expect(r.slept).toEqual([5]);
+    expect(result.pace).toEqual({ pausedMs: 5, checkpoints: 1 });
     expect(result.written.insert).toBe(7);
-    expect(r.slept).toEqual([]);
-
-    const r2 = recorder([1, 2, 2]);
-    const paced = await run(7, { ...r2.opts, factor: 0, checkpointPauseMs: 5 });
-    // Three rests were asked for; only the one that saw a checkpoint slept.
-    expect(r2.slept).toEqual([5]);
-    expect(paced.result.pace).toEqual({ pausedMs: 5, checkpoints: 1 });
-    expect(paced.rows).toHaveLength(7);
+    expect(rows).toHaveLength(7);
   });
 
   it("does not rest at all for a run of one batch", async () => {
     const r = recorder([1, 5]);
     const { result } = await run(2, { ...r.opts, checkpointPauseMs: 5 });
+    expect(r.reads()).toBe(1);
     expect(r.slept).toEqual([]);
     expect(result.pace).toEqual({ pausedMs: 0, checkpoints: 0 });
   });
@@ -161,6 +203,7 @@ describe("the import's no-points part", () => {
       reviewEffects: false,
       pace: r.opts,
     });
+    expect(r.reads()).toBe(0);
     expect(r.slept).toEqual([]);
     expect(result.written.insert).toBe(7);
   });
