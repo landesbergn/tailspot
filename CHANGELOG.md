@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-14 — Weekly and monthly boards end at midnight Eastern (backend)
+
+- Why: Noah asked for the contests to end at midnight ET. They ended at midnight UTC, which is Sunday 7 PM Eastern (4 PM Pacific), in the middle of the US evening.
+- `backend/src/identity/windows.ts`: a week starts Monday 00:00 `America/New_York` and a month on the 1st 00:00, following daylight saving (two weeks a year are 167 or 169 hours). No timezone library: midnight Eastern is whichever of 04:00 and 05:00 UTC reads as hour 0 of that date through `Intl.DateTimeFormat`.
+- Changeover: the week of Monday 2026-12-14 and December 2026, and everything before them, keep their 00:00 UTC start. Each period ends where the next starts, so those two run five hours long (to 05:00 UTC on Dec 21 and Jan 1). Champions already decided are untouched, and a never-decided old week is still decided on its UTC bounds.
+- Functions renamed without the `Utc` suffix (`weekStart`, `nextWeekStart`, `previousWeekStart`, `monthStart`, `nextMonthStart`, `previousMonthStart`, `periodKey`); the route and both decide-on-read loops step with them, not with 7-day arithmetic.
+- No app change and no migration: the app's countdown and "resets Jan 1" read `resetsAt`, the weekly recap derives the week's Monday from `resetsAt` in UTC (04:00 or 05:00 UTC is still that Monday), and `week_start` / `month_start` stay the Monday and the 1st.
+- Tests: `test/windows.test.ts` rewritten (UTC periods unchanged, the changeover hour by hour, winter, summer, both daylight-saving weeks, year wraps) and a new `test/leaderboardEasternWindows.route.test.ts` (the changeover week and month end to end, a summer week, a backfill across the change).
+- Not deployed. It has to be live before 2026-12-21 00:00 UTC to take this week's boundary.
+
 ## 2026-12-13 — First registry import applied to production (run `517542a9-9e1d-4649-a604-06515c98cdb6`)
 
 - Noah's go, after two clean dry runs. Run from commit 286daff8 (the code of PRs #501 and #502) through `fly proxy`, with a watcher that would stop it on a lock waiter or a points transaction open for more than 60 s. A dump was taken just before (`~/code/tailspot_utils/db-snapshots/tailspot_api-2026-12-13-pre-import.sql.gz`, and the catches table alone as `catches-pre-import-2026-12-13.copy.gz`), plus a volume snapshot.
