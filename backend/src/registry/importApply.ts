@@ -31,7 +31,9 @@
  * has ended (committed, or rolled back on a dry run), in their own
  * transaction that is always rolled back, one savepoint per review line, so
  * an error there cannot undo a good run or hold the run's locks longer. On a
- * dry run they are therefore measured against the registry as it was.
+ * dry run they are therefore measured against the registry as it was, plus
+ * the run's own planned type write for the line's plane (replayed inside the
+ * line's savepoint).
  */
 
 import { and, gte, inArray, sql } from "drizzle-orm";
@@ -253,8 +255,9 @@ export async function applyPlan(
   //    line is its own savepoint, so a lock lasts for one line at most. After
   //    a real run the lines are measured against the registry as written; on
   //    a dry run against the registry as it was (the run's writes were rolled
-  //    back), so a line whose device also has a plane corrected by this run
-  //    can differ by a first-of-type bonus.
+  //    back) plus the run's planned write for the line's own plane, so only
+  //    a line whose device also has ANOTHER plane corrected by this run can
+  //    differ, by a first-of-type bonus.
   if (opts.reviewEffects !== false) {
     started = Date.now();
     say("measuring the points effect of the review lines");
@@ -635,10 +638,27 @@ async function measureSafely(
   );
   const limit = opts.reviewEffectLimit ?? 200;
   result.reviewEffectsTotal = lines.length;
+  // On a dry run the points transaction was rolled back, so a line whose own
+  // plane the run also re-types (a 3f line: FAA wins, tar1090 disagrees) would
+  // be measured from the old type. Its planned write is replayed first, inside
+  // the line's savepoint, so the delta is "theirs" against what the real run
+  // leaves. After a real run the write is already there.
+  const planned = new Map<string, string>();
+  if (result.dryRun) {
+    for (const a of plan.actions) {
+      const tc = a.fields.typecode;
+      if (a.op === "update" && a.typeChanged && inPointsPart(a) && tc) planned.set(a.icao24, tc);
+    }
+  }
   try {
     for (const l of lines.slice(0, limit)) {
       try {
         await tx.transaction(async (sp) => {
+          const first = planned.get(l.icao24);
+          if (first !== undefined) {
+            await correctEntry(sp, l.icao24, { typecode: first });
+            await rescoreCatches(sp, { icao24s: [l.icao24], refreezeFirstOfType: true });
+          }
           await correctEntry(sp, l.icao24, { typecode: l.theirs.typecode });
           const r = await rescoreCatches(sp, {
             icao24s: [l.icao24],

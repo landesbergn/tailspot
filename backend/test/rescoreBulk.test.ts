@@ -9,6 +9,7 @@
  * `DrizzleCatchStore.resolveRarity`, the one the upload path uses.
  */
 
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { LEGENDARY_AIRFRAMES } from "../src/catches/legendaryAirframes.js";
 import { CURRENT_SCORING_VERSION } from "../src/catches/points.js";
@@ -125,68 +126,78 @@ describe("re-score cost", () => {
 });
 
 describe("the bulk resolver agrees with resolveRarity", () => {
-  it("for a current row, an ended entry, a missing row, an unknown typecode and a Legendary airframe", async () => {
-    const db = await seed(3);
-    const legendary = [...LEGENDARY_AIRFRAMES][0];
-    const [{ id: dev }] = await db
-      .insert(devices)
-      .values({ tokenHash: "bulk-3" })
-      .returning({ id: devices.id });
-    await db.insert(registry).values([
-      { icao24: "c0ffee", typecode: "ZZZZ", source: "tar1090" }, // not in `typecodes`
-      { icao24: "c0ffe0", typecode: null, source: "tar1090" },
-      { icao24: legendary, typecode: "PA46", source: "faa" },
-    ]);
-    // hex(0) became another aircraft on day 10: a catch before resolves to
-    // the ended entry (P46T), a catch after to the new one (PA46).
-    await changeEntry(db, hex(0), { typecode: "PA46", source: "faa" }, day(10));
-    const cases: [string, Date][] = [
-      [hex(0), day(5)],
-      [hex(0), day(20)],
-      [hex(1), day(5)],
-      ["c0ffee", day(5)],
-      ["c0ffe0", day(5)],
-      ["dead01", day(5)], // not in the registry at all
-      [legendary, day(5)],
-    ];
-    await db.insert(catches).values(
-      cases.map(([icao24, caughtAt], i) => ({
-        catchUuid: `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`,
-        deviceId: dev,
-        icao24,
-        typecode: "XXXX",
-        rarity: "epic",
-        points: 1,
-        scoringVersion: 1,
-        caughtAt,
-        createdAt: day(30 + i),
-        observerLat: 0,
-        observerLon: 0,
-      })),
-    );
-    await rescoreCatches(db, { all: true });
-    const store = new DrizzleCatchStore(db);
-    const rows = (await db.select().from(catches)).filter((r) => r.deviceId === dev);
-    expect(rows.length).toBe(cases.length);
-    for (const r of rows) {
-      const want = await store.scoreCatch(r.icao24, {
-        firstOfType: r.firstOfType,
-        caughtAt: r.caughtAt,
-        pressSize: r.pressSize,
-        notable: r.notableKind !== null,
-        callsign: r.callsign,
-      });
-      expect([r.icao24, r.typecode, r.rarity, r.points]).toEqual([
-        r.icao24,
-        want.typecode,
-        want.rarity,
-        want.points,
+  it.each(["all", "targeted with the refreeze"] as const)(
+    "for a current row, an ended entry, a missing row, an unknown typecode and a Legendary airframe (%s)",
+    async (mode) => {
+      const db = await seed(3);
+      const legendary = [...LEGENDARY_AIRFRAMES][0];
+      const [{ id: dev }] = await db
+        .insert(devices)
+        .values({ tokenHash: "bulk-3" })
+        .returning({ id: devices.id });
+      await db.insert(registry).values([
+        { icao24: "c0ffee", typecode: "ZZZZ", source: "tar1090" }, // not in `typecodes`
+        { icao24: "c0ffe0", typecode: null, source: "tar1090" },
+        { icao24: legendary, typecode: "PA46", source: "faa" },
       ]);
-    }
-    // The two catches of hex(0) landed on different entries.
-    const zero = rows.filter((r) => r.icao24 === hex(0)).sort((a, b) => +a.caughtAt - +b.caughtAt);
-    expect(zero.map((r) => r.typecode)).toEqual(["P46T", "PA46"]);
-  });
+      // hex(0) became another aircraft on day 10: a catch before resolves to
+      // the ended entry (P46T), a catch after to the new one (PA46).
+      await changeEntry(db, hex(0), { typecode: "PA46", source: "faa" }, day(10));
+      const cases: [string, Date][] = [
+        [hex(0), day(5)],
+        [hex(0), day(20)],
+        [hex(1), day(5)],
+        ["c0ffee", day(5)],
+        ["c0ffe0", day(5)],
+        ["dead01", day(5)], // not in the registry at all
+        [legendary, day(5)],
+      ];
+      await db.insert(catches).values(
+        cases.map(([icao24, caughtAt], i) => ({
+          catchUuid: `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`,
+          deviceId: dev,
+          icao24,
+          typecode: "XXXX",
+          rarity: "epic",
+          points: 1,
+          scoringVersion: 1,
+          caughtAt,
+          createdAt: day(30 + i),
+          observerLat: 0,
+          observerLon: 0,
+        })),
+      );
+      await rescoreCatches(
+        db,
+        mode === "all"
+          ? { all: true }
+          : { icao24s: cases.map(([icao24]) => icao24), refreezeFirstOfType: true },
+      );
+      const store = new DrizzleCatchStore(db);
+      const rows = (await db.select().from(catches)).filter((r) => r.deviceId === dev);
+      expect(rows.length).toBe(cases.length);
+      for (const r of rows) {
+        const want = await store.scoreCatch(r.icao24, {
+          firstOfType: r.firstOfType,
+          caughtAt: r.caughtAt,
+          pressSize: r.pressSize,
+          notable: r.notableKind !== null,
+          callsign: r.callsign,
+        });
+        expect([r.icao24, r.typecode, r.rarity, r.points]).toEqual([
+          r.icao24,
+          want.typecode,
+          want.rarity,
+          want.points,
+        ]);
+      }
+      // The two catches of hex(0) landed on different entries.
+      const zero = rows
+        .filter((r) => r.icao24 === hex(0))
+        .sort((a, b) => +a.caughtAt - +b.caughtAt);
+      expect(zero.map((r) => r.typecode)).toEqual(["P46T", "PA46"]);
+    },
+  );
 });
 
 describe("the import keeps report-only work out of the points transaction", () => {
@@ -238,6 +249,42 @@ describe("the import keeps report-only work out of the points transaction", () =
     expect(counted).toMatch(/Points transaction[^\n]*\n\s+\d+\s+update, caught, type changes/);
     expect(statements.every((q) => /^\s*select/i.test(q))).toBe(true);
     expect(plan.actions.length).toBeGreaterThan(0);
+  });
+
+  it("a dry run measures a review line from the type this run writes for that plane, as the real run does", async () => {
+    // a0000a is a 3f line (FAA says P46T, tar1090 PA46). Stored as C172, the
+    // run also corrects it to P46T, so "theirs" must be measured from P46T.
+    const { readFaaPlanes, readTar1090Planes } = await import("../src/registry/importInput.js");
+    const { loadTypecodeMap } = await import("../src/ingest/typecodeMap.js");
+    const { join } = await import("node:path");
+    const fixtures = join(__dirname, "fixtures/registry-import");
+    const faa = await readFaaPlanes(fixtures, loadTypecodeMap(), 1);
+    const tar = await readTar1090Planes(join(fixtures, "aircraft.csv"), 1);
+    const effects = async (dryRun: boolean) => {
+      const db = await makeTestDb();
+      await seedRegistryImportFixture(db);
+      await db.update(registry).set({ typecode: "C172" }).where(eq(registry.icao24, "a0000a"));
+      await rescoreCatches(db, { icao24s: ["a0000a"], refreezeFirstOfType: true });
+      const before = await db.select().from(catches).orderBy(catches.catchUuid);
+      const { result, plan } = await runImport(db, {
+        faa: faa.planes,
+        tar: tar.planes,
+        now: new Date("2026-12-13T12:00:00Z"),
+        allowLarge: true,
+        dryRun,
+      });
+      expect(plan.actions.find((a) => a.icao24 === "a0000a")).toMatchObject({
+        kind: "correction",
+        fields: { typecode: "P46T" },
+      });
+      if (dryRun)
+        expect(await db.select().from(catches).orderBy(catches.catchUuid)).toEqual(before);
+      return result.reviewEffects.get("a0000a");
+    };
+    const dry = await effects(true);
+    expect(dry).toBeDefined();
+    expect(dry?.pointsDelta).not.toBe(0);
+    expect(dry).toEqual(await effects(false));
   });
 
   it("a refused real run opens no transaction and reports zero timings", async () => {

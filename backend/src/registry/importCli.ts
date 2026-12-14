@@ -34,6 +34,7 @@ import {
   type BrakeLimits,
   DEFAULT_BRAKE,
   applyPlan,
+  checkBrake,
   inPointsPart,
 } from "./importApply.js";
 import {
@@ -132,7 +133,8 @@ export async function planOnly(db: Database, opts: ImportRunOptions): Promise<Im
 }
 
 /** What a plan would do, by part and operation. For `--plan-only`. */
-export function planCounts(plan: ImportPlan): string {
+export function planCounts(plan: ImportPlan, limits: BrakeLimits = DEFAULT_BRAKE): string {
+  const brake = checkBrake(plan, limits);
   const count = (pointsPart: boolean) => {
     const by = new Map<string, number>();
     for (const a of plan.actions) {
@@ -149,6 +151,9 @@ export function planCounts(plan: ImportPlan): string {
     "Points transaction (one transaction, rows locked):",
     ...count(true),
     `Review lines: ${plan.review.filter((l) => !l.info).length}; information lines: ${plan.review.filter((l) => l.info).length}`,
+    brake.tripped
+      ? `The brake would refuse this run without --allow-large: ${brake.reasons.join("; ")}.`
+      : "The brake would let this run through.",
   ].join("\n");
 }
 
@@ -189,6 +194,9 @@ async function main(): Promise<number> {
   }
   const dryRun = args.includes("--dry-run");
   const planOnlyMode = args.includes("--plan-only");
+  if (planOnlyMode && (dryRun || args.includes("--report"))) {
+    throw new Error("--plan-only prints counts only; it does not take --dry-run or --report");
+  }
   const allowLarge = args.includes("--allow-large");
   const reportPath = argValue(args, "--report");
   const minFaa = numberArg(args, "--min-faa-rows");
@@ -246,7 +254,7 @@ async function main(): Promise<number> {
       onProgress,
     };
     if (planOnlyMode) {
-      console.log(planCounts(await planOnly(db, runOpts)));
+      console.log(planCounts(await planOnly(db, runOpts), limits));
       return 0;
     }
     const run = await runImport(db, runOpts);
@@ -261,7 +269,7 @@ async function main(): Promise<number> {
     }
     return 0;
   } catch (err) {
-    if (!dryRun) {
+    if (!dryRun && !planOnlyMode) {
       console.error(
         `registry:import: failed. The points transaction was rolled back; writes of the no-points part that had committed are logged under run id ${runId} (re-running the import is safe; \`npm run registry:undo -- --run ${runId}\` takes them back).`,
       );

@@ -985,9 +985,11 @@ the points transaction for real (writes and re-score) and rolls it back, so
 its numbers (rows per kind, the points delta, tier moves, first-of-type
 grants and clears) are the apply's. While that transaction is open it holds
 the same row locks the apply would. The review lines are measured after the
-rollback, so on a dry run "Points if theirs" is measured against the registry
-as it is, before the run's corrections; a line can differ by a first-of-type
-bonus after the real run, and the report says so.
+rollback. For each line the run's own planned type write for that plane is
+replayed inside the line's savepoint first, so "Points if theirs" is against
+what the real run leaves for that plane; the run's corrections to OTHER
+planes are not there, so a line can differ by a first-of-type bonus after the
+real run, and the report says so.
 
 **Brake.** A run that would move points on more than 25 caught planes, or
 write more than 2,000 rows, is refused: exit 3, the reason printed, nothing
