@@ -1390,6 +1390,19 @@
       "wikidataId": "Q7451362",
       "wikipediaTitle": "Fairchild Dornier 328JET"
     },
+    "fd328-turboprop": {
+      "entryId": "fd328-turboprop",
+      "firstFlightYear": 1991,
+      "numberBuilt": 217,
+      "photo": {
+        "artist": "Marek Ślusarczyk (Tupungato) Photo gallery",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg/960px-01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg",
+        "license": "CC BY 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:01_United_States_Air_Force,_Dornier_Do-328-110,_Larnaca,_Cyprus.jpg"
+      },
+      "wikidataId": "Q937949",
+      "wikipediaTitle": "Dornier 328"
+    },
     "fda20": {
       "entryId": "fda20",
       "firstFlightYear": 1991,
@@ -1425,6 +1438,17 @@
       },
       "wikidataId": "Q370418",
       "wikipediaTitle": "Diamond DA42 Twin Star"
+    },
+    "fda50": {
+      "entryId": "fda50",
+      "photo": {
+        "artist": "Jackmar1 at English Wikipedia",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Diamond_DA50_Oshkosh_2007.jpg/960px-Diamond_DA50_Oshkosh_2007.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Diamond_DA50_Oshkosh_2007.jpg"
+      },
+      "wikidataId": "Q1208669",
+      "wikipediaTitle": "Diamond DA50"
     },
     "fda62": {
       "entryId": "fda62",
@@ -3535,6 +3559,17 @@
       },
       "wikidataId": "Q5191903",
       "wikipediaTitle": "CubCrafters CC11-100 Sport Cub S2"
+    },
+    "fsc-tailwind": {
+      "entryId": "fsc-tailwind",
+      "photo": {
+        "artist": "Mike Burdett from CROMER, UK",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/G-BMHL_%2844871471001%29.jpg/960px-G-BMHL_%2844871471001%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:G-BMHL_(44871471001).jpg"
+      },
+      "wikidataId": "Q8028608",
+      "wikipediaTitle": "Wittman Tailwind"
     },
     "fsc-tampico": {
       "entryId": "fsc-tampico",
@@ -6762,19 +6797,6 @@
       },
       "wikidataId": "Q1261194",
       "wikipediaTitle": "Druine Turbulent"
-    },
-    "D328": {
-      "entryId": "",
-      "firstFlightYear": 1991,
-      "numberBuilt": 217,
-      "photo": {
-        "artist": "Marek Ślusarczyk (Tupungato) Photo gallery",
-        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg/960px-01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg",
-        "license": "CC BY 3.0",
-        "pageURL": "https://commons.wikimedia.org/wiki/File:01_United_States_Air_Force,_Dornier_Do-328-110,_Larnaca,_Cyprus.jpg"
-      },
-      "wikidataId": "Q937949",
-      "wikipediaTitle": "Dornier 328"
     },
     "D39": {
       "entryId": "",
@@ -12809,17 +12831,6 @@
       },
       "wikidataId": "Q1143268",
       "wikipediaTitle": "Fuji T-7"
-    },
-    "TAIL": {
-      "entryId": "",
-      "photo": {
-        "artist": "Mike Burdett from CROMER, UK",
-        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/G-BMHL_%2844871471001%29.jpg/960px-G-BMHL_%2844871471001%29.jpg",
-        "license": "CC BY-SA 2.0",
-        "pageURL": "https://commons.wikimedia.org/wiki/File:G-BMHL_(44871471001).jpg"
-      },
-      "wikidataId": "Q8028608",
-      "wikipediaTitle": "Wittman Tailwind"
     },
     "TARR": {
       "entryId": "",
