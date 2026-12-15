@@ -184,7 +184,9 @@ Soak evidence as of 2026-12-16 07:00 PT, TestFlight builds only (PostHog):
 | 137 (cf570539: + share image, ATR 42 labels) | 2026-12-15, internal only | 1 | 3 | 0 |
 | 138 (787923f8: + Game Mode opt-out) | 2026-12-15 evening | 2 | 0 | 1 hang, 1.1 s, a fresh install |
 
-Builds 131 to 135 were never released to a tester group. The largest Hangar
+Four people in all (noah, babyjoda and two fresh installs); the 31 catches
+are two people's. Builds 131 to 135 have no tester group attached in App
+Store Connect today and sent no events in this window. The largest Hangar
 that has run the first server-score pass is 841 catches (Noah's phone).
 
 Against the soak table in CONTRIBUTING.md:
@@ -192,8 +194,10 @@ Against the soak table in CONTRIBUTING.md:
 - Identify path and camera (2 to 3 days with an outdoor session): build 136
   has had 28 real catches by one tester since 2026-12-13, and Noah's phone ran
   the same code from `bin/deploy`. Met on days, thin on people.
-- SwiftData change (3+ days on an existing Hangar): met on 2026-12-16 for
-  the two Hangars that have it (841 and 567 catches). **No tester with a
+- SwiftData change (3+ days on an existing Hangar): two Hangars have it.
+  Noah's (841 catches) took it from `bin/deploy` on 2026-12-13 22:08 PT, so
+  three days are up late on 2026-12-16; babyjoda's (567) took it from
+  TestFlight build 136 on 2026-12-14 10:34 PT, so 2026-12-17. **No tester with a
   Hangar in the thousands has run any 1.3.1 build.**
 
 Why that gap matters, and why 1.3.1 also matters most to those players: on
@@ -206,10 +210,10 @@ on build 129 from 2026-12-01 to 12-10, and 26 for P40E, who is still on
 [PR #475](https://github.com/landesbergn/tailspot/pull/475) in 1.3.1 move
 that work off the main thread. The same players will also be the first to
 run the new server-score pass over a whole large Hangar.
-Measured 2026-12-16 (`LargeHangarLaunchBudgetTests`, new test, 10,000
-uploaded catches, Debug build on the iPhone 17 simulator): the first
-server-score pass rewrites all 10,000 rows in 3.9 s, and the longest single
-hold of the main thread is 92 ms. So the pass itself cannot hang a launch the
+Measured 2026-12-16 (`ServerScoreTests`, new test, 10,000 uploaded
+catches, Debug build on the iPhone 17 simulator): the first server-score
+pass rewrites all 10,000 rows in about 3.8 s, in 51 pieces that each hold
+the main thread 70 to 95 ms. So the pass itself cannot hang a launch the
 way 1.2.1's did. Not measured: the screen redraws each of its 50 saves
 causes while the camera or Hangar is showing, which only a real big Hangar
 will show.
