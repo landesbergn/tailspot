@@ -857,7 +857,12 @@ struct CatchRevealView: View {
     /// the reveal's snapshot was built; the photo share image prints it.
     private var sharePlane: CardPlane {
         var p = livePlane
-        if p.placeName == nil { p.placeName = loader?.row?.placeName }
+        // No loader (a duplicate, the multi-catch run, the settled flow):
+        // the saved row for this airframe has it.
+        if p.placeName == nil {
+            p.placeName = loader?.row?.placeName ?? backRow?.placeName
+                ?? p.icao24.flatMap { newestCatch(icao24: $0) }?.placeName
+        }
         return p
     }
     /// The bonus-round question, whether threaded at presentation (`guess`)

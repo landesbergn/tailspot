@@ -46,12 +46,16 @@ import SwiftUI
 nonisolated enum CatchSharePhotoLayout {
     /// Where the plane lands on the canvas (normalized): centred
     /// horizontally and in the open sky between the top edge and the tag,
-    /// like the Fleet Week slides. 0.40 rather than the slides' ~0.46:
-    /// replaying the crop over 252 real catch photos, 0.44 left the lower
-    /// half of the bracket under the tag on 1 in 5 catches; 0.40 shows
-    /// the whole bracket on 98% (the rest are planes within ~10% of a
-    /// side edge or in the bottom quarter, which no crop can clear).
-    static let target = CGPoint(x: 0.5, y: 0.40)
+    /// like the Fleet Week slides. 0.37 rather than the slides' ~0.46.
+    /// Replaying the crop over 252 real catch photos: 0.44 left the lower
+    /// half of the bracket under the tag on 1 in 5 catches and 0.40 showed
+    /// the whole bracket on 98%. The score seal (2026-12-15) then rose
+    /// above the tag's corner and covered the bracket's bottom-right
+    /// corner on 1 in 10 at 0.40; at 0.37 one of the 252 touches it and
+    /// the whole bracket still shows on 98% (the rest are planes within
+    /// ~10% of a side edge or in the bottom quarter, which no crop can
+    /// clear).
+    static let target = CGPoint(x: 0.5, y: 0.37)
 
     /// The tag's top edge, as a fraction of canvas height, never sits
     /// higher than this for a one-line type name (it renders at 0.631).
@@ -106,6 +110,11 @@ nonisolated enum CatchSharePhotoLayout {
 
     static func placeTop(for format: ShareFormat) -> CGFloat {
         (format == .story ? storyPlaceTop : placeTop) * format.canvas.height
+    }
+
+    /// Bottom edge of the place pill (it is 6.7 units tall).
+    static func placeBottom(for format: ShareFormat) -> CGFloat {
+        placeTop(for: format) + 6.7 * format.canvas.width / 100
     }
 
     static func bottomInset(for format: ShareFormat) -> CGFloat {

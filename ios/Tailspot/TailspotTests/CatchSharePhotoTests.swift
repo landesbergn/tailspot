@@ -363,6 +363,42 @@ struct CatchSharePhotoTests {
         #expect((tops.max() ?? 0) - (tops.min() ?? 0) <= 2, "seal tops \(tops)")
     }
 
+    /// The seal stands above the tag's corner, in sky the bracket can
+    /// reach when the crop zooms in on an off-centre plane. With the plane
+    /// target where it is, the bracket's bottom-right corner stays out
+    /// from under the seal on real catches (251 of 252 on each size when
+    /// tuned; at the old 0.40 target the 4:5 size lost 1 in 10).
+    @Test(arguments: [ShareFormat.post, .story])
+    @MainActor func realCatchesKeepTheirBracketCornerClearOfTheSeal(format: ShareFormat) throws {
+        // The seal's disc as rendered: right margin 8 units, inset 3.3,
+        // radius 9.7 (of 3.6 pt); its top is the ink ring's first row,
+        // less the 0.35-unit outer ring.
+        let size = format.canvas
+        let radius = 9.7 * 3.6
+        let centerX = size.width - (8 + 3.3) * 3.6 - radius
+        let cg = try render(sealPlane(model: "E-6 Mercury"), format)
+        let ringTop = try #require(firstDarkRow(cg, x: Int(centerX), from: 150))
+        let center = CGPoint(x: centerX, y: CGFloat(ringTop) - 0.35 * 3.6 + radius)
+        let tagTop = size.height * CatchSharePhotoLayout.tagClearance(for: format)
+        var covered = 0
+        for (x, y) in Self.realFocus {
+            let focus = CGPoint(x: x, y: y)
+            let box = format == .story ? storyBracketBox(focus: focus) : bracketBox(focus: focus)
+            // A corner already under the tag is the other tests' business.
+            guard box.maxY <= tagTop else { continue }
+            if hypot(box.maxX - center.x, box.maxY - center.y) < radius + 1.5 { covered += 1 }
+        }
+        #expect(covered <= 3, "seal covers the bracket corner on \(covered)")
+    }
+
+    /// The story's place pill ends above the bracket on real catches. The
+    /// one miss when tuned is a plane in the top sixth of the photo.
+    @Test func storyPlacePillStaysAboveTheBracket() {
+        let bottom = CatchSharePhotoLayout.placeBottom(for: .story)
+        let under = Self.realFocus.filter { storyBracketBox(focus: CGPoint(x: $0.0, y: $0.1)).minY < bottom }
+        #expect(under.count <= 2, "pill over the bracket on \(under.count)")
+    }
+
     /// A four-digit total still fits inside the seal: the ring's ink is
     /// unbroken at the seal's left and right extremes.
     @Test @MainActor func sealHoldsALargeTotal() throws {
