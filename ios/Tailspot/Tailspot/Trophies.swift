@@ -430,7 +430,7 @@ nonisolated enum Trophies {
         // SERVER-truth trophies: progress reads the cached facts from the
         // last leaderboard fetch (`TrophyProgressInputs.weeklyWins` /
         // `.everToppedAllTime` ← `LeaderboardStandingCache`) — the backend
-        // alone decides wins (UTC Monday crowning, shared crowns count each
+        // alone decides wins (Monday crowning, midnight US Eastern, shared crowns count each
         // sharer, no winner floor). Offline the cache persists; a fresh
         // install with no server contact shows both locked. Dynasty (3 wins,
         // secret) lives in the secrets block below.

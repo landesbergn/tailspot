@@ -19,7 +19,7 @@ import Foundation
 /// The reset countdown, folded into the standing line's subtitle
 /// ("10 points behind @randy98 · resets in 2d 9h"). All output is computed
 /// in the CALLER'S timezone/locale (defaults: the device) — the backend
-/// speaks UTC instants but the user never sees "UTC". No live ticking: the
+/// sends instants (midnight US Eastern) but the user never sees a zone name. No live ticking: the
 /// text is recomputed per render, which is plenty for a days/hours readout.
 nonisolated enum LeaderboardCountdown {
 
@@ -52,7 +52,8 @@ nonisolated enum LeaderboardCountdown {
 
     /// Month tab: "resets Aug 1". Localized month-day order via the "MMMd"
     /// template (en_GB renders "resets 1 Aug"); the LOCAL date of the reset
-    /// instant, so an Aug-1-UTC reset reads "Jul 31" in California.
+    /// instant, so a reset at midnight Eastern on Aug 1 reads "Jul 31" in
+    /// California.
     static func monthProse(resetsAt: Date,
                            locale: Locale = .current,
                            timeZone: TimeZone = .current) -> String {

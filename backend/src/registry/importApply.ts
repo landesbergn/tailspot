@@ -48,6 +48,7 @@ import {
   correctEntry,
 } from "./entries.js";
 import type { ActionKind, EntryFields, ImportPlan, OurEntry, PlannedAction } from "./importPlan.js";
+import { type PaceOptions, type PaceTotals, type Pacer, makePacer } from "./pace.js";
 
 export interface BrakeLimits {
   /** Most caught planes one run may move points on. */
@@ -110,6 +111,11 @@ export interface ApplyOptions {
   batchSize?: number;
   /** Called at each stage with a one-line message (the CLI prints it with a clock). */
   onProgress?: (message: string) => void;
+  /**
+   * Rests between the no-points batches so a large run cannot outrun the
+   * database's disk (see pace.ts). On by default; `false` writes flat out.
+   */
+  pace?: PaceOptions | false;
 }
 
 export interface ReviewEffect {
@@ -148,6 +154,8 @@ export interface ApplyResult {
    * transaction was open, which is how long it held its row locks.
    */
   timings: { noPoints: number; pointsTx: number; reviewEffects: number };
+  /** Rests taken between the no-points batches (included in `timings.noPoints`). */
+  pace: PaceTotals;
 }
 
 class DryRunRollback extends Error {
@@ -216,6 +224,7 @@ export async function applyPlan(
     reviewEffectsMeasured: 0,
     logLines: 0,
     timings: { noPoints: 0, pointsTx: 0, reviewEffects: 0 },
+    pace: { pausedMs: 0, checkpoints: 0 },
   };
   // A refused real run writes nothing and opens no transaction.
   if (refused && !opts.dryRun) return result;
@@ -227,8 +236,18 @@ export async function applyPlan(
   say(
     `no-points part: ${noPoints.length} rows ${real ? "to write in short batches" : "(counted, not written)"}`,
   );
-  if (real) await writeNoPoints(db, noPoints, result, opts.batchSize);
-  else for (const a of noPoints) result.written[a.kind] += 1;
+  if (real) {
+    const pacer = opts.pace === false ? null : makePacer(db, opts.pace, say);
+    await writeNoPoints(db, noPoints, result, opts.batchSize, pacer);
+    if (pacer) {
+      result.pace = pacer.totals;
+      if (pacer.totals.pausedMs > 0) {
+        say(
+          `no-points part rested ${(pacer.totals.pausedMs / 1000).toFixed(1)} s between batches (${pacer.totals.checkpoints} write-volume checkpoint(s) seen)`,
+        );
+      }
+    }
+  } else for (const a of noPoints) result.written[a.kind] += 1;
   result.timings.noPoints = Date.now() - started;
 
   // 2. The points transaction. Its row locks are held from here to its end,
@@ -287,7 +306,18 @@ async function writeNoPoints(
   actions: PlannedAction[],
   result: ApplyResult,
   batchSize?: number,
+  pacer: Pacer | null = null,
 ): Promise<void> {
+  // A rest goes between two batches, never after the last one, so a run of
+  // one batch is not slowed at all.
+  let lastBatchMs: number | null = null;
+  await pacer?.start();
+  const paced = async (write: () => Promise<void>) => {
+    if (pacer && lastBatchMs !== null) await pacer.rest(lastBatchMs);
+    const began = Date.now();
+    await write();
+    lastBatchMs = Date.now() - began;
+  };
   const inserts = actions.filter((a) => a.op === "insert");
   const updates = actions.filter((a) => a.op === "update");
   const insertBatch = batchSize ?? 1000;
@@ -295,52 +325,56 @@ async function writeNoPoints(
 
   for (let i = 0; i < inserts.length; i += insertBatch) {
     const batch = inserts.slice(i, i + insertBatch);
-    await db.transaction(async (tx) => {
-      const nowCaught = await caughtAmong(
-        tx,
-        batch.map((a) => a.icao24),
-      );
-      const go = batch.filter((a) => {
-        if (!a.typeChanged || !nowCaught.has(a.icao24)) return true;
-        result.skipped.push({
-          icao24: a.icao24,
-          why: "caught since the plan; planned again next run",
+    await paced(() =>
+      db.transaction(async (tx) => {
+        const nowCaught = await caughtAmong(
+          tx,
+          batch.map((a) => a.icao24),
+        );
+        const go = batch.filter((a) => {
+          if (!a.typeChanged || !nowCaught.has(a.icao24)) return true;
+          result.skipped.push({
+            icao24: a.icao24,
+            why: "caught since the plan; planned again next run",
+          });
+          return false;
         });
-        return false;
-      });
-      const log = await insertRows(tx, go, result);
-      await writeLog(tx, log, result);
-    });
+        const log = await insertRows(tx, go, result);
+        await writeLog(tx, log, result);
+      }),
+    );
   }
 
   for (let i = 0; i < updates.length; i += updateBatch) {
     const batch = updates.slice(i, i + updateBatch);
-    await db.transaction(async (tx) => {
-      const done = new Set([
-        ...(await batchUpdate(
-          tx,
-          batch.filter((a) => a.typeChanged),
-          true,
-        )),
-        ...(await batchUpdate(
-          tx,
-          batch.filter((a) => !a.typeChanged),
-          false,
-        )),
-      ]);
-      const log: LogInsert[] = [];
-      for (const a of batch) {
-        if (!done.has(a.icao24)) {
-          result.skipped.push({
-            icao24: a.icao24,
-            why: "changed or caught since the plan; planned again next run",
-          });
-          continue;
+    await paced(() =>
+      db.transaction(async (tx) => {
+        const done = new Set([
+          ...(await batchUpdate(
+            tx,
+            batch.filter((a) => a.typeChanged),
+            true,
+          )),
+          ...(await batchUpdate(
+            tx,
+            batch.filter((a) => !a.typeChanged),
+            false,
+          )),
+        ]);
+        const log: LogInsert[] = [];
+        for (const a of batch) {
+          if (!done.has(a.icao24)) {
+            result.skipped.push({
+              icao24: a.icao24,
+              why: "changed or caught since the plan; planned again next run",
+            });
+            continue;
+          }
+          log.push(updateLogLine(a, result));
         }
-        log.push(updateLogLine(a, result));
-      }
-      await writeLog(tx, log, result);
-    });
+        await writeLog(tx, log, result);
+      }),
+    );
   }
 }
 

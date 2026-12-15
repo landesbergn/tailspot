@@ -50,12 +50,13 @@ import {
 import { type Notable, isNotableKind, makeNotable } from "../notable/mapping.js";
 import { entryAt } from "../registry/entries.js";
 import {
-  addDaysUtc,
-  monthStartUtc,
-  nextMonthStartUtc,
-  previousMonthStartUtc,
-  utcDateString,
-  weekStartUtc,
+  monthStart,
+  nextMonthStart,
+  nextWeekStart,
+  periodKey,
+  previousMonthStart,
+  previousWeekStart,
+  weekStart,
 } from "./windows.js";
 
 // ── Identity (devices + handles) ─────────────────────────────────────────────
@@ -483,7 +484,7 @@ export interface MyStanding {
  * One champion of a closed week, as the leaderboard response serves it.
  * `handle` is null for an anonymous champion (a handle-less device CAN win —
  * it occupies a real rank; the client renders "anonymous spotter").
- * `weekStart` is the won week's Monday as "YYYY-MM-DD" (UTC calendar date).
+ * `weekStart` is the won week's Monday as "YYYY-MM-DD".
  */
 export interface ChampionEntry {
   handle: string | null;
@@ -626,7 +627,7 @@ export interface CatchStore {
    */
   myStanding(deviceId: string, since?: Date, until?: Date): Promise<MyStanding | null>;
   /**
-   * DECIDE-ON-READ: make sure every closed week (Monday-00:00-UTC boundaries)
+   * DECIDE-ON-READ: make sure every closed week (boundaries: `windows.ts`)
    * since the earliest catch has its champion(s) frozen in `weekly_champions`.
    * Called on every `window=week` request; the fast path (most recent closed
    * week already decided) is a single point-read. When it does decide, ties
@@ -1364,8 +1365,8 @@ export class DrizzleCatchStore implements CatchStore {
 
   async ensureWeeksDecided(now: Date): Promise<number> {
     // The most recent CLOSED week is the one before the week containing `now`.
-    const lastClosed = addDaysUtc(weekStartUtc(now), -7);
-    const lastClosedIso = utcDateString(lastClosed);
+    const lastClosed = previousWeekStart(now);
+    const lastClosedIso = periodKey(lastClosed);
 
     // FAST PATH (the every-request cost): the last closed week already has
     // champion rows → the backfill invariant ("deciding always decides every
@@ -1397,13 +1398,13 @@ export class DrizzleCatchStore implements CatchStore {
 
     let decidedCount = 0;
     for (
-      let ws = weekStartUtc(clampToFloor(new Date(earliest)));
+      let ws = weekStart(clampToFloor(new Date(earliest)));
       ws.getTime() <= lastClosed.getTime();
-      ws = addDaysUtc(ws, 7)
+      ws = nextWeekStart(ws)
     ) {
-      const iso = utcDateString(ws);
+      const iso = periodKey(ws);
       if (decided.has(iso)) continue;
-      const we = addDaysUtc(ws, 7);
+      const we = nextWeekStart(ws);
 
       // A zero-catch week has NO champion (the one champion-less case — there
       // is otherwise no winner floor). Checked explicitly so `decidedCount`
@@ -1491,8 +1492,8 @@ export class DrizzleCatchStore implements CatchStore {
   }
 
   async ensureMonthsDecided(now: Date): Promise<number> {
-    const lastClosed = previousMonthStartUtc(now);
-    const lastClosedIso = utcDateString(lastClosed);
+    const lastClosed = previousMonthStart(now);
+    const lastClosedIso = periodKey(lastClosed);
 
     const already = await withDbRetry(() =>
       this.db
@@ -1516,13 +1517,13 @@ export class DrizzleCatchStore implements CatchStore {
 
     let decidedCount = 0;
     for (
-      let ms = monthStartUtc(clampToFloor(new Date(earliest)));
+      let ms = monthStart(clampToFloor(new Date(earliest)));
       ms.getTime() <= lastClosed.getTime();
-      ms = nextMonthStartUtc(ms)
+      ms = nextMonthStart(ms)
     ) {
-      const iso = utcDateString(ms);
+      const iso = periodKey(ms);
       if (decided.has(iso)) continue;
-      const me = nextMonthStartUtc(ms);
+      const me = nextMonthStart(ms);
 
       const anyCatch = await withDbRetry(() =>
         this.db

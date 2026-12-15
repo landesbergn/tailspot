@@ -890,6 +890,7 @@ DATABASE_URL=… npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.
 DATABASE_URL=… npm run registry:import -- --report report.md   # also write the report to a file
 DATABASE_URL=… npm run registry:import -- --decisions <file>   # another decisions file
 DATABASE_URL=… npm run registry:import -- --allow-large        # past the brake (the first run)
+DATABASE_URL=… npm run registry:import -- --no-pace            # no rests between bulk-write batches (a throwaway database only)
 DATABASE_URL=… npm run registry:undo -- --run <run id> [--dry-run]
 ```
 
@@ -1022,6 +1023,22 @@ in 50,000-row pages; MASTER.txt and tar1090-db are streamed. Planning the
 real files takes a few seconds and about 1 GB of heap. Writes are batched
 (1,000-row inserts, 500-row `UPDATE ... FROM (VALUES ...)`); changes are row
 by row. The points transaction raises its own statement timeout to 600 s.
+
+**Pacing.** The no-points part rests between its batches (`pace.ts`): after
+each batch for three times as long as the batch took (30 s at most), and for
+20 s more whenever Postgres has started a checkpoint because of write volume
+since the last batch (`num_requested` in `pg_stat_checkpointer`). A daily run
+is one or two batches and is not slowed. A first-run-sized one takes
+at least four times as long, and longer while checkpoints are firing. The
+reason: the first production run (334,000 rows in
+146 s, then a full-size undo dry run two minutes later) pushed the 1 GB
+database into back-to-back checkpoints for 17 minutes, and one device sign-up
+hit the app's 5 s statement timeout. No lock was involved, so watch the
+database log (`fly logs -a tailspot-db`, "checkpoints are occurring too
+frequently") and Sentry as well as `pg_locks`. `--no-pace` turns the rests
+off; it is for a throwaway database. The undo is one statement per kind in a
+single transaction and cannot be paced: do not rehearse a full-size undo
+straight after a large import; let the database go quiet first.
 
 **Change log and undo.** Every written row logs one line in
 `registry_change_log` (migration 0016): run id, time, hex, kind (`insert`,

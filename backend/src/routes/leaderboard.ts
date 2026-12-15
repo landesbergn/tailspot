@@ -13,8 +13,10 @@
  *       }
  *     → 429 { error: "rate limited" }   // per-IP flood control (+ Retry-After)
  *
- * Windows are CALENDAR windows in UTC (locked design, Noah 2026-07-09): week =
- * Monday 00:00 UTC, month = 1st 00:00 UTC. `window` absent or unrecognized →
+ * Windows are CALENDAR windows that turn over at midnight US Eastern time
+ * (Noah 2026-12-14; midnight UTC before that): week = Monday 00:00 Eastern,
+ * month = 1st 00:00 Eastern. `identity/windows.ts` has the rule and the
+ * changeover. `window` absent or unrecognized →
  * "all", so pre-windows clients see the all-time board with the exact fields
  * they already parse (the new top-level fields are additive-only).
  *
@@ -56,14 +58,14 @@ import type {
   MonthlyChampionEntry,
 } from "../identity/store.js";
 import {
-  addDaysUtc,
-  monthStartUtc,
-  nextMonthStartUtc,
-  nextWeekStartUtc,
+  monthStart,
+  nextMonthStart,
+  nextWeekStart,
   parseWindow,
-  previousMonthStartUtc,
-  utcDateString,
-  weekStartUtc,
+  periodKey,
+  previousMonthStart,
+  previousWeekStart,
+  weekStart,
 } from "../identity/windows.js";
 
 export interface LeaderboardRouteOptions {
@@ -119,18 +121,16 @@ export function registerLeaderboardRoute(
     await catchStore.ensureMonthsDecided(now);
 
     if (window === "week") {
-      since = weekStartUtc(now);
-      resetsAt = nextWeekStartUtc(now).toISOString();
+      since = weekStart(now);
+      resetsAt = nextWeekStart(now).toISOString();
       // Decide-on-read: freeze any closed-but-undecided weeks, then serve the
       // last closed week's champion(s).
       await catchStore.ensureWeeksDecided(now);
-      champions = await catchStore.champions(utcDateString(addDaysUtc(since, -7)));
+      champions = await catchStore.champions(periodKey(previousWeekStart(now)));
     } else if (window === "month") {
-      since = monthStartUtc(now);
-      resetsAt = nextMonthStartUtc(now).toISOString();
-      monthlyChampions = await catchStore.monthlyChampions(
-        utcDateString(previousMonthStartUtc(now)),
-      );
+      since = monthStart(now);
+      resetsAt = nextMonthStart(now).toISOString();
+      monthlyChampions = await catchStore.monthlyChampions(periodKey(previousMonthStart(now)));
     }
 
     const { entries, totalCatchers } = await catchStore.leaderboard(limit, since);
@@ -164,7 +164,7 @@ export function registerLeaderboardRoute(
           catchStore.monthlyWins(device.id),
           catchStore.everToppedAllTime(device.id),
           window === "week" && since
-            ? catchStore.myStanding(device.id, addDaysUtc(since, -7), since)
+            ? catchStore.myStanding(device.id, previousWeekStart(now), since)
             : Promise.resolve(null),
         ]);
         me = {
