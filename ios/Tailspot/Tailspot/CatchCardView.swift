@@ -108,6 +108,15 @@ struct CardPlane: Equatable {
     /// answer hasn't confirmed the press (`Catch.multiCatchConfirmed`): the
     /// ledger fit then drops the multi-catch line first.
     let multiCatchConfirmed: Bool
+    /// The tail number on its own, when the catch has one. `callsign` shows
+    /// it only for a flight with no callsign; the photo share image prints
+    /// it next to the operator either way.
+    let registration: String?
+    /// Where the catch was made ("Berkeley, CA"; `Catch.placeName`). nil
+    /// until the reverse geocode has answered, and for the reveal shell.
+    /// `var` so the reveal can add a place that landed after its snapshot
+    /// was built (`CatchRevealView.sharePlane`).
+    var placeName: String?
 
     /// The card's points breakdown. `isFirstOfType` overrides the plane's
     /// own flag (SettledCatchCard takes it as a separate input).
@@ -145,7 +154,9 @@ struct CardPlane: Equatable {
         icao24: String? = nil,
         serverPoints: Int? = nil,
         caughtAt: Date? = nil,
-        multiCatchConfirmed: Bool = true
+        multiCatchConfirmed: Bool = true,
+        registration: String? = nil,
+        placeName: String? = nil
     ) {
         self.callsign = callsign
         self.model = model
@@ -170,6 +181,8 @@ struct CardPlane: Equatable {
         self.serverPoints = serverPoints
         self.caughtAt = caughtAt
         self.multiCatchConfirmed = multiCatchConfirmed
+        self.registration = registration
+        self.placeName = placeName
     }
 }
 

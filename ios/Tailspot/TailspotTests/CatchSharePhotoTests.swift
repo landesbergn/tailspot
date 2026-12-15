@@ -314,6 +314,133 @@ struct CatchSharePhotoTests {
         }
     }
 
+    // MARK: - Seal and place pill (layout N, 2026-12-15)
+
+    private func whitePhoto() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1920)).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 1080, height: 1920))
+        }
+    }
+
+    @MainActor
+    private func render(_ plane: CardPlane, _ format: ShareFormat) throws -> CGImage {
+        let r = ImageRenderer(content: CatchSharePhotoCard(plane: plane, photo: whitePhoto(), format: format)
+            .environment(\.replayMaskingDisabled, true))
+        r.scale = 1
+        return try #require(r.cgImage)
+    }
+
+    private func sealPlane(model: String, place: String? = nil, points: Int? = nil) -> CardPlane {
+        CardPlane(callsign: nil, model: model, carrier: "Southwest Airlines", rarity: .legendary,
+                  type: .mil, altText: "1,801 ft", speedText: "135 kt", distText: "1.3 km",
+                  photoFocus: CGPoint(x: 0.5, y: 0.5), serverPoints: points,
+                  registration: "N8675A", placeName: place)
+    }
+
+    /// The seal pokes above the tag, but only by `sealRise`, and a
+    /// two-line type name does not lift it any further: the tag grows up
+    /// around it. Found by the first dark row (the seal's ink ring) down
+    /// the column through the seal's centre.
+    @Test(arguments: [ShareFormat.post, .story])
+    @MainActor func sealRisesNoHigherThanItsAllowance(format: ShareFormat) throws {
+        let size = format.canvas
+        // Right margin 8 units, seal inset 3.3, radius 9.7 (of 3.6 pt).
+        let sealX = Int(size.width - (8 + 3.3 + 9.7) * 3.6)
+        let limit = size.height * CatchSharePhotoLayout.tagClearance(for: format)
+            - size.width * CatchSharePhotoLayout.sealRise
+        var tops: [Int] = []
+        for model in ["E-6 Mercury", "Boeing 737 MAX 8", "McDonnell Douglas KC-10 Extender"] {
+            let cg = try render(sealPlane(model: model), format)
+            let sealTop = try #require(firstDarkRow(cg, x: sealX, from: 150))
+            let tagTop = try #require(firstDarkRow(cg, x: 40, from: 150))
+            #expect(CGFloat(sealTop) >= limit, "seal top \(sealTop) for \(model)")
+            // It is the seal we found, not the tag: it starts above the
+            // tag's edge or, for a two-line name, at most level with it.
+            #expect(sealTop <= tagTop + 2, "seal \(sealTop) vs tag \(tagTop) for \(model)")
+            tops.append(sealTop)
+        }
+        // Same height on the canvas whatever the name's length.
+        #expect((tops.max() ?? 0) - (tops.min() ?? 0) <= 2, "seal tops \(tops)")
+    }
+
+    /// The seal stands above the tag's corner, in sky the bracket can
+    /// reach when the crop zooms in on an off-centre plane. With the plane
+    /// target where it is, the bracket's bottom-right corner stays out
+    /// from under the seal on real catches (251 of 252 on each size when
+    /// tuned; at the old 0.40 target the 4:5 size lost 1 in 10).
+    @Test(arguments: [ShareFormat.post, .story])
+    @MainActor func realCatchesKeepTheirBracketCornerClearOfTheSeal(format: ShareFormat) throws {
+        // The seal's disc as rendered: right margin 8 units, inset 3.3,
+        // radius 9.7 (of 3.6 pt); its top is the ink ring's first row,
+        // less the 0.35-unit outer ring.
+        let size = format.canvas
+        let radius = 9.7 * 3.6
+        let centerX = size.width - (8 + 3.3) * 3.6 - radius
+        let cg = try render(sealPlane(model: "E-6 Mercury"), format)
+        let ringTop = try #require(firstDarkRow(cg, x: Int(centerX), from: 150))
+        let center = CGPoint(x: centerX, y: CGFloat(ringTop) - 0.35 * 3.6 + radius)
+        let tagTop = size.height * CatchSharePhotoLayout.tagClearance(for: format)
+        var covered = 0
+        for (x, y) in Self.realFocus {
+            let focus = CGPoint(x: x, y: y)
+            let box = format == .story ? storyBracketBox(focus: focus) : bracketBox(focus: focus)
+            // A corner already under the tag is the other tests' business.
+            guard box.maxY <= tagTop else { continue }
+            if hypot(box.maxX - center.x, box.maxY - center.y) < radius + 1.5 { covered += 1 }
+        }
+        #expect(covered <= 3, "seal covers the bracket corner on \(covered)")
+    }
+
+    /// The story's place pill ends above the bracket on real catches. The
+    /// one miss when tuned is a plane in the top sixth of the photo.
+    @Test func storyPlacePillStaysAboveTheBracket() {
+        let bottom = CatchSharePhotoLayout.placeBottom(for: .story)
+        let under = Self.realFocus.filter { storyBracketBox(focus: CGPoint(x: $0.0, y: $0.1)).minY < bottom }
+        #expect(under.count <= 2, "pill over the bracket on \(under.count)")
+    }
+
+    /// A four-digit total still fits inside the seal: the ring's ink is
+    /// unbroken at the seal's left and right extremes.
+    @Test @MainActor func sealHoldsALargeTotal() throws {
+        let a = try render(sealPlane(model: "E-6 Mercury", points: 500), .post)
+        let b = try render(sealPlane(model: "E-6 Mercury", points: 12_345), .post)
+        let sealX = Int(360 - (8 + 3.3 + 9.7) * 3.6)
+        #expect(firstDarkRow(a, x: sealX, from: 150) == firstDarkRow(b, x: sealX, from: 150))
+        // Nothing dark lands right of the seal in the sky above the tag.
+        let right = Int(360 - 8 * 3.6 - 3.3 * 3.6) + 2
+        let tagTop = try #require(firstDarkRow(b, x: 40, from: 150))
+        let stray = try #require(firstDarkRow(b, x: right, from: 150))
+        #expect(stray >= tagTop - 1)
+    }
+
+    /// The place pill sits at `placeTop` (under Instagram's account row on
+    /// a story) and is left out when the catch has no place.
+    @Test(arguments: [ShareFormat.post, .story])
+    @MainActor func placePillSitsAtTheTopOrIsLeftOut(format: ShareFormat) throws {
+        let top = CatchSharePhotoLayout.placeTop(for: format)
+        if format == .story { #expect(top >= format.canvas.height * 250 / 1920) }
+        // Just inside the pill's left end for this name, clear of the pin.
+        let with = try render(sealPlane(model: "E-6 Mercury", place: "Berkeley, CA"), format)
+        let pillTop = try #require(firstDarkRow(with, x: 180, from: 12))
+        #expect(abs(CGFloat(pillTop) - top) <= 3, "pill top \(pillTop), wanted \(top)")
+        let without = try render(sealPlane(model: "E-6 Mercury", place: "  "), format)
+        let first = try #require(firstDarkRow(without, x: 180, from: 12))
+        #expect(CGFloat(first) > format.canvas.height * 0.5, "first dark row \(first)")
+    }
+
+    /// The longest place name is cut, not allowed to reach the margins.
+    @Test @MainActor func longPlaceNameStaysInsideTheMargins() throws {
+        let cg = try render(sealPlane(model: "E-6 Mercury",
+                                      place: "Llanfairpwllgwyngyll, Isle of Anglesey, Wales"), .post)
+        let y0 = Int(CatchSharePhotoLayout.placeTop(for: .post))
+        // Columns inside the 8-unit side margins stay light through the pill's rows.
+        for x in [10, 26, 334, 350] {
+            let first = try #require(firstDarkRow(cg, x: x, from: 12))
+            #expect(first > y0 + 30, "dark at x \(x), row \(first)")
+        }
+        #expect(try #require(firstDarkRow(cg, x: 180, from: 12)) <= y0 + 3)
+    }
+
     @Test func twoPagesEachInTwoSizes() {
         #expect(SharePage.available(hasLocalPhoto: true) == [.photo, .post])
         #expect(SharePage.available(hasLocalPhoto: false) == [.post])
@@ -335,13 +462,34 @@ struct CatchSharePhotoTests {
         #expect(CatchSharePhotoText.title(model: nil) == "UNKNOWN AIRCRAFT")
     }
 
-    @Test func subtitleIsOperatorThenRarity() {
-        #expect(CatchSharePhotoText.subtitle(carrier: "US Navy", rarity: .legendary)
-                == "US NAVY · LEGENDARY")
-        #expect(CatchSharePhotoText.subtitle(carrier: "Patriots Jet Team", rarity: .rare)
-                == "PATRIOTS JET TEAM · RARE")
-        #expect(CatchSharePhotoText.subtitle(carrier: nil, rarity: .epic) == "EPIC")
-        #expect(CatchSharePhotoText.subtitle(carrier: " ", rarity: .common) == "COMMON")
+    @Test func subtitleIsOperatorThenTail() {
+        #expect(CatchSharePhotoText.subtitle(carrier: "US Navy", registration: "164387")
+                == "US NAVY · 164387")
+        #expect(CatchSharePhotoText.subtitle(carrier: "Southwest Airlines", registration: " n8675a ")
+                == "SOUTHWEST AIRLINES · N8675A")
+        // Either half alone; nothing at all leaves the line out.
+        #expect(CatchSharePhotoText.subtitle(carrier: "Private", registration: nil) == "PRIVATE")
+        #expect(CatchSharePhotoText.subtitle(carrier: " ", registration: "N1") == "N1")
+        #expect(CatchSharePhotoText.subtitle(carrier: nil, registration: "  ") == nil)
+    }
+
+    @Test func placeIsCapsOrLeftOut() {
+        #expect(CatchSharePhotoText.place("San Francisco, CA") == "SAN FRANCISCO, CA")
+        #expect(CatchSharePhotoText.place("  ") == nil)
+        #expect(CatchSharePhotoText.place(nil) == nil)
+    }
+
+    @Test func scoreIsThePlusSignAndTheTotal() {
+        #expect(CatchSharePhotoText.score(points: 500) == "+500")
+        // The seal prints the card's own total: base plus bonuses, or the
+        // server's number once it has answered.
+        let bonus = CardPlane(callsign: nil, model: nil, carrier: nil, rarity: .rare, type: .narrow,
+                              isFirstOfType: true)
+        #expect(CatchSharePhotoText.score(points: bonus.ledger().total)
+                == "+\(Rarity.rare.basePoints + ScoringBonuses.firstOfTypeBonus(base: Rarity.rare.basePoints))")
+        let server = CardPlane(callsign: nil, model: nil, carrier: nil, rarity: .rare, type: .narrow,
+                               serverPoints: 77)
+        #expect(CatchSharePhotoText.score(points: server.ledger().total) == "+77")
     }
 
     @Test func photoPageOnlyWithALocalPhoto() {
