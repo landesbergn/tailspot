@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels ([PR #504](https://github.com/landesbergn/tailspot/pull/504))
+
+- Noah asked whether two Common cards were right: a JSX ATR 42-600 (callsign XE1196) and a Diamond DA40. The DA40 stays Common. The ATR 42 family (AT43, AT44, AT45, AT46) moves to Uncommon, Noah's call: about 200 fly worldwide against roughly 1,000 ATR 72s, and in the US only JSX's few 42-600s carry passengers. The ATR 72 stays Common. Pinned in the generator overrides, the catalog and the `fatr42` Sets slot. Scoring version 15 → 16.
+- The ATR's card said "Private". JSX broadcast its 2-letter IATA code (XE1196), and the operator label only knew 3-letter designators. `Airlines.byIATA` is a curated list (one entry, XE → JSX), not a full IATA table, because two letters and digits is also a registration in many countries (HL1234, YV1234).
+- The DA40 was named "DA-40 Katana". The Katana is the DA20; the generator's shortest-name rule picked the wrong ICAO row. Pinned to "DA-40 Star".
+- Left as it is: the title "ATR ATR-42-600" repeats the make. All seven ATR types are named that way on purpose (the AT76 override), so changing it is its own decision.
+- After merge: reload `typecodes` (`npm run ingest:doc8643` in `backend/`) BEFORE deploying the server, then `npm run rescore`. That rescore also does the version restamp still owed from v15.
+
 ## 2026-12-14 — Registry import rests between its bulk-write batches (backend)
 
 - Why: the first production import caused one failed device sign-up, which the first-run entry below does not record. Sentry BROKEN-DARKNESS-5055-X: `POST /v1/devices`, "canceling statement due to statement timeout", 2026-12-14 05:37:44 UTC, one occurrence. The run wrote 334,000 registry rows in 146 s (05:21 to 05:26 UTC) and a full-size undo dry run rewrote them and rolled back (to 05:30). The database log then shows back-to-back checkpoints from 05:22 to 05:39 UTC ("checkpoints are occurring too frequently"). A streak-forgiveness read was cancelled in the same millisecond as the sign-up, and a best-effort registry upsert from the feed timed out at 05:29:24. No lock was involved, so the lock watcher saw nothing. Normal from 05:44 UTC; sign-ups carried on (5 devices created in the next two and a half minutes).

@@ -124,15 +124,29 @@ nonisolated enum Airlines {
         return cs.prefix(3).allSatisfy { $0.isLetter } && fourth.isNumber
     }
 
+    /// Operators seen broadcasting their 2-letter IATA code plus a flight
+    /// number instead of the ICAO designator (JSX's ATR 42 flew as "XE1196",
+    /// 2026-12-14, and its card said "Private"). Curated one by one, never a
+    /// full IATA table: two letters and digits is also how many countries
+    /// write a registration (HL1234, RA12345, YV1234), and several of those
+    /// prefixes are some airline's IATA code. Add a code only when its
+    /// letters are not a registration prefix in use.
+    static let byIATA: [String: String] = ["XE": "JSX"]
+
     /// Airline name for a callsign, or nil if it isn't an airline callsign /
     /// the designator is in neither layer. Curated display name wins over
     /// the bundled dataset's (often legal) name.
     static func name(forCallsign callsign: String?) -> String? {
-        guard isAirlineFormat(callsign),
-              let cs = callsign?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let cs = callsign?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         else { return nil }
-        let designator = String(cs.prefix(3))
-        return byICAO[designator] ?? bundled[designator]
+        if isAirlineFormat(cs) {
+            let designator = String(cs.prefix(3))
+            return byICAO[designator] ?? bundled[designator]
+        }
+        // IATA form: exactly two letters, then one to four digits.
+        let number = cs.dropFirst(2)
+        guard (1...4).contains(number.count), number.allSatisfy(\.isNumber) else { return nil }
+        return byIATA[String(cs.prefix(2))]
     }
 
     /// What to show for "operator": the recorded operator, else the

@@ -557,8 +557,7 @@ describe("rescore by hex and the first-of-type refreeze", () => {
     });
   });
 
-  it("v14→v15 is a zero-delta with an empty registry_history", async () => {
-    expect(CURRENT_SCORING_VERSION).toBe(15);
+  it("a version-only rescore is a zero-delta with an empty registry_history", async () => {
     const specs = [
       { icao24: MERIDIAN, typecode: "PA46", rarity: "common", points: 15, firstOfType: true },
       { icao24: JET, typecode: "P46T", rarity: "rare", points: 50, firstOfType: false },
@@ -576,7 +575,7 @@ describe("rescore by hex and the first-of-type refreeze", () => {
     const applied = await rescoreCatches(db, { all: true });
     expect(applied.changed).toBe(0);
     const rows = await db.select().from(catches);
-    expect(rows.every((r) => r.scoringVersion === 15)).toBe(true);
+    expect(rows.every((r) => r.scoringVersion === CURRENT_SCORING_VERSION)).toBe(true);
     expect(rows.map((r) => r.points).sort((a, b) => a - b)).toEqual([10, 15, 20, 50]);
   });
 

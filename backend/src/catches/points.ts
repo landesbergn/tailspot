@@ -112,8 +112,11 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       v14→v15 rescore is a PROVABLE ZERO-DELTA (only restamps versions).
  *       Apply migration 0015 BEFORE deploying this server, then run
  *       `npm run rescore -- --all --dry-run` and confirm Δ 0 before applying.
+ *  16 — ATR 42 family (2026-12-14, Noah's call): AT43, AT44, AT45 and AT46
+ *       common → uncommon; the ATR 72 stays common. Reload `typecodes`
+ *       (`ingest:doc8643`) BEFORE deploying, then rescore.
  */
-export const CURRENT_SCORING_VERSION = 15;
+export const CURRENT_SCORING_VERSION = 16;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {

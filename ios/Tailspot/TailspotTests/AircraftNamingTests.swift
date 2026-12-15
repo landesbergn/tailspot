@@ -260,6 +260,23 @@ struct AircraftNamingTests {
         #expect(AircraftNaming.rarity(forTypecode: "SLG4") == .uncommon)
     }
 
+    /// The ATR 42 fleet is about a fifth of the ATR 72's, and in the US only
+    /// a handful fly passengers; the 72 keeps Common (pinned 2026-12-14).
+    @Test(arguments: ["AT43", "AT44", "AT45", "AT46"])
+    func atr42FamilyIsUncommon(typecode: String) {
+        #expect(AircraftNaming.rarity(forTypecode: typecode) == .uncommon)
+    }
+
+    @Test func atr72StaysCommon() {
+        #expect(AircraftNaming.rarity(forTypecode: "AT76") == .common)
+        #expect(AircraftNaming.rarity(forTypecode: "AT72") == .common)
+    }
+
+    /// The Katana is the DA20; the DA40 is the Diamond Star.
+    @Test func da40IsNotTheKatana() {
+        #expect(AircraftNaming.table["DA40"]?.model == "DA-40 Star")
+    }
+
     // MARK: - Fallback: Boeing customer-code collapse
     // Dirty inputs collapse; clean inputs MUST pass through unchanged
     // (idempotence) — OpenSky has both since Boeing dropped customer
