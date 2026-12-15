@@ -16,6 +16,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The plane target on the 4:5 size moved from 40% to 37% down (the story size was already there). Review found the seal covering the bracket's bottom-right corner on about 1 in 10 of the 252 real catches at 40%; at 37% it is 1 of 252 and the whole bracket still shows on 98%.
 - Tests: `CatchSharePhotoTests` pins the seal's height for one-line, shrunk and two-line names on both sizes, a five-digit total, the pill's position on both sizes, its absence without a place, and a very long place name. The same tests and renders were run on iPhone 17e, iPhone Air, iPhone 18 Pro Max and iPad mini simulators; the image is a fixed 1080 px canvas and came out the same on all four.
 - Not done: seen on a real phone, or posted to Instagram to check the story pill against the real account row.
+- Merged as cf570539 on green CI; `main`'s own run was green, then Xcode Cloud build 137 (1.3.1) was cut from it and succeeded. Since build 136 it carries this change, the ATR 42 tier and label changes ([PR #504](https://github.com/landesbergn/tailspot/pull/504)) and the D328 / DA50 / TAIL categorization batch ([PR #489](https://github.com/landesbergn/tailspot/pull/489)).
 
 ## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels ([PR #504](https://github.com/landesbergn/tailspot/pull/504))
 
