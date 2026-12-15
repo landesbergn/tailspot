@@ -312,7 +312,9 @@ struct CatchDetailView: View {
             icao24: shown.icao24,
             serverPoints: shown.syncedServerPoints,
             caughtAt: shown.caughtAt,
-            multiCatchConfirmed: shown.multiCatchConfirmed
+            multiCatchConfirmed: shown.multiCatchConfirmed,
+            registration: shown.registration,
+            placeName: shown.placeName
         )
     }
 

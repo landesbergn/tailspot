@@ -3875,7 +3875,9 @@ struct ContentView: View {
             icao24: row.icao24,
             serverPoints: row.syncedServerPoints,
             caughtAt: row.caughtAt,
-            multiCatchConfirmed: row.multiCatchConfirmed
+            multiCatchConfirmed: row.multiCatchConfirmed,
+            registration: row.registration,
+            placeName: row.placeName
         )
     }
 
@@ -3950,7 +3952,8 @@ struct ContentView: View {
             isFirstOfType: isFirstOfType,
             pressSize: pressSize,
             notable: aircraft.notable,
-            icao24: aircraft.icao24
+            icao24: aircraft.icao24,
+            registration: aircraft.registration ?? metadata?.registration
         )
     }
 

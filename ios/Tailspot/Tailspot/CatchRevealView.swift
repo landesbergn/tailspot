@@ -851,6 +851,15 @@ struct CatchRevealView: View {
     /// What the card actually renders: the loader's evolving snapshot when
     /// attached, else the immutable presentation value.
     private var livePlane: CardPlane { loader?.plane ?? plane }
+
+    /// `livePlane` for the share sheet. The place is reverse-geocoded after
+    /// the catch is saved, so it usually lands on the row a moment after
+    /// the reveal's snapshot was built; the photo share image prints it.
+    private var sharePlane: CardPlane {
+        var p = livePlane
+        if p.placeName == nil { p.placeName = loader?.row?.placeName }
+        return p
+    }
     /// The bonus-round question, whether threaded at presentation (`guess`)
     /// or delivered late by the pipeline (`loader`).
     private var liveGuess: GuessRoundQuestion? { guess ?? loader?.guess }
@@ -1150,7 +1159,7 @@ struct CatchRevealView: View {
             // from inside this full-screen cover, so it slides up over the
             // reveal and dismissing it lands back on the settled card.
             .sheet(isPresented: $showShareSheet) {
-                CatchShareSheet(plane: livePlane,
+                CatchShareSheet(plane: sharePlane,
                                 shareText: shareText,
                                 shareMessage: CatchShare.shareMessage(shareText: shareText),
                                 hasCatchPhoto: hasCatchPhoto,

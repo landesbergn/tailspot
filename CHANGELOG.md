@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-15 — Photo share image: tail number, points and place (PR pending)
+
+- Noah asked for the tail number and the point value on the photo share image, then the place. He picked layout N from fifteen mocked on a design canvas, after asking for the three things to read as separate pieces: the catch, the place and the score.
+- The catch: the tag's second line is now "OPERATOR · TAIL" (operator grey and truncating, tail white and never cut). The tier moved out of it.
+- The place: `Catch.placeName` in caps in a pill centred at the top (5.3% down; 14% down on the story size, under Instagram's account row). A long name is cut with an ellipsis inside the side margins. No place yet, no pill.
+- The score: a round seal in the tier colour on the tag's top-right corner, tier name over "+500" (the card's own total: base plus bonuses, or the server's number). Noah dropped "PTS" and asked for a larger tier name.
+- The seal hangs from the type name's last line, so a two-line name grows the tag up around it and the seal stays at one height on the canvas (`CatchSharePhotoLayout.sealRise`). The seal takes a quarter of the name's width, so a mid-length name ("BOEING 737 MAX 8") drops from 6.2 to 5.0 units to stay on one line before it wraps.
+- `CardPlane` gained `registration` and `placeName`. The reveal's share sheet reads the place off the saved row, because the reverse geocode lands after the reveal's snapshot is built.
+- Tests: `CatchSharePhotoTests` pins the seal's height for one-line, shrunk and two-line names on both sizes, a five-digit total, the pill's position on both sizes, its absence without a place, and a very long place name. The same tests and renders were run on iPhone 17e, iPhone Air, iPhone 18 Pro Max and iPad mini simulators; the image is a fixed 1080 px canvas and came out the same on all four.
+- Not done: seen on a real phone, or posted to Instagram to check the story pill against the real account row.
+
 ## 2026-12-14 — ATR 42 family to Uncommon, JSX and DA40 labels ([PR #504](https://github.com/landesbergn/tailspot/pull/504))
 
 - Noah asked whether two Common cards were right: a JSX ATR 42-600 (callsign XE1196) and a Diamond DA40. The DA40 stays Common. The ATR 42 family (AT43, AT44, AT45, AT46) moves to Uncommon, Noah's call: about 200 fly worldwide against roughly 1,000 ATR 72s, and in the US only JSX's few 42-600s carry passengers. The ATR 72 stays Common. Pinned in the generator overrides, the catalog and the `fatr42` Sets slot. Scoring version 15 → 16.
