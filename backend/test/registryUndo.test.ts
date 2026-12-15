@@ -79,7 +79,14 @@ describe("undo at scale", () => {
       ]),
     ]);
     const start = await snapshot(db);
-    const { result } = await runImport(db, { faa: new Map(), tar, allowLarge: true });
+    // Pacing off: its rests follow the batch's own duration, which would put
+    // real waits inside this test's time limit.
+    const { result } = await runImport(db, {
+      faa: new Map(),
+      tar,
+      allowLarge: true,
+      pace: false,
+    });
     expect(result.written).toMatchObject({ change: n, fill: n, insert: n });
     return { db, start, runId: result.runId };
   }
