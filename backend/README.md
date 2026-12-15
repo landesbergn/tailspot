@@ -1510,6 +1510,15 @@ health-check settings. Secrets (Postgres URL, adsb.lol key, etc.) are set via
 `fly secrets set KEY=value` — never committed to the repo. `DATABASE_URL` is the
 Fly managed-Postgres connection string.
 
+**Running the rescore against production.** Do not run it on an API machine
+(`fly ssh console -C "node dist/catches/rescore.js"`): the machines have 256 MB
+and no swap, loading the program costs about 90 MB before it reads a row, and
+on 2026-12-15 a dry run hung the serving machine for ten minutes. Run it from
+a checkout through the database proxy instead: `fly proxy 15432:5432 -a tailspot-db`,
+then `DATABASE_URL=<the machine's URL with the host changed to localhost:15432> npm run rescore -- --dry-run`.
+It is batched (a few dozen queries), so the proxy costs seconds: 2 s for the
+dry run and 7 s for the apply over 37,740 catches.
+
 A deploy that raises `CURRENT_SCORING_VERSION` (`src/catches/points.ts`) is
 not finished until the rescore has run: `npm run rescore -- --dry-run`, read
 the delta, then `npm run rescore`. Version 11 (notable planes) is the
