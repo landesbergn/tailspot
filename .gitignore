@@ -155,3 +155,6 @@ ios/Tailspot/TailspotTests/local-*.log
 *.p8
 *.p12
 *.pem
+
+# App Store listing notes and release drafts: local only (Noah, 2026-12-16)
+docs/ga/appstore-listing.md

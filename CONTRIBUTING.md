@@ -163,7 +163,8 @@ Because of that, the discipline is entirely front-loaded — the checklist below
    a changelog dump. This is the only channel you have to your users.
 5. **Re-sync the App Privacy label** if the release changes what data leaves the
    device — check it against `PrivacyInfo.xcprivacy`. (Push notifications will
-   trigger this.) Ground truth: `docs/ga/appstore-listing.md`.
+   trigger this.) Ground truth: `docs/ga/appstore-listing.md` (a local file,
+   gitignored since 2026-12-16; it is not in a fresh clone or worktree).
 6. **Update screenshots** if the UI in them changed — see
    `docs/ga/screenshot-plan.md`.
 7. **Submit for review**, selecting the soaked build. Keep the App Review notes
@@ -179,7 +180,7 @@ Because of that, the discipline is entirely front-loaded — the checklist below
 
 Items 1–6 are the recurring, per-release work. The **one-time** App Store
 Connect setup (app info, age rating, pricing, category) is done and recorded in
-`docs/ga/appstore-listing.md`; don't redo it.
+`docs/ga/appstore-listing.md` (local, gitignored); don't redo it.
 
 ### After the release lands
 
