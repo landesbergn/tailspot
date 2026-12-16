@@ -123,6 +123,111 @@ Nothing is used for **Tracking** (Apple's cross-app/ad sense) — `NSPrivacyTrac
   (Bali field data). Mitigation is expectation-setting: the description's
   coverage paragraph + the in-app empty-sky messaging.
 
+## What's New — v1.3.1 — PREPARED 2026-12-16, not submitted (candidate: build 138)
+
+Covers everything on `main` after **ad4707d**, the last commit in the shipped
+1.3.0 build 129. Candidate is Xcode Cloud **build 138** from `787923f8`
+(`main` on 2026-12-16; `main`'s own test run was green). It reached the
+external TestFlight group on 2026-12-15. No 1.3.1 version exists in App Store
+Connect yet; Noah creates it, picks the build and submits.
+
+App Store "What's New", draft (Noah usually rewrites this shorter):
+
+> Sharing got a glow-up: every catch photo now carries the tail number, your
+> points and where you caught it, sized for a post or a story.
+>
+> Also:
+> - Filter your catches by tier, maker, airline or notable planes
+> - The bracket now finds distant planes and contrails in your catch photo
+> - Catching several planes at once? Tap one to leave it out
+> - Your cards and the leaderboard now always agree on type, tier and points
+> - Air Force One and Air Force Two are Legendary
+> - Much faster launch and smoother scrolling for big collections
+> - No more "Game Mode" banner over the camera
+
+Promotional text, optional swap on release day (145 chars):
+
+> New: share your catch photo with the tail number, your points and the place
+> you caught it. Plus filters for your collection and sharper brackets.
+
+TestFlight "What to Test" (tester-notes voice):
+
+> • share a catch photo. it now brags for you: tail number, points, place
+> • catching a pile of planes at once? tap one to drop it before the shutter
+> • big collections should open and scroll like they mean it. tell me if not
+
+App Review notes: unchanged from 1.3.0 (the open-sky paragraph and the
+Challenges paragraph). Nothing in 1.3.1 adds a permission, an account step or
+a screen a reviewer must reach.
+
+**App Privacy re-check (2026-12-16): no label change.** `PrivacyInfo.xcprivacy`
+and the permission strings are unchanged since 1.3.0. The new server-score
+sync only reads the device's own catches back (`GET /v1/catches`); the place
+on the share image is the catch's stored place name, drawn on the device.
+
+**Screenshots: no required change.** None of the seven slides shows the share
+sheet or the Catches filter. A share-image slide would be new marketing, not
+a correction.
+
+**Server:** nothing to deploy on release day. Every server half is already
+live (route confidence v75, Legendary callsigns v14 rescore, registry feed
+types v78, ATR 42 tiers v81 and rescore v16).
+
+**SwiftData:** `Catch` gains eleven optional fields (`server*`, `phone*`),
+all additive.
+
+Soak evidence as of 2026-12-16 07:00 PT, TestFlight builds only (PostHog):
+
+| Build | On TestFlight | People | Catches | Hangs / crashes |
+|---|---|---|---|---|
+| 136 (ecd962d2: bracket stages, tap-to-skip, cards follow the server) | 2026-12-13 | 2 | 28 | 0 |
+| 137 (cf570539: + share image, ATR 42 labels) | 2026-12-15, internal only | 1 | 3 | 0 |
+| 138 (787923f8: + Game Mode opt-out) | 2026-12-15 evening | 2 | 0 | 1 hang, 1.1 s, a fresh install |
+
+Builds 131 to 135 were never released to a tester group. The largest Hangar
+that has run the first server-score pass is 841 catches (Noah's phone).
+
+Against the soak table in CONTRIBUTING.md:
+
+- Identify path and camera (2 to 3 days with an outdoor session): build 136
+  has had 28 real catches by one tester since 2026-12-13, and Noah's phone ran
+  the same code from `bin/deploy`. Met on days, thin on people.
+- SwiftData change (3+ days on an existing Hangar): met on 2026-12-16 for
+  the two Hangars that have it (841 and 567 catches). **No tester with a
+  Hangar in the thousands has run any 1.3.1 build.**
+
+Why that gap matters, and why 1.3.1 also matters most to those players: on
+the live 1.3.0 the two biggest collections are being killed by the iOS
+watchdog when the app comes back to the foreground (`metrickit_crash`,
+0x8BADF00D "scene-update watchdog", 10 s; last 30 days: 13 for Skidplate_73
+on build 129 from 2026-12-01 to 12-10, and 26 for P40E, who is still on
+1.2.6 build 124, from 2026-11-27 to 12-08; nobody else has more than one).
+[PR #474](https://github.com/landesbergn/tailspot/pull/474) and
+[PR #475](https://github.com/landesbergn/tailspot/pull/475) in 1.3.1 move
+that work off the main thread. The same players will also be the first to
+run the new server-score pass over a whole large Hangar.
+Measured 2026-12-16 (`LargeHangarLaunchBudgetTests`, new test, 10,000
+uploaded catches, Debug build on the iPhone 17 simulator): the first
+server-score pass rewrites all 10,000 rows in 3.9 s, and the longest single
+hold of the main thread is 92 ms. So the pass itself cannot hang a launch the
+way 1.2.1's did. Not measured: the screen redraws each of its 50 saves
+causes while the camera or Hangar is showing, which only a real big Hangar
+will show.
+
+Before submitting (Noah):
+
+1. Decide on the big-Hangar gap: submit now, or first ask Skidplate_73 or
+   P40E to open build 138 from TestFlight and watch `server_score_synced`
+   and `metrickit_hang` for them.
+2. Create version 1.3.1 in App Store Connect, pick build 138, paste What's New.
+3. Open App Privacy once to confirm the live label still matches the table above.
+4. Choose phased release and manual release (CONTRIBUTING.md step 8). Phased
+   is the one brake for a big-Hangar problem.
+
+After it is live: tag `v1.3.1` at `787923f8`, check App Store Connect
+Crashes, `metrickit_crash` for the two big Hangars, ratings and the
+first-catch funnel by version, then open the next train.
+
 ## What's New — v1.3.0 — SUBMITTED 2026-11-29 (build 129, release after approval)
 
 Covers everything on `main` after **ce31085**, the last commit in the shipped

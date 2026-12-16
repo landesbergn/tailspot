@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-16 — 1.3.1 prepared for the App Store (candidate: build 138)
+
+- Noah asked to prepare 1.3.1 for general release. State found: 1.3.0 (build 129) is live; `main` is at `787923f8` with a green test run; Xcode Cloud build 138 was cut from it and has been with the external TestFlight group since 2026-12-15; no 1.3.1 version exists in App Store Connect yet.
+- `docs/ga/appstore-listing.md` has the 1.3.1 entry: draft What's New, promo text, tester notes, the privacy and screenshot re-checks (no change to either), the soak numbers and what Noah does before and after submitting.
+- Soak is thin: three people across builds 136 to 138, 31 catches, no crash, one 1.1 s hang on a fresh install. Nobody with a Hangar in the thousands has run a 1.3.1 build.
+- Found while checking the live version: the two biggest collections are being killed by the iOS watchdog on return to the foreground (`metrickit_crash`, 0x8BADF00D, 10 s; in 30 days 13 for Skidplate_73 on 1.3.0 and 26 for P40E on 1.2.6). The docs had this as hangs and stutter only. 1.3.1 carries the off-main launch and foreground work ([PR #474](https://github.com/landesbergn/tailspot/pull/474)) and the Hangar scrolling fix ([PR #475](https://github.com/landesbergn/tailspot/pull/475)); whether they end the kills is not known until those two players run it.
+- Measured the one new whole-Hangar pass in 1.3.1 at size: `firstServerScoreReconcileAt10kNeverHoldsTheMainThread` (new, in `LargeHangarLaunchBudgetTests`) runs the first server-score pass over 10,000 uploaded catches with the main context holding every row. Debug, iPhone 17 simulator: 3.9 s in all, longest single main-thread hold 92 ms; the test fails at 1 s. Not covered: the screen redraws each of the 50 saves causes.
+- Tags pushed for releases that had none: `v1.2.3` (40a30e2b), `v1.2.4` (588c37d7), `v1.2.6` (ce310859), `v1.3.0` (ad4707d4). 1.2.5 is left untagged; its shipped build's commit is not recorded.
+- Backend, noted in passing: Sentry shows adsb.fi answering HTTP 429 twice since 2026-12-16 00:16 UTC (BROKEN-DARKNESS-5055-Y). Not looked into here.
+- Not done: submitting, which is Noah's.
+
 ## 2026-12-15 — Opt out of iOS Game Mode ([PR #514](https://github.com/landesbergn/tailspot/pull/514))
 
 - Noah and a few other users reported "Game mode enabled" on opening the app, covering the camera feed. It is iOS Game Mode, which iOS turns on for apps it treats as games; the App Store listing is in Games. Nothing in the app asked for it.

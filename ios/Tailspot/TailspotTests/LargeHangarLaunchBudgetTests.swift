@@ -400,6 +400,65 @@ struct LargeHangarLaunchBudgetTests {
         """)
     }
 
+    // MARK: - First server-score reconcile on a big Hangar
+
+    @MainActor private final class MainThreadBeat {
+        var worst = Duration.zero
+        var done = false
+    }
+
+    /// The first launch of a build with "cards follow the server" writes the
+    /// server's answer onto EVERY uploaded row. At 10k rows that pass must
+    /// stay a run of short main-thread chunks, never one long hold (the
+    /// 1.2.1 launch hang was a whole-Hangar pass in one piece). The main
+    /// context holds every row, as it does under the camera screen's @Query.
+    /// Not covered here: the SwiftUI re-render each chunk's save causes.
+    @Test func firstServerScoreReconcileAt10kNeverHoldsTheMainThread() async {
+        let container = Self.coldContainer(Self.makeStore(count: Self.rowCount))
+        let context = container.mainContext
+        let rows = (try? context.fetch(FetchDescriptor<Catch>())) ?? []
+        let server: [(uuid: String, score: ServerScore)] = rows.compactMap { row in
+            guard let uuid = row.serverUuid else { return nil }
+            return (uuid: uuid, score: ServerScore(
+                typecode: row.typecode, rarity: "common", points: 10,
+                firstOfType: false, guessCorrect: nil, pressSize: 1))
+        }
+        let (suiteName, suite) = makeSuite()
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let manager = ServerScoreReconcileManager(
+            defaults: suite, hasToken: { true },
+            fetchPage: { limit, offset in
+                let from = min(offset, server.count)
+                return (Array(server[from..<min(from + limit, server.count)]), server.count)
+            },
+            version: "test", capture: { _, _ in })
+
+        let clock = ContinuousClock()
+        let beat = MainThreadBeat()
+        let heartbeat = Task { @MainActor in
+            var last = clock.now
+            while !beat.done {
+                await Task.yield()
+                let now = clock.now
+                beat.worst = max(beat.worst, now - last)
+                last = now
+            }
+        }
+        let started = clock.now
+        let changed = await manager.runIfDue(container: container)
+        let wall = clock.now - started
+        beat.done = true
+        await heartbeat.value
+
+        func ms(_ d: Duration) -> Int {
+            Int(d.components.seconds) * 1000 + Int(d.components.attoseconds / 1_000_000_000_000_000)
+        }
+        print("[LaunchBudget] first server-score reconcile @\(Self.rowCount) rows: wall=\(ms(wall)) ms, longest main-thread hold=\(ms(beat.worst)) ms")
+        #expect(changed == Self.rowCount)
+        #expect(beat.worst < .milliseconds(1_000),
+                "one chunk of the first reconcile held the main thread \(ms(beat.worst)) ms")
+    }
+
     /// A row deleted while the background press-size scan ran must be
     /// skipped when the fixes are applied, not read.
     @Test func pressSizeFixForADeletedRowIsSkipped() async throws {
