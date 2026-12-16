@@ -498,6 +498,87 @@ struct ServerScoreTests {
         // The audit copy still says what the phone first recorded.
         #expect(c.phoneTypecode == "P46T")
     }
+
+    // MARK: - The first pass on a big Hangar
+
+    private final class MainThreadBeat {
+        /// Every main-thread hold of 5 ms or more seen during the pass.
+        var holds: [Duration] = []
+        var done = false
+    }
+
+    /// The first launch of a build with this feature writes the server's
+    /// answer onto EVERY uploaded row. At 10,000 rows the pass must stay a
+    /// run of short main-thread chunks, never one long hold (the 1.2.1
+    /// launch hang was a whole-Hangar pass in one piece). The main context
+    /// holds every row, as it does under the camera screen's @Query.
+    ///
+    /// It lives in this serialized suite because the manager's `isRunning`
+    /// is one static flag. The heartbeat sees ANY main-thread hold, another
+    /// suite's included (run beside the launch-budget suite it recorded
+    /// 3.4 s that was not this pass), so the budget is on the MEDIAN hold:
+    /// the pass's own chunks are the many, a neighbour's holds the few.
+    /// Alone, a chunk measures 70 to 95 ms (Debug, simulator). Not covered:
+    /// the SwiftUI re-render each chunk's save causes.
+    @Test func firstReconcileOfTenThousandCatchesNeverHoldsTheMainThread() async throws {
+        let count = 10_000
+        let container = try makeContainer()
+        let ctx = container.mainContext
+        let caughtAt = Date(timeIntervalSince1970: 1_796_000_000)
+        var server: [(uuid: String, score: ServerScore)] = []
+        server.reserveCapacity(count)
+        for n in 0..<count {
+            let row = Catch(icao24: String(format: "%06x", 0xA00000 + n % 2_500), callsign: "TS\(n % 900)",
+                            model: "737-800", manufacturer: "Boeing",
+                            caughtAt: caughtAt.addingTimeInterval(-Double(n) * 600),
+                            observerLat: 37.8, observerLon: -122.27, slantDistanceMeters: 4000,
+                            typecode: "B738")
+            row.serverUuid = "uuid-\(n)"
+            row.uploadedAt = caughtAt
+            ctx.insert(row)
+            server.append((uuid: "uuid-\(n)", score: ServerScore(
+                typecode: "B738", rarity: "common", points: 10,
+                firstOfType: false, guessCorrect: nil, pressSize: 1)))
+        }
+        try ctx.save()
+        let rows = server
+        let manager = ServerScoreReconcileManager(
+            defaults: makeDefaults(), hasToken: { true },
+            fetchPage: { limit, offset in
+                (Array(rows.dropFirst(offset).prefix(limit)), rows.count)
+            },
+            version: "1.0 (1)", capture: { _, _ in })
+
+        let clock = ContinuousClock()
+        let beat = MainThreadBeat()
+        let heartbeat = Task { @MainActor in
+            var last = clock.now
+            while !beat.done {
+                await Task.yield()
+                let now = clock.now
+                if now - last >= .milliseconds(5) { beat.holds.append(now - last) }
+                last = now
+            }
+        }
+        let started = clock.now
+        let changed = await manager.runIfDue(container: container)
+        let wall = clock.now - started
+        beat.done = true
+        await heartbeat.value
+
+        func ms(_ d: Duration) -> Int {
+            Int(d.components.seconds) * 1000 + Int(d.components.attoseconds / 1_000_000_000_000_000)
+        }
+        let holds = beat.holds.sorted()
+        let median = holds.isEmpty ? Duration.zero : holds[holds.count / 2]
+        print("[ServerScore] first reconcile @\(count) rows: wall=\(ms(wall)) ms, main-thread holds=\(holds.count), median=\(ms(median)) ms, longest=\(ms(holds.last ?? .zero)) ms")
+        #expect(changed == count)
+        // One hold per chunk of writes: a pass done in one piece shows one.
+        #expect(holds.count >= count / ServerScoreReconcile.applyChunk / 2,
+                "the first reconcile ran in \(holds.count) main-thread pieces, not chunk by chunk")
+        #expect(median < .milliseconds(500),
+                "a typical chunk of the first reconcile held the main thread \(ms(median)) ms")
+    }
 }
 
 #if DEBUG
