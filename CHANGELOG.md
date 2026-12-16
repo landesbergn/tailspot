@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-15 — Opt out of iOS Game Mode ([PR #514](https://github.com/landesbergn/tailspot/pull/514))
+
+- Noah and a few other users reported "Game mode enabled" on opening the app, covering the camera feed. It is iOS Game Mode, which iOS turns on for apps it treats as games; the App Store listing is in Games. Nothing in the app asked for it.
+- `Info.plist` now sets `GCSupportsGameMode` (iOS 18+) and `LSSupportsGameMode` (iOS 26+) to false.
+- Not done: checked on a phone. A Debug install may not show the banner at all if iOS goes by the App Store category, so TestFlight may be the first real check. Why it started recently is unknown.
+
 ## 2026-12-15 — Photo share image: tail number, points and place ([PR #512](https://github.com/landesbergn/tailspot/pull/512))
 
 - Noah asked for the tail number and the point value on the photo share image, then the place. He picked layout N from fifteen mocked on a design canvas, after asking for the three things to read as separate pieces: the catch, the place and the score.
