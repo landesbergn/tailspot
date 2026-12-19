@@ -22,7 +22,11 @@ name: Registry import
 # SECRETS (the real run fails with a clear message if either is missing):
 #   REGISTRY_IMPORT_DATABASE_URL  the production database URL as seen through
 #                                 the proxy below (host localhost, port 15432)
-#   FLY_API_TOKEN                 a token that can `fly proxy` to tailspot-db
+#   FLY_REGISTRY_IMPORT_TOKEN     a token that can `fly proxy` to tailspot-db,
+#                                 for this workflow only. Not FLY_API_TOKEN:
+#                                 that one is web-preview.yml's deploy token
+#                                 for tailspot-www-preview and is read by
+#                                 pull-request runs.
 #
 # A pull request that touches the importer, dated entries, the rescore, the
 # FAA ingest, the decisions file or this workflow runs the importer end to end
@@ -148,11 +152,11 @@ jobs:
       - name: Check the secrets
         env:
           REGISTRY_IMPORT_DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
         run: |
           missing=""
           [ -n "$REGISTRY_IMPORT_DATABASE_URL" ] || missing="$missing REGISTRY_IMPORT_DATABASE_URL"
-          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_API_TOKEN"
+          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_REGISTRY_IMPORT_TOKEN"
           if [ -n "$missing" ]; then
             echo "::error::Missing repository secret(s):$missing. The registry import needs both; see the SECRETS block at the top of .github/workflows/registry-import.yml. Nothing was run."
             exit 1
@@ -180,7 +184,8 @@ jobs:
         id: import
         working-directory: backend
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          # flyctl reads FLY_API_TOKEN from the environment.
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
           DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
         run: |
           set -o pipefail
@@ -251,12 +256,24 @@ jobs:
             } >> "$body.cut"
             mv "$body.cut" "$body"
           fi
-          # One open issue at a time: a later run replaces the report.
+          # The list's fingerprint: each line's plane and what the two sides
+          # say (the first five columns), not the catch counts, which move
+          # daily. It rides in the body as a hidden marker.
+          mark="review-list-sha: $(sed -n '/^## Review list/,/^## Decisions/p' "$RUNNER_TEMP/report.md" \
+            | { grep -E '^\| [0-9a-f]{6} \|' || true; } | cut -d'|' -f2-6 | sha256sum | cut -c1-16)"
+          printf '\n<!-- %s -->\n' "$mark" >> "$body"
+          # One open issue at a time: a later run replaces the report. A
+          # comment notifies the owner, so it is made only when the list
+          # itself changed; an edit of the body notifies nobody.
           existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
             --jq "[.[] | select(.title | startswith(\"$ISSUE_TITLE\"))][0].number // empty")
           if [ -n "$existing" ]; then
+            changed=1
+            if gh issue view "$existing" --json body --jq .body | grep -qF -- "$mark"; then changed=""; fi
             gh issue edit "$existing" --body-file "$body"
-            gh issue comment "$existing" --body "Replaced with the report from $(date -u +%F)."
+            if [ -n "$changed" ]; then
+              gh issue comment "$existing" --body "The review list changed; replaced with the report from $(date -u +%F)."
+            fi
           else
             gh issue create --title "$ISSUE_TITLE, $(date -u +%F)" --body-file "$body"
           fi

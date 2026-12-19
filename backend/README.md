@@ -1162,8 +1162,9 @@ to the job summary.
 The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-19)
 and on `workflow_dispatch`. It needs the repository secrets
 `REGISTRY_IMPORT_DATABASE_URL` (the production URL through the proxy, host
-`localhost`, port 15432) and `FLY_API_TOKEN` (can `fly proxy` to
-`tailspot-db`). Without either it fails with a message naming the
+`localhost`, port 15432) and `FLY_REGISTRY_IMPORT_TOKEN` (can `fly proxy` to
+`tailspot-db`; its own secret, because `FLY_API_TOKEN` is the web preview's
+deploy token and pull-request runs read it). Without either it fails with a message naming the
 missing one. If `flyctl proxy` dies or the port is still closed after 30 s
 it fails before the import with the proxy's log. The full report and the
 import log are uploaded as the `registry-import-report` artifact. When
