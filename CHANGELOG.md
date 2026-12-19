@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — 1.3.1 live; post-release check; detector model loads off the main thread ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+
+- 1.3.1 (build 138) has been live since 2026-12-16; Noah reported the approval on 2026-12-19. Tag `v1.3.1` pushed at `787923f8`.
+- Post-release check, three days in (PostHog, Sentry, the App Store lookup; App Store Connect's own Crashes page was not opened): 35 people on 1.3.1 against 24 still on 1.3.0 over the last three days; 1,116 of 1,120 catches kept; no feed error shown; nothing new in Sentry since 2026-12-16; rating 4.75 from 20. Only three real new installs started on 1.3.1 (plus three App Review phones in Cupertino) and one of them caught a plane, so the first-catch funnel cannot be read yet.
+- The two biggest Hangars. P40E: no hang and no kill in 2 days and 30 opens on 1.3.1. Skidplate_73: the kills while the app was in use (6 in 8 days and 914 opens on 1.3.0) have not come back in 3 days and 269 opens, but three other kills did: a launch watchdog kill on 2026-12-19, a "failed to terminate gracefully after 5 s" and a SIGSEGV with no frames.
+- The launch kill, symbolicated against build 138's Xcode Cloud archive: the main thread was in `AirplaneDetector.init()`, the CoreML model load, reached from `ContentView`'s `@StateObject` `VisualConfirmationPipeline()`. Every launch loaded the model on the main thread before the camera screen existed, and `CatchPhotoSnapper` then loaded a second copy at the first catch.
+- Fix: one detector, `AirplaneDetector.shared`, loaded once on first use. The pipeline starts that load in a background task when it is built and asks for the detector only on its detection queue; the snapper uses the same instance, so a catch pressed before the load finishes waits for it off the main thread and still gets its snap. The unused `isAvailable` is gone. `DetectorLoadOffMainTests` pins that building the pipeline asks for the detector once, off the main thread.
+- Seen once, on one phone, so how common the launch kill is is not known. The other two kills have no readable cause and are not addressed. Ships in 1.3.2, whose train opened the same day ([PR #517](https://github.com/landesbergn/tailspot/pull/517)).
+
 ## 2026-12-16 — 1.3.1 prepared and submitted to App Review (build 138)
 
 - Noah asked to prepare 1.3.1 for general release. State found: 1.3.0 (build 129) is live; `main` is at `787923f8` with a green test run; Xcode Cloud build 138 was cut from it and has been with the external TestFlight group since 2026-12-15; no 1.3.1 version exists in App Store Connect yet.

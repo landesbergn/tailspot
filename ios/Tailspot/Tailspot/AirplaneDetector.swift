@@ -40,9 +40,19 @@ nonisolated final class AirplaneDetector: Sendable {
     // paths.
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
+    /// The one detector the app uses, loaded on first use. The load is
+    /// slow (CoreML reads and prepares the model; a launch watchdog kill on
+    /// build 138 had the main thread here), so NEVER touch this from the
+    /// main thread: the first caller waits for the whole load, and a caller
+    /// that arrives during it waits for the rest. `static let` runs the load
+    /// exactly once, thread-safe by language guarantee. nil when the model
+    /// is missing from the bundle (feature silently off).
+    static let shared: AirplaneDetector? = AirplaneDetector()
+
     /// Loads the bundled compiled model. Returns nil (with a log) when the
     /// model resource is missing — callers treat a nil detector as
-    /// "feature unavailable," never a crash.
+    /// "feature unavailable," never a crash. Slow; call off the main thread
+    /// (the app goes through `shared`).
     init?() {
         guard let url = Bundle.main.url(forResource: "YoloxAirplane_int8",
                                         withExtension: "mlmodelc") else {
