@@ -1063,7 +1063,10 @@ the way the run left it, flags included. Two kinds of catch cannot be put
 back and are re-scored against the restored registry instead, with their
 flags left alone: a logged catch that changed after the run, and a catch of
 one of the run's planes uploaded after the run. The report counts all three.
-A run with no catch log (the first production run, `517542a9-…`) is undone
+Each run that reaches its re-score also leaves one marker row in the log, so
+a run that wrote no catch is still undone from its (empty) log. A run with no
+marker (the first production run, `517542a9-…`), or any run on a database
+where migration 0017 has not been applied, is undone
 the old way: its planes are re-scored with the first-of-type refreeze, which
 was 385 points off the exact inverse on that run. **Apply migration 0017
 before the next import**: without the table the import refuses at the start,

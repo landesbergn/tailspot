@@ -33,7 +33,7 @@ import { randomUUID } from "node:crypto";
 import { like, sql } from "drizzle-orm";
 import { type RescoreReport, formatReport, rescoreCatches } from "../catches/rescore.js";
 import { type Database, closeDb, getDb } from "../db/client.js";
-import { registryChangeLog } from "../db/schema.js";
+import { REGISTRY_CATCH_LOG_MARKER, registryChangeLog } from "../db/schema.js";
 
 export interface UndoReport {
   runId: string;
@@ -46,7 +46,7 @@ export interface UndoReport {
   conflictsTotal: number;
   /**
    * Catches put back from the run's catch log. Null when the run has no
-   * catch log (it predates it, or wrote no catch): `rescore` then holds the
+   * catch log (it was made before migration 0017): `rescore` then holds the
    * refreeze re-score of the run's planes.
    */
   catches: { logged: number; restored: number; changedSince: number; madeSince: number } | null;
@@ -88,17 +88,32 @@ export async function undoRun(
     applied: false,
     lockedMs: 0,
   };
+  // A database from before migration 0017 has no catch log at all: every run
+  // in it is undone the old way. (The table cannot be named in a statement
+  // there, so this is asked first.)
+  const [{ present: hasCatchLogTable }] = await rowsOf<{ present: boolean }>(
+    db.execute(sql`select to_regclass('registry_catch_log') is not null as present`),
+  );
+  const catchLogCounts = hasCatchLogTable
+    ? sql`(select count(*)::int from registry_catch_log g
+           where g.run_id = ${runId} and g.catch_id <> ${REGISTRY_CATCH_LOG_MARKER}::uuid)`
+    : sql`0`;
+  const catchLogMarker = hasCatchLogTable
+    ? sql`exists (select 1 from registry_catch_log g where g.run_id = ${runId})`
+    : sql`false`;
   const [counts] = await rowsOf<{
     lines: number;
     hexes: number;
     undos: number;
     catches: number;
+    logged: boolean;
   }>(
     db.execute(sql`
       select count(*)::int as lines,
              count(distinct icao24)::int as hexes,
              (count(*) filter (where rule like 'undo:%'))::int as undos,
-             (select count(*)::int from registry_catch_log g where g.run_id = ${runId}) as catches
+             ${catchLogCounts} as catches,
+             ${catchLogMarker} as logged
       from registry_change_log where run_id = ${runId}`),
   );
   if (!counts || counts.lines === 0) throw new Error(`no change-log lines for run ${runId}`);
@@ -262,7 +277,7 @@ export async function undoRun(
         `rows put back: ${report.restored.deleted} deleted, ${report.restored.fields} fields, ${report.restored.changes} changes, ${report.restored.backdates} back-dates`,
       );
 
-      if (counts.catches > 0) {
+      if (counts.logged) {
         // Exact: put back what the run's re-score found on each catch it
         // wrote, where the catch is still as the run left it. The scoring
         // version goes back too, unless a later restamp moved it.

@@ -153,7 +153,13 @@ export const registryChangeLog = pgTable(
  * moved first-of-type flags that had been frozen differently at upload).
  * Both objects hold typecode, rarity, points, scoringVersion, pressSize and
  * firstOfType. No foreign key: a catch deleted since is simply skipped.
+ *
+ * Every run that reaches its re-score also writes one marker row
+ * (`REGISTRY_CATCH_LOG_MARKER` as the catch id, empty objects), so undo can
+ * tell a run that wrote no catch from a run made before this table existed.
  */
+export const REGISTRY_CATCH_LOG_MARKER = "00000000-0000-0000-0000-000000000000";
+
 export const registryCatchLog = pgTable(
   "registry_catch_log",
   {

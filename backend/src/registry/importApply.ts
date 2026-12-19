@@ -39,7 +39,14 @@
 import { and, gte, inArray, sql } from "drizzle-orm";
 import { type RescoreReport, rescoreCatches } from "../catches/rescore.js";
 import type { Database } from "../db/client.js";
-import { catches, registry, registryChangeLog, registryHistory } from "../db/schema.js";
+import {
+  REGISTRY_CATCH_LOG_MARKER,
+  catches,
+  registry,
+  registryCatchLog,
+  registryChangeLog,
+  registryHistory,
+} from "../db/schema.js";
 import {
   RegistryEntryError,
   type Tx,
@@ -695,6 +702,14 @@ async function writePoints(
     for (const r of late) rescore.add(r.icao24);
   }
   result.rescoredPlanes = [...rescore];
+  // The run's marker in the catch log: with it, undo restores from the log
+  // (even an empty one) and never falls back to re-deriving flags.
+  await tx.insert(registryCatchLog).values({
+    runId: result.runId,
+    catchId: REGISTRY_CATCH_LOG_MARKER,
+    before: {},
+    after: {},
+  });
   say(`re-scoring the catches of ${rescore.size} planes`);
   if (rescore.size > 0) {
     result.rescore = await rescoreCatches(tx, {

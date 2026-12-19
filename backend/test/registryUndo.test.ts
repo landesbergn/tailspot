@@ -10,10 +10,11 @@
  */
 
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Database } from "../src/db/client.js";
 import {
+  REGISTRY_CATCH_LOG_MARKER,
   catches,
   registry,
   registryCatchLog,
@@ -367,7 +368,10 @@ describe("undo puts catches back exactly", () => {
   it("a catch frozen in a way no re-score would derive comes back as it was", async () => {
     const { db, oddId, start } = await frozenOddly();
     const { result } = await fixtureRun(db);
-    const log = await db.select().from(registryCatchLog);
+    const all = await db.select().from(registryCatchLog);
+    // One marker row for the run, then one row per catch written.
+    expect(all.filter((l) => l.catchId === REGISTRY_CATCH_LOG_MARKER)).toHaveLength(1);
+    const log = all.filter((l) => l.catchId !== REGISTRY_CATCH_LOG_MARKER);
     expect(log.length).toBe(result.rescore?.written);
     expect(log.every((l) => l.runId === result.runId)).toBe(true);
     expect(log.find((l) => l.catchId === oddId)?.before).toMatchObject({
@@ -426,6 +430,33 @@ describe("undo puts catches back exactly", () => {
     expect(end.find((c) => c.id === fresh.id)?.typecode).toBe("PA46");
     const others = (rows: typeof end) => rows.filter((c) => c.id !== oddId && c.id !== fresh.id);
     expect(others(end)).toEqual(others(start));
+  });
+
+  it("a run that wrote no catch is still undone from its log, not by re-deriving flags", async () => {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const { result } = await fixtureRun(db);
+    // Leave only the run's marker, as a run whose re-score wrote nothing would.
+    await db
+      .delete(registryCatchLog)
+      .where(ne(registryCatchLog.catchId, REGISTRY_CATCH_LOG_MARKER));
+    const afterRun = await db.select().from(catches).orderBy(catches.id);
+    const undone = await undoRun(db, result.runId);
+    expect(undone.catches).toEqual({ logged: 0, restored: 0, changedSince: 0, madeSince: 0 });
+    expect(undone.rescore).toBeNull();
+    expect(await db.select().from(catches).orderBy(catches.id)).toEqual(afterRun);
+  });
+
+  it("on a database without the catch log table, undo re-scores as it used to", async () => {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const start = await snapshot(db);
+    const { result } = await fixtureRun(db);
+    await db.execute(sql`drop table registry_catch_log`);
+    const undone = await undoRun(db, result.runId);
+    expect(undone.applied).toBe(true);
+    expect(undone.catches).toBeNull();
+    expect(await snapshot(db)).toEqual(start);
   });
 
   it("a run from before the catch log is undone by re-scoring, as it used to be", async () => {
