@@ -191,6 +191,15 @@ final class VisualConfirmationPipeline: ObservableObject {
         return UIImage(cgImage: cg)
     }
 
+    #if DEBUG
+    /// Tripod mode (TripodCapture.swift): run `body` on the most recent
+    /// camera frame, off main. Nil before the first frame.
+    nonisolated func withLatestFrame<T>(_ body: (CVPixelBuffer) -> T) -> T? {
+        guard let buffer = latestFrameSnapshot.withLock({ $0 }).buffer else { return nil }
+        return body(buffer)
+    }
+    #endif
+
     /// Frame entry point — runs on the camera's video queue (~8 fps).
     nonisolated func ingestFrame(_ pixelBuffer: CVPixelBuffer) {
         // Freeze-frame retention — before every gate, so the catch tap has

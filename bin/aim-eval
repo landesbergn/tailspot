@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Scores the aim samples pulled from the phone (see bin/aim-pull).
+#
+# Compiles tools/aim-eval/main.swift together with the app's own
+# AimSample.swift and Geo.swift into a macOS command-line tool, so the
+# scorer always runs the projection code the app ships. Rebuilds only
+# when one of those files changed.
+#
+#   bin/aim-eval                 score the default corpus
+#   bin/aim-eval --list          also print one row per sample
+#   bin/aim-eval path/to/files   score other files or folders
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$here/tools/deploy/config.sh"
+
+corpus="${TAILSPOT_AIM_CORPUS:-$HOME/code/tailspot_utils/aim-eval/corpus}"
+out="$TAILSPOT_BUILD_DIR/aim-eval"
+bin="$out/aim-eval"
+srcs=(
+  "$here/tools/aim-eval/main.swift"
+  "$here/ios/Tailspot/Tailspot/AimSample.swift"
+  "$here/ios/Tailspot/Tailspot/AimTripod.swift"
+  "$here/ios/Tailspot/Tailspot/Geo.swift"
+)
+
+mkdir -p "$out"
+stale=0
+[ -x "$bin" ] || stale=1
+for s in "${srcs[@]}"; do [ "$s" -nt "$bin" ] && stale=1; done
+if [ "$stale" = 1 ]; then
+  xcrun swiftc -O -D DEBUG -o "$bin" "${srcs[@]}"
+fi
+
+has_path=0
+skip=0
+for a in "$@"; do
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case "$a" in --hfov|--vfov) skip=1 ;; -*) ;; *) has_path=1 ;; esac
+done
+if [ "$has_path" = 1 ]; then
+  exec "$bin" "$@"
+fi
+mkdir -p "$corpus"
+exec "$bin" "$@" "$corpus"
