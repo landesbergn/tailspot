@@ -10,10 +10,16 @@
  */
 
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Database } from "../src/db/client.js";
-import { catches, registry, registryChangeLog, registryHistory } from "../src/db/schema.js";
+import {
+  catches,
+  registry,
+  registryCatchLog,
+  registryChangeLog,
+  registryHistory,
+} from "../src/db/schema.js";
 import { loadTypecodeMap } from "../src/ingest/typecodeMap.js";
 import { runImport } from "../src/registry/importCli.js";
 import { readFaaPlanes, readTar1090Planes } from "../src/registry/importInput.js";
@@ -210,7 +216,14 @@ describe("undo of each kind of line on the fixture", () => {
     expect(await snapshot(db)).not.toEqual(start);
     const undone = await undoRun(db, result.runId);
     expect(undone.applied).toBe(true);
-    expect(undone.rescore?.changed).toBe(result.rescore?.changed);
+    // Every catch the run wrote is put back from the catch log; nothing is re-scored.
+    expect(undone.catches).toEqual({
+      logged: result.rescore?.written,
+      restored: result.rescore?.written,
+      changedSince: 0,
+      madeSince: 0,
+    });
+    expect(undone.rescore).toBeNull();
     expect(await snapshot(db)).toEqual(start);
   });
 
@@ -316,5 +329,127 @@ describe("undo of each kind of line on the fixture", () => {
     const undone = await undoRun(db, second.result.runId);
     expect(undone.restored).toEqual({ deleted: 0, fields: 0, changes: 0, backdates: 1 });
     expect(await snapshot(db)).toEqual(afterFirst);
+  });
+});
+
+describe("undo puts catches back exactly", () => {
+  /** Every column a re-score writes, per catch. */
+  async function catchState(db: Database) {
+    const rows = await db.select().from(catches).orderBy(catches.id);
+    return rows.map((c) => ({
+      id: c.id,
+      typecode: c.typecode,
+      rarity: c.rarity,
+      points: c.points,
+      scoringVersion: c.scoringVersion,
+      pressSize: c.pressSize,
+      firstOfType: c.firstOfType,
+    }));
+  }
+
+  /**
+   * The fixture, with the caught Meridian's catch left the way an old upload
+   * could have frozen it: a flag and a score no re-derivation would produce.
+   * The first production undo dry run was 385 points off the exact inverse
+   * because undo re-derived rows like this one.
+   */
+  async function frozenOddly() {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const [odd] = await db.select().from(catches).where(eq(catches.icao24, "ac733a"));
+    await db
+      .update(catches)
+      .set({ firstOfType: !odd.firstOfType, points: odd.points + 7, scoringVersion: 3 })
+      .where(eq(catches.id, odd.id));
+    return { db, oddId: odd.id, start: await catchState(db) };
+  }
+
+  it("a catch frozen in a way no re-score would derive comes back as it was", async () => {
+    const { db, oddId, start } = await frozenOddly();
+    const { result } = await fixtureRun(db);
+    const log = await db.select().from(registryCatchLog);
+    expect(log.length).toBe(result.rescore?.written);
+    expect(log.every((l) => l.runId === result.runId)).toBe(true);
+    expect(log.find((l) => l.catchId === oddId)?.before).toMatchObject({
+      typecode: "PA46",
+      scoringVersion: 3,
+    });
+    expect(await catchState(db)).not.toEqual(start);
+
+    const dry = await undoRun(db, result.runId, { dryRun: true });
+    expect(dry.catches?.restored).toBe(log.length);
+    expect(await catchState(db)).not.toEqual(start);
+
+    const undone = await undoRun(db, result.runId);
+    expect(undone.catches).toMatchObject({ restored: log.length, changedSince: 0, madeSince: 0 });
+    expect(undone.rescore).toBeNull();
+    expect(await catchState(db)).toEqual(start);
+    expect(formatUndoReport(undone)).toContain(
+      `catches put back exactly: ${log.length} of ${log.length} the run wrote`,
+    );
+  });
+
+  it("a dry run of the import leaves no catch log", async () => {
+    const { db } = await frozenOddly();
+    await fixtureRun(db, { dryRun: true });
+    expect(await db.select().from(registryCatchLog)).toHaveLength(0);
+  });
+
+  it("a catch that changed after the run, and one uploaded after it, are re-scored instead", async () => {
+    const { db, oddId, start } = await frozenOddly();
+    const { result } = await fixtureRun(db);
+    // Something else re-pointed the odd catch after the run.
+    await db.update(catches).set({ points: 1 }).where(eq(catches.id, oddId));
+    // And the same plane was caught again, scored as the corrected type.
+    const [template] = await db.select().from(catches).where(eq(catches.id, oddId));
+    const { id: _id, catchUuid: _uuid, ...rest } = template;
+    const later = new Date(Date.now() + 60_000);
+    const [fresh] = await db
+      .insert(catches)
+      .values({
+        ...rest,
+        catchUuid: "00000000-0000-4000-8000-0000000000ff",
+        caughtAt: later,
+        createdAt: later,
+        firstOfType: false,
+      })
+      .returning();
+    expect(fresh.typecode).toBe("P46T");
+
+    const undone = await undoRun(db, result.runId);
+    expect(undone.catches).toMatchObject({ changedSince: 1, madeSince: 1 });
+    expect(undone.catches?.restored).toBe((undone.catches?.logged ?? 0) - 1);
+    expect(undone.rescore?.scanned).toBe(2);
+    const end = await catchState(db);
+    // Both follow the restored registry; every other catch is exactly as before.
+    expect(end.find((c) => c.id === oddId)?.typecode).toBe("PA46");
+    expect(end.find((c) => c.id === fresh.id)?.typecode).toBe("PA46");
+    const others = (rows: typeof end) => rows.filter((c) => c.id !== oddId && c.id !== fresh.id);
+    expect(others(end)).toEqual(others(start));
+  });
+
+  it("a run from before the catch log is undone by re-scoring, as it used to be", async () => {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    const start = await snapshot(db);
+    const { result } = await fixtureRun(db);
+    await db.delete(registryCatchLog).where(eq(registryCatchLog.runId, result.runId));
+    const undone = await undoRun(db, result.runId);
+    expect(undone.catches).toBeNull();
+    expect(undone.rescore?.changed).toBe(result.rescore?.changed);
+    expect(await snapshot(db)).toEqual(start);
+    expect(formatUndoReport(undone)).toContain("no catch log for this run");
+  });
+});
+
+describe("the import needs the catch log table", () => {
+  it("refuses before writing anything when migration 0017 has not been applied", async () => {
+    const db = await makeTestDb();
+    await seedRegistryImportFixture(db);
+    await db.execute(sql`drop table registry_catch_log`);
+    const before = await snapshot(db);
+    await expect(fixtureRun(db)).rejects.toThrow(/apply migration 0017 first/);
+    expect(await snapshot(db)).toEqual(before);
+    expect(await db.select().from(registryChangeLog)).toHaveLength(0);
   });
 });

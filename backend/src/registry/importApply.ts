@@ -231,6 +231,18 @@ export async function applyPlan(
   const real = !opts.dryRun && !refused;
   const say = opts.onProgress ?? (() => {});
 
+  // The re-score logs each catch it writes there (for an exact undo). Refuse
+  // now, before the no-points batches commit, not inside the points
+  // transaction after they have.
+  const [{ present }] = await rowsOf<{ present: boolean }>(
+    db.execute(sql`select to_regclass('registry_catch_log') is not null as present`),
+  );
+  if (!present) {
+    throw new Error(
+      "registry:import: the table registry_catch_log is missing; apply migration 0017 first",
+    );
+  }
+
   // 1. The no-points part: written for real, or only counted.
   let started = Date.now();
   say(
@@ -688,6 +700,8 @@ async function writePoints(
     result.rescore = await rescoreCatches(tx, {
       icao24s: [...rescore],
       refreezeFirstOfType: true,
+      // Each catch's projection before and after, for an exact `registry:undo`.
+      logWritesAs: result.runId,
     });
   }
 }

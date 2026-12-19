@@ -1050,11 +1050,24 @@ after some no-points batches committed can be found and undone too.
 `npm run registry:undo -- --run <id>` puts a run back, both parts, in one
 transaction: deletes inserted rows, restores fields, deletes the
 history row a change wrote and makes the old entry current again (with its
-old start), moves a back-dated boundary back, then re-scores the caught planes
-whose type moves back (with the refreeze). Each line first checks the row
+old start), moves a back-dated boundary back. Each line first checks the row
 still looks the way the run left it; if any does not, nothing is undone (undo
 the later run first). `--dry-run` shows the effect. An undo is logged under
 its own run id and a run is undone once.
+
+**Catches come back exactly (migration 0017).** The import's re-score logs
+every catch it writes in `registry_catch_log`: run id, catch id, and the
+catch's type, tier, points, scoring version, press size and first-of-type
+flag before and after. Undo puts `before` back on each catch that still looks
+the way the run left it, flags included. Two kinds of catch cannot be put
+back and are re-scored against the restored registry instead, with their
+flags left alone: a logged catch that changed after the run, and a catch of
+one of the run's planes uploaded after the run. The report counts all three.
+A run with no catch log (the first production run, `517542a9-…`) is undone
+the old way: its planes are re-scored with the first-of-type refreeze, which
+was 385 points off the exact inverse on that run. **Apply migration 0017
+before the next import**: without the table the import refuses at the start,
+before it writes anything. The server never reads the table.
 
 #### Answering the review list
 
@@ -1183,11 +1196,11 @@ part). It is run by hand.
 6. If anything is wrong: `npm run registry:undo -- --run <id> --dry-run`, then
    without `--dry-run`. If a row was changed after the run, undo refuses,
    lists the rows and writes nothing. The pre-run dump from step 0 is the
-   last resort. Undo puts the registry back exactly; it re-derives first-of-type
-   flags rather than restoring them, so catch scores can differ from the
-   state before the run where an old flag did not follow the rule (385
-   points on the first run). For exact catch scores, restore the catches
-   table's score columns from the pre-run dump.
+   last resort. Undo puts the registry back exactly. Catches come back
+   exactly too for a run made with migration 0017 applied ("Change log and
+   undo" above). The first production run predates it: undoing that one
+   re-derives first-of-type flags (385 points off), so for exact catch
+   scores restore the catches table's score columns from the pre-run dump.
 7. Then create the two secrets and enable the schedule.
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)

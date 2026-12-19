@@ -147,6 +147,29 @@ export const registryChangeLog = pgTable(
 );
 
 /**
+ * What an import run's re-score did to each catch it wrote: the catch's
+ * projection before and after. `registry:undo` puts `before` back, so an
+ * undone run leaves every catch exactly as it found it (re-deriving instead
+ * moved first-of-type flags that had been frozen differently at upload).
+ * Both objects hold typecode, rarity, points, scoringVersion, pressSize and
+ * firstOfType. No foreign key: a catch deleted since is simply skipped.
+ */
+export const registryCatchLog = pgTable(
+  "registry_catch_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The import run (`registry_change_log.run_id`). */
+    runId: text("run_id").notNull(),
+    catchId: uuid("catch_id").notNull(),
+    before: jsonb("before").notNull(),
+    after: jsonb("after").notNull(),
+  },
+  (t) => ({
+    byRun: index("registry_catch_log_run_idx").on(t.runId),
+  }),
+);
+
+/**
  * ICAO DOC 8643 type designators (loaded from `AircraftTypes.json`).
  * Authoritative for clean manufacturer/model names + the app's type/rarity.
  */

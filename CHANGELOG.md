@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — Registry undo puts catches back exactly (migration 0017)
+
+- The open item from the first import: `registry:undo` restored the registry exactly but re-derived first-of-type flags, so catch scores came back 385 points off on the first production run's undo dry run.
+- The import's re-score now logs every catch it writes in the new `registry_catch_log` (migration 0017): the catch's type, tier, points, scoring version, press size and flag, before and after, in the same transaction as the write. A dry run leaves no log.
+- Undo puts `before` back on each logged catch that is still as the run left it. A logged catch that changed after the run, and a catch of one of the run's planes uploaded after it, are re-scored against the restored registry with their flags left alone (`rescoreCatches` takes `catchIds` for this). The report counts each kind. Undo's statement count still does not grow with the run.
+- A run with no catch log is undone the old way (refreeze re-score). That includes the first production run, so its undo is still 385 points off; exact scores for that one come from the pre-run dump.
+- Tests: a catch frozen with a flag, score and version no re-score would derive returns to exactly that; a changed-since and an uploaded-since catch are re-scored while every other catch is exact; a run without a log behaves as before. Backend suite: 1,186 tests pass. Without the table the import refuses at the start, before any write.
+- **Not applied to production.** Migration 0017 (one new table, nothing reads it but the import and undo) must be applied before the next import, with a snapshot first; that is Noah's go. Until then do not run `registry:import` from this code against production.
+
 ## 2026-12-19 — 1.3.1 live; post-release check; detector model loads off the main thread ([PR #518](https://github.com/landesbergn/tailspot/pull/518))
 
 - 1.3.1 (build 138) has been live since 2026-12-16; Noah reported the approval on 2026-12-19. Tag `v1.3.1` pushed at `787923f8`.

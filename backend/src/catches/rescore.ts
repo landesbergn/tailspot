@@ -80,6 +80,19 @@ export interface RescoreOptions {
    * default rescore and `all` never recompute a flag.
    */
   refreezeFirstOfType?: boolean;
+  /**
+   * Re-score exactly these catches (by id) and no others. `registry:undo`
+   * uses it for the catches it could not put back from the log. Not
+   * combinable with `all`, `icao24s` or `refreezeFirstOfType`.
+   */
+  catchIds?: readonly string[];
+  /**
+   * Record every catch this run writes in `registry_catch_log` under this
+   * run id, with its projection before and after, in the same transaction as
+   * the write. The registry importer passes its run id so `registry:undo` can
+   * put the catches back exactly. Nothing is logged on a dry run.
+   */
+  logWritesAs?: string;
 }
 
 /** One plane whose catches change tier (targeted runs only), for the import's report. */
@@ -186,6 +199,9 @@ export async function rescoreCatches(
   if (opts.refreezeFirstOfType && !opts.icao24s) {
     throw new Error("rescore: `refreezeFirstOfType` needs `icao24s` (it is for corrections)");
   }
+  if (opts.catchIds && (opts.all || opts.icao24s || opts.refreezeFirstOfType)) {
+    throw new Error("rescore: `catchIds` cannot be combined with another target or the refreeze");
+  }
   const targetIcaos = opts.icao24s
     ? [...new Set(opts.icao24s.map((h) => h.trim().toLowerCase()).filter((h) => h !== ""))]
     : undefined;
@@ -221,13 +237,24 @@ export async function rescoreCatches(
     }
     return out;
   };
-  const rows = targetIcaos
-    ? await targeted()
-    : opts.all
-      ? await baseSelect
-      : await baseSelect.where(
-          or(isNull(catches.rarity), lt(catches.scoringVersion, CURRENT_SCORING_VERSION)),
-        );
+  const byId = async () => {
+    const ids = [...new Set(opts.catchIds ?? [])];
+    const out: Awaited<typeof baseSelect> = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const chunk = ids.slice(i, i + IN_CHUNK);
+      out.push(...(await db.select(columns).from(catches).where(inArray(catches.id, chunk))));
+    }
+    return out;
+  };
+  const rows = opts.catchIds
+    ? await byId()
+    : targetIcaos
+      ? await targeted()
+      : opts.all
+        ? await baseSelect
+        : await baseSelect.where(
+            or(isNull(catches.rarity), lt(catches.scoringVersion, CURRENT_SCORING_VERSION)),
+          );
 
   const report: RescoreReport = {
     scanned: rows.length,
@@ -253,7 +280,9 @@ export async function rescoreCatches(
   // the dry-run shows the delta and the apply writes the size with the points.
   // A targeted run only needs the presses of its rows' devices (the refreeze
   // adds rows of the same devices, never of others).
-  const rowDevices = targetIcaos ? [...new Set(rows.map((r) => r.deviceId))] : [];
+  // (`catchIds` is scoped the same way: only its rows' devices and hexes.)
+  const scoped = targetIcaos !== undefined || opts.catchIds !== undefined;
+  const rowDevices = scoped ? [...new Set(rows.map((r) => r.deviceId))] : [];
   const pressCount = db
     .select({
       deviceId: catches.deviceId,
@@ -261,7 +290,7 @@ export async function rescoreCatches(
       n: sql<number>`count(distinct ${catches.icao24})::integer`,
     })
     .from(catches);
-  const counted = await (targetIcaos && rowDevices.length <= IN_CHUNK
+  const counted = await (scoped && rowDevices.length <= IN_CHUNK
     ? pressCount.where(inArray(catches.deviceId, rowDevices))
     : pressCount
   )
@@ -291,7 +320,7 @@ export async function rescoreCatches(
   // row; then `finishResolution`).
   type HistoryRow = typeof registryHistory.$inferSelect;
   const history = new Map<string, HistoryRow[]>();
-  if (!targetIcaos) for (const [hex, list] of await loadHistory(db)) history.set(hex, list);
+  if (!scoped) for (const [hex, list] of await loadHistory(db)) history.set(hex, list);
   const currentType = new Map<string, string | null>();
   const typeRarity = new Map<string, string | null>();
   const loadedHexes = new Set<string>();
@@ -301,7 +330,7 @@ export async function rescoreCatches(
     const wanted = new Set<string>();
     for (let i = 0; i < fresh.length; i += IN_CHUNK) {
       const chunk = fresh.slice(i, i + IN_CHUNK);
-      if (targetIcaos) {
+      if (scoped) {
         for (const [hex, list] of await loadHistory(db, chunk)) history.set(hex, list);
       }
       const current = await db
@@ -537,6 +566,22 @@ export async function rescoreCatches(
           ),
         sql`, `,
       );
+      if (opts.logWritesAs) {
+        // Before the write, so `c` still holds what the run found.
+        const newFlag = opts.refreezeFirstOfType ? sql`v.first_of_type` : sql`c.first_of_type`;
+        await tx.execute(sql`
+          insert into registry_catch_log (run_id, catch_id, before, after)
+          select ${opts.logWritesAs}, c.id,
+            jsonb_build_object('typecode', c.typecode, 'rarity', c.rarity, 'points', c.points,
+              'scoringVersion', c.scoring_version, 'pressSize', c.press_size,
+              'firstOfType', c.first_of_type),
+            jsonb_build_object('typecode', v.typecode, 'rarity', v.rarity, 'points', v.points,
+              'scoringVersion', v.scoring_version, 'pressSize', v.press_size,
+              'firstOfType', ${newFlag})
+          from catches c
+          join (values ${values}) as v(id, typecode, rarity, points, scoring_version, press_size, first_of_type)
+            on c.id = v.id`);
+      }
       await tx.execute(sql`
         update catches as c set
           typecode = v.typecode,
@@ -652,9 +697,11 @@ async function refreezeFirstOfType<
 export function formatReport(report: RescoreReport, opts: RescoreOptions): string {
   const mode = opts.icao24s
     ? `icao24 ×${opts.icao24s.length}${opts.refreezeFirstOfType ? " + refreeze first-of-type" : ""}`
-    : opts.all
-      ? "all"
-      : "stale";
+    : opts.catchIds
+      ? "selected catches"
+      : opts.all
+        ? "all"
+        : "stale";
   const delta = report.pointsAfter - report.pointsBefore;
   const sign = delta >= 0 ? "+" : "";
   const restamp =
