@@ -135,10 +135,12 @@ nonisolated enum CatchPhotoSnapper {
     /// plane on a tile seam is fully inside at least one tile.
     static let ringOffset: CGFloat = 480
 
-    /// One detector for all catches. `static let` is lazily initialized
-    /// exactly once, thread-safe by language guarantee; nil when the model
-    /// is missing from the bundle (feature silently off).
-    private static let detector = AirplaneDetector()
+    /// The app's one detector (`AirplaneDetector.shared`), which the camera
+    /// screen starts loading in the background at launch. A catch that
+    /// arrives before the load finishes waits here for it, off the main
+    /// thread. nil when the model is missing from the bundle (feature
+    /// silently off).
+    private static var detector: AirplaneDetector? { AirplaneDetector.shared }
 
     /// How many times larger than the calibration reference this photo
     /// is. Never below 1 — narrow/legacy photos keep reference behavior.
