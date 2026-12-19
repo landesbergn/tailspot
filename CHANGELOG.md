@@ -5,6 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — 1.3.2 train opened
+
+- 1.3.1 (build 138) has been live on the App Store since 2026-12-16 (iTunes lookup; Noah reported the approval 2026-12-19), so its train is closed to new builds. Tag `v1.3.1` pushed at `787923f8`. `MARKETING_VERSION` 1.3.1 → 1.3.2 in both config blocks of the app target.
+- No 1.3.2 build has been cut. Noah's request.
+
 ## 2026-12-16 — 1.3.1 prepared and submitted to App Review (build 138)
 
 - Noah asked to prepare 1.3.1 for general release. State found: 1.3.0 (build 129) is live; `main` is at `787923f8` with a green test run; Xcode Cloud build 138 was cut from it and has been with the external TestFlight group since 2026-12-15; no 1.3.1 version exists in App Store Connect yet.
