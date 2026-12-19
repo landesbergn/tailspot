@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — The owner's 24 registry review lines answered
+
+- The 24 review lines the runbook reserves for the owner (the answer moves a caught plane across a tier, or the plane is military or notable) are answered in `backend/data/registry-review-decisions.json`, by Noah, as recommended from the FAA file and the catches' dates and callsigns. 18 take the other source: 10 move up a tier (Air Canada A220s stored as light aircraft, Gulfstreams stored as older models), 6 move down (a helicopter or small jet entry where the FAA now has a Cirrus, a Cessna 172 or a 737 MAX 8) and 2 are notable planes in the same tier. 6 keep ours: four military planes, a notable G700 and a Kenn Borek turbine DC-3.
+- 311 of the 347 lines are now answered. 36 stay open, among them the military 62-4129 (stored KC-135, tar1090 says RC-135), which has no second source.
+- Tiers were read from the app's bundled type table, not production's `typecodes`; the next import's dry run shows the real points effect before anything is written.
+
 ## 2026-12-19 — Registry review lines answered
 
 - The import's review list had never been read in full: the report prints the first 100 lines. `registry:import` takes `--review-out <file>` and writes every line as JSON, each with its ready-to-edit decision; it works with `--plan-only`.
