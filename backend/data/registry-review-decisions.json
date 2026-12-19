@@ -101,7 +101,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20849 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N102CE since 2020-09-19, before our first catch on 2026-09-24.",
+    "reason": "FAA serial 20849 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N102CE since 2020-11-23, before our first catch on 2026-09-24.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -131,7 +131,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20926 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N115SE since 2022-11-08, before our first catch on 2026-09-26.",
+    "reason": "FAA serial 20926 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N115SE since 2022-12-13, before our first catch on 2026-09-26.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -146,7 +146,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20717 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N12EC since 2017-12-17, before our first catch on 2026-12-04.",
+    "reason": "FAA serial 20717 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N12EC since 2026-10-06, before our first catch on 2026-12-04.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -266,7 +266,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20654 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N176WC since 2016-11-14, before our first catch on 2026-08-16.",
+    "reason": "FAA serial 20654 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N176WC since 2016-11-23, before our first catch on 2026-08-16.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -311,7 +311,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21033 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N1972H since 2024-11-22, before our first catch on 2026-10-26.",
+    "reason": "FAA serial 21033 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N1972H since 2024-12-30, before our first catch on 2026-10-26.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -341,7 +341,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20791 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N200JC since 2019-07-06, before our first catch on 2026-10-12.",
+    "reason": "FAA serial 20791 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N200JC since 2024-12-11, before our first catch on 2026-10-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -356,7 +356,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21075 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N220FX since 2025-07-30, before our first catch on 2026-08-26.",
+    "reason": "FAA serial 21075 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N220FX since 2026-06-25, before our first catch on 2026-08-26.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -371,7 +371,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21080 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N221FX since 2025-09-03, before our first catch on 2026-10-28.",
+    "reason": "FAA serial 21080 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N221FX since 2026-05-13, before our first catch on 2026-10-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -386,7 +386,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21101 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N222FX since 2025-12-29, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 21101 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N222FX since 2026-03-16, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -401,7 +401,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21102 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N223FX since 2025-12-30, before our first catch on 2026-11-30.",
+    "reason": "FAA serial 21102 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N223FX since 2026-05-08, before our first catch on 2026-11-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -416,22 +416,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21118 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N224FX since 2026-05-07, before our first catch on 2026-10-12.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a1f427": {
-    "ours": {
-      "registration": "N225FX",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N225FX",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 21119 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N225FX since 2026-05-05, before our first catch on 2026-08-14.",
+    "reason": "FAA serial 21118 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N224FX since 2026-05-07, before our first catch on 2026-10-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -446,7 +431,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21131 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N226FX since 2026-08-28, before our first catch on 2026-11-28.",
+    "reason": "FAA serial 21131 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N226FX since 2026-08-28, before our first catch on 2026-11-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -536,7 +521,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20983 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N247JJ since 2023-12-20, before our first catch on 2026-12-13.",
+    "reason": "FAA serial 20983 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N247JJ since 2024-01-04, before our first catch on 2026-12-13.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -566,22 +551,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20793 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N250AG since 2019-09-25, before our first catch on 2026-09-18.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a257d6": {
-    "ours": {
-      "registration": "N250DN",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N250DN",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20728 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N250DN since 2018-03-11, before our first catch on 2026-12-08.",
+    "reason": "FAA serial 20793 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N250AG since 2019-10-29, before our first catch on 2026-09-18.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -611,22 +581,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20506 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N257RY since 2014-06-30, before our first catch on 2026-11-18.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a2c151": {
-    "ours": {
-      "registration": "N277JM",
-      "typecode": "C551"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N277JM",
-      "typecode": "BE95"
-    },
-    "answer": "take_theirs",
-    "reason": "The FAA has N277JM on a Beech 95-C55 Baron since 2023-09-04; our Citation entry is stale. BE95 is our FAA lookup's code for it (the true code is BE55), still far closer than C551.",
+    "reason": "FAA serial 20506 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N257RY since 2018-12-27, before our first catch on 2026-11-18.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -686,7 +641,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20817 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N29HG since 2019-09-18, before our first catch on 2026-11-30.",
+    "reason": "FAA serial 20817 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N29HG since 2019-10-25, before our first catch on 2026-11-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -701,7 +656,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20658 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N2926E since 2017-02-09, before our first catch on 2026-09-15.",
+    "reason": "FAA serial 20658 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N2926E since 2017-02-09, before our first catch on 2026-09-15.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -776,7 +731,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20591 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N310JE since 2022-01-21, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 20591 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N310JE since 2022-10-26, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -806,7 +761,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20943 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N312EA since 2023-03-14, before our first catch on 2026-11-19.",
+    "reason": "FAA serial 20943 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N312EA since 2023-04-04, before our first catch on 2026-11-19.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -926,7 +881,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20518 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N343JE since 2014-12-04, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20518 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N343JE since 2022-04-26, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -956,7 +911,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21116 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N350JB since 2026-04-22, before our first catch on 2026-12-01.",
+    "reason": "FAA serial 21116 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N350JB since 2026-04-22, before our first catch on 2026-12-01.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -971,7 +926,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20569 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N350VJ since 2015-07-10, before our first catch on 2026-10-16.",
+    "reason": "FAA serial 20569 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N350VJ since 2024-12-16, before our first catch on 2026-10-16.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -986,7 +941,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20573 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N351VJ since 2015-09-30, before our first catch on 2026-09-29.",
+    "reason": "FAA serial 20573 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N351VJ since 2015-09-30, before our first catch on 2026-09-29.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1001,7 +956,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20546 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N356VJ since 2018-03-26, before our first catch on 2026-11-20.",
+    "reason": "FAA serial 20546 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N356VJ since 2018-03-26, before our first catch on 2026-11-20.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1016,7 +971,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20550 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N357VJ since 2018-06-01, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 20550 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N357VJ since 2018-06-01, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1031,7 +986,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20890 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N358VJ since 2021-10-28, before our first catch on 2026-11-11.",
+    "reason": "FAA serial 20890 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N358VJ since 2021-10-28, before our first catch on 2026-11-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1046,7 +1001,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20904 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N359VJ since 2022-03-25, before our first catch on 2026-10-06.",
+    "reason": "FAA serial 20904 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N359VJ since 2022-03-25, before our first catch on 2026-10-06.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1076,7 +1031,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20635 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N360L since 2016-06-03, before our first catch on 2026-10-09.",
+    "reason": "FAA serial 20635 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N360L since 2023-12-06, before our first catch on 2026-10-09.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1091,7 +1046,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20907 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N360VJ since 2022-05-05, before our first catch on 2026-11-12.",
+    "reason": "FAA serial 20907 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N360VJ since 2022-05-05, before our first catch on 2026-11-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1106,7 +1061,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20669 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N365AV since 2023-12-22, before our first catch on 2026-11-22.",
+    "reason": "FAA serial 20669 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N365AV since 2023-12-22, before our first catch on 2026-11-22.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1121,7 +1076,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21098 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N375AB since 2025-12-22, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 21098 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N375AB since 2026-02-17, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1151,7 +1106,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20620 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N390JS since 2019-08-28, before our first catch on 2026-12-08.",
+    "reason": "FAA serial 20620 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N390JS since 2024-05-22, before our first catch on 2026-12-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1166,7 +1121,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20522 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N392BD since 2014-12-19, before our first catch on 2026-12-09.",
+    "reason": "FAA serial 20522 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N392BD since 2026-07-30, before our first catch on 2026-12-09.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1181,7 +1136,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20577 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N395PD since 2015-08-27, before our first catch on 2026-08-02.",
+    "reason": "FAA serial 20577 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N395PD since 2025-08-18, before our first catch on 2026-08-02.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1196,7 +1151,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20726 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N398JS since 2018-02-26, before our first catch on 2026-08-27.",
+    "reason": "FAA serial 20726 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N398JS since 2026-01-14, before our first catch on 2026-08-27.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1286,7 +1241,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20919 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N408MJ since 2022-08-31, before our first catch on 2026-10-18.",
+    "reason": "FAA serial 20919 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N408MJ since 2022-10-31, before our first catch on 2026-10-18.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1376,7 +1331,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20552 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N443DB since 2015-05-07, before our first catch on 2026-11-25.",
+    "reason": "FAA serial 20552 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N443DB since 2015-08-10, before our first catch on 2026-11-25.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1466,22 +1421,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20769 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N472AR since 2018-11-10, before our first catch on 2026-12-05.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a63e3a": {
-    "ours": {
-      "registration": "N501FX",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N501FX",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20925 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N501FX since 2022-10-25, before our first catch on 2026-09-09.",
+    "reason": "FAA serial 20769 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N472AR since 2019-01-10, before our first catch on 2026-12-05.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1496,7 +1436,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20930 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N503FX since 2022-12-04, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 20930 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N503FX since 2026-08-29, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1526,7 +1466,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20933 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N504FX since 2022-12-09, before our first catch on 2026-09-17.",
+    "reason": "FAA serial 20933 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N504FX since 2023-12-11, before our first catch on 2026-09-17.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1541,7 +1481,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20941 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N506FX since 2023-03-11, before our first catch on 2026-08-15.",
+    "reason": "FAA serial 20941 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N506FX since 2023-06-02, before our first catch on 2026-08-15.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1556,7 +1496,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20952 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N508FX since 2023-05-24, before our first catch on 2026-12-07.",
+    "reason": "FAA serial 20952 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N508FX since 2023-08-04, before our first catch on 2026-12-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1571,7 +1511,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20953 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N509FX since 2023-06-02, before our first catch on 2026-09-28.",
+    "reason": "FAA serial 20953 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N509FX since 2026-07-27, before our first catch on 2026-09-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1586,7 +1526,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20963 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N510FX since 2023-09-01, before our first catch on 2026-10-25.",
+    "reason": "FAA serial 20963 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N510FX since 2026-09-19, before our first catch on 2026-10-25.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1601,7 +1541,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20964 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N511FX since 2023-09-15, before our first catch on 2026-09-18.",
+    "reason": "FAA serial 20964 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N511FX since 2026-01-25, before our first catch on 2026-09-18.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1616,7 +1556,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20978 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N512FX since 2023-12-09, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20978 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N512FX since 2025-09-09, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1631,7 +1571,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20995 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N513FX since 2024-03-05, before our first catch on 2026-08-26.",
+    "reason": "FAA serial 20995 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N513FX since 2024-06-08, before our first catch on 2026-08-26.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1646,7 +1586,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20998 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N514FX since 2024-03-25, before our first catch on 2026-10-26.",
+    "reason": "FAA serial 20998 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N514FX since 2024-04-25, before our first catch on 2026-10-26.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1661,7 +1601,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21010 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N516FX since 2024-06-18, before our first catch on 2026-10-03.",
+    "reason": "FAA serial 21010 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N516FX since 2024-07-16, before our first catch on 2026-10-03.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1721,7 +1661,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21011 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N537FX since 2024-07-18, before our first catch on 2026-09-19.",
+    "reason": "FAA serial 21011 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N537FX since 2026-08-24, before our first catch on 2026-09-19.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1736,7 +1676,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21066 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N54ZS since 2025-06-28, before our first catch on 2026-11-07.",
+    "reason": "FAA serial 21066 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N54ZS since 2025-06-30, before our first catch on 2026-11-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1751,7 +1691,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21038 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N544FX since 2024-11-20, before our first catch on 2026-09-28.",
+    "reason": "FAA serial 21038 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N544FX since 2025-01-22, before our first catch on 2026-09-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1766,7 +1706,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21139 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N55FH since 2026-09-09, before our first catch on 2026-11-17.",
+    "reason": "FAA serial 21139 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N55FH since 2026-09-09, before our first catch on 2026-11-17.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1826,7 +1766,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20868 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N558FX since 2021-01-22, before our first catch on 2026-10-07.",
+    "reason": "FAA serial 20868 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N558FX since 2026-10-01, before our first catch on 2026-10-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1841,7 +1781,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21054 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N559FX since 2025-03-18, before our first catch on 2026-09-04.",
+    "reason": "FAA serial 21054 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N559FX since 2026-02-11, before our first catch on 2026-09-04.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1871,7 +1811,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20886 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N560FX since 2026-06-24, before our first catch on 2026-10-09.",
+    "reason": "FAA serial 20886 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N560FX since 2026-06-24, before our first catch on 2026-10-09.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1886,7 +1826,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20892 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N561FX since 2021-11-05, before our first catch on 2026-08-08.",
+    "reason": "FAA serial 20892 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N561FX since 2026-07-13, before our first catch on 2026-08-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1901,7 +1841,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20894 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N562FX since 2021-12-04, before our first catch on 2026-08-12.",
+    "reason": "FAA serial 20894 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N562FX since 2025-04-02, before our first catch on 2026-08-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1916,7 +1856,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20884 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N565FX since 2021-06-26, before our first catch on 2026-10-31.",
+    "reason": "FAA serial 20884 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N565FX since 2025-03-30, before our first catch on 2026-10-31.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1931,7 +1871,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20902 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N566FX since 2022-03-17, before our first catch on 2026-10-14.",
+    "reason": "FAA serial 20902 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N566FX since 2025-03-11, before our first catch on 2026-10-14.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1946,7 +1886,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21048 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N567FX since 2025-01-30, before our first catch on 2026-09-19.",
+    "reason": "FAA serial 21048 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N567FX since 2026-02-10, before our first catch on 2026-09-19.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1961,7 +1901,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21057 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N568FX since 2025-04-01, before our first catch on 2026-11-15.",
+    "reason": "FAA serial 21057 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N568FX since 2026-01-09, before our first catch on 2026-11-15.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1976,7 +1916,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21067 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N569FX since 2025-06-11, before our first catch on 2026-11-17.",
+    "reason": "FAA serial 21067 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N569FX since 2026-02-14, before our first catch on 2026-11-17.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -1991,7 +1931,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20527 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N570FX since 2014-12-15, before our first catch on 2026-10-01.",
+    "reason": "FAA serial 20527 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N570FX since 2022-03-25, before our first catch on 2026-10-01.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2006,7 +1946,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20578 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N575FX since 2015-09-29, before our first catch on 2026-11-01.",
+    "reason": "FAA serial 20578 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N575FX since 2026-04-22, before our first catch on 2026-11-01.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2021,7 +1961,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20585 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N576FX since 2015-11-04, before our first catch on 2026-09-10.",
+    "reason": "FAA serial 20585 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N576FX since 2026-08-04, before our first catch on 2026-09-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2036,7 +1976,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20865 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N577FX since 2020-12-18, before our first catch on 2026-10-10.",
+    "reason": "FAA serial 20865 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N577FX since 2023-06-12, before our first catch on 2026-10-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2051,22 +1991,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20601 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N578FX since 2016-06-17, before our first catch on 2026-09-06.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a7706b": {
-    "ours": {
-      "registration": "N579FX",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N579FX",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20647 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N579FX since 2016-09-28, before our first catch on 2026-08-30.",
+    "reason": "FAA serial 20601 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N578FX since 2024-12-27, before our first catch on 2026-09-06.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2081,22 +2006,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20652 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N580FX since 2016-11-14, before our first catch on 2026-11-20.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a77a32": {
-    "ours": {
-      "registration": "N581FX",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N581FX",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20657 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N581FX since 2016-12-19, before our first catch on 2026-08-16.",
+    "reason": "FAA serial 20652 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N580FX since 2026-11-06, before our first catch on 2026-11-20.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2111,7 +2021,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20701 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N582FX since 2017-09-27, before our first catch on 2026-06-19.",
+    "reason": "FAA serial 20701 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N582FX since 2022-01-06, before our first catch on 2026-06-19.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2126,7 +2036,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20705 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N584FX since 2017-11-30, before our first catch on 2026-10-13.",
+    "reason": "FAA serial 20705 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N584FX since 2018-07-11, before our first catch on 2026-10-13.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2141,7 +2051,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20710 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N586FX since 2017-12-12, before our first catch on 2026-09-14.",
+    "reason": "FAA serial 20710 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N586FX since 2021-12-20, before our first catch on 2026-09-14.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2156,7 +2066,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20712 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N587FX since 2017-12-12, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20712 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N587FX since 2021-11-24, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2171,7 +2081,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20714 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N588FX since 2017-12-28, before our first catch on 2026-10-09.",
+    "reason": "FAA serial 20714 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N588FX since 2026-09-19, before our first catch on 2026-10-09.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2186,7 +2096,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20857 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N590CV since 2020-09-01, before our first catch on 2026-09-24.",
+    "reason": "FAA serial 20857 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N590CV since 2020-12-16, before our first catch on 2026-09-24.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2201,7 +2111,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20819 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N593FX since 2019-11-22, before our first catch on 2026-09-02.",
+    "reason": "FAA serial 20819 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N593FX since 2024-12-05, before our first catch on 2026-09-02.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2216,7 +2126,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20821 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N594FX since 2019-10-23, before our first catch on 2026-10-09.",
+    "reason": "FAA serial 20821 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N594FX since 2021-12-29, before our first catch on 2026-10-09.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2231,7 +2141,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20827 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N596FX since 2019-12-24, before our first catch on 2026-10-24.",
+    "reason": "FAA serial 20827 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N596FX since 2026-09-25, before our first catch on 2026-10-24.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2246,7 +2156,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20831 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N597FX since 2019-12-24, before our first catch on 2026-05-28.",
+    "reason": "FAA serial 20831 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N597FX since 2025-08-01, before our first catch on 2026-05-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2261,7 +2171,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20864 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N598FX since 2020-12-11, before our first catch on 2026-09-28.",
+    "reason": "FAA serial 20864 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N598FX since 2026-06-18, before our first catch on 2026-09-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2276,7 +2186,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20802 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N599FX since 2019-06-16, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 20802 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N599FX since 2019-07-16, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2291,7 +2201,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20512 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N60CK since 2014-09-16, before our first catch on 2026-11-21.",
+    "reason": "FAA serial 20512 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N60CK since 2020-05-28, before our first catch on 2026-11-21.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2351,7 +2261,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20833 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N623N since 2022-10-28, before our first catch on 2026-11-12.",
+    "reason": "FAA serial 20833 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N623N since 2022-10-28, before our first catch on 2026-11-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2411,7 +2321,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20684 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N630AB since 2017-06-16, before our first catch on 2026-11-16.",
+    "reason": "FAA serial 20684 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N630AB since 2017-07-19, before our first catch on 2026-11-16.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2426,7 +2336,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20784 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N631RP since 2019-02-19, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20784 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N631RP since 2026-04-02, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2471,7 +2381,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20911 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N686CG since 2024-07-26, before our first catch on 2026-11-02.",
+    "reason": "FAA serial 20911 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N686CG since 2024-07-26, before our first catch on 2026-11-02.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2501,7 +2411,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20958 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N699PB since 2023-07-12, before our first catch on 2026-12-10.",
+    "reason": "FAA serial 20958 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N699PB since 2023-08-24, before our first catch on 2026-12-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2546,7 +2456,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20792 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N700QS since 2025-09-26, before our first catch on 2026-12-11.",
+    "reason": "FAA serial 20792 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N700QS since 2025-09-26, before our first catch on 2026-12-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2561,7 +2471,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20797 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N701QS since 2019-05-30, before our first catch on 2026-10-03.",
+    "reason": "FAA serial 20797 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N701QS since 2024-01-03, before our first catch on 2026-10-03.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2576,7 +2486,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20801 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N702QS since 2019-06-26, before our first catch on 2026-08-16.",
+    "reason": "FAA serial 20801 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N702QS since 2026-07-23, before our first catch on 2026-08-16.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2591,7 +2501,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20809 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N705QS since 2019-08-22, before our first catch on 2026-09-27.",
+    "reason": "FAA serial 20809 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N705QS since 2026-02-26, before our first catch on 2026-09-27.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2606,7 +2516,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20812 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N706QS since 2019-09-23, before our first catch on 2026-10-11.",
+    "reason": "FAA serial 20812 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N706QS since 2026-08-11, before our first catch on 2026-10-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2621,7 +2531,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20966 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N707MH since 2023-10-10, before our first catch on 2026-10-07.",
+    "reason": "FAA serial 20966 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N707MH since 2023-10-13, before our first catch on 2026-10-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2636,7 +2546,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20842 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N708Q since 2020-03-27, before our first catch on 2026-11-15.",
+    "reason": "FAA serial 20842 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N708Q since 2026-09-14, before our first catch on 2026-11-15.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2651,7 +2561,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21100 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N708QS since 2025-12-23, before our first catch on 2026-11-27.",
+    "reason": "FAA serial 21100 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N708QS since 2025-12-31, before our first catch on 2026-11-27.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2681,7 +2591,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21105 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N709QS since 2026-02-01, before our first catch on 2026-09-14.",
+    "reason": "FAA serial 21105 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N709QS since 2026-02-24, before our first catch on 2026-09-14.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2696,7 +2606,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21111 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N711QS since 2026-03-24, before our first catch on 2026-08-29.",
+    "reason": "FAA serial 21111 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N711QS since 2026-03-29, before our first catch on 2026-08-29.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2726,7 +2636,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20615 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N712BH since 2021-08-19, before our first catch on 2026-12-07.",
+    "reason": "FAA serial 20615 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N712BH since 2021-08-19, before our first catch on 2026-12-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2741,7 +2651,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21122 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N713QS since 2026-07-23, before our first catch on 2026-12-04.",
+    "reason": "FAA serial 21122 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N713QS since 2026-07-23, before our first catch on 2026-12-04.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2787,7 +2697,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20916 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N724AS since 2022-08-17, before our first catch on 2026-09-15.",
+    "reason": "FAA serial 20916 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N724AS since 2024-05-18, before our first catch on 2026-09-15.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2802,37 +2712,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20663 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N725QS since 2016-12-20, before our first catch on 2026-10-21.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a9bb45": {
-    "ours": {
-      "registration": "N726QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N726QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20659 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N726QS since 2016-12-13, before our first catch on 2026-10-29.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a9c2b3": {
-    "ours": {
-      "registration": "N728QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N728QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20666 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N728QS since 2017-02-23, before our first catch on 2026-09-20.",
+    "reason": "FAA serial 20663 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N725QS since 2025-07-21, before our first catch on 2026-10-21.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2877,7 +2757,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20667 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N729QS since 2017-02-23, before our first catch on 2026-11-07.",
+    "reason": "FAA serial 20667 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N729QS since 2025-11-24, before our first catch on 2026-11-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2892,22 +2772,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20948 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N730AS since 2023-04-28, before our first catch on 2026-11-17.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "a9cc7a": {
-    "ours": {
-      "registration": "N730QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N730QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20651 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N730QS since 2016-11-11, before our first catch on 2026-11-07.",
+    "reason": "FAA serial 20948 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N730AS since 2025-09-05, before our first catch on 2026-11-17.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2922,7 +2787,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20678 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N731QS since 2017-05-04, before our first catch on 2026-10-10.",
+    "reason": "FAA serial 20678 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N731QS since 2025-11-24, before our first catch on 2026-10-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2952,7 +2817,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20956 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N732AS since 2023-06-20, before our first catch on 2026-10-25.",
+    "reason": "FAA serial 20956 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N732AS since 2026-08-02, before our first catch on 2026-10-25.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2967,7 +2832,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20686 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N738QS since 2017-06-21, before our first catch on 2026-08-22.",
+    "reason": "FAA serial 20686 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N738QS since 2026-06-25, before our first catch on 2026-08-22.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2982,7 +2847,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20690 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N739QS since 2017-07-20, before our first catch on 2026-10-06.",
+    "reason": "FAA serial 20690 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N739QS since 2023-02-28, before our first catch on 2026-10-06.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -2997,7 +2862,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20691 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N741QS since 2017-08-10, before our first catch on 2026-10-04.",
+    "reason": "FAA serial 20691 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N741QS since 2026-03-11, before our first catch on 2026-10-04.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3012,7 +2877,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20692 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N742QS since 2017-08-30, before our first catch on 2026-12-10.",
+    "reason": "FAA serial 20692 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N742QS since 2026-07-28, before our first catch on 2026-12-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3027,7 +2892,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20985 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N744JW since 2023-12-19, before our first catch on 2026-11-14.",
+    "reason": "FAA serial 20985 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N744JW since 2024-01-21, before our first catch on 2026-11-14.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3042,7 +2907,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20704 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N744QS since 2017-12-07, before our first catch on 2026-12-12.",
+    "reason": "FAA serial 20704 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N744QS since 2024-07-24, before our first catch on 2026-12-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3057,7 +2922,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20709 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N746QS since 2017-12-10, before our first catch on 2026-08-08.",
+    "reason": "FAA serial 20709 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N746QS since 2026-02-11, before our first catch on 2026-08-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3072,7 +2937,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 21025 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N747CC since 2024-10-11, before our first catch on 2026-10-07.",
+    "reason": "FAA serial 21025 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N747CC since 2024-10-11, before our first catch on 2026-10-07.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3087,7 +2952,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20711 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N747QS since 2017-12-20, before our first catch on 2026-11-08.",
+    "reason": "FAA serial 20711 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N747QS since 2026-09-22, before our first catch on 2026-11-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3102,7 +2967,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20713 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N749QS since 2017-12-21, before our first catch on 2026-12-11.",
+    "reason": "FAA serial 20713 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N749QS since 2025-04-16, before our first catch on 2026-12-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3117,22 +2982,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20994 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N750QS since 2024-03-29, before our first catch on 2026-12-11.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "aa2a54": {
-    "ours": {
-      "registration": "N754QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N754QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20732 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N754QS since 2018-04-26, before our first catch on 2026-09-17.",
+    "reason": "FAA serial 20994 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N750QS since 2024-04-18, before our first catch on 2026-12-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3147,22 +2997,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20737 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N755QS since 2018-05-24, before our first catch on 2026-11-23.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "aa3930": {
-    "ours": {
-      "registration": "N758QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N758QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20750 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N758QS since 2018-08-30, before our first catch on 2026-10-28.",
+    "reason": "FAA serial 20737 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N755QS since 2026-07-31, before our first catch on 2026-11-23.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3177,7 +3012,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20759 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N761QS since 2018-10-26, before our first catch on 2026-11-25.",
+    "reason": "FAA serial 20759 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N761QS since 2026-05-01, before our first catch on 2026-11-25.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3192,7 +3027,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20526 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N766QS since 2014-12-19, before our first catch on 2026-08-30.",
+    "reason": "FAA serial 20526 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N766QS since 2026-03-23, before our first catch on 2026-08-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3207,7 +3042,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20533 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N767QS since 2014-12-23, before our first catch on 2026-11-18.",
+    "reason": "FAA serial 20533 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N767QS since 2026-07-02, before our first catch on 2026-11-18.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3222,7 +3057,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20534 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N768QS since 2014-12-19, before our first catch on 2026-11-14.",
+    "reason": "FAA serial 20534 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N768QS since 2026-08-11, before our first catch on 2026-11-14.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3252,7 +3087,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20543 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N770QS since 2015-03-26, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20543 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N770QS since 2026-05-29, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3267,7 +3102,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20773 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N773QS since 2018-12-18, before our first catch on 2026-10-05.",
+    "reason": "FAA serial 20773 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N773QS since 2025-05-08, before our first catch on 2026-10-05.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3327,7 +3162,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20566 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N779QS since 2015-06-26, before our first catch on 2026-11-22.",
+    "reason": "FAA serial 20566 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N779QS since 2026-05-18, before our first catch on 2026-11-22.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3357,7 +3192,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20568 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N780QS since 2015-07-30, before our first catch on 2026-11-30.",
+    "reason": "FAA serial 20568 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N780QS since 2023-03-14, before our first catch on 2026-11-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3387,7 +3222,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20590 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N786QS since 2015-11-26, before our first catch on 2026-11-06.",
+    "reason": "FAA serial 20590 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N786QS since 2026-02-25, before our first catch on 2026-11-06.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3402,7 +3237,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20595 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N787QS since 2015-12-19, before our first catch on 2026-10-01.",
+    "reason": "FAA serial 20595 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N787QS since 2026-05-04, before our first catch on 2026-10-01.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3432,22 +3267,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20607 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N788QS since 2016-02-26, before our first catch on 2026-12-10.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "aab364": {
-    "ours": {
-      "registration": "N789QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N789QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20617 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N789QS since 2016-04-21, before our first catch on 2026-07-26.",
+    "reason": "FAA serial 20607 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N788QS since 2026-06-18, before our first catch on 2026-12-10.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3462,7 +3282,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20627 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N790QS since 2016-06-10, before our first catch on 2026-10-25.",
+    "reason": "FAA serial 20627 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N790QS since 2026-08-17, before our first catch on 2026-10-25.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3477,7 +3297,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20629 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N791QS since 2016-06-28, before our first catch on 2026-11-19.",
+    "reason": "FAA serial 20629 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N791QS since 2026-11-05, before our first catch on 2026-11-19.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3492,7 +3312,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20634 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N792QS since 2016-07-27, before our first catch on 2026-11-02.",
+    "reason": "FAA serial 20634 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N792QS since 2026-07-09, before our first catch on 2026-11-02.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3507,7 +3327,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20638 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N794QS since 2016-07-28, before our first catch on 2026-11-28.",
+    "reason": "FAA serial 20638 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N794QS since 2026-11-06, before our first catch on 2026-11-28.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3522,22 +3342,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20641 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N795QS since 2016-09-25, before our first catch on 2026-10-11.",
-    "by": "claude",
-    "at": "2026-12-19"
-  },
-  "aacfbe": {
-    "ours": {
-      "registration": "N796QS",
-      "typecode": "CL30"
-    },
-    "theirs": {
-      "source": "faa",
-      "registration": "N796QS",
-      "typecode": "CL35"
-    },
-    "answer": "take_theirs",
-    "reason": "FAA serial 20646 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N796QS since 2016-10-28, before our first catch on 2026-09-18.",
+    "reason": "FAA serial 20641 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N795QS since 2026-09-29, before our first catch on 2026-10-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3552,7 +3357,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20655 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N798QS since 2016-11-23, before our first catch on 2026-09-12.",
+    "reason": "FAA serial 20655 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N798QS since 2026-06-02, before our first catch on 2026-09-12.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3567,7 +3372,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20656 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N799QS since 2016-12-08, before our first catch on 2026-10-08.",
+    "reason": "FAA serial 20656 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N799QS since 2023-06-27, before our first catch on 2026-10-08.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -3642,7 +3447,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20670 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N827DD since 2021-09-17, before our first catch on 2026-09-30.",
+    "reason": "FAA serial 20670 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N827DD since 2021-09-17, before our first catch on 2026-09-30.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -4077,7 +3882,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20719 is in the Challenger 350 range (20501 and up), and this airframe has been airworthy under N978SH since 2017-12-16, before our first catch on 2026-09-17.",
+    "reason": "FAA serial 20719 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N978SH since 2017-12-20, before our first catch on 2026-09-17.",
     "by": "claude",
     "at": "2026-12-19"
   },
@@ -4092,7 +3897,7 @@
       "typecode": "CL35"
     },
     "answer": "take_theirs",
-    "reason": "FAA serial 20898 is in the Challenger 350 range (20501 and up), and this airframe has been registered under N979CS since 2022-03-08, before our first catch on 2026-12-11.",
+    "reason": "FAA serial 20898 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N979CS since 2022-03-08, before our first catch on 2026-12-11.",
     "by": "claude",
     "at": "2026-12-19"
   },
