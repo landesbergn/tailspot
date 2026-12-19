@@ -22,10 +22,11 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The launch kill, symbolicated against build 138's Xcode Cloud archive: the main thread was in `AirplaneDetector.init()`, the CoreML model load, reached from `ContentView`'s `@StateObject` `VisualConfirmationPipeline()`. Every launch loaded the model on the main thread before the camera screen existed, and `CatchPhotoSnapper` then loaded a second copy at the first catch.
 - Fix: one detector, `AirplaneDetector.shared`, loaded once on first use. The pipeline starts that load in a background task when it is built and asks for the detector only on its detection queue; the snapper uses the same instance, so a catch pressed before the load finishes waits for it off the main thread and still gets its snap. Because both callers now share one model, `AirplaneDetector` runs one prediction at a time behind a lock (found in the PR's code review). The unused `isAvailable` is gone. `DetectorLoadOffMainTests` pins that building the pipeline asks for the detector once, off the main thread.
 - Seen once, on one phone, so how common the launch kill is is not known. The other two kills have no readable cause and are not addressed. Ships in 1.3.2, whose train opened the same day ([PR #517](https://github.com/landesbergn/tailspot/pull/517)).
+- Merged as 8fe24213 on green CI after Noah checked it on his iPhone (`bin/deploy`; installed binary checked for the change's symbols). `main`'s own run was green, then Xcode Cloud build 139 (1.3.2) was cut from 8fe24213 and succeeded. It carries only this change over 1.3.1.
 ## 2026-12-19 — 1.3.2 train opened
 
 - 1.3.1 (build 138) has been live on the App Store since 2026-12-16 (iTunes lookup; Noah reported the approval 2026-12-19), so its train is closed to new builds. Tag `v1.3.1` pushed at `787923f8`. `MARKETING_VERSION` 1.3.1 → 1.3.2 in both config blocks of the app target.
-- No 1.3.2 build has been cut. Noah's request.
+- Noah's request. The first 1.3.2 build is Xcode Cloud run 139 (8fe24213, succeeded 2026-12-19).
 
 ## 2026-12-16 — 1.3.1 prepared and submitted to App Review (build 138)
 
