@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-19 — 1.3.1 live; post-release check; detector model loads off the main thread ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+## 2026-12-19 — 1.3.1 live; post-release check; detector model loads off the main thread ([PR #518](https://github.com/landesbergn/tailspot/pull/518))
 
 - 1.3.1 (build 138) has been live since 2026-12-16; Noah reported the approval on 2026-12-19. Tag `v1.3.1` pushed at `787923f8`.
 - Post-release check, three days in (PostHog, Sentry, the App Store lookup; App Store Connect's own Crashes page was not opened): 35 people on 1.3.1 against 24 still on 1.3.0 over the last three days; 1,116 of 1,120 catches kept; no feed error shown; nothing new in Sentry since 2026-12-16; rating 4.75 from 20. Only three real new installs started on 1.3.1 (plus three App Review phones in Cupertino) and one of them caught a plane, so the first-catch funnel cannot be read yet.
