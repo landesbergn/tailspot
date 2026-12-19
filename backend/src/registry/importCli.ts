@@ -8,6 +8,7 @@
  *   npm run registry:import                                    # download and apply
  *   npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
  *   npm run registry:import -- --report report.md              # also write the report to a file
+ *   npm run registry:import -- --review-out review.json        # the whole review list as JSON (the report shows the first 100); works with --plan-only
  *   npm run registry:import -- --decisions <file>              # another decisions file
  *   npm run registry:import -- --allow-large                   # past the brake (the first run)
  *   npm run registry:import -- --no-pace                       # no rests between bulk-write batches (a throwaway database only)
@@ -55,7 +56,7 @@ import {
   type TarPlane,
   planImport,
 } from "./importPlan.js";
-import { NEEDS_REVIEW_MARKER, renderImportReport } from "./importReport.js";
+import { NEEDS_REVIEW_MARKER, renderImportReport, reviewListJson } from "./importReport.js";
 import type { PaceOptions } from "./pace.js";
 import {
   REVIEW_DECISIONS_PATH,
@@ -186,6 +187,7 @@ const KNOWN_FLAGS = new Set([
   "--faa-dir",
   "--tar1090",
   "--report",
+  "--review-out",
   "--decisions",
   "--max-caught",
   "--max-rows",
@@ -205,6 +207,7 @@ async function main(): Promise<number> {
   }
   const allowLarge = args.includes("--allow-large");
   const reportPath = argValue(args, "--report");
+  const reviewOutPath = argValue(args, "--review-out");
   const minFaa = numberArg(args, "--min-faa-rows");
   const minTar = numberArg(args, "--min-tar1090-rows");
   if ((minFaa !== undefined || minTar !== undefined) && !dryRun && !planOnlyMode) {
@@ -260,12 +263,16 @@ async function main(): Promise<number> {
       onProgress,
       pace: args.includes("--no-pace") ? false : undefined,
     };
+    const today = new Date().toISOString().slice(0, 10);
     if (planOnlyMode) {
-      console.log(planCounts(await planOnly(db, runOpts), limits));
+      const plan = await planOnly(db, runOpts);
+      if (reviewOutPath) writeFileSync(reviewOutPath, reviewListJson(plan, today));
+      console.log(planCounts(plan, limits));
       return 0;
     }
     const run = await runImport(db, runOpts);
     if (reportPath) writeFileSync(reportPath, run.report);
+    if (reviewOutPath) writeFileSync(reviewOutPath, reviewListJson(run.plan, today));
     console.log(run.report);
     if (run.plan.review.length > 0) console.log(NEEDS_REVIEW_MARKER);
     if (run.result.refused) {

@@ -21,6 +21,7 @@ import { changeEntry } from "../src/registry/entries.js";
 import { applyPlan } from "../src/registry/importApply.js";
 import { planCounts, planOnly, runImport } from "../src/registry/importCli.js";
 import type { ImportPlan } from "../src/registry/importPlan.js";
+import { reviewListJson } from "../src/registry/importReport.js";
 import { seedRegistryImportFixture } from "../src/tools/seed-registry-import-fixture.js";
 import { makeTestDb } from "./helpers/pgliteDb.js";
 
@@ -246,6 +247,21 @@ describe("the import keeps report-only work out of the points transaction", () =
       }),
     );
     expect(counted).toContain("PLAN ONLY");
+    // The whole review list, however long, with each line ready for the decisions file.
+    const full = await planOnly(db, {
+      faa: faa.planes,
+      tar: tar.planes,
+      now: new Date("2026-12-13T12:00:00Z"),
+    });
+    const listed = JSON.parse(reviewListJson(full, "2026-12-13"));
+    expect(listed).toHaveLength(full.review.length);
+    expect(listed.find((l: { icao24: string }) => l.icao24 === "c013c3")).toMatchObject({
+      rule: "4b",
+      ours: { registration: "C-FHMO", typecode: "B06" },
+      theirs: { source: "tar1090", typecode: "BCS3" },
+      catches: 2,
+      decision: { answer: "keep_ours", reason: "", by: "", at: "2026-12-13" },
+    });
     expect(counted).toMatch(/Points transaction[^\n]*\n\s+\d+\s+update, caught, type changes/);
     expect(statements.every((q) => /^\s*select/i.test(q))).toBe(true);
     expect(plan.actions.length).toBeGreaterThan(0);

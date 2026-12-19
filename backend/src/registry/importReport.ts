@@ -330,6 +330,33 @@ function reviewRow(l: ReviewLine, result: ApplyResult, ctx: ReportContext): stri
   ];
 }
 
+/**
+ * The whole review list as JSON (`--review-out`): the report's table stops at
+ * its row limit, and the first production run left 374 lines. One object per
+ * line, with `decision` ready to move into the decisions file once `answer`,
+ * `reason` and `by` are set.
+ */
+export function reviewListJson(plan: ImportPlan, today: string): string {
+  return `${JSON.stringify(
+    plan.review.map((l) => ({
+      icao24: l.icao24,
+      rule: l.rule,
+      info: l.info,
+      ours: l.ours,
+      theirs: l.theirs,
+      catches: l.caught.catches,
+      devices: l.caught.devices,
+      military: l.military,
+      faa: l.faa ?? null,
+      why: l.why ?? null,
+      changedAt: l.changedAt?.toISOString() ?? null,
+      decision: JSON.parse(`{${decisionSnippet(l, today)}}`)[l.icao24],
+    })),
+    null,
+    1,
+  )}\n`;
+}
+
 /** A ready-to-edit decisions line for one review line. */
 export function decisionSnippet(l: ReviewLine, today: string, changesAt?: Date | null): string {
   const entry: Record<string, unknown> = {
