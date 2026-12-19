@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — Registry review lines answered
+
+- The import's review list had never been read in full: the report prints the first 100 lines. `registry:import` takes `--review-out <file>` and writes every line as JSON, each with its ready-to-edit decision; it works with `--plan-only`.
+- A read-only plan against production (no transaction, no locks, nothing written) listed 347 review lines on 776 catches and 217 planned writes. One more read-only query fetched the first and last catch date and the callsigns of those 347 planes.
+- 300 lines are answered in `backend/data/registry-review-decisions.json`, each with its evidence in `reason`. 203 take the other source: 150 Challenger 350s stored as 300s (FAA serial in the 350 range, airframe registered or airworthy under that number before our first catch), 36 variants the FAA files under an older model's code (TBM 900 and 850, Falcon 8X, Citation M2, Learjet 40 and 75, the two JSX ATR 42-600s, one Baron), 8 US planes whose number the FAA now has on another aircraft, registered before every catch, 8 non-US planes caught on airline flights our stored type cannot fly, and one dated change (N724AM, a Global Express caught in July; the number went to a Global 7500 on 2026-12-10). 97 keep ours, where tar1090 is stale or coarser than the FAA model (E175s listed as E170, 737 MAX as 737-800, the Jazz CRJ705s as CRJ700).
+- Not answered here. 24 lines go to Noah under the runbook's rule (the answer moves a caught plane across a tier, or the plane is military or notable); each has a recommendation in a local file. 23 have no second source yet: WestJet marks that may have passed from retired 737-600s to MAX 8s, small Canadian aircraft with no airline callsign, a Citation M2 that neither source types correctly.
+- Two faults the decisions file cannot fix, left for the type-system design: the import has a serial rule only for the Challenger 350, so the other serial-only variants are answered plane by plane; and the FAA lookup types Beech 95-55 Barons as the Travel Air (BE95).
+- Nothing was written to production. The answers apply on the next import, which still waits for migration 0017 (Noah's go, snapshot first).
+
 ## 2026-12-19 — Registry undo puts catches back exactly (migration 0017)
 
 - The open item from the first import: `registry:undo` restored the registry exactly but re-derived first-of-type flags, so catch scores came back 385 points off on the first production run's undo dry run.

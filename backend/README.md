@@ -888,6 +888,7 @@ DATABASE_URL=… npm run registry:import -- --dry-run            # download both
 DATABASE_URL=… npm run registry:import                         # apply
 DATABASE_URL=… npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
 DATABASE_URL=… npm run registry:import -- --report report.md   # also write the report to a file
+DATABASE_URL=… npm run registry:import -- --plan-only --review-out review.json   # the whole review list as JSON (the report shows the first 100)
 DATABASE_URL=… npm run registry:import -- --decisions <file>   # another decisions file
 DATABASE_URL=… npm run registry:import -- --allow-large        # past the brake (the first run)
 DATABASE_URL=… npm run registry:import -- --no-pace            # no rests between bulk-write batches (a throwaway database only)
@@ -1127,6 +1128,12 @@ Evidence to check, by rule:
   model code is affected, add it to `registry-drift-accepted.json` instead, so
   all its planes go quiet). Our map wrong: fix the map (see "Rebuilding the
   typecode map"), not the decisions file.
+  The exception is a variant the FAA files under an older model's code, where
+  only the serial tells them apart (TBM 900 under TBM 700, Falcon 8X under
+  Falcon 7X, Citation M2 under 525, Learjet 40 and 75 under 45, ATR 42-600
+  under ATR42-500). The map has one type per model code and cannot say that,
+  so until the import has serial rules for them, answer each caught plane
+  `take_theirs` with the serial and its range in `reason`.
 - **4b** (same registration, other type, outside the US): look for a second
   source (a photo on a spotter site with the registration and date, the
   operator's fleet list, the flights the catches were on). The registration
