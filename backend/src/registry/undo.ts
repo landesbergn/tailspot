@@ -11,9 +11,18 @@
  *   - back-date: move the boundary back to where it was.
  * Every line first checks that the row still looks the way the run left it.
  * If any line does not (a later run or a person changed it since), nothing is
- * undone: undo the later run first. Then the caught planes whose type moves
- * back are re-scored (with the first-of-type refreeze), in the same
- * transaction. `--dry-run` does all of it and rolls back.
+ * undone: undo the later run first.
+ *
+ * Then the catches, in the same transaction. The import logs every catch its
+ * re-score wrote, before and after (`registry_catch_log`), and undo puts the
+ * `before` back on each catch that still looks the way the run left it: an
+ * exact inverse, flags included. Two kinds of catch cannot be put back that
+ * way and are re-scored against the restored registry instead, without
+ * touching first-of-type flags: a logged catch that changed after the run,
+ * and a catch of one of the run's planes uploaded after the run. A run from
+ * before the catch log (the first production run) has nothing to put back,
+ * so its planes are re-scored with the first-of-type refreeze, which is
+ * close but not exact. `--dry-run` does all of it and rolls back.
  *
  * The undo logs its own lines (rule `undo:<run id>:<rule>`), so a run is
  * undone once; an undo run itself is not undoable this way (re-run the
@@ -24,7 +33,7 @@ import { randomUUID } from "node:crypto";
 import { like, sql } from "drizzle-orm";
 import { type RescoreReport, formatReport, rescoreCatches } from "../catches/rescore.js";
 import { type Database, closeDb, getDb } from "../db/client.js";
-import { registryChangeLog } from "../db/schema.js";
+import { REGISTRY_CATCH_LOG_MARKER, registryChangeLog } from "../db/schema.js";
 
 export interface UndoReport {
   runId: string;
@@ -35,6 +44,13 @@ export interface UndoReport {
   /** The first conflicts, by plane ID (at most 1,000); `conflictsTotal` counts them all. */
   conflicts: { icao24: string; why: string }[];
   conflictsTotal: number;
+  /**
+   * Catches put back from the run's catch log. Null when the run has no
+   * catch log (it was made before migration 0017): `rescore` then holds the
+   * refreeze re-score of the run's planes.
+   */
+  catches: { logged: number; restored: number; changedSince: number; madeSince: number } | null;
+  /** The re-score of what could not be put back (see the file comment). */
   rescore: RescoreReport | null;
   /** False when nothing was undone (dry run, or a conflict). */
   applied: boolean;
@@ -67,15 +83,37 @@ export async function undoRun(
     restored: { deleted: 0, fields: 0, changes: 0, backdates: 0 },
     conflicts: [],
     conflictsTotal: 0,
+    catches: null,
     rescore: null,
     applied: false,
     lockedMs: 0,
   };
-  const [counts] = await rowsOf<{ lines: number; hexes: number; undos: number }>(
+  // A database from before migration 0017 has no catch log at all: every run
+  // in it is undone the old way. (The table cannot be named in a statement
+  // there, so this is asked first.)
+  const [{ present: hasCatchLogTable }] = await rowsOf<{ present: boolean }>(
+    db.execute(sql`select to_regclass('registry_catch_log') is not null as present`),
+  );
+  const catchLogCounts = hasCatchLogTable
+    ? sql`(select count(*)::int from registry_catch_log g
+           where g.run_id = ${runId} and g.catch_id <> ${REGISTRY_CATCH_LOG_MARKER}::uuid)`
+    : sql`0`;
+  const catchLogMarker = hasCatchLogTable
+    ? sql`exists (select 1 from registry_catch_log g where g.run_id = ${runId})`
+    : sql`false`;
+  const [counts] = await rowsOf<{
+    lines: number;
+    hexes: number;
+    undos: number;
+    catches: number;
+    logged: boolean;
+  }>(
     db.execute(sql`
       select count(*)::int as lines,
              count(distinct icao24)::int as hexes,
-             (count(*) filter (where rule like 'undo:%'))::int as undos
+             (count(*) filter (where rule like 'undo:%'))::int as undos,
+             ${catchLogCounts} as catches,
+             ${catchLogMarker} as logged
       from registry_change_log where run_id = ${runId}`),
   );
   if (!counts || counts.lines === 0) throw new Error(`no change-log lines for run ${runId}`);
@@ -239,8 +277,69 @@ export async function undoRun(
         `rows put back: ${report.restored.deleted} deleted, ${report.restored.fields} fields, ${report.restored.changes} changes, ${report.restored.backdates} back-dates`,
       );
 
-      if (rescoreHexes.length > 0) {
-        say(`re-scoring the catches of ${rescoreHexes.length} planes`);
+      if (counts.logged) {
+        // Exact: put back what the run's re-score found on each catch it
+        // wrote, where the catch is still as the run left it. The scoring
+        // version goes back too, unless a later restamp moved it.
+        const restored = await affected(sql`
+          update catches c set
+            typecode = g.before->>'typecode',
+            rarity = g.before->>'rarity',
+            points = (g.before->>'points')::integer,
+            press_size = (g.before->>'pressSize')::integer,
+            first_of_type = (g.before->>'firstOfType')::boolean,
+            scoring_version = case
+              when c.scoring_version = (g.after->>'scoringVersion')::integer
+                then (g.before->>'scoringVersion')::integer
+              else c.scoring_version end
+          from registry_catch_log g
+          where g.run_id = ${runId} and c.id = g.catch_id
+            and c.typecode is not distinct from g.after->>'typecode'
+            and c.rarity is not distinct from g.after->>'rarity'
+            and c.points = (g.after->>'points')::integer
+            and c.first_of_type = (g.after->>'firstOfType')::boolean
+          returning c.id as icao24`);
+        // What could not be put back: a logged catch that changed since, and
+        // a catch of the run's planes uploaded after the run.
+        const leftover = await rowsOf<{ id: string; logged: boolean }>(
+          tx.execute(sql`
+            select c.id, true as logged
+            from registry_catch_log g join catches c on c.id = g.catch_id
+            where g.run_id = ${runId}
+              and not (c.typecode is not distinct from g.before->>'typecode'
+                   and c.rarity is not distinct from g.before->>'rarity'
+                   and c.points = (g.before->>'points')::integer
+                   and c.first_of_type = (g.before->>'firstOfType')::boolean)
+            union all
+            select c.id, false as logged
+            from catches c
+            where c.icao24 in (
+                    select l.icao24 from registry_change_log l
+                    where l.run_id = ${runId}
+                      and (${hasHist}
+                           or (${isInsert} and l.after->>'typecode' is not null)
+                           or (not ${isInsert}
+                               and l.before->>'typecode' is distinct from l.after->>'typecode')))
+              and c.created_at > (
+                    select max(l.at) from registry_change_log l where l.run_id = ${runId})
+              and not exists (
+                    select 1 from registry_catch_log g
+                    where g.run_id = ${runId} and g.catch_id = c.id)`),
+        );
+        report.catches = {
+          logged: counts.catches,
+          restored,
+          changedSince: leftover.filter((c) => c.logged).length,
+          madeSince: leftover.filter((c) => !c.logged).length,
+        };
+        say(
+          `catches put back: ${restored} of ${counts.catches} logged; ${leftover.length} to re-score`,
+        );
+        if (leftover.length > 0) {
+          report.rescore = await rescoreCatches(tx, { catchIds: leftover.map((c) => c.id) });
+        }
+      } else if (rescoreHexes.length > 0) {
+        say(`no catch log for this run: re-scoring the catches of ${rescoreHexes.length} planes`);
         report.rescore = await rescoreCatches(tx, {
           icao24s: rescoreHexes,
           refreezeFirstOfType: true,
@@ -271,7 +370,21 @@ export function formatUndoReport(r: UndoReport): string {
     for (const c of r.conflicts.slice(0, 50)) lines.push(`    ${c.icao24}: ${c.why}`);
     lines.push("  Undo the later run(s) first, or put these rows right by hand.");
   }
-  if (r.rescore) {
+  if (r.catches) {
+    lines.push(
+      `  catches put back exactly: ${r.catches.restored} of ${r.catches.logged} the run wrote`,
+    );
+    if (r.catches.changedSince > 0) {
+      lines.push(`  changed after the run, re-scored instead: ${r.catches.changedSince}`);
+    }
+    if (r.catches.madeSince > 0) {
+      lines.push(`  uploaded after the run, re-scored: ${r.catches.madeSince}`);
+    }
+    if (r.rescore) lines.push(formatReport(r.rescore, { catchIds: [] }));
+  } else if (r.rescore) {
+    lines.push(
+      "  no catch log for this run: re-scored with the first-of-type refreeze (not exact)",
+    );
     lines.push(
       formatReport(r.rescore, {
         icao24s: new Array<string>(r.rescore.distinctIcaos).fill(""),
