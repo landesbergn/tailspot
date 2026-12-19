@@ -872,7 +872,7 @@ run `npm run rescore -- --all --dry-run` and confirm Δ 0 and 0 changed: with
 
 ### Daily registry import (`npm run registry:import`)
 
-Once a day (when the workflow's schedule is enabled) a job downloads the FAA
+Once a day (06:23 UTC, workflow `registry-import.yml`) a job downloads the FAA
 registry and tar1090-db, compares every row with `registry`, and writes only
 the rows that differ, by fixed rules. A **correction** (same aircraft, our
 type was wrong) is applied and the plane's past catches are re-scored, up or
@@ -1159,11 +1159,11 @@ against a throwaway Postgres service container: migrations applied,
 the sources are `test/fixtures/registry-import/`, no download. The report goes
 to the job summary.
 
-The production run is `workflow_dispatch` only for now; the daily `schedule:`
-block is in the file, commented out, to enable once the repository secrets
+The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-19)
+and on `workflow_dispatch`. It needs the repository secrets
 `REGISTRY_IMPORT_DATABASE_URL` (the production URL through the proxy, host
 `localhost`, port 15432) and `FLY_API_TOKEN` (can `fly proxy` to
-`tailspot-db`) exist. Without either it fails with a message naming the
+`tailspot-db`). Without either it fails with a message naming the
 missing one. If `flyctl proxy` dies or the port is still closed after 30 s
 it fails before the import with the proxy's log. The full report and the
 import log are uploaded as the `registry-import-report` artifact. When
@@ -1211,7 +1211,7 @@ part). It is run by hand.
    undo" above). The first production run predates it: undoing that one
    re-derives first-of-type flags (385 points off), so for exact catch
    scores restore the catches table's score columns from the pre-run dump.
-7. Then create the two secrets and enable the schedule.
+7. Then create the two secrets and enable the schedule (done 2026-12-19).
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)
 

@@ -1,6 +1,6 @@
 name: Registry import
 
-# Once a day (when enabled, see below): download the FAA registry and the
+# Once a day: download the FAA registry and the
 # community database tar1090-db, compare every row with the production
 # registry, and write only the rows that differ, by the rules in
 # backend/src/registry/importPlan.ts. Corrections re-score past catches in the
@@ -19,8 +19,7 @@ name: Registry import
 # in one run) fails the run and writes nothing, and GitHub emails the repo
 # owner about a failed run.
 #
-# SECRETS (not created yet; the real run fails with a clear message until
-# both exist):
+# SECRETS (the real run fails with a clear message if either is missing):
 #   REGISTRY_IMPORT_DATABASE_URL  the production database URL as seen through
 #                                 the proxy below (host localhost, port 15432)
 #   FLY_API_TOKEN                 a token that can `fly proxy` to tailspot-db
@@ -33,10 +32,10 @@ name: Registry import
 # to that container, undoes it, and fails unless the database is as it was.
 
 on:
-  # The daily run. Enable it (uncomment) once both secrets above exist.
-  # schedule:
-  #   # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
-  #   - cron: "23 6 * * *"
+  # The daily run, enabled 2026-12-19.
+  schedule:
+    # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
+    - cron: "23 6 * * *"
   workflow_dispatch:
   pull_request:
     paths:

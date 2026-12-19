@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-19 — Review answers applied in production; the registry import runs daily
+
+- Production, on Noah's go: snapshot (`tailspot_api-2026-12-19-pre-0017.sql.gz`, 40,488 catches), then migration 0017 through the tracked migrate path (journal 17 → 18).
+- Dry run from the PR #522 branch, rolled back: 425 rows, 208 caught planes re-typed, 508 catches re-scored (+518 points), 16 planes changing tier, which are the 16 tier-crossing answers Noah approved. No answer went stale. The points transaction was open 2.2 s and nothing waited on a lock.
+- Applied from `main` at c057f965 after [PR #522](https://github.com/landesbergn/tailspot/pull/522) merged: run `da50a30b-c591-4748-8ec8-5db236244649`, the same numbers as the dry run, 0 rows skipped, 53 first-of-type flags granted and 24 cleared, 36 review lines left. Afterwards the database log showed only timed checkpoints, the API answered, and Sentry had no new backend issue. This is the first run with a catch log, so its undo restores catches exactly; undo was not exercised in production.
+- Correction to the entry below: the brake counts planes the fixed rules move, not planes moved by review answers, so this run would not have been refused without `--allow-large`.
+- The daily schedule in `registry-import.yml` is on (06:23 UTC). `FLY_API_TOKEN` already existed as a repository secret; `REGISTRY_IMPORT_DATABASE_URL` was added the same day. A run with review lines opens or replaces one issue titled "Registry review list".
+
 ## 2026-12-19 — The owner's 24 registry review lines answered
 
 - The 24 review lines the runbook reserves for the owner (the answer moves a caught plane across a tier, or the plane is military or notable) are answered in `backend/data/registry-review-decisions.json`, by Noah, as recommended from the FAA file and the catches' dates and callsigns. 18 take the other source: 10 move up a tier (Air Canada A220s stored as light aircraft, Gulfstreams stored as older models), 6 move down (a helicopter or small jet entry where the FAA now has a Cirrus, a Cessna 172 or a 737 MAX 8) and 2 are notable planes in the same tier. 6 keep ours: four military planes, a notable G700 and a Kenn Borek turbine DC-3.
