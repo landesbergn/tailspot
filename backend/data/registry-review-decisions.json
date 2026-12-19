@@ -45,6 +45,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "7c78b5": {
+    "ours": {
+      "registration": "VH-X4N",
+      "typecode": "BSC3"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "VH-X4N",
+      "typecode": "BCS3"
+    },
+    "answer": "take_theirs",
+    "reason": "Our type BSC3 is a misspelling of BCS3; caught as a QantasLink A220 flight.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a00078": {
     "ours": {
       "registration": "N1ET",
@@ -210,6 +225,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a0998a": {
+    "ours": {
+      "registration": "N138GL",
+      "typecode": "GA7C"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "N138GL",
+      "typecode": "GLF5"
+    },
+    "answer": "keep_ours",
+    "reason": "The FAA model is a Gulfstream GVIII-G700 (GA7C); tar1090's GLF5 does not fit it.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a0c8fd": {
     "ours": {
       "registration": "N15MV",
@@ -330,6 +360,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a1926a": {
+    "ours": {
+      "registration": "N200EC",
+      "typecode": "C750"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "5T-BYD",
+      "typecode": "BE20"
+    },
+    "answer": "keep_ours",
+    "reason": "The FAA model is CESSNA 750 (C750); tar1090's BE20 does not fit it.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a192ce": {
     "ours": {
       "registration": "N200JC",
@@ -343,6 +388,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 20791 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N200JC since 2024-12-11, before our first catch on 2026-10-12.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a1b37e": {
+    "ours": {
+      "registration": "N209AM",
+      "typecode": "C25A"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N209AM",
+      "typecode": "B38M"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N209AM on a new Boeing 737-8, serial 68156; the catch on 2026-10-07 flew as BOE973, a Boeing test flight before delivery.",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a1e194": {
@@ -418,6 +478,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 21118 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N224FX since 2026-05-07, before our first catch on 2026-10-12.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a1f109": {
+    "ours": {
+      "registration": "N224N",
+      "typecode": "CL60"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N224N",
+      "typecode": "S22T"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N224N on a Cirrus SR22T, serial 11608, airworthy 2026-08-22; every catch is later (first 2026-09-08).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a1f7de": {
@@ -658,6 +733,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 20658 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N2926E since 2017-02-09, before our first catch on 2026-09-15.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a3007b": {
+    "ours": {
+      "registration": "N2929",
+      "typecode": "GLF5"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N2929",
+      "typecode": "GA6C"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N2929 on a Gulfstream G600, serial 73216, registered 2026-10-27; the catch is later (2026-12-06).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a31372": {
@@ -1065,6 +1155,36 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a43b86": {
+    "ours": {
+      "registration": "N372DB",
+      "typecode": "SR22"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N372DB",
+      "typecode": "CL30"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N372DB on a Challenger 300, serial 20055, registered 2025-12-12; caught flying as KOW372, a charter callsign.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
+  "a44069": {
+    "ours": {
+      "registration": "N373RB",
+      "typecode": "E135"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "N373RB",
+      "typecode": "E35L"
+    },
+    "answer": "take_theirs",
+    "reason": "Serial 14500957 is an EMB-135BJ Legacy 600 business jet; the FAA files it under EMB-135.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a44660": {
     "ours": {
       "registration": "N375AB",
@@ -1093,6 +1213,21 @@
     "answer": "keep_ours",
     "reason": "The FAA model is BOEING 737-9 (B39M); tar1090's B38M does not fit it.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a471ca": {
+    "ours": {
+      "registration": "N386CD",
+      "typecode": "SR20"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N386CD",
+      "typecode": "C550"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N386CD on a Citation 550, serial 550-0854, registered 2026-08-11; the catch is later (2026-11-29).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a483a2": {
@@ -1153,6 +1288,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 20726 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N398JS since 2026-01-14, before our first catch on 2026-08-27.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a4a3e8": {
+    "ours": {
+      "registration": "N39871",
+      "typecode": "GLF5"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N39871",
+      "typecode": "GA7C"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N39871 on a Gulfstream G700, serial 87005, registered 2026-01-26; the catch is later (2026-10-20).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a4a52b": {
@@ -1245,6 +1395,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a4e2e0": {
+    "ours": {
+      "registration": "N4139H",
+      "typecode": "GLEX"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "N4139H",
+      "typecode": "GLF5"
+    },
+    "answer": "keep_ours",
+    "reason": "The FAA model is a Bombardier BD-700-1A10 (GLEX); tar1090's GLF5 does not fit it.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a4f973": {
     "ours": {
       "registration": "N42BV",
@@ -1290,6 +1455,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a53635": {
+    "ours": {
+      "registration": "N435FG",
+      "typecode": "CL30"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N435FG",
+      "typecode": "CL35"
+    },
+    "answer": "take_theirs",
+    "reason": "FAA serial 20982 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N435FG since 2023-12-28, before our first catch on 2026-11-15.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a53d9c": {
     "ours": {
       "registration": "N437F",
@@ -1333,6 +1513,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 20552 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N443DB since 2015-08-10, before our first catch on 2026-11-25.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a57028": {
+    "ours": {
+      "registration": "N45EA",
+      "typecode": "B06"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N45EA",
+      "typecode": "SR20"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N45EA on a Cirrus SR20, serial 11097, registered 2026-02-06; every catch is later (first 2026-10-09).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a588a9": {
@@ -2220,6 +2415,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "a7de89": {
+    "ours": {
+      "registration": "N606LF",
+      "typecode": "A119"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N606LF",
+      "typecode": "C172"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has had N606LF on a Cessna 172S, serial 172S10708, since 2024-06-25; our helicopter entry is stale.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "a81a78": {
     "ours": {
       "registration": "N621FG",
@@ -2563,6 +2773,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 21100 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N708QS since 2025-12-31, before our first catch on 2026-11-27.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "a97659": {
+    "ours": {
+      "registration": "N709DS",
+      "typecode": "GLF6"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N709DS",
+      "typecode": "GA8C"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N709DS on a Gulfstream G800, serial 88024, registered 2026-03-23; every catch is later (first 2026-10-25).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "a9767f": {
@@ -3104,6 +3329,21 @@
     "answer": "take_theirs",
     "reason": "FAA serial 20773 is in the Challenger 350 range (20501 and up), and this airframe has been registered as N773QS since 2025-05-08, before our first catch on 2026-10-05.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "aa788b": {
+    "ours": {
+      "registration": "N774GT",
+      "typecode": "GLF4"
+    },
+    "theirs": {
+      "source": "faa",
+      "registration": "N774GT",
+      "typecode": "GLF6"
+    },
+    "answer": "take_theirs",
+    "reason": "The FAA has N774GT on a Gulfstream G650ER, serial 6386, registered 2025-12-08; every catch is later (first 2026-10-20).",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "aa7dd6": {
@@ -3916,6 +4156,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "adce1a": {
+    "ours": {
+      "registration": "N989RR",
+      "typecode": "B350"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "N989RR",
+      "typecode": "BE30"
+    },
+    "answer": "keep_ours",
+    "reason": "The FAA model is a Textron B300C (B350); tar1090's BE30 does not fit it.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "addbb3": {
     "ours": {
       "registration": "N992ST",
@@ -3929,6 +4184,21 @@
     "answer": "keep_ours",
     "reason": "The FAA model is PIPER PA-46-600TP (M600); tar1090's P46T does not fit it.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "ae4a79": {
+    "ours": {
+      "registration": "168206",
+      "typecode": "B350"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "168206",
+      "typecode": "BE20"
+    },
+    "answer": "keep_ours",
+    "reason": "A US Navy UC-12W, which is built on the King Air 350.",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "c001e2": {
@@ -3959,6 +4229,21 @@
     "answer": "keep_ours",
     "reason": "A Jazz CRJ705 (CL-600-2D15), which is the CRJ900 airframe; caught on Jazz flights (JZA452, JZA634).",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "c003aa": {
+    "ours": {
+      "registration": "C-FBKB",
+      "typecode": "DC3T"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-FBKB",
+      "typecode": "DC3"
+    },
+    "answer": "keep_ours",
+    "reason": "A Kenn Borek Basler BT-67 turbine conversion; tar1090 lists the piston DC-3.",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "c0064c": {
@@ -4036,6 +4321,36 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "c0130c": {
+    "ours": {
+      "registration": "C-FHFN",
+      "typecode": "GLID"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-FHFN",
+      "typecode": "BCS3"
+    },
+    "answer": "take_theirs",
+    "reason": "Caught three times on Air Canada flights; the mark is an Air Canada A220-300.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
+  "c01331": {
+    "ours": {
+      "registration": "C-FHGY",
+      "typecode": "C206"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-FHGY",
+      "typecode": "BCS3"
+    },
+    "answer": "take_theirs",
+    "reason": "Caught four times on Air Canada flights; the mark is an Air Canada A220-300.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "c013c3": {
     "ours": {
       "registration": "C-FHMO",
@@ -4064,6 +4379,21 @@
     "answer": "take_theirs",
     "reason": "Caught seven times on Air Canada flights; the mark is an Air Canada A220-300.",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "c01505": {
+    "ours": {
+      "registration": "C-FHYY",
+      "typecode": "C172"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-FHYY",
+      "typecode": "BCS3"
+    },
+    "answer": "take_theirs",
+    "reason": "Caught flying as ACA573; the mark is an Air Canada A220-300.",
+    "by": "noah",
     "at": "2026-12-19"
   },
   "c01b6c": {
@@ -4186,6 +4516,21 @@
     "by": "claude",
     "at": "2026-12-19"
   },
+  "c05ab2": {
+    "ours": {
+      "registration": "C-GIIZ",
+      "typecode": "AS50"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-GIIZ",
+      "typecode": "B38M"
+    },
+    "answer": "take_theirs",
+    "reason": "Caught flying as WJA1051; the mark is a WestJet 737 MAX 8, our helicopter entry is stale.",
+    "by": "noah",
+    "at": "2026-12-19"
+  },
   "c05c86": {
     "ours": {
       "registration": "C-GJAZ",
@@ -4304,6 +4649,21 @@
     "answer": "keep_ours",
     "reason": "A Jazz CRJ705 (CL-600-2D15), which is the CRJ900 airframe; caught on Jazz flights (JZA651, JZA765, JZA807).",
     "by": "claude",
+    "at": "2026-12-19"
+  },
+  "c07fb8": {
+    "ours": {
+      "registration": "C-GWJN",
+      "typecode": "C177"
+    },
+    "theirs": {
+      "source": "tar1090",
+      "registration": "C-GWJN",
+      "typecode": "B38M"
+    },
+    "answer": "take_theirs",
+    "reason": "Caught flying as WJA1501; the mark is a WestJet 737 MAX 8.",
+    "by": "noah",
     "at": "2026-12-19"
   }
 }
