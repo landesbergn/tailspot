@@ -1166,13 +1166,16 @@ and on `workflow_dispatch`. It needs the repository secrets
 `tailspot-db`; its own secret, because `FLY_API_TOKEN` is the web preview's
 deploy token and pull-request runs read it). Without either it fails with a message naming the
 missing one. If `flyctl proxy` dies or the port is still closed after 30 s
-it fails before the import with the proxy's log. The full report and the
-import log are uploaded as the `registry-import-report` artifact. When
-`NEEDS_REVIEW` is printed it opens or replaces one issue titled "Registry
-review list": the report, cut to stay under GitHub's 65,536-character limit
-(the summary and the first review lines) with a link to the artifact. If the
-issue step fails, its error says whether the import committed and prints the
-run id; do not re-run a committed import to get the issue.
+it fails before the import with the proxy's log.
+
+The repository is public, so the production run keeps the report off GitHub.
+The job log shows the run id and the timed progress lines, and the job
+summary shows the report's count tables (everything above "Points"). No
+artifact is uploaded. When `NEEDS_REVIEW` is printed and no issue titled
+"Registry review list" is open, it opens one that gives the number of lines
+and no plane. List the lines yourself with `--plan-only --review-out`, and
+close the issue when they are answered. A failed run shows its exit code
+only; run the import with `--plan-only` from your machine to see the error.
 
 #### First production run (runbook)
 
