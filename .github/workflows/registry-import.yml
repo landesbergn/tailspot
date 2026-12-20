@@ -1,6 +1,6 @@
 name: Registry import
 
-# Once a day (when enabled, see below): download the FAA registry and the
+# Once a day: download the FAA registry and the
 # community database tar1090-db, compare every row with the production
 # registry, and write only the rows that differ, by the rules in
 # backend/src/registry/importPlan.ts. Corrections re-score past catches in the
@@ -9,21 +9,26 @@ name: Registry import
 #
 # WHAT IT LEAVES BEHIND
 # Rows in the production registry (each with a line in registry_change_log,
-# so a run can be undone with `npm run registry:undo -- --run <id>`), and,
-# when the review list is not empty, ONE open issue titled "Registry review
-# list" holding the report, opened or replaced. The review list is answered
-# in backend/data/registry-review-decisions.json by pull request.
+# so a run can be undone with `npm run registry:undo -- --run <id>`). This
+# repository is public, so the report stays off GitHub: the job summary gets
+# only its count tables, and when the review list is not empty and no issue
+# titled "Registry review list" is open, one is opened that gives the number
+# of lines and how to list them. The review list is answered in
+# backend/data/registry-review-decisions.json by pull request.
 #
 # It never fails silently: a failed or truncated download, a missing secret,
 # or the brake (too many caught planes corrected or changed, or too many rows,
 # in one run) fails the run and writes nothing, and GitHub emails the repo
 # owner about a failed run.
 #
-# SECRETS (not created yet; the real run fails with a clear message until
-# both exist):
+# SECRETS (the real run fails with a clear message if either is missing):
 #   REGISTRY_IMPORT_DATABASE_URL  the production database URL as seen through
 #                                 the proxy below (host localhost, port 15432)
-#   FLY_API_TOKEN                 a token that can `fly proxy` to tailspot-db
+#   FLY_REGISTRY_IMPORT_TOKEN     a token that can `fly proxy` to tailspot-db,
+#                                 for this workflow only. Not FLY_API_TOKEN:
+#                                 that one is web-preview.yml's deploy token
+#                                 for tailspot-www-preview and is read by
+#                                 pull-request runs.
 #
 # A pull request that touches the importer, dated entries, the rescore, the
 # FAA ingest, the decisions file or this workflow runs the importer end to end
@@ -33,10 +38,10 @@ name: Registry import
 # to that container, undoes it, and fails unless the database is as it was.
 
 on:
-  # The daily run. Enable it (uncomment) once both secrets above exist.
-  # schedule:
-  #   # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
-  #   - cron: "23 6 * * *"
+  # The daily run, enabled 2026-12-20.
+  schedule:
+    # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
+    - cron: "23 6 * * *"
   workflow_dispatch:
   pull_request:
     paths:
@@ -92,10 +97,10 @@ jobs:
       # A throwaway container that lives for this job only.
       DATABASE_URL: postgres://fixture:fixture@localhost:5432/fixture
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -144,25 +149,25 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write # open or replace the review-list issue
+      issues: write # open the review-list issue
     steps:
       - name: Check the secrets
         env:
           REGISTRY_IMPORT_DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
         run: |
           missing=""
           [ -n "$REGISTRY_IMPORT_DATABASE_URL" ] || missing="$missing REGISTRY_IMPORT_DATABASE_URL"
-          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_API_TOKEN"
+          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_REGISTRY_IMPORT_TOKEN"
           if [ -n "$missing" ]; then
             echo "::error::Missing repository secret(s):$missing. The registry import needs both; see the SECRETS block at the top of .github/workflows/registry-import.yml. Nothing was run."
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -181,7 +186,8 @@ jobs:
         id: import
         working-directory: backend
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          # flyctl reads FLY_API_TOKEN from the environment.
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
           DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
         run: |
           set -o pipefail
@@ -200,64 +206,32 @@ jobs:
             cat "$RUNNER_TEMP/proxy.log"
             exit 1
           fi
-          node dist/registry/importCli.js --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/import.log"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          # This repository is public, and so are this log and the job
+          # summary. The report names planes and catches, so it stays in
+          # files on the runner. Published: the run id, the timed progress
+          # lines and the report's count tables (everything above "Points").
+          code=0
+          node dist/registry/importCli.js --report "$RUNNER_TEMP/report.md" \
+            > "$RUNNER_TEMP/import.log" 2> "$RUNNER_TEMP/import.err" || code=$?
+          grep -E '^RUN_ID=' "$RUNNER_TEMP/import.log" || true
+          grep -E '^(\[ *[0-9.]+ s\] |registry:import: )' "$RUNNER_TEMP/import.err" || true
+          if [ -f "$RUNNER_TEMP/report.md" ]; then
+            sed '/^## Points/,$d' "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::error::The import exited $code. Its error text is kept out of this public log; to see it, run the same import with --plan-only from a trusted machine (backend/README.md, Daily registry import)."
+          fi
+          exit "$code"
 
-      # The full report, whatever its size; the issue links to it.
-      - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: registry-import-report
-          path: |
-            ${{ runner.temp }}/report.md
-            ${{ runner.temp }}/import.log
-          if-no-files-found: ignore
-
-      - name: Open or replace the review-list issue
-        if: always()
+      # One short issue, with no plane in it, so the owner hears that there
+      # are lines to answer. Nothing is opened while one is already open.
+      - name: Open the review-list issue
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          IMPORT_OUTCOME: ${{ steps.import.outcome }}
         run: |
-          if [ ! -f "$RUNNER_TEMP/import.log" ] || ! grep -qx "NEEDS_REVIEW" "$RUNNER_TEMP/import.log"; then
-            echo "No review list. No issue opened." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          run_id=$(sed -n 's/^RUN_ID=//p' "$RUNNER_TEMP/import.log" | head -1)
-          # A failure here is not a failed import: say what the import did.
-          if [ "$IMPORT_OUTCOME" = "success" ]; then
-            state="The import itself COMMITTED (run id $run_id); do not re-run it to get the issue."
-          else
-            state="The import step did not succeed (refused by the brake or failed; see its log, run id $run_id)."
-          fi
-          trap 'echo "::error::Opening the review-list issue failed. $state The report is in the step summary and the registry-import-report artifact of $RUN_URL."' ERR
-          set -eE
-          body="$RUNNER_TEMP/issue.md"
-          {
-            echo "[Workflow run]($RUN_URL), run id \`$run_id\`. The full report is the **registry-import-report** artifact of that run. Answer the lines in \`backend/data/registry-review-decisions.json\` by pull request; the next run applies them (backend/README.md, Daily registry import)."
-            echo
-            cat "$RUNNER_TEMP/report.md"
-          } > "$body"
-          # GitHub refuses an issue body over 65,536 characters: keep the
-          # summary and the first review lines, point at the artifact.
-          limit=60000
-          if [ "$(wc -c < "$body")" -gt "$limit" ]; then
-            head -c "$limit" "$body" | sed '$d' > "$body.cut"
-            {
-              echo
-              echo
-              echo "**Cut here: the report is longer than an issue can hold. The rest of the review list is in the registry-import-report artifact of [the run]($RUN_URL).**"
-            } >> "$body.cut"
-            mv "$body.cut" "$body"
-          fi
-          # One open issue at a time: a later run replaces the report.
-          existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
-            --jq "[.[] | select(.title | startswith(\"$ISSUE_TITLE\"))][0].number // empty")
-          if [ -n "$existing" ]; then
-            gh issue edit "$existing" --body-file "$body"
-            gh issue comment "$existing" --body "Replaced with the report from $(date -u +%F)."
-          else
-            gh issue create --title "$ISSUE_TITLE, $(date -u +%F)" --body-file "$body"
+          grep -qx "NEEDS_REVIEW" "$RUNNER_TEMP/import.log" || exit 0
+          lines=$(sed -n '/^## Review list/,/^## Decisions/p' "$RUNNER_TEMP/report.md" | grep -cE '^\| [0-9a-f]{6} \|' || true)
+          open=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh issue create --title "$ISSUE_TITLE" --body "The daily registry import has $lines review lines waiting for an answer. The lines are not published here. List them with \`npm run registry:import -- --plan-only --review-out review.json\` and answer them in \`backend/data/registry-review-decisions.json\` by pull request (backend/README.md, Daily registry import). Close this issue when they are answered; the next run with open lines opens a new one."
           fi
