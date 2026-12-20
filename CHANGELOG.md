@@ -5,7 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-20 — The registry review issue says what to do
+## 2026-12-20 — The daily registry import opens no issue
+
+- Noah does not want the review list tracked in public GitHub issues, even as a count. The workflow no longer opens one: the issue step, its text file and the `issues: write` permission are gone, and #524 is closed. The number of open lines is the "Review list" row of each run's summary. The steps to list the lines moved into the runbook ("Answering the review list").
+
+## 2026-12-20 — The registry review issue says what to do (superseded the same day)
 
 - Noah found issue #524 unhelpful: it gave a count and one command. The issue the daily import opens now explains what the lines are, that nothing breaks if they wait, and the steps to answer them, both through Claude and by hand. Its text is `.github/registry-review-issue.md`; #524 was rewritten with it.
 - [PR #523](https://github.com/landesbergn/tailspot/pull/523) merged 2026-12-20 (046a31eb); the daily schedule is live.
