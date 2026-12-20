@@ -1080,6 +1080,18 @@ registry's registration and type, the other source's, which source, catches
 and devices, the tier if theirs were taken, the points effect of taking theirs
 as a correction (each plane re-scored on its own as a dry run), and the rule.
 
+To list the open lines from your machine (read only; no transaction, no locks):
+
+```sh
+fly proxy 15432:5432 -a tailspot-db        # one terminal; leave it running
+# a second terminal, in backend/; this prints nothing:
+export DATABASE_URL="$(fly ssh console -a tailspot-api -C 'printenv DATABASE_URL' | sed -E 's#@[^/]+/#@localhost:15432/#; s#\?.*$##; s#$#?sslmode=disable#' | tr -d '\r\n')"
+npm run registry:import -- --plan-only --review-out review.json
+```
+
+Each entry in `review.json` has the plane's hex code, `ours`, `theirs`, its
+catches and devices, and a ready-made `decision` to fill in.
+
 Answer a line by adding it to `backend/data/registry-review-decisions.json` in
 a pull request; the report prints each line ready to paste. The next run
 applies it. A line:
@@ -1170,11 +1182,9 @@ it fails before the import with the proxy's log.
 The repository is public, so the production run keeps the report off GitHub.
 The job log shows the run id and the timed progress lines, and the job
 summary shows the report's count tables (everything above "Points"). No
-artifact is uploaded. When `NEEDS_REVIEW` is printed and no issue titled
-"Registry review list" is open, it opens one that gives the number of lines,
-no plane, and the steps to answer them (its text is
-`.github/registry-review-issue.md`). List the lines yourself with `--plan-only --review-out`, and
-close the issue when they are answered. A failed run shows its exit code
+artifact is uploaded and no issue is opened (Noah, 2026-12-20: nothing about
+the review list in public issues). The summary's "Review list" row is the
+number of open lines; list them as "Answering the review list" shows. A failed run shows its exit code
 only; run the import with `--plan-only` from your machine to see the error.
 
 #### First production run (runbook)

@@ -11,9 +11,8 @@ name: Registry import
 # Rows in the production registry (each with a line in registry_change_log,
 # so a run can be undone with `npm run registry:undo -- --run <id>`). This
 # repository is public, so the report stays off GitHub: the job summary gets
-# only its count tables, and when the review list is not empty and no issue
-# titled "Registry review list" is open, one is opened that gives the number
-# of lines and how to list them. The review list is answered in
+# only its count tables, one row of which is the number of open review
+# lines. It opens no issue. The review list is answered in
 # backend/data/registry-review-decisions.json by pull request.
 #
 # It never fails silently: a failed or truncated download, a missing secret,
@@ -46,7 +45,6 @@ on:
   pull_request:
     paths:
       - ".github/workflows/registry-import.yml"
-      - ".github/registry-review-issue.md"
       - "backend/src/registry/**"
       - "backend/src/catches/rescore.ts"
       - "backend/src/ingest/faa.ts"
@@ -70,9 +68,6 @@ concurrency:
   # transaction and the no-points part is safe to re-run, but a cancelled
   # job leaves no report).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  ISSUE_TITLE: Registry review list
 
 jobs:
   dry-run:
@@ -150,7 +145,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write # open the review-list issue
     steps:
       - name: Check the secrets
         env:
@@ -223,19 +217,3 @@ jobs:
             echo "::error::The import exited $code. Its error text is kept out of this public log; to see it, run the same import with --plan-only from a trusted machine (backend/README.md, Daily registry import)."
           fi
           exit "$code"
-
-      # One issue, with no plane in it, that tells the owner what the lines
-      # are and what to do, step by step. Its text is
-      # .github/registry-review-issue.md. Nothing is opened while one is
-      # already open.
-      - name: Open the review-list issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          grep -qx "NEEDS_REVIEW" "$RUNNER_TEMP/import.log" || exit 0
-          lines=$(sed -n '/^## Review list/,/^## Decisions/p' "$RUNNER_TEMP/report.md" | grep -cE '^\| [0-9a-f]{6} \|' || true)
-          open=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq 'length')
-          if [ "$open" = "0" ]; then
-            sed "s/{{LINES}}/$lines/" .github/registry-review-issue.md > "$RUNNER_TEMP/issue.md"
-            gh issue create --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/issue.md"
-          fi
