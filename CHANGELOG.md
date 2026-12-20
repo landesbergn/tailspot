@@ -5,6 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-20 — The registry review issue says what to do
+
+- Noah found issue #524 unhelpful: it gave a count and one command. The issue the daily import opens now explains what the lines are, that nothing breaks if they wait, and the steps to answer them, both through Claude and by hand. Its text is `.github/registry-review-issue.md`; #524 was rewritten with it.
+- [PR #523](https://github.com/landesbergn/tailspot/pull/523) merged 2026-12-20 (046a31eb); the daily schedule is live.
+
 ## 2026-12-19 — Review answers applied in production; the registry import runs daily
 
 - Production, on Noah's go: snapshot (`tailspot_api-2026-12-19-pre-0017.sql.gz`, 40,488 catches), then migration 0017 through the tracked migrate path (journal 17 → 18).
