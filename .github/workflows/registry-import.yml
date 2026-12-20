@@ -46,6 +46,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/registry-import.yml"
+      - ".github/registry-review-issue.md"
       - "backend/src/registry/**"
       - "backend/src/catches/rescore.ts"
       - "backend/src/ingest/faa.ts"
@@ -223,8 +224,10 @@ jobs:
           fi
           exit "$code"
 
-      # One short issue, with no plane in it, so the owner hears that there
-      # are lines to answer. Nothing is opened while one is already open.
+      # One issue, with no plane in it, that tells the owner what the lines
+      # are and what to do, step by step. Its text is
+      # .github/registry-review-issue.md. Nothing is opened while one is
+      # already open.
       - name: Open the review-list issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,5 +236,6 @@ jobs:
           lines=$(sed -n '/^## Review list/,/^## Decisions/p' "$RUNNER_TEMP/report.md" | grep -cE '^\| [0-9a-f]{6} \|' || true)
           open=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq 'length')
           if [ "$open" = "0" ]; then
-            gh issue create --title "$ISSUE_TITLE" --body "The daily registry import has $lines review lines waiting for an answer. The lines are not published here. List them with \`npm run registry:import -- --plan-only --review-out review.json\` and answer them in \`backend/data/registry-review-decisions.json\` by pull request (backend/README.md, Daily registry import). Close this issue when they are answered; the next run with open lines opens a new one."
+            sed "s/{{LINES}}/$lines/" .github/registry-review-issue.md > "$RUNNER_TEMP/issue.md"
+            gh issue create --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/issue.md"
           fi

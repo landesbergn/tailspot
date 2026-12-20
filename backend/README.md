@@ -1075,8 +1075,7 @@ before it writes anything. The server never reads the table.
 
 #### Answering the review list
 
-The report's review list (and, from the workflow, the issue "Registry review
-list") has one line per caught plane the import could not settle: the
+The report's review list has one line per caught plane the import could not settle: the
 registry's registration and type, the other source's, which source, catches
 and devices, the tier if theirs were taken, the points effect of taking theirs
 as a correction (each plane re-scored on its own as a dry run), and the rule.
@@ -1172,8 +1171,9 @@ The repository is public, so the production run keeps the report off GitHub.
 The job log shows the run id and the timed progress lines, and the job
 summary shows the report's count tables (everything above "Points"). No
 artifact is uploaded. When `NEEDS_REVIEW` is printed and no issue titled
-"Registry review list" is open, it opens one that gives the number of lines
-and no plane. List the lines yourself with `--plan-only --review-out`, and
+"Registry review list" is open, it opens one that gives the number of lines,
+no plane, and the steps to answer them (its text is
+`.github/registry-review-issue.md`). List the lines yourself with `--plan-only --review-out`, and
 close the issue when they are answered. A failed run shows its exit code
 only; run the import with `--plan-only` from your machine to see the error.
 
