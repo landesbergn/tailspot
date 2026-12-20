@@ -1159,7 +1159,7 @@ against a throwaway Postgres service container: migrations applied,
 the sources are `test/fixtures/registry-import/`, no download. The report goes
 to the job summary.
 
-The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-19)
+The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-20)
 and on `workflow_dispatch`. It needs the repository secrets
 `REGISTRY_IMPORT_DATABASE_URL` (the production URL through the proxy, host
 `localhost`, port 15432) and `FLY_REGISTRY_IMPORT_TOKEN` (can `fly proxy` to
@@ -1215,7 +1215,7 @@ part). It is run by hand.
    undo" above). The first production run predates it: undoing that one
    re-derives first-of-type flags (385 points off), so for exact catch
    scores restore the catches table's score columns from the pre-run dump.
-7. Then create the two secrets and enable the schedule (done 2026-12-19).
+7. Then create the two secrets and enable the schedule (done 2026-12-20).
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)
 

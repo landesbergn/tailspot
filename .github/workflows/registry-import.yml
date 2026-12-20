@@ -38,7 +38,7 @@ name: Registry import
 # to that container, undoes it, and fails unless the database is as it was.
 
 on:
-  # The daily run, enabled 2026-12-19.
+  # The daily run, enabled 2026-12-20.
   schedule:
     # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
     - cron: "23 6 * * *"
