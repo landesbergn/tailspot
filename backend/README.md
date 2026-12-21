@@ -1186,7 +1186,10 @@ pull request to the decisions file and the next daily run. Each run:
    `tools/registry-ro.sh npm run registry:import -- --plan-only` and read the
    error. A code fault gets a pull request with the fix that the owner
    merges; anything else (an expired token, a source that is down) goes in
-   the report. Stop here on a failure.
+   the report. A run the brake refused (the log says "refused by the brake")
+   wrote nothing and will be refused again tomorrow: put it first in the
+   report with the reasons, for the owner to run with `--allow-large` or to
+   take answers back out. Stop here on a failure.
 3. **List the open lines**, outside the repository:
    `tools/registry-ro.sh npm run registry:import -- --plan-only --review-out ~/code/tailspot_utils/registry-review/review.json`.
 4. **Check yesterday's answers.** `~/code/tailspot_utils/registry-review/pending.json`
@@ -1201,8 +1204,12 @@ pull request to the decisions file and the next daily run. Each run:
    already in the decisions file. Find a second source as "Evidence to
    check" above says; the flights a plane was caught on are
    `tools/registry-ro.sh --sql "select callsign, caught_at from catches where icao24 = '…'"`.
-   No second source: leave the line open. At most 20 answers a day, each
-   with `"by": "claude-auto"` and the evidence in `reason`.
+   No second source: leave the line open. At most 10 answers a day, each
+   with `"by": "claude-auto"` and the evidence in `reason`. Unattended
+   answers count toward the brake, so before opening the pull request run
+   the plan-only command of step 3 again with the new answers in the file:
+   if it says the brake would refuse the run, take answers out until it
+   says the run goes through.
 6. **Merge them.** One pull request to the decisions file, reviewed with
    `/code-review medium`, merged on green CI. The next daily run applies it.
    Write the merged hexes and answers to `pending.json`.

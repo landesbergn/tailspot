@@ -16,6 +16,7 @@ set -euo pipefail
 PW="$(openssl rand -hex 24)"
 
 fly postgres connect -a tailspot-db <<SQL
+\set ON_ERROR_STOP on
 \pset pager off
 \c tailspot_api
 SELECT 'CREATE ROLE registry_ro LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_ro') \gexec
@@ -29,4 +30,7 @@ GRANT SELECT (icao24, device_id, callsign, typecode, rarity, points, first_of_ty
 SQL
 
 security add-generic-password -U -s tailspot-registry-ro -a registry_ro -w "${PW}"
-echo "registry_ro is ready; its password is in the login keychain (tailspot-registry-ro)."
+
+# Prove it: log in as registry_ro and read each table it was granted.
+"$(dirname "$0")/registry-ro.sh" --sql "select (select count(*) from typecodes) as typecodes, (select count(*) from registry_history) as history, (select count(*) from registry_change_log) as changes, (select count(*) from registry_catch_log) as catch_log, (select count(distinct icao24) from catches) as caught, exists (select 1 from registry) as registry" >/dev/null
+echo "registry_ro is ready: it logged in and read every table. Its password is in the login keychain (tailspot-registry-ro)."
