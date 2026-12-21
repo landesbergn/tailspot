@@ -2,7 +2,7 @@
  * DOC 8643 typecode import (WP 1.4).
  *
  * Loads the repo's `AircraftTypes.json` — the SAME table the iOS client bundles
- * (2,612 entries: typecode → { make, model, type, rarity }) — and upserts it
+ * (2,653 entries: typecode → { make, model, type, rarity }) — and upserts it
  * into the `typecodes` table.
  *
  * The JSON file is the SINGLE SOURCE OF TRUTH; we deliberately do NOT copy it

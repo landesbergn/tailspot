@@ -281,6 +281,12 @@
   "type": "narrow",
   "wingspanFt": 111.9
  },
+ "A32P": {
+  "make": "Schleicher",
+  "model": "ASG 32 Mi",
+  "rarity": "rare",
+  "type": "ga"
+ },
  "A33": {
   "make": "Aeropract",
   "model": "A-33",
@@ -327,6 +333,18 @@
   "type": "wide",
   "wingspanFt": 210.0
  },
+ "A33E": {
+  "make": "Schleicher",
+  "model": "AS 33 Me",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "A33P": {
+  "make": "Schleicher",
+  "model": "AS 33 Es",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "A342": {
   "lengthFt": 195.0,
   "make": "Airbus",
@@ -358,6 +376,12 @@
   "rarity": "rare",
   "type": "wide",
   "wingspanFt": 208.2
+ },
+ "A34E": {
+  "make": "Schleicher",
+  "model": "AS 34 Me",
+  "rarity": "epic",
+  "type": "ga"
  },
  "A35": {
   "make": "Avantage",
@@ -1165,6 +1189,18 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "ARCE": {
+  "make": "Schempp-Hirth",
+  "model": "Arcus",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "ARCP": {
+  "make": "Schempp-Hirth",
+  "model": "Arcus M",
+  "rarity": "rare",
+  "type": "ga"
+ },
  "ARES": {
   "make": "Rutan",
   "model": "151 Ares",
@@ -1207,10 +1243,70 @@
   "rarity": "rare",
   "type": "ga"
  },
+ "AS20": {
+  "make": "Schleicher",
+  "model": "ASW 20",
+  "rarity": "uncommon",
+  "type": "ga"
+ },
+ "AS21": {
+  "make": "Schleicher",
+  "model": "ASK 21",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "AS22": {
+  "make": "Schleicher",
+  "model": "ASW 22",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "AS24": {
+  "make": "Schleicher",
+  "model": "ASW 24",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "AS25": {
+  "make": "Schleicher",
+  "model": "ASH 25",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "AS26": {
+  "make": "Schleicher",
+  "model": "ASH 26",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "AS28": {
+  "make": "Schleicher",
+  "model": "ASW 28",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "AS29": {
+  "make": "Schleicher",
+  "model": "ASW 27",
+  "rarity": "uncommon",
+  "type": "ga"
+ },
  "AS2T": {
   "make": "Ffa",
   "model": "AS-202-32TP Turbine Bravo",
   "rarity": "epic",
+  "type": "ga"
+ },
+ "AS30": {
+  "make": "Schleicher",
+  "model": "ASH 30",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "AS31": {
+  "make": "Schleicher",
+  "model": "ASH 31",
+  "rarity": "rare",
   "type": "ga"
  },
  "AS32": {
@@ -4975,6 +5071,36 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "DG1T": {
+  "make": "DG Flugzeugbau",
+  "model": "DG 1000",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "DG40": {
+  "make": "Glaser-Dirks",
+  "model": "DG 400",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "DG50": {
+  "make": "Glaser-Dirks",
+  "model": "DG 500",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "DG60": {
+  "make": "Glaser-Dirks",
+  "model": "DG 600",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "DG80": {
+  "make": "DG Flugzeugbau",
+  "model": "DG 800",
+  "rarity": "rare",
+  "type": "ga"
+ },
  "DH2T": {
   "make": "De Havilland Canada",
   "model": "DHC-2 Mk3 Turbo Beaver",
@@ -5157,6 +5283,12 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "DISC": {
+  "make": "Schempp-Hirth",
+  "model": "Discus",
+  "rarity": "uncommon",
+  "type": "ga"
+ },
  "DJIN": {
   "make": "Sud-Ouest",
   "model": "SO-1221 Djinn",
@@ -5292,6 +5424,12 @@
  "DUCE": {
   "make": "Bakeng",
   "model": "Duce",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "DUOD": {
+  "make": "Schempp-Hirth",
+  "model": "Duo Discus",
   "rarity": "rare",
   "type": "ga"
  },
@@ -5619,6 +5757,12 @@
   "make": "Eagle Aircraft",
   "model": "100",
   "rarity": "rare",
+  "type": "ga"
+ },
+ "EB29": {
+  "make": "Binder",
+  "model": "EB29",
+  "rarity": "epic",
   "type": "ga"
  },
  "EBOY": {
@@ -6725,6 +6869,12 @@
   "make": "G1 Aviation",
   "model": "G-1",
   "rarity": "rare",
+  "type": "ga"
+ },
+ "G103": {
+  "make": "Grob",
+  "model": "G 103 Twin Astir",
+  "rarity": "uncommon",
   "type": "ga"
  },
  "G109": {
@@ -8199,6 +8349,12 @@
   "rarity": "common",
   "type": "ga"
  },
+ "JANU": {
+  "make": "Schempp-Hirth",
+  "model": "Janus",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "JARO": {
   "make": "Jackaroo",
   "model": "Thruxton Jackaroo",
@@ -8319,6 +8475,12 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "JS1J": {
+  "make": "Jonker",
+  "model": "JS1",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "JS3": {
   "make": "Century",
   "model": "Jetstream 3",
@@ -8340,6 +8502,18 @@
   "rarity": "rare",
   "type": "ga",
   "wingspanFt": 52.0
+ },
+ "JS3E": {
+  "make": "Jonker",
+  "model": "JS3 RES",
+  "rarity": "rare",
+  "type": "ga"
+ },
+ "JS3J": {
+  "make": "Jonker",
+  "model": "JS3",
+  "rarity": "rare",
+  "type": "ga"
  },
  "JS41": {
   "lengthFt": 63.2,
@@ -9275,6 +9449,18 @@
   "type": "biz",
   "wingspanFt": 50.9
  },
+ "LK17": {
+  "make": "Sportine Aviacija",
+  "model": "LAK-17",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "LK7E": {
+  "make": "Sportine Aviacija",
+  "model": "LAK-17 FES",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "LM5": {
   "make": "Lombardi",
   "model": "LM-5 Aviastar",
@@ -9375,10 +9561,22 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "LS10": {
+  "make": "DG Flugzeugbau",
+  "model": "LS10",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "LS2": {
   "make": "Hat",
   "model": "LS-2",
   "rarity": "common",
+  "type": "ga"
+ },
+ "LS8": {
+  "make": "Rolladen-Schneider",
+  "model": "LS8",
+  "rarity": "rare",
   "type": "ga"
  },
  "LSTR": {
@@ -10743,6 +10941,12 @@
   "make": "Aviamilano",
   "model": "F-14 Nibbio",
   "rarity": "epic",
+  "type": "ga"
+ },
+ "NIMB": {
+  "make": "Schempp-Hirth",
+  "model": "Nimbus",
+  "rarity": "rare",
   "type": "ga"
  },
  "NIPR": {
@@ -12733,6 +12937,12 @@
   "rarity": "common",
   "type": "ga"
  },
+ "S12S": {
+  "make": "Stemme",
+  "model": "S12",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "S15S": {
   "make": "Stemme",
   "model": "S-15",
@@ -13487,6 +13697,12 @@
   "rarity": "uncommon",
   "type": "ga"
  },
+ "SF27": {
+  "make": "Scheibe",
+  "model": "SF 27",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "SF28": {
   "make": "Scheibe",
   "model": "SF-28 Tandem Falke",
@@ -13900,6 +14116,12 @@
  "SOL2": {
   "make": "Solar Impulse",
   "model": "2",
+  "rarity": "epic",
+  "type": "ga"
+ },
+ "SOLI": {
+  "make": "Rutan",
+  "model": "Solitaire",
   "rarity": "epic",
   "type": "ga"
  },
@@ -14931,6 +15153,12 @@
   "rarity": "epic",
   "type": "ga"
  },
+ "TFK2": {
+  "make": "AMS-Flight",
+  "model": "Carat A",
+  "rarity": "epic",
+  "type": "ga"
+ },
  "TFOC": {
   "make": "Thunder Wings",
   "model": "Focke-Wulf Fw-190",
@@ -15529,6 +15757,12 @@
   "rarity": "rare",
   "type": "ga"
  },
+ "VENT": {
+  "make": "Schempp-Hirth",
+  "model": "Ventus",
+  "rarity": "uncommon",
+  "type": "ga"
+ },
  "VEZE": {
   "make": "Rutan",
   "model": "33 VariEze",
@@ -15642,6 +15876,12 @@
   "model": "DH-112 Venom",
   "rarity": "epic",
   "type": "mil"
+ },
+ "VNTE": {
+  "make": "Schempp-Hirth",
+  "model": "Ventus 3E",
+  "rarity": "epic",
+  "type": "ga"
  },
  "VNTR": {
   "make": "Icp",

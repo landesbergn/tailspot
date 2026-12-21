@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-21 — Sailplanes get a tier (PRLINK)
+
+- Noah caught two gliders on 2026-12-20 (N20QS, an ASW-20C, and N24TY, an ASW-24B) and both cards said Common. Neither had a tier at all. DOC 8643 lists no gliders, so the type table had no row for the codes the registry gives them (AS20, AS24), and a catch of a type with no row scores the unknown 10 and shows Common. In production 83 registry typecodes (54,365 planes) have no row. They account for 18 of 41,077 catches, 10 of them sailplanes.
+- Noah's call: tier sailplanes with the existing GA fleet rule. The generator now adds 40 sailplane codes itself (`SAILPLANES` in `tools/generate-aircraft-types.py`), each a GA row with a display name and the presence tier: 5 Uncommon (ASW 20, ASW 27, Discus, G 103 Twin Astir, Ventus), 16 Rare (ASW 24, ASK 21, Duo Discus and others with 10 to 99 US planes) and 19 Epic (fewer than 10 US planes each). The table goes from 2,613 to 2,653 rows and no existing row changes. Scoring version 16 → 17.
+- Evidence: the fleet and caught counts of those 40 codes were read again from production on 2026-12-21, counting US-registered planes only. The 2026-11-01 counts were two to five times higher (Ventus 636, now 173) because the registry import has since re-typed most of those planes, many of them to the generic GLID. No other row of the two CSVs was touched.
+- Left out: the generic buckets GLID (3,412 US planes, 2 caught) and GLIM. A row would replace a catch's own make and model ("Glaser-Dirks DG 300") with the bucket's name, so they still score as unknown. Also out: balloons, airships and ultralights (BALL, SHIP, ULAC), and sailplane codes with no US plane, which the rule would call Common anyway.
+- Known limits: the tier follows how the registry files a plane. The one Ventus 3E filed alone under VNTE is Epic while the 173 under VENT are Uncommon, and 23 DG-800Bs are filed under DG1T, so their cards will read "DG 1000". A sailplane catch does not fill the Sets "Sailplane" slot, which still matches GLID only.
+- The table was not regenerated from ICAO. The live list has drifted from the committed file (4 designators added, 2 removed, 2 renamed), so only the 40 rows were added, exactly as the generator emits them.
+- Not done: the production rollout. It is 40 new `typecodes` rows, a server deploy, then the rescore. 8 catches of 7 planes gain a tier (the two from 2026-12-20, a Ventus, a DG1T caught twice, an LS8, a G 103 and an AS 33 Es).
+
 ## 2026-12-20 — The daily registry import opens no issue
 
 - Noah does not want the review list tracked in public GitHub issues, even as a count. The workflow no longer opens one: the issue step, its text file and the `issues: write` permission are gone, and #524 is closed. The number of open lines is the "Review list" row of each run's summary. The steps to list the lines moved into the runbook ("Answering the review list").
