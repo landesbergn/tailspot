@@ -82,7 +82,12 @@ export class PrivatePointsScorer implements ChallengeScorer {
           deviceId: catches.deviceId,
           rarity: catches.rarity,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          count: sql<number>`count(${catches.id})`.as("count"),
+          // Distinct planes, not catch rows: a plane caught twice in the
+          // window is one catch (the app-wide rule, see `countCatches`).
+          // Points above still sum every row. A plane whose stored tier
+          // differs between two of its catches lands in both tier groups
+          // and counts once in each.
+          count: sql<number>`count(distinct ${catches.icao24})`.as("count"),
         })
         .from(catches)
         .where(

@@ -733,7 +733,14 @@ export class DrizzleCatchStore implements CatchStore {
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      this.db.select({ n: sql<number>`count(*)::int` }).from(catches),
+      // A catch is one plane in one Hangar: a device that caught the same
+      // airframe three times has one catch. Every catch count the API
+      // serves follows this rule (leaderboard, champions, challenges).
+      this.db
+        .select({
+          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}))::int`,
+        })
+        .from(catches),
     );
     return Number(rows[0]?.n ?? 0);
   }
@@ -1241,7 +1248,10 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          catches: sql<number>`count(${catches.id})`.as("catches"),
+          // Distinct planes in the window, not catch rows: a plane caught
+          // twice is one catch (see `countCatches`). Points still sum
+          // every row.
+          catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total
           // counts qualifying devices, not catch rows or just this page.
           totalCatchers: sql<number>`count(*) over ()`,
@@ -1438,7 +1448,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into weekly_champions (week_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(*)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${wsIso}::timestamptz and caught_at < ${weIso}::timestamptz
         group by device_id
@@ -1539,7 +1549,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into monthly_champions (month_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(*)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${msIso}::timestamptz and caught_at < ${meIso}::timestamptz
         group by device_id

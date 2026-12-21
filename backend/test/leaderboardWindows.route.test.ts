@@ -78,11 +78,14 @@ describe("GET /v1/leaderboard windows + weekly/monthly champions", () => {
   }
 
   /** Seed one catch row with explicit points at an explicit instant. */
-  async function seedCatch(deviceId: string, points: number, caughtAt: Date) {
+  /** A different plane per call unless `icao24` is given: the catch count is
+   *  distinct planes, so a repeat has to be asked for. */
+  let seededPlanes = 0;
+  async function seedCatch(deviceId: string, points: number, caughtAt: Date, icao24?: string) {
     await db.insert(catches).values({
       catchUuid: nextUuid(),
       deviceId,
-      icao24: "abc123",
+      icao24: icao24 ?? (0xa00000 + seededPlanes++).toString(16),
       callsign: null,
       typecode: null,
       rarity: null,
@@ -217,6 +220,34 @@ describe("GET /v1/leaderboard windows + weekly/monthly champions", () => {
     expect(all.me.lastWeekRank).toBeUndefined(); // week window only
     expect(all.resetsAt).toBeNull();
     expect(all.champions).toBeNull();
+  });
+
+  it("a plane caught more than once is one catch; its points still add up", async () => {
+    const alice = await register();
+    const bob = await register();
+    await claim(alice.token, "Alice");
+    await claim(bob.token, "Bob");
+    // Alice: the same plane three times this week, and once last week.
+    await seedCatch(alice.deviceId, 100, utc(2026, 6, 30), "a1b2c3");
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 8), "a1b2c3");
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 9), "a1b2c3");
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 9, 1), "a1b2c3");
+    // Bob caught the same plane too: it is his catch as well as hers.
+    await seedCatch(bob.deviceId, 50, utc(2026, 7, 9), "a1b2c3");
+    await seedCatch(bob.deviceId, 50, utc(2026, 7, 10), "d4e5f6");
+
+    const week = await get("/v1/leaderboard?window=week", alice.token);
+    expect(week.entries).toEqual([
+      { rank: 1, handle: "Alice", points: 300, catches: 1 },
+      { rank: 2, handle: "Bob", points: 100, catches: 2 },
+    ]);
+    const all = await get("/v1/leaderboard", alice.token);
+    expect(all.entries).toEqual([
+      { rank: 1, handle: "Alice", points: 400, catches: 1 },
+      { rank: 2, handle: "Bob", points: 100, catches: 2 },
+    ]);
+    // The public counter: one per plane per Hangar (Alice 1 + Bob 2).
+    expect(await new DrizzleCatchStore(db).countCatches()).toBe(3);
   });
 
   it("last week's rank excludes catches from before and after that week", async () => {
