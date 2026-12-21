@@ -39,8 +39,6 @@ struct TrophyTracksTests {
         "narrow2": 120,
         "regional": 15,
         "regional2": 60,
-        "world": 25,
-        "world2": 100,
         "airlines": 10,
         "airlines2": 30,
         "places": 10,
@@ -91,13 +89,16 @@ struct TrophyTracksTests {
     private let roster = Trophies.roster
     private func ach(_ id: String) -> Achievement { roster.first { $0.id == id }! }
 
+    /// A Hangar with no repeat catches unless `uniqueAirframes` says
+    /// otherwise: the Logbook counts distinct planes, like every catch
+    /// count in the app, so `totalCatches: 30` means 30 planes.
     private func inputs(
-        totalCatches: Int = 0, uniqueAirframes: Int = 0, wide: Int = 0, narrow: Int = 0,
+        totalCatches: Int = 0, uniqueAirframes: Int? = nil, wide: Int = 0, narrow: Int = 0,
         operators: Int = 0, days: Int = 0, points: Int = 0, tags: Set<String> = [],
         rareTier: Int = 0, correctGuesses: Int = 0, sets: Int = 0
     ) -> TrophyProgressInputs {
         TrophyProgressInputs(
-            totalCatches: totalCatches, uniqueAirframes: uniqueAirframes,
+            totalCatches: totalCatches, uniqueAirframes: uniqueAirframes ?? totalCatches,
             wideBodyCatches: wide, regionalCatches: 0, heritageCatches: 0,
             rareTierCatches: rareTier, epicTierCatches: 0, legendaryTierCatches: 0,
             rarePlusUnique: 0, longestSlantKm: 0, bestMultiCatchCount: 0, nightCatches: 0,
@@ -157,14 +158,15 @@ struct TrophyTracksTests {
         }
         let ids = roster.map(\.id)
         #expect(Set(ids).count == ids.count)
-        // 13 levels from the rebuild, plus the notable-plane trophy
+        // 12 levels from the rebuild (13 before Airframes was retired,
+        // 2026-12-21), plus the notable-plane trophy
         // (2026-11: notable, Star Sighting).
-        #expect(Trophies.handRoster.count == Self.preexisting.count + 14)
+        #expect(Trophies.handRoster.count == Self.preexisting.count + 13)
     }
 
     @Test func newLevelsHaveTheBriefedThresholds() {
         let expected: [String: Int] = [
-            "world3": 300, "airlines3": 60, "airlines4": 100, "heavy3": 150, "narrow3": 400,
+            "airlines3": 60, "airlines4": 100, "heavy3": 150, "narrow3": 400,
             "regional3": 150, "rarehunter3": 75, "sets3": 15, "places3": 50, "days3": 100,
             "night3": 100, "calls3": 50, "points3": 25_000,
         ]
@@ -296,7 +298,7 @@ struct TrophyTracksTests {
         #expect(chases.first?.achievement.id == "firstcatch")
         #expect(chases.first?.track?.id == "logbook" && chases.first?.level == 1)
         #expect(chases.first?.blurb == "1 more catch to go")
-        #expect(chases.map(\.id) == ["firstcatch", "heavymetal", "world"])
+        #expect(chases.map(\.id) == ["firstcatch", "heavymetal", "airlines"])
     }
 
     @Test func chasesNeverIncludeSecretsEarnedOrMaxed() {
@@ -321,10 +323,10 @@ struct TrophyTracksTests {
     }
 
     @Test func differentPlanePickPrefersAVarietyTrackWithProgress() {
-        // Logbook 3/5 leads; airframes (variety) has progress -> it is pick 2.
-        let chases = TrophyChases.pick(inputs: inputs(totalCatches: 3, uniqueAirframes: 3), roster: roster)
+        // Logbook 3/5 leads; airlines (variety) has progress -> it is pick 2.
+        let chases = TrophyChases.pick(inputs: inputs(totalCatches: 3, operators: 3), roster: roster)
         #expect(chases[0].track?.id == "logbook")
-        #expect(chases[1].track?.id == "airframes")
+        #expect(chases[1].track?.id == "airlines")
     }
 
     @Test func differentPlanePickFallsBackToFeatsInOrder() {

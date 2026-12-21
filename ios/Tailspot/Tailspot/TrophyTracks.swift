@@ -54,7 +54,7 @@ nonisolated enum TrophyTracks {
     /// heritage, and airlines/places, which depend on where you live) stay
     /// capped.
     static let endlessTops: [String: Int] = [
-        "logbook": 500, "airframes": 300, "heavies": 150, "narrow": 400, "regional": 150,
+        "logbook": 500, "heavies": 150, "narrow": 400, "regional": 150,
         "rare": 75, "days": 100, "night": 100, "calls": 50, "points": 25_000,
     ]
 
@@ -135,12 +135,9 @@ nonisolated enum TrophyTracks {
             goalCopy: { $0 == 1 ? "Catch your first plane" : "Reach \(grouped($0)) catches" },
             remainingCopy: { "\(count($0, "more catch", "more catches")) to go" },
             variety: false),
-        TrophyTrack(
-            id: "airframes", name: "Airframes", symbol: "number",
-            levelIDs: ["world", "world2", "world3"],
-            goalCopy: { "Catalogue \(grouped($0)) unique airframes" },
-            remainingCopy: { "\(count($0, "new airframe", "new airframes")) to go" },
-            variety: true),
+        // No Airframes track (retired 2026-12-21, Noah): a catch is a
+        // distinct plane now, so "unique airframes" and the Logbook counted
+        // the same thing and paid out twice at 25 and 100.
         TrophyTrack(
             id: "airlines", name: "Airlines", symbol: "ticket",
             levelIDs: ["airlines", "airlines2", "airlines3", "airlines4"],

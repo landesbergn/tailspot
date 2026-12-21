@@ -73,7 +73,7 @@ struct TrophyRecapSnapshotTests {
         // trophies and revealed secrets; the grid must scroll, not squash.
         let manyIds = ["firstcatch", "spotter", "catcher", "fourfigures", "calledit",
                        "clairvoyant", "hotstreak", "heavy", "narrow", "regional",
-                       "world", "airlines", "places", "rarehunter", "regular",
+                       "centurion", "airlines", "places", "rarehunter", "regular",
                        "night", "firstrare", "epic", "heavymetal", "freighter",
                        "varietypack", "homebody", "redeye", "groundstop"]
         await snapshot(

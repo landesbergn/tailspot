@@ -383,21 +383,25 @@ nonisolated enum Trophies {
     /// earned; the rest are always visible so the user can chase them.
     static let handRoster: [Achievement] = [
         // ── Catch count ──
+        // A catch is a distinct plane (icao24), the number the Hangar and
+        // the Profile show, so these read `uniqueAirframes`. A plane caught
+        // three times is one catch. (`totalCatches`, the record count, is
+        // still what TrophyUnlockCenter uses to notice a new catch.)
         Achievement(id: "firstcatch", title: "First Catch", summary: "Catch your first plane",
                     tiers: [.init(tier: .gold, at: 1)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "spotter", title: "Plane Spotter", summary: "Reach 5 catches",
                     tiers: [.init(tier: .gold, at: 5)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "catcher", title: "Catcher", summary: "Reach 25 catches",
                     tiers: [.init(tier: .gold, at: 25)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "centurion", title: "Centurion", summary: "Reach 100 catches",
                     tiers: [.init(tier: .gold, at: 100)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "veteran", title: "Sky Veteran", summary: "Reach 500 catches",
                     tiers: [.init(tier: .gold, at: 500)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
 
         // ── Lifetime points (2026-07-10 expansion) ──
         // Progress reads the offline approximation (Σ base points — see
@@ -473,17 +477,6 @@ nonisolated enum Trophies {
         Achievement(id: "regional3", title: "Commuter Legend", summary: "Catch 150 regional jets",
                     tiers: [.init(tier: .gold, at: 150)],
                     progress: { $0.regionalCatches }),
-
-        // ── Unique airframes ──
-        Achievement(id: "world", title: "Collector", summary: "Catalogue 25 unique airframes",
-                    tiers: [.init(tier: .gold, at: 25)],
-                    progress: { $0.uniqueAirframes }),
-        Achievement(id: "world2", title: "World Tour", summary: "Catalogue 100 unique airframes",
-                    tiers: [.init(tier: .gold, at: 100)],
-                    progress: { $0.uniqueAirframes }),
-        Achievement(id: "world3", title: "Globe Trotter", summary: "Catalogue 300 unique airframes",
-                    tiers: [.init(tier: .gold, at: 300)],
-                    progress: { $0.uniqueAirframes }),
 
         // ── Airlines ──
         Achievement(id: "airlines", title: "Frequent Flyer", summary: "Collect 10 airlines",

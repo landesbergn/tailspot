@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-21 — A catch is a distinct plane
+
+- Noah saw "858 catches" in the Hangar's pill and "Show 791 catches" in its filter sheet. The pill counted catch records; the list and the sheet count cards, one per airframe. His rule: a catch is tied to a card, so three catches of one plane are one catch.
+- App: the Hangar pill, the camera screen's Hangar badge and the Profile's Catches stat count distinct `icao24`s. The Profile's Unique stat is removed (it would equal Catches). The two new counts are computed in existing `.task(id: catches.count)` blocks, not in a view body.
+- Trophies: the Logbook counts distinct planes. The Airframes track (Collector 25, World Tour 100, Globe Trotter 300 and its endless levels) is retired, Noah's pick, because it now matched the Logbook at 25 and 100. Holders lose those three trophies, and a player with repeat catches can drop below a Logbook level. `TrophyProgressInputs.totalCatches` stays the record count: the unlock center uses it to notice a new catch.
+- Server: `catches` is `count(distinct icao24)` on the leaderboard, in the challenge scorer and in the weekly and monthly crown inserts, and distinct (device, plane) pairs on `/v1/stats`. Points still sum every row. No migration and no response-shape change. Not deployed yet.
+- Left as they were: the other count trophies still count repeat catches, and stored crowns keep their old counts.
+
 ## 2026-12-20 — The daily registry import opens no issue
 
 - Noah does not want the review list tracked in public GitHub issues, even as a count. The workflow no longer opens one: the issue step, its text file and the `issues: write` permission are gone, and #524 is closed. The number of open lines is the "Review list" row of each run's summary. The steps to list the lines moved into the runbook ("Answering the review list").
