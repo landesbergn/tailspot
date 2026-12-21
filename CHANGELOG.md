@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-21 — A Sailplanes set and sailplane trophies (PR_LINK)
+## 2026-12-21 — A Sailplanes set and sailplane trophies ([PR #530](https://github.com/landesbergn/tailspot/pull/530))
 
 - Noah asked for a set and a trophy for gliders, then chose both trophy shapes on offer. App only: no server change, no new scoring version.
 - **Set.** A new family, Sailplanes, with 15 slots that cover the 40 sailplane codes from the tier change plus ICAO's two generic glider designators (GLID, GLIM). Slots match by typecode only, because "Discus", "Nimbus" and "Arcus" are words other makers use. A slot that holds several models (ASW 24 / ASW 28, the DG line, Duo Discus / Arcus) takes its tier from its commonest model. The old "Sailplane" slot in Sport & classics, which matched GLID alone, moved here as "Other sailplane" and keeps its id. Noah's three catches fill ASW 20, ASW 24 / ASW 28 and Ventus.
