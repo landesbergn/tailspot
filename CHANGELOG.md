@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-21 — An unattended session answers registry review lines
+
+- Noah asked how the registry upkeep could correct itself through Claude and picked the middle option: a scheduled Claude session answers the review lines that are not his and merges them; he decides only lines that cross a tier or are on a military or notable airframe.
+- The import now enforces that split for answers nobody read. An answer whose `by` is `claude-auto` is held (ignored, the line stays) on a military or notable airframe, or when it takes theirs across tiers or to or from a type with no tier. Unattended answers count toward the brake's 25 caught planes; a person's still do not.
+- `--review-out` marks each line with `owner` (`military`, `notable`, `tier` or null). The report's count table has a row for held answers.
+- `backend/tools/registry-ro-role.sh` (run once by Noah) creates the read-only login `registry_ro` and stores its password in the Mac's keychain; `backend/tools/registry-ro.sh` runs one command with it through its own proxy. The session's steps are in `backend/README.md`, "The unattended review".
+
 ## 2026-12-20 — The daily registry import opens no issue
 
 - Noah does not want the review list tracked in public GitHub issues, even as a count. The workflow no longer opens one: the issue step, its text file and the `issues: write` permission are gone, and #524 is closed. The number of open lines is the "Review list" row of each run's summary. The steps to list the lines moved into the runbook ("Answering the review list").

@@ -132,6 +132,8 @@ export async function planOnly(db: Database, opts: ImportRunOptions): Promise<Im
     entryDates,
     driftCovered: opts.driftCovered,
     faaAmbiguous: opts.faaAmbiguous,
+    rarity: await loadRarities(db),
+    notable: opts.notable,
     now,
   });
   say(`planned ${plan.actions.length} writes and ${plan.review.length} review lines`);

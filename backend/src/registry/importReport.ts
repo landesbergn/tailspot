@@ -8,7 +8,7 @@
 import { table } from "../reportText.js";
 import type { ApplyResult } from "./importApply.js";
 import { type ImportPlan, RULE_LABELS, type ReviewLine, sourceName } from "./importPlan.js";
-import { signatureText } from "./reviewDecisions.js";
+import { UNATTENDED_BY, signatureText } from "./reviewDecisions.js";
 
 /** The line the workflow greps for: alone on a line when the review list is not empty. */
 export const NEEDS_REVIEW_MARKER = "NEEDS_REVIEW";
@@ -93,6 +93,10 @@ export function renderImportReport(
           String(plan.counts["faa-duplicate"] ?? 0),
         ],
         ["Review list", String(plan.review.length)],
+        [
+          "Unattended answers held for the owner",
+          String(plan.decisions.filter((d) => d.state === "held").length),
+        ],
       ],
     ),
     "",
@@ -240,10 +244,29 @@ export function renderImportReport(
   const quiet = plan.decisions.filter((d) => d.state === "quiet");
   const stale = plan.decisions.filter((d) => d.state === "stale" || d.state === "obsolete");
   out.push("## Decisions", "");
+  const held = plan.decisions.filter((d) => d.state === "held");
   out.push(
-    `${applied.length} applied this run, ${quiet.length} in force with nothing to do, ${stale.length} no longer match.`,
+    `${applied.length} applied this run, ${quiet.length} in force with nothing to do, ${stale.length} no longer match, ${held.length} held for the owner.`,
     "",
   );
+  if (held.length > 0) {
+    out.push(
+      `Unattended answers (by ${UNATTENDED_BY}) on lines that are the owner's. They were ignored; change \`by\` to your name to apply one.`,
+      "",
+      table(
+        ["Plane ID", "Answer", "Signature", "Why held", "Reason"],
+        held.map((d) => [
+          d.decision.icao24,
+          d.decision.answer,
+          signatureText(d.decision),
+          d.why,
+          d.decision.reason,
+        ]),
+        Number.POSITIVE_INFINITY,
+      ),
+      "",
+    );
+  }
   if (applied.length > 0) {
     out.push(
       table(
@@ -347,6 +370,7 @@ export function reviewListJson(plan: ImportPlan, today: string): string {
       catches: l.caught.catches,
       devices: l.caught.devices,
       military: l.military,
+      owner: l.owner ?? null,
       faa: l.faa ?? null,
       why: l.why ?? null,
       changedAt: l.changedAt?.toISOString() ?? null,

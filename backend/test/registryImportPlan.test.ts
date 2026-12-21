@@ -63,6 +63,8 @@ function plan(o: {
   decisions?: Map<string, ReviewDecision>;
   covered?: DriftCoverage;
   dates?: Map<string, EntryDates>;
+  rarity?: Map<string, string | null>;
+  notable?: Set<string>;
 }): ImportPlan {
   const byHex = <T extends { icao24: string }>(rows: T[] = []) =>
     new Map(rows.map((r) => [r.icao24, r]));
@@ -74,6 +76,8 @@ function plan(o: {
     decisions: o.decisions,
     driftCovered: o.covered,
     entryDates: o.dates,
+    rarity: o.rarity,
+    notable: o.notable,
     now: NOW,
   });
 }
@@ -925,6 +929,122 @@ describe("rule 5: review decisions", () => {
       const d = parseReviewDecisions(JSON.stringify({ [HMO]: { ...change, changeDate: ok } }));
       expect(d.get(HMO)?.changeDate?.toISOString()).toBe("2026-05-01T00:00:00.000Z");
     }
+  });
+
+  describe("unattended answers (by claude-auto)", () => {
+    const RARITY = new Map<string, string | null>([
+      ["B06", "common"],
+      ["BCS3", "uncommon"],
+      ["B738", "common"],
+      ["B38M", "common"],
+    ]);
+    const auto = { by: "claude-auto" };
+
+    it("a tier-crossing answer is held: nothing written, the line stays", () => {
+      const p = plan({
+        registry: [hmoOurs],
+        tar: [hmoTar],
+        caught: [HMO],
+        decisions: decide({ answer: "take_theirs", ...auto }),
+        rarity: RARITY,
+      });
+      expect(p.actions).toHaveLength(0);
+      expect(p.review).toEqual([expect.objectContaining({ icao24: HMO, owner: "tier" })]);
+      expect(p.decisions).toEqual([
+        expect.objectContaining({
+          state: "held",
+          why: expect.stringMatching(/another tier/),
+        }),
+      ]);
+    });
+
+    it("the same answer by a person applies", () => {
+      const p = plan({
+        registry: [hmoOurs],
+        tar: [hmoTar],
+        caught: [HMO],
+        decisions: decide({ answer: "take_theirs" }),
+        rarity: RARITY,
+      });
+      expect(p.decisions[0].state).toBe("applied");
+    });
+
+    it("a type the tier table does not know is held", () => {
+      const p = plan({
+        registry: [hmoOurs],
+        tar: [hmoTar],
+        caught: [HMO],
+        decisions: decide({ answer: "take_theirs", ...auto }),
+        rarity: new Map([["B06", "common"]]),
+      });
+      expect(p.decisions[0]).toMatchObject({
+        state: "held",
+        why: expect.stringMatching(/no tier/),
+      });
+    });
+
+    it("keep_ours is not held for a tier, but is held on a military or notable airframe", () => {
+      const keep = decide({ answer: "keep_ours", ...auto });
+      const quiet = plan({
+        registry: [hmoOurs],
+        tar: [hmoTar],
+        caught: [HMO],
+        decisions: keep,
+        rarity: RARITY,
+      });
+      expect(quiet.decisions[0].state).toBe("quiet");
+      const mil = plan({
+        registry: [hmoOurs],
+        tar: [{ ...hmoTar, military: true }],
+        caught: [HMO],
+        decisions: keep,
+        rarity: RARITY,
+      });
+      expect(mil.decisions[0]).toMatchObject({
+        state: "held",
+        why: expect.stringMatching(/military/),
+      });
+      expect(mil.review).toHaveLength(1);
+      const notable = plan({
+        registry: [hmoOurs],
+        tar: [hmoTar],
+        caught: [HMO],
+        decisions: keep,
+        rarity: RARITY,
+        notable: new Set([HMO]),
+      });
+      expect(notable.decisions[0]).toMatchObject({
+        state: "held",
+        why: expect.stringMatching(/notable/),
+      });
+    });
+
+    it("a same-tier answer applies and the brake counts it", () => {
+      const ours = our({
+        icao24: HMO,
+        registration: "C-FHMO",
+        typecode: "B738",
+        source: "mictronics",
+      });
+      const tar = tarRow({ icao24: HMO, registration: "C-FHMO", typecode: "B38M" });
+      const line = {
+        ...hmoLine,
+        ours: { registration: "C-FHMO", typecode: "B738" },
+        theirs: { source: "tar1090", registration: "C-FHMO", typecode: "B38M" },
+        answer: "take_theirs",
+      };
+      const by = (who: string) =>
+        plan({
+          registry: [ours],
+          tar: [tar],
+          caught: [HMO],
+          decisions: parseReviewDecisions(JSON.stringify({ [HMO]: { ...line, by: who } })),
+          rarity: RARITY,
+        });
+      expect(by("claude-auto").decisions[0].state).toBe("applied");
+      expect(checkBrake(by("claude-auto")).caughtPlanes).toBe(1);
+      expect(checkBrake(by("noah")).caughtPlanes).toBe(0);
+    });
   });
 
   it("refuses a malformed decisions file", () => {

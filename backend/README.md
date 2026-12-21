@@ -1010,7 +1010,9 @@ written (`--max-caught`, `--max-rows` set the limits). The caught-plane count
 is every planned write that changes a caught plane's type (fills and inserts
 included, so a bad source release that types hundreds of typeless caught
 planes trips it) plus every change of a caught plane. Review decisions do
-not count (a person answered them). A dry run computes the effect anyway and
+not count (a person answered them), except unattended ones (`by` is
+`claude-auto`, "The unattended review" below), which do: a bad batch of
+those is refused like a bad source release. A dry run computes the effect anyway and
 says the real run would be refused. `--allow-large` lets a run through.
 
 **Failed downloads.** Both sources are read in full before the database is
@@ -1090,7 +1092,8 @@ npm run registry:import -- --plan-only --review-out review.json
 ```
 
 Each entry in `review.json` has the plane's hex code, `ours`, `theirs`, its
-catches and devices, and a ready-made `decision` to fill in.
+catches and devices, `owner` (`military`, `notable` or `tier` when the line is
+the owner's, see below; otherwise null) and a ready-made `decision` to fill in.
 
 Answer a line by adding it to `backend/data/registry-review-decisions.json` in
 a pull request; the report prints each line ready to paste. The next run
@@ -1159,6 +1162,65 @@ Evidence to check, by rule:
 theirs" column shows an arrow), and any line on a military or notable airframe
 (the Note column says so). Everything else an automated reviewer may answer,
 with the evidence in `reason`.
+
+The import enforces this for answers nobody read before they merged. An answer
+whose `by` is `claude-auto` is **held** (ignored, its line stays on the list,
+the report's Decisions section lists it) when the airframe is military or
+notable, or when it takes theirs and the two types are in different tiers or
+either has no tier. To apply a held answer, the owner changes `by` to their
+name.
+
+#### The unattended review
+
+A scheduled Claude session on the owner's Mac ("Registry review", daily, after
+the import) does the judgement the import leaves open, so the owner hears
+about the registry only when a line is theirs. It reads production as
+`registry_ro`, a login that cannot write; everything it changes goes through a
+pull request to the decisions file and the next daily run. Each run:
+
+1. **Start clean.** In a new worktree off a freshly fetched `origin/main`,
+   `npm ci` in `backend/`.
+2. **Check the last daily run**
+   (`gh run list --workflow registry-import.yml --event schedule -L 1`). If it
+   failed, the public log has only the exit code: reproduce it with
+   `tools/registry-ro.sh npm run registry:import -- --plan-only` and read the
+   error. A code fault gets a pull request with the fix that the owner
+   merges; anything else (an expired token, a source that is down) goes in
+   the report. Stop here on a failure.
+3. **List the open lines**, outside the repository:
+   `tools/registry-ro.sh npm run registry:import -- --plan-only --review-out ~/code/tailspot_utils/registry-review/review.json`.
+4. **Check yesterday's answers.** `~/code/tailspot_utils/registry-review/pending.json`
+   holds what the last session merged. Each hex should be gone from the list,
+   and a taken answer should have a `registry_change_log` row of kind
+   `decision` (`tools/registry-ro.sh --sql "select run_id, at, rule from registry_change_log where icao24 = '…' order by at desc limit 3"`)
+   with the plane's catches still in the tier they were in. If one is off,
+   put it first in the report with the run id and
+   `npm run registry:undo -- --run <id> --dry-run`. Never run an undo.
+5. **Answer what is the session's to answer**: lines with `owner` null (any
+   answer) and lines with `owner` `tier` (`keep_ours` only), skipping hexes
+   already in the decisions file. Find a second source as "Evidence to
+   check" above says; the flights a plane was caught on are
+   `tools/registry-ro.sh --sql "select callsign, caught_at from catches where icao24 = '…'"`.
+   No second source: leave the line open. At most 20 answers a day, each
+   with `"by": "claude-auto"` and the evidence in `reason`.
+6. **Merge them.** One pull request to the decisions file, reviewed with
+   `/code-review medium`, merged on green CI. The next daily run applies it.
+   Write the merged hexes and answers to `pending.json`.
+7. **Report**, as the session's last message and nowhere on GitHub: the run's
+   result, what step 4 found, how many lines were answered and how many are
+   left with no second source, and each line that is the owner's with the
+   evidence found and a recommended answer, ready for a yes or no.
+
+The session never writes to production, never runs an undo, never merges
+anything but its own answers, and puts no plane, catch or error text in an
+issue, a workflow log or a job summary. The answers themselves are in the
+public decisions file, as they always were.
+
+Setup, once, by the owner: `tools/registry-ro-role.sh` creates `registry_ro`
+(read access to the registry tables, the tier table, the import's logs and
+nine columns of `catches`; every transaction read-only) and puts its password
+in the login keychain. `tools/registry-ro.sh` opens its own `fly proxy`, runs
+one command with that login and closes the proxy.
 
 #### The workflow
 

@@ -35,6 +35,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export const REVIEW_DECISIONS_PATH = join(__dirname, "../../data/registry-review-decisions.json");
 
+/**
+ * The `by` of an answer made by the unattended review session (README, "The
+ * unattended review"). No person read it before it merged, so the planner
+ * holds it for the owner when the line is the owner's, and the brake counts it.
+ */
+export const UNATTENDED_BY = "claude-auto";
+
 export type ReviewAnswer = "keep_ours" | "take_theirs" | "take_theirs_as_change";
 
 export interface ReviewDecision {
