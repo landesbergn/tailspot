@@ -71,7 +71,7 @@ export class PrivatePointsScorer implements ChallengeScorer {
     }
     if (deviceIds.length === 0) return [];
 
-    // One grouped read per (device, rarity); folded in JS. Grouping by rarity
+    // One grouped read per (device, plane, rarity); folded in JS. Grouping
     // here (rather than a jsonb aggregate) keeps the SQL portable across the
     // PGlite test driver and production postgres-js.
     // Retry only on the scorer's own connection — a transaction must not be
@@ -80,14 +80,9 @@ export class PrivatePointsScorer implements ChallengeScorer {
       db
         .select({
           deviceId: catches.deviceId,
+          icao24: catches.icao24,
           rarity: catches.rarity,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          // Distinct planes, not catch rows: a plane caught twice in the
-          // window is one catch (the app-wide rule, see `countCatches`).
-          // Points above still sum every row. A plane whose stored tier
-          // differs between two of its catches lands in both tier groups
-          // and counts once in each.
-          count: sql<number>`count(distinct ${catches.icao24})`.as("count"),
         })
         .from(catches)
         .where(
@@ -98,17 +93,28 @@ export class PrivatePointsScorer implements ChallengeScorer {
             lte(catches.createdAt, window.endsAt),
           ),
         )
-        .groupBy(catches.deviceId, catches.rarity);
+        .groupBy(catches.deviceId, catches.icao24, catches.rarity);
     const rows = exec ? await query() : await withDbRetry(query);
 
+    // A catch is a distinct plane, not a catch row: a plane caught twice in
+    // the window is one catch (the app-wide rule, see `countCatches`), while
+    // its points sum every row. `catches` counts each plane once per device.
+    // The breakdown counts it once per tier, so a plane whose two catches
+    // carry different stored tiers shows in both tiers but is still one catch.
+    const planes = new Map<string, Set<string>>();
     for (const r of rows) {
       const entry = byDevice.get(r.deviceId);
       if (!entry) continue; // cannot happen (WHERE inArray), defensive
-      const n = Number(r.count);
       entry.points += Number(r.points);
-      entry.catches += n;
+      let seen = planes.get(r.deviceId);
+      if (!seen) {
+        seen = new Set();
+        planes.set(r.deviceId, seen);
+      }
+      seen.add(r.icao24);
+      entry.catches = seen.size;
       const tier = r.rarity ?? "unknown";
-      entry.rarityBreakdown[tier] = (entry.rarityBreakdown[tier] ?? 0) + n;
+      entry.rarityBreakdown[tier] = (entry.rarityBreakdown[tier] ?? 0) + 1;
     }
     return [...byDevice.values()];
   }

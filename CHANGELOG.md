@@ -11,7 +11,8 @@ Git history + PLAN.md §9 remain the authoritative record.
 - App: the Hangar pill, the camera screen's Hangar badge and the Profile's Catches stat count distinct `icao24`s. The Profile's Unique stat is removed (it would equal Catches). The two new counts are computed in existing `.task(id: catches.count)` blocks, not in a view body.
 - Trophies: the Logbook counts distinct planes. The Airframes track (Collector 25, World Tour 100, Globe Trotter 300 and its endless levels) is retired, Noah's pick, because it now matched the Logbook at 25 and 100. Holders lose those three trophies, and a player with repeat catches can drop below a Logbook level. `TrophyProgressInputs.totalCatches` stays the record count: the unlock center uses it to notice a new catch.
 - Server: `catches` is `count(distinct icao24)` on the leaderboard, in the challenge scorer and in the weekly and monthly crown inserts, and distinct (device, plane) pairs on `/v1/stats`. Points still sum every row. No migration and no response-shape change. Not deployed yet.
-- Left as they were: the other count trophies still count repeat catches, and stored crowns keep their old counts.
+- The weekly recap (banner, share card and reminder push) counts distinct planes in the week.
+- Left as they were: the other count trophies still count repeat catches, and stored crowns keep their old counts. Known gaps from the PR review, not fixed: the restore prompt and a challenge row's expanded catch log still show catch rows; Logbook earned dates keep the old rule; a Logbook level lost and earned back gets no unlock card; builds up to 1.3.1 count rows locally, so they will disagree with the server's numbers once it deploys.
 
 ## 2026-12-20 — The daily registry import opens no issue
 

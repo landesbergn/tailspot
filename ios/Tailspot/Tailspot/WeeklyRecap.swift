@@ -141,7 +141,9 @@ struct WeeklyRecap {
             weekStartKey: startKey,
             dayKeys: dayKeys,
             dayCounts: counts,
-            catchCount: inWeek.count,
+            // Distinct planes: a plane caught three times in the week is
+            // one catch, like every catch count in the app.
+            catchCount: Set(inWeek.map { $0.icao24.lowercased() }).count,
             newAirframes: newAirframes,
             newTypes: newTypes,
             points: points,

@@ -561,13 +561,19 @@ describe("Challenges v1 routes", () => {
       await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 1000), { icao24: "a1b2c3" });
       await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 2000), { icao24: "a1b2c3" });
       await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 3000), { icao24: "d4e5f6" });
+      // The same plane again, stored under another tier (a re-type between
+      // the two catches): still one catch, listed under both tiers.
+      await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 4000), {
+        icao24: "d4e5f6",
+        rarity: "common",
+      });
 
       const body = (await detail(noah, c.challenge.id)).json();
       expect(body.standings[0]).toMatchObject({
         handle: "noah",
-        points: 150,
+        points: 200,
         catches: 2,
-        rarityBreakdown: { rare: 2 },
+        rarityBreakdown: { rare: 2, common: 1 },
       });
     });
 
