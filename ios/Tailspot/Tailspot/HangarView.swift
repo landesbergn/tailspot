@@ -52,6 +52,13 @@ struct HangarView: View {
     /// stutter on big Hangars.)
     @State private var weeklyRecap: WeeklyRecap?
 
+    /// The number in the top bar's pill: distinct planes (icao24), which
+    /// is what the Catches list and its filter sheet count, since a plane
+    /// caught twice is one card. It used to be every catch record, so the
+    /// pill and the sheet disagreed by the number of repeat catches.
+    /// Computed with the recap, off the body path, for the same reason.
+    @State private var planeCount: Int?
+
     /// Whether any of the three lists is scrolling. The pages report into
     /// it; the backfill and the pages' re-derivations wait on it, so their
     /// main-thread work lands between scrolls (HangarDerivedCache.swift).
@@ -138,8 +145,8 @@ struct HangarView: View {
                 .tracking(2)
                 .foregroundStyle(Brand.Color.textPrimary)
             Spacer(minLength: 8)
-            if !catches.isEmpty {
-                Text(CountCopy.phrase(catches.count, singular: "catch", plural: "catches"))
+            if let planeCount, planeCount > 0 {
+                Text(CountCopy.phrase(planeCount, singular: "catch", plural: "catches"))
                     .font(Brand.Font.mono(size: 11, weight: .bold))
                     .tracking(0.4)
                     .foregroundStyle(Brand.Color.cyan)
@@ -204,6 +211,7 @@ struct HangarView: View {
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
                 weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
+                planeCount = Set(catches.map(\.icao24)).count
             }
             // On the stable container, not the banner: the banner can vanish
             // (week rolls over) while the recap or its share sheet is up.
