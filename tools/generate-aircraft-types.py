@@ -1457,6 +1457,10 @@ def ga_presence_tier(tc):
 # a row would replace a catch's own make and model ("Glaser-Dirks DG 300")
 # with the bucket's name.
 #
+# The tier follows how the registry files a plane, so a model filed thinly
+# under its own code comes out Epic (one Ventus 3E under VNTE, against 173
+# Ventus under VENT). Noah was asked and keeps them Epic (2026-12-21).
+#
 # A name covers everything the registry files under the code. AS29 holds the
 # ASW 27 and the ASG 29 (certified as the ASW 27-18), and DG1T holds 23
 # DG-800Bs beside the DG-1000s, so its name says both. The DG models are
