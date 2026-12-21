@@ -1458,7 +1458,8 @@ def ga_presence_tier(tc):
 # with the bucket's name.
 #
 # A name covers everything the registry files under the code. AS29 holds the
-# ASW 27 and the ASG 29 (certified as the ASW 27-18). The DG models are
+# ASW 27 and the ASG 29 (certified as the ASW 27-18), and DG1T holds 23
+# DG-800Bs beside the DG-1000s, so its name says both. The DG models are
 # written "DG 500", not "DG-500": the Sets match by substring, and "g-500" is
 # a Gulfstream token.
 SAILPLANES = {
@@ -1478,7 +1479,7 @@ SAILPLANES = {
     "AS29": ("Schleicher", "ASW 27"),
     "AS30": ("Schleicher", "ASH 30"),
     "AS31": ("Schleicher", "ASH 31"),
-    "DG1T": ("DG Flugzeugbau", "DG 1000"),
+    "DG1T": ("DG Flugzeugbau", "DG 1000 / DG 800B"),
     "DG40": ("Glaser-Dirks", "DG 400"),
     "DG50": ("Glaser-Dirks", "DG 500"),
     "DG60": ("Glaser-Dirks", "DG 600"),
