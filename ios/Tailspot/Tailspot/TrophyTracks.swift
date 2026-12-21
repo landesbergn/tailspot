@@ -37,6 +37,10 @@ nonisolated struct TrophyTrack: Identifiable, Sendable {
     /// True for a pure-volume track that never ends: past its hand-set
     /// levels it continues on generated ones (see `TrophyTracks.endlessTops`).
     var endless = false
+    /// True for a track that stays off the Trophies tab (and out of the
+    /// chases and "almost there" cards) until its metric first moves. For a
+    /// ladder that sits behind a secret feat: Sailplanes behind Silent Flight.
+    var hiddenUntilStarted = false
 
     /// How many of `levelIDs` are hand-set roster entries (the rest are
     /// generated).
@@ -105,7 +109,8 @@ nonisolated enum TrophyTracks {
         }
         return TrophyTrack(id: t.id, name: t.name, symbol: t.symbol, levelIDs: t.levelIDs + extra,
                            goalCopy: t.goalCopy, remainingCopy: t.remainingCopy,
-                           variety: t.variety, endless: true)
+                           variety: t.variety, endless: true,
+                           hiddenUntilStarted: t.hiddenUntilStarted)
     }
 
     // MARK: Copy helpers
@@ -219,6 +224,12 @@ nonisolated enum TrophyTracks {
             goalCopy: { "Bank \(grouped($0)) lifetime points" },
             remainingCopy: { "\(count($0, "more point", "more points")) to go" },
             variety: false),
+        TrophyTrack(
+            id: "sailplanes", name: "Sailplanes", symbol: "bird",
+            levelIDs: ["soaring", "soaring2", "soaring3"],
+            goalCopy: { "Catch \(grouped($0)) different sailplanes" },
+            remainingCopy: { "\(count($0, "new sailplane", "new sailplanes")) to go" },
+            variety: true, hiddenUntilStarted: true),
     ]
 
     private static let trackByAchievementID: [String: TrophyTrack] = {
@@ -268,6 +279,7 @@ nonisolated enum TrophyTracks {
         "quintet": "5.circle",
         "military": "star",
         "helicopter": "fanblades",
+        "sailplane": "paperplane",
         "milehigh": "arrow.up.to.line",
         "speeddemon": "speedometer",
         "marathon": "figure.run",
@@ -357,10 +369,15 @@ nonisolated struct TrophyTrackState: Sendable {
             progress: metric, nextGoal: next?.threshold, nextAchievement: next)
     }
 
-    /// States for every track the roster carries, in `TrophyTracks.all` order.
+    /// States for every track the roster carries, in `TrophyTracks.all`
+    /// order, minus any `hiddenUntilStarted` track with no progress yet.
     static func all(inputs: TrophyProgressInputs, roster: [Achievement] = Trophies.roster) -> [TrophyTrackState] {
         let byID = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return TrophyTracks.all.compactMap { make(track: $0, inputs: inputs, byID: byID) }
+        return TrophyTracks.all.compactMap { track in
+            guard let state = make(track: track, inputs: inputs, byID: byID) else { return nil }
+            if track.hiddenUntilStarted, state.level == 0, state.progress <= 0 { return nil }
+            return state
+        }
     }
 }
 

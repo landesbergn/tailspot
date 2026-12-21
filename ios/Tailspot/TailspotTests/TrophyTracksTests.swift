@@ -158,8 +158,9 @@ struct TrophyTracksTests {
         let ids = roster.map(\.id)
         #expect(Set(ids).count == ids.count)
         // 13 levels from the rebuild, plus the notable-plane trophy
-        // (2026-11: notable, Star Sighting).
-        #expect(Trophies.handRoster.count == Self.preexisting.count + 14)
+        // (2026-11: notable, Star Sighting), plus the sailplane trophies
+        // (2026-12: Silent Flight and three Sailplanes levels).
+        #expect(Trophies.handRoster.count == Self.preexisting.count + 18)
     }
 
     @Test func newLevelsHaveTheBriefedThresholds() {
@@ -182,7 +183,7 @@ struct TrophyTracksTests {
             #expect(hand[topID]?.threshold == top, "\(trackID): endlessTops must equal the top hand-set threshold")
         }
         #expect(TrophyTracks.all.filter(\.endless).count == TrophyTracks.endlessTops.count)
-        for capped in ["airlines", "places", "sets", "types", "heritage"] {
+        for capped in ["airlines", "places", "sets", "types", "heritage", "sailplanes"] {
             #expect(TrophyTracks.all.first { $0.id == capped }?.endless == false)
         }
     }

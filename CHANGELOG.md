@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-21 — A Sailplanes set and sailplane trophies (PR_LINK)
+
+- Noah asked for a set and a trophy for gliders, then chose both trophy shapes on offer. App only: no server change, no new scoring version.
+- **Set.** A new family, Sailplanes, with 15 slots that cover the 40 sailplane codes from the tier change plus ICAO's two generic glider designators (GLID, GLIM). Slots match by typecode only, because "Discus", "Nimbus" and "Arcus" are words other makers use. A slot that holds several models (ASW 24 / ASW 28, the DG line, Duo Discus / Arcus) takes its tier from its commonest model. The old "Sailplane" slot in Sport & classics, which matched GLID alone, moved here as "Other sailplane" and keeps its id. Noah's three catches fill ASW 20, ASW 24 / ASW 28 and Ventus.
+- **Card backs.** `CardSetEntry.groupedTypecodes` is new: other models that share a slot. They fill it like `exactTypecodes`, but each keeps its own card-back record, so an ASW 28 shows the ASW 28 article and photo, not the ASW 24's. All 26 grouped codes have a record. Two slots have an article but no photo that passes the licence check (Ventus, and the DG slot, whose article is the maker's).
+- **Trophies.** Silent Flight is a secret feat for the first sailplane, like Whirlybird. Sailplanes is a three-level track for 5, 15 and 30 different sailplanes (distinct airframes). The ladder starts at 5 because the first glider is Silent Flight's, and its track stays off the Trophies tab, the chases and the "almost there" cards until that first catch (`TrophyTrack.hiddenUntilStarted`): a visible "0 of 5 sailplanes" would give the secret away. A sailplane is a typecode in the set, or an airframe broadcasting the glider emitter category (B1). Roster version 6 → 7, so anyone who already qualifies gets the unlock card on first launch of the build that carries it.
+- `tools/generate-type-info.py` gained `--only-family <id>` (resolve one family and merge it into the existing file, leaving every other record untouched) and `TYPECODE_OVERRIDES` (hand-picked articles for the typecode pass). Only the sailplane records were added: 14 entries and 26 typecodes.
+- Open for Noah: the ladder's thresholds (5 / 15 / 30) and the hidden-until-first-catch rule are Claude's picks, shown in the review doc. Not yet on a phone.
+
 ## 2026-12-21 — Sailplanes get a tier ([PR #528](https://github.com/landesbergn/tailspot/pull/528))
 
 - Noah caught three gliders on 2026-12-20 (N20QS, an ASW-20C; N24TY, an ASW-24B; N88FD, a Ventus bT) and all three cards said Common. None had a tier at all. DOC 8643 lists no gliders, so the type table had no row for the codes the registry gives them (AS20, AS24, VENT), and a catch of a type with no row scores the unknown 10 and shows Common. In production 83 registry typecodes (54,365 planes) have no row. They account for 18 of 41,077 catches, 10 of them sailplanes.

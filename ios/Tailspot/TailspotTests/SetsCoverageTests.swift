@@ -362,7 +362,7 @@ struct SetsCoverageTests {
             (("AEST", "Aerostar", "600"), "fam-piper", "fpa60"),
             (("PA31", "Piper", "PA-31-300 Navajo"), "fam-piper", "fpa31"),
             (("CJ6", "Hongdu", "BT-6"), "fam-vintage", "fv-cj6"),
-            (("GLID", "Glaser-Dirks", "DG 300"), "fam-sport-classics", "fsc-glider"),
+            (("GLID", "Glaser-Dirks", "DG 300"), "fam-sailplanes", "fsc-glider"),
             (("P180", "Piaggio", "P-180 Avanti"), "fam-avanti", "fav-p180"),
             (("A119", "Agusta", "A-119 Koala"), "fam-heli", "fh-a119"),
             (("MX2", "Mx Aircraft", "MX-2"), "fam-sport-classics", "fsc-mx2"),
