@@ -115,8 +115,14 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *  16 — ATR 42 family (2026-12-14, Noah's call): AT43, AT44, AT45 and AT46
  *       common → uncommon; the ATR 72 stays common. Reload `typecodes`
  *       (`ingest:doc8643`) BEFORE deploying, then rescore.
+ *  17 — Sailplanes (2026-12-21, Noah's call): 40 glider typecodes the
+ *       registry uses but DOC 8643 does not list (AS20, AS24, VENT, DISC …)
+ *       get a `typecodes` row and the GA presence tier. Until now they had no
+ *       row, so every glider catch scored as an unknown type (10). Additive:
+ *       no existing row changes. Reload `typecodes` (`ingest:doc8643`) BEFORE
+ *       deploying, then rescore.
  */
-export const CURRENT_SCORING_VERSION = 16;
+export const CURRENT_SCORING_VERSION = 17;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {

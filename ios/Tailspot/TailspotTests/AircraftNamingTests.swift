@@ -277,6 +277,23 @@ struct AircraftNamingTests {
         #expect(AircraftNaming.table["DA40"]?.model == "DA-40 Star")
     }
 
+    /// DOC 8643 lists no gliders, so the generator adds the registry's
+    /// sailplane codes itself. Before that a glider catch had no tier.
+    @Test func sailplanesHaveARowAndATier() {
+        let asw20 = AircraftNaming.canonical(
+            typecode: "AS20", manufacturer: "SCHLEICHER", model: "ASW-20C")
+        #expect(asw20.displayName == "Schleicher ASW 20")
+        #expect(asw20.type == .ga)
+        #expect(AircraftNaming.rarity(forTypecode: "AS20") == .uncommon)
+        #expect(AircraftNaming.rarity(forTypecode: "AS24") == .rare)
+        // The generic glider bucket has no row: a row would replace the
+        // catch's own make and model with the bucket's name.
+        #expect(AircraftNaming.rarity(forTypecode: "GLID") == nil)
+        let generic = AircraftNaming.canonical(
+            typecode: "GLID", manufacturer: "Glaser-Dirks", model: "DG 300")
+        #expect(generic.displayName == "Glaser-Dirks DG 300")
+    }
+
     // MARK: - Fallback: Boeing customer-code collapse
     // Dirty inputs collapse; clean inputs MUST pass through unchanged
     // (idempotence) — OpenSky has both since Boeing dropped customer
