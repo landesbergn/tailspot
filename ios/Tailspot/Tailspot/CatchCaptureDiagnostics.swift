@@ -9,7 +9,9 @@
 //  the row itself instead of needing a live replay that recording wasn't
 //  running for (the A319 field case, 2026-07-13).
 //
-//  Pure debugging data — never drives scoring, display, or gates. One JSON
+//  Never drives scoring or gates. One screen displays it: Tailspot Wrapped
+//  charts each plane at the direction recorded here (YearWrapped.swift), so
+//  the pose and position keys can't be renamed or dropped. One JSON
 //  field keeps the SwiftData schema flat and lets fields be added later
 //  without a new migration.
 //

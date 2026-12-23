@@ -52,6 +52,13 @@ struct HangarView: View {
     /// stutter on big Hangars.)
     @State private var weeklyRecap: WeeklyRecap?
 
+    /// Tailspot Wrapped (YearWrappedEntry.swift), in season only. Built on a
+    /// background context, on the same key as the recap.
+    @State private var yearWrapped: YearWrapped?
+    @State private var showingWrapped = false
+    @AppStorage(YearWrappedSeason.bannerDoneKey) private var wrappedBannerDone = ""
+    @AppStorage(YearWrappedSeason.shownKey) private var wrappedShown = ""
+
     /// The number in the top bar's pill: distinct planes (icao24), which
     /// is what the Catches list and its filter sheet count, since a plane
     /// caught twice is one card. It used to be every catch record, so the
@@ -180,7 +187,7 @@ struct HangarView: View {
             emptyState
         } else {
             VStack(spacing: 0) {
-                recapBanner
+                topBanner
                 HangarSegmentedSwitcher(selection: segment)
                 // A paged TabView keeps every segment alive (no @Query re-run
                 // or List rebuild on switch — that was the original lag) AND
@@ -212,12 +219,61 @@ struct HangarView: View {
             .task(id: recapTaskID) {
                 weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
                 planeCount = Set(catches.map(\.icao24)).count
+                await loadWrapped()
             }
             // On the stable container, not the banner: the banner can vanish
             // (week rolls over) while the recap or its share sheet is up.
             .sheet(isPresented: $showingRecap) {
                 if let weeklyRecap { WeeklyRecapScreen(recap: weeklyRecap) }
             }
+            .fullScreenCover(isPresented: $showingWrapped) {
+                if let yearWrapped {
+                    YearWrappedView(wrapped: yearWrapped, via: "hangar") { showingWrapped = false }
+                }
+            }
+        }
+    }
+
+    // MARK: - Tailspot Wrapped
+
+    /// Skipped once the banner is done, and never while the story is open:
+    /// replacing its numbers mid-page would restart it.
+    private func loadWrapped() async {
+        guard !showingWrapped else { return }
+        guard let year = YearWrappedSeason.year(), wrappedBannerDone != String(year) else {
+            yearWrapped = nil
+            return
+        }
+        let built = await YearWrapped.load(year: year, in: modelContext.container)
+        guard !Task.isCancelled, !showingWrapped else { return }
+        withAnimation(.snappy) { yearWrapped = built }
+    }
+
+    /// One banner at a time: Wrapped goes first, and the weekly recap's comes
+    /// back as soon as Wrapped has been opened or closed.
+    @ViewBuilder
+    private var topBanner: some View {
+        if let yearWrapped, wrappedBannerDone != String(yearWrapped.year) {
+            YearWrappedBanner(
+                wrapped: yearWrapped,
+                onOpen: {
+                    YearWrappedTelemetry.opened(yearWrapped, via: "hangar")
+                    showingWrapped = true
+                    wrappedBannerDone = String(yearWrapped.year)
+                },
+                onDismiss: {
+                    YearWrappedTelemetry.dismissed(yearWrapped)
+                    withAnimation(.snappy) { wrappedBannerDone = String(yearWrapped.year) }
+                }
+            )
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .onAppear {
+                guard wrappedShown != String(yearWrapped.year) else { return }
+                wrappedShown = String(yearWrapped.year)
+                YearWrappedTelemetry.shown(yearWrapped)
+            }
+        } else {
+            recapBanner
         }
     }
 

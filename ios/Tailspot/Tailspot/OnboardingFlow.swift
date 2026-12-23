@@ -77,17 +77,16 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if uiTestHangar {
-                HangarView()
-            } else if demoCatchReveal {
-                demoReveal
-            } else if completed {
-                ContentView()
+            #if DEBUG
+            if YearWrappedSample.isRequested {
+                YearWrappedView(wrapped: YearWrappedSample.year(planes: YearWrappedSample.requestedPlanes),
+                                onClose: {})
             } else {
-                OnboardingFlow {
-                    completed = true
-                }
+                launchScreen
             }
+            #else
+            launchScreen
+            #endif
         }
         .task {
             guard !didMigrate else { return }
@@ -115,6 +114,21 @@ struct RootView: View {
                 completed = true
             }
             if !completed { LaunchTiming.onboardingShown() }
+        }
+    }
+
+    @ViewBuilder
+    private var launchScreen: some View {
+        if uiTestHangar {
+            HangarView()
+        } else if demoCatchReveal {
+            demoReveal
+        } else if completed {
+            ContentView()
+        } else {
+            OnboardingFlow {
+                completed = true
+            }
         }
     }
 }
