@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-22 — Tailspot Wrapped, the year in review ([PR #__PR__](https://github.com/landesbergn/tailspot/pull/__PR__))
+## 2026-12-22 — Tailspot Wrapped, the year in review ([PR #531](https://github.com/landesbergn/tailspot/pull/531))
 
 - Noah asked for a "Tailspot Wrapped" year in review and said to go ahead without questions. Claude chose the design; the choices Noah may want to change are in the PR and the review doc.
 - **The story.** `WrappedStory` is a full-screen story you tap through (right two-thirds forward, left third back, X closes). It has up to eleven pages: cover, the count, the calendar (busiest month, busiest day, longest run of days), the rarity spectrum (square-root bars so a few Epics stay visible beside hundreds of Commons), catch of the year (the weekly recap's standout rule), plane of the year and top airline as split-flap departures boards, the longest airport-to-airport route as an arc, records as gauges, and places. It ends on a boarding pass: JAN → DEC, the handle as spotter, the best tier as class, the catch of the year on the stub, and a barcode drawn from the year's numbers. Pages a year has nothing for are skipped. Each page runs one clock and pauses once settled; Reduce Motion shows the settled frame.
