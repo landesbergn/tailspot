@@ -22,7 +22,8 @@ struct TrophyTabModelTests {
 
     private func inputs(total: Int = 0, wide: Int = 0, airlines: Int = 0) -> TrophyProgressInputs {
         TrophyProgressInputs(
-            totalCatches: total, uniqueAirframes: 0,
+            // No repeat catches: the Logbook counts distinct planes.
+            totalCatches: total, uniqueAirframes: total,
             wideBodyCatches: wide, regionalCatches: 0, heritageCatches: 0,
             rareTierCatches: 0, epicTierCatches: 0, legendaryTierCatches: 0,
             rarePlusUnique: 0, longestSlantKm: 0,

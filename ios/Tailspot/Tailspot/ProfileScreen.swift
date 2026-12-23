@@ -603,16 +603,14 @@ struct ProfileScreen: View {
                 columns: [GridItem(.flexible()), GridItem(.flexible())],
                 spacing: 14
             ) {
-                statCell(value: stats.totalCatches, label: "Catches")
-                statCell(value: stats.uniqueAirframes, label: "Unique")
+                statCell(value: stats.uniqueAirframes, label: "Catches")
                 statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }
             .padding(.horizontal, 10)
         } else {
             HStack(spacing: 0) {
-                statCell(value: stats.totalCatches, label: "Catches")
-                statCell(value: stats.uniqueAirframes, label: "Unique")
+                statCell(value: stats.uniqueAirframes, label: "Catches")
                 statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }

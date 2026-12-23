@@ -81,6 +81,8 @@ nonisolated enum HangarBackgroundWork {
         }
         var firstOfType: [String: Date] = [:]
         var inWeek: [(type: String?, caughtAt: Date)] = []
+        // Distinct planes in the week: the recap's catch count.
+        var weekPlanes = Set<String>()
         for row in rows {
             let day = Streaks.dayKey(for: row, timeZone: timeZone)
             facts.realDays.insert(day)
@@ -88,9 +90,12 @@ nonisolated enum HangarBackgroundWork {
             let caughtAt = row.caughtAt
             let tc = typecode(row.typecode)
             if let tc, firstOfType[tc].map({ caughtAt < $0 }) ?? true { firstOfType[tc] = caughtAt }
-            if weekDays.contains(day) { inWeek.append((tc, caughtAt)) }
+            if weekDays.contains(day) {
+                inWeek.append((tc, caughtAt))
+                weekPlanes.insert(row.icao24.lowercased())
+            }
         }
-        facts.weekCatchCount = inWeek.count
+        facts.weekCatchCount = weekPlanes.count
         var newTypes = Set<String>()
         for c in inWeek {
             if let tc = c.type, firstOfType[tc] == c.caughtAt { newTypes.insert(tc) }

@@ -353,6 +353,11 @@ struct ContentView: View {
     /// view when it changes; it latches true the first time the Hangar is
     /// non-empty and never clears, so the pill is gone for good.
     @AppStorage(SteeringPill.retiredKey) private var steeringRetired = false
+    /// The Hangar button's badge: distinct planes (icao24), the same
+    /// number the Hangar's pill and Catches list show. A plane caught
+    /// twice is one catch. Set in the `.task(id: catches.count)` below,
+    /// not in the body (a pass over every catch per render).
+    @State private var hangarPlaneCount = 0
     #if DEBUG
     /// Wrench override: show the steering pill as if this device had zero
     /// catches and had never retired it. DEBUG-only; read through
@@ -788,6 +793,7 @@ struct ContentView: View {
         // deduped). Drives the catch-flow celebration; the reveal cover
         // shows first, then this overlay once it dismisses.
         .task(id: catches.count) {
+            hangarPlaneCount = Set(catches.map(\.icao24)).count
             // First catch: retire the steering pill for good, and close the
             // shown -> caught funnel if it showed this session.
             if !catches.isEmpty && !steeringRetired {
@@ -4167,8 +4173,8 @@ struct ContentView: View {
                 )
                 .frame(width: 26, height: 26)
                 .frame(width: 56, height: 56)
-                if !catches.isEmpty {
-                    Text("\(catches.count)")
+                if hangarPlaneCount > 0 {
+                    Text("\(hangarPlaneCount)")
                         .font(Brand.Font.mono(size: 10, weight: .bold))
                         .foregroundStyle(Brand.Color.bgPrimary)
                         .padding(.horizontal, 5)
@@ -4180,7 +4186,7 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            "Open hangar (\(CountCopy.phrase(catches.count, singular: "catch", plural: "catches")))"
+            "Open hangar (\(CountCopy.phrase(hangarPlaneCount, singular: "catch", plural: "catches")))"
         )
     }
 
