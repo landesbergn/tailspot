@@ -60,6 +60,9 @@ struct ProfileScreen: View {
     /// count or the day changes.
     @State private var weeklyRecap: WeeklyRecap?
     @State private var showingWeeklyRecap = false
+    /// Tailspot Wrapped's year, in season with enough catches (Wrapped.swift).
+    @State private var wrappedYear: Int?
+    @State private var openWrapped: WrappedOpening?
     /// "Handle changed to @x" confirmation, cleared after a few seconds.
     @State private var handleToast: String?
     /// Memo for the whole-Hangar derivations (see `ProfileDerived`). Held in
@@ -122,6 +125,9 @@ struct ProfileScreen: View {
                     VStack(spacing: 16) {
                         identityHeader(stats: stats)
                         statsAndStreak(stats: stats, inputs: inputs, streak: streak)
+                        if let wrappedYear {
+                            wrappedCard(wrappedYear)
+                        }
                         if let weeklyRecap {
                             weeklyRecapCard(weeklyRecap)
                         }
@@ -142,6 +148,14 @@ struct ProfileScreen: View {
             .task { await loadStanding() }
             .task(id: "\(catches.count)|\(Streaks.dayKey(for: Date()))") {
                 weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
+                wrappedYear = WrappedSeason.year().flatMap {
+                    WrappedSeason.hasWrapped(year: $0, catches: catches) ? $0 : nil
+                }
+            }
+            .fullScreenCover(item: $openWrapped) { opening in
+                WrappedStoryHost(year: opening.year, catches: catches, via: "profile") {
+                    UserDefaults.standard.set(opening.year, forKey: WrappedPresentation.dismissedYearKey)
+                }
             }
             // Pushed, not a sheet: one level down, so the back chevron
             // takes you back (the exit rule; a sheet's X over this one's never lined up).
@@ -776,6 +790,21 @@ struct ProfileScreen: View {
         )
         let name = canonical.displayName ?? top.callsign ?? top.icao24.uppercased()
         return BestCatch(top: top, name: name, rarity: top.resolvedRarity)
+    }
+
+    /// TAILSPOT WRAPPED: the year in review, in season. A full-screen story
+    /// rather than a push: it is a moment, not a level of the Profile.
+    private func wrappedCard(_ year: Int) -> some View {
+        Button {
+            WrappedTelemetry.fire(WrappedTelemetry.openedEvent, year: year, ["via": .string("profile")])
+            openWrapped = WrappedOpening(year: year)
+        } label: {
+            WrappedEntryRow(year: year)
+                .padding(.horizontal, Self.cardInset)
+                .padding(.vertical, 12)
+                .glassEffect(Self.brandGlass, in: .rect(cornerRadius: Brand.Radius.card))
+        }
+        .buttonStyle(.plain)
     }
 
     /// LAST WEEK: a door into the weekly recap, under the numbers card.

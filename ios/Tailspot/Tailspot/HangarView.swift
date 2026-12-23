@@ -52,6 +52,14 @@ struct HangarView: View {
     /// stutter on big Hangars.)
     @State private var weeklyRecap: WeeklyRecap?
 
+    /// Tailspot Wrapped (Wrapped.swift): the year on offer (in season and
+    /// with enough catches), the year the user closed or watched to the
+    /// end, and the year whose banner already sent `wrapped_shown`.
+    @State private var wrappedYear: Int?
+    @State private var openWrapped: WrappedOpening?
+    @AppStorage(WrappedPresentation.dismissedYearKey) private var dismissedWrappedYear = 0
+    @AppStorage(WrappedPresentation.shownYearKey) private var shownWrappedYear = 0
+
     /// Whether any of the three lists is scrolling. The pages report into
     /// it; the backfill and the pages' re-derivations wait on it, so their
     /// main-thread work lands between scrolls (HangarDerivedCache.swift).
@@ -204,6 +212,15 @@ struct HangarView: View {
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
                 weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
+                wrappedYear = WrappedSeason.year().flatMap {
+                    WrappedSeason.hasWrapped(year: $0, catches: catches) ? $0 : nil
+                }
+            }
+            .fullScreenCover(item: $openWrapped) { opening in
+                WrappedStoryHost(year: opening.year, catches: catches, via: "hangar") {
+                    // Watched to the end: the banner has done its job.
+                    dismissedWrappedYear = opening.year
+                }
             }
             // On the stable container, not the banner: the banner can vanish
             // (week rolls over) while the recap or its share sheet is up.
@@ -217,9 +234,31 @@ struct HangarView: View {
 
     /// Last week's recap, above the switcher so it shows on every segment.
     /// Present all week until closed; a new week brings the next one back.
+    ///
+    /// In Wrapped season one banner shows at a time, and the year's goes
+    /// first: once it is closed (or watched), the weekly recap is back.
     @ViewBuilder
     private var recapBanner: some View {
-        if let recap = weeklyRecap,
+        if let year = wrappedYear,
+           WrappedPresentation.shouldShowBanner(year: year, dismissedYear: dismissedWrappedYear) {
+            WrappedBanner(
+                year: year,
+                onOpen: {
+                    WrappedTelemetry.fire(WrappedTelemetry.openedEvent, year: year, ["via": .string("hangar")])
+                    openWrapped = WrappedOpening(year: year)
+                },
+                onDismiss: {
+                    WrappedTelemetry.fire(WrappedTelemetry.dismissedEvent, year: year)
+                    withAnimation(.snappy) { dismissedWrappedYear = year }
+                }
+            )
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .onAppear {
+                guard shownWrappedYear != year else { return }
+                shownWrappedYear = year
+                WrappedTelemetry.fire(WrappedTelemetry.shownEvent, year: year)
+            }
+        } else if let recap = weeklyRecap,
            WeeklyRecapPresentation.shouldShow(weekStartKey: recap.weekStartKey,
                                               dismissedWeek: dismissedRecapWeek) {
             WeeklyRecapBanner(

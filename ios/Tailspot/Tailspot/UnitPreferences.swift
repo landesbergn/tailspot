@@ -58,13 +58,17 @@ nonisolated enum AltitudeUnit: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// "35,433 ft" / "10,800 m" from meters MSL — whole units, grouped.
-    func format(meters m: Double) -> String {
-        let value: Double = switch self {
+    /// The altitude in this unit, from meters MSL.
+    func value(meters m: Double) -> Double {
+        switch self {
         case .feet: m * 3.28084
         case .meters: m
         }
-        return "\(Int(value.rounded()).formatted(.number)) \(symbol)"
+    }
+
+    /// "35,433 ft" / "10,800 m" from meters MSL — whole units, grouped.
+    func format(meters m: Double) -> String {
+        "\(Int(value(meters: m).rounded()).formatted(.number)) \(symbol)"
     }
 }
 
@@ -94,14 +98,18 @@ nonisolated enum SpeedUnit: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// "451 kt" / "519 mph" / "835 km/h" from m/s ground speed.
-    func format(mps v: Double) -> String {
-        let value: Double = switch self {
+    /// The speed in this unit, from m/s.
+    func value(mps v: Double) -> Double {
+        switch self {
         case .knots: v * 1.94384
         case .mph: v * 2.23694
         case .kph: v * 3.6
         }
-        return "\(Int(value.rounded()).formatted(.number)) \(symbol)"
+    }
+
+    /// "451 kt" / "519 mph" / "835 km/h" from m/s ground speed.
+    func format(mps v: Double) -> String {
+        "\(Int(value(mps: v).rounded()).formatted(.number)) \(symbol)"
     }
 }
 
