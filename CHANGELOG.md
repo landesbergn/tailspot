@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-21 — A catch is a distinct plane
+## 2026-12-21 — A catch is a distinct plane ([PR #529](https://github.com/landesbergn/tailspot/pull/529))
 
 - Noah saw "858 catches" in the Hangar's pill and "Show 791 catches" in its filter sheet. The pill counted catch records; the list and the sheet count cards, one per airframe. His rule: a catch is tied to a card, so three catches of one plane are one catch.
 - App: the Hangar pill, the camera screen's Hangar badge and the Profile's Catches stat count distinct `icao24`s. The Profile's Unique stat is removed (it would equal Catches). The two new counts are computed in existing `.task(id: catches.count)` blocks, not in a view body.
@@ -13,6 +13,25 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Server: `catches` is `count(distinct icao24)` on the leaderboard, in the challenge scorer and in the weekly and monthly crown inserts, and distinct (device, plane) pairs on `/v1/stats`. Points still sum every row. No migration and no response-shape change. Not deployed yet.
 - The weekly recap (banner, share card and reminder push) counts distinct planes in the week.
 - Left as they were: the other count trophies still count repeat catches, and stored crowns keep their old counts. Known gaps from the PR review, not fixed: the restore prompt and a challenge row's expanded catch log still show catch rows; Logbook earned dates keep the old rule; a Logbook level lost and earned back gets no unlock card; builds up to 1.3.1 count rows locally, so they will disagree with the server's numbers once it deploys.
+
+## 2026-12-21 — A Sailplanes set and sailplane trophies ([PR #530](https://github.com/landesbergn/tailspot/pull/530))
+
+- Noah asked for a set and a trophy for gliders, then chose both trophy shapes on offer. App only: no server change, no new scoring version.
+- **Set.** A new family, Sailplanes, with 15 slots that cover the 40 sailplane codes from the tier change plus ICAO's two generic glider designators (GLID, GLIM). Slots match by typecode only, because "Discus", "Nimbus" and "Arcus" are words other makers use. A slot that holds several models (ASW 24 / ASW 28, the DG line, Duo Discus / Arcus) takes its tier from its commonest model. The old "Sailplane" slot in Sport & classics, which matched GLID alone, moved here as "Other sailplane" and keeps its id. Noah's three catches fill ASW 20, ASW 24 / ASW 28 and Ventus.
+- **Card backs.** `CardSetEntry.groupedTypecodes` is new: other models that share a slot. They fill it like `exactTypecodes`, but each keeps its own card-back record, so an ASW 28 shows the ASW 28 article and photo, not the ASW 24's. All 26 grouped codes have a record. Two slots have an article but no photo that passes the licence check (Ventus, and the DG slot, whose article is the maker's).
+- **Trophies.** Silent Flight is a secret feat for the first sailplane, like Whirlybird. Sailplanes is a three-level track for 5, 15 and 30 different sailplanes (distinct airframes). The ladder starts at 5 because the first glider is Silent Flight's, and its track stays off the Trophies tab, the chases and the "almost there" cards until that first catch (`TrophyTrack.hiddenUntilStarted`): a visible "0 of 5 sailplanes" would give the secret away. A sailplane is a typecode in the set, or an airframe broadcasting the glider emitter category (B1). Roster version 6 → 7, so anyone who already qualifies gets the unlock card on first launch of the build that carries it.
+- `tools/generate-type-info.py` gained `--only-family <id>` (resolve one family and merge it into the existing file, leaving every other record untouched) and `TYPECODE_OVERRIDES` (hand-picked articles for the typecode pass). Only the sailplane records were added: 14 entries and 26 typecodes.
+- The ladder's thresholds (5 / 15 / 30) and the hidden-until-first-catch rule were Claude's picks; Noah saw them in the review doc and kept them as built (2026-12-21). Not yet on a phone.
+
+## 2026-12-21 — Sailplanes get a tier ([PR #528](https://github.com/landesbergn/tailspot/pull/528))
+
+- Noah caught three gliders on 2026-12-20 (N20QS, an ASW-20C; N24TY, an ASW-24B; N88FD, a Ventus bT) and all three cards said Common. None had a tier at all. DOC 8643 lists no gliders, so the type table had no row for the codes the registry gives them (AS20, AS24, VENT), and a catch of a type with no row scores the unknown 10 and shows Common. In production 83 registry typecodes (54,365 planes) have no row. They account for 18 of 41,077 catches, 10 of them sailplanes.
+- Noah's call: tier sailplanes with the existing GA fleet rule. The generator now adds 40 sailplane codes itself (`SAILPLANES` in `tools/generate-aircraft-types.py`), each a GA row with a display name and the presence tier: 5 Uncommon (ASW 20, ASW 27, Discus, G 103 Twin Astir, Ventus), 16 Rare (ASW 24, ASK 21, Duo Discus and others with 10 to 99 US planes) and 19 Epic (fewer than 10 US planes each). The table goes from 2,613 to 2,653 rows and no existing row changes. Scoring version 16 → 17.
+- Evidence: the fleet and caught counts of those 40 codes were read again from production on 2026-12-21, counting US-registered planes only. The 2026-11-01 counts were two to five times higher (Ventus 636, now 173) because the registry import has since re-typed most of those planes, many of them to the generic GLID. No other row of the two CSVs was touched.
+- Left out: the generic buckets GLID (3,412 US planes, 2 caught) and GLIM. A row would replace a catch's own make and model ("Glaser-Dirks DG 300") with the bucket's name, so they still score as unknown. Also out: balloons, airships and ultralights (BALL, SHIP, ULAC), and sailplane codes with no US plane, which the rule would call Common anyway.
+- Known limits: the tier follows how the registry files a plane. The one Ventus 3E filed alone under VNTE is Epic while the 173 under VENT are Uncommon. Noah was asked and keeps those Epics as the rule gives them. DG1T holds 23 DG-800Bs beside the DG-1000s, so its row is named "DG 1000 / DG 800B". A sailplane catch does not fill the Sets "Sailplane" slot, which still matches GLID only.
+- The table was not regenerated from ICAO. The live list has drifted from the committed file (4 designators added, 2 removed, 2 renamed), so only the 40 rows were added, exactly as the generator emits them.
+- Not done: the production rollout. It is 40 new `typecodes` rows, a server deploy, then the rescore. 8 catches of 7 planes gain a tier (the three from 2026-12-20, a DG1T caught twice, an LS8, a G 103 and an AS 33 Es).
 
 ## 2026-12-20 — The daily registry import opens no issue
 

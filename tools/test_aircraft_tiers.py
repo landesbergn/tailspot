@@ -100,6 +100,28 @@ class AircraftTierTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertIn(entry['rarity'], {GEN['ga_presence_tier'](code), 'uncommon'})
 
+    def test_sailplanes_are_rows_with_the_presence_tier(self):
+        # DOC 8643 lists no gliders, so the generator adds the registry's
+        # sailplane codes itself. Each is a GA row tiered by the fleet rule.
+        rows = GEN['sailplane_rows']()
+        self.assertEqual(rows.keys(), GEN['SAILPLANES'].keys())
+        for code, row in rows.items():
+            with self.subTest(code=code):
+                self.assertEqual(CAT[code], row)
+                self.assertEqual(row['type'], 'ga')
+                self.assertEqual(row['rarity'], GEN['ga_presence_tier'](code))
+                # Listed only with US evidence; without it the rule says Common.
+                self.assertGreater(GEN['US_FLEET'][code], 0)
+        self.assertEqual(CAT['AS20']['rarity'], 'uncommon')   # ASW 20, 106 US planes
+        self.assertEqual(CAT['AS24']['rarity'], 'rare')       # ASW 24, 48
+        self.assertEqual(CAT['AS22']['rarity'], 'epic')       # ASW 22, 8
+        # The generic buckets stay out: a row would rename their catches.
+        self.assertNotIn('GLID', CAT)
+        self.assertNotIn('GLIM', CAT)
+        # A code ICAO later assigns to something else stops the run.
+        with self.assertRaises(SystemExit):
+            GEN['sailplane_rows'](['AS20'])
+
 
 if __name__ == '__main__':
     unittest.main()

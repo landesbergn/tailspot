@@ -737,13 +737,13 @@ struct TrophyRosterExpansionTests {
 
     // MARK: Roster generation
 
-    @Test func rosterVersionIsStampedAtSix() {
+    @Test func rosterVersionIsStampedAtSeven() {
         // The 2026-11 trophies rebuild (13 new track levels, then the endless
-        // generated levels). Bumping this
+        // generated levels), then the 2026-12 sailplane trophies. Bumping this
         // constant is what triggers the reseed (cards, or the recap past three
         // grants) on devices stamped behind it — pin it so an accidental edit
         // is loud.
-        #expect(Trophies.rosterVersion == 6)
+        #expect(Trophies.rosterVersion == 7)
     }
 
     @Test func newIdsPresentExactlyOnce() {

@@ -738,7 +738,7 @@ DATABASE_URL=… npm run ingest:doc8643 -- ../ios/Tailspot/Tailspot/AircraftType
 ```
 
 The **single source of truth** is the repo's `ios/Tailspot/Tailspot/AircraftTypes.json`
-(2,612 entries: typecode → `{ make, model, type, rarity }`), the same table the
+(2,653 entries: typecode → `{ make, model, type, rarity }`), the same table the
 iOS client bundles. We deliberately do **not** copy it into `backend/`; the path
 is an argument so a deploy can mount it.
 

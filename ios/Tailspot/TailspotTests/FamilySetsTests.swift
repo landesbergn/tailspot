@@ -145,10 +145,14 @@ struct FamilySetsTests {
                 "A named-but-unmapped model should be curated, not hidden in the unidentified slot")
     }
 
-    @Test func genericGliderDesignatorMatchesExactly() {
-        let sailplane = entry("fam-sport-classics", "fsc-glider")
-        #expect(CardSets.matches(catch: mk(typecode: "GLID", model: "DG 300"), entry: sailplane))
-        #expect(!CardSets.matches(catch: mk(typecode: "GLIM", model: "DG 300"), entry: sailplane))
+    /// ICAO's generic glider designators (unpowered and motor) land in the
+    /// Sailplanes set's catch-all slot, by exact code only.
+    @Test func genericGliderDesignatorsMatchExactly() {
+        let other = entry("fam-sailplanes", "fsc-glider")
+        #expect(CardSets.matches(catch: mk(typecode: "GLID", model: "DG 300"), entry: other))
+        #expect(CardSets.matches(catch: mk(typecode: "GLIM", model: "DG 300"), entry: other))
+        #expect(!CardSets.matches(catch: mk(typecode: "ULAC", model: "DG 300"), entry: other))
+        #expect(!CardSets.matches(catch: mk(typecode: nil, model: "Sailplane"), entry: other))
     }
 
     @Test func genericUltralightDesignatorMatchesExactly() {
@@ -232,9 +236,13 @@ struct FamilySetsTests {
         "C30J": "fm-c130",     // Lockheed Martin C-130J: the current Hercules
         "CHIF": "fpa23",       // Pawnee Chief: a PA-25 Pawnee derivative
         "DC3T": "fv-dc3",      // turbine-converted DC-3 airframes
+        "DG40": "fsp-dg",      // Glaser-Dirks DG-400: the firm DG Flugzeugbau succeeded
+        "DG50": "fsp-dg",      // Glaser-Dirks DG-500
+        "DG60": "fsp-dg",      // Glaser-Dirks DG-600
         "F18H": "fm-hornet",   // McDonnell Douglas F/A-18 Hornet, before Boeing
         "H25A": "fcb-hawker",  // Hawker Siddeley HS-125, the Hawker 800's ancestor
         "LJ28": "fcb-learjet", // Gates Learjet 28
+        "LS10": "fsp-ls",      // LS10: Rolladen-Schneider's design, finished and built by DG
         "P18T": "fv-cub",      // turbine Super Cub conversion
         "P25B": "fpa23",       // Laviasa Puelche: licence-built two-seat PA-25
         "P28U": "fpa28",       // Aicsa: licence-built PA-28 Turbo Arrow

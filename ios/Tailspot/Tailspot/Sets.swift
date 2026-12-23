@@ -33,6 +33,11 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
     /// AircraftTypes.json (for example GLID). These match without replacing a
     /// catch's more-specific registry make/model with generic catalog copy.
     let exactTypecodes: [String]
+    /// Other MODELS that share this slot (the ASW 28 in the "ASW 24 / ASW 28"
+    /// slot). They fill it exactly like `exactTypecodes`, but each is its own
+    /// aircraft, so its card back shows its own typecode record instead of
+    /// the slot's article (`TypeInfoStore.info(for:)`).
+    let groupedTypecodes: [String]
     /// Opt-in fallback for catches with no usable typecode or model identity.
     /// Kept explicit so an unknown catch cannot accidentally fill a real model.
     let matchesUnidentified: Bool
@@ -76,6 +81,7 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
     init(id: String, canonicalName: String, rarity: Rarity,
          modelTokens: [String], summary: String,
          exactTypecodes: [String] = [],
+         groupedTypecodes: [String] = [],
          representativeTypecode: String? = nil,
          ambiguousTypecode: Bool = false,
          excludedTypecodes: [String] = [],
@@ -87,6 +93,7 @@ nonisolated struct CardSetEntry: Identifiable, Hashable, Sendable {
         self.modelTokens = modelTokens
         self.summary = summary
         self.exactTypecodes = exactTypecodes
+        self.groupedTypecodes = groupedTypecodes
         self.representativeTypecode = representativeTypecode
         self.ambiguousTypecode = ambiguousTypecode
         self.excludedTypecodes = excludedTypecodes
@@ -1114,6 +1121,76 @@ nonisolated enum CardSets {
                   summary: "Compact two-seat piston trainer with a fenestron tail.",
                   representativeTypecode: "G2CA"),
         ]),
+        // Sailplanes (2026-12-21). ICAO DOC 8643 lists no gliders, so these
+        // codes come from the generator's own SAILPLANES table. Every slot
+        // matches by typecode only (no model tokens): "discus", "nimbus" and
+        // "arcus" are ordinary words other makers use. A slot that groups
+        // several models keeps the commonest as its representative (which
+        // sets the tier) and lists the rest in `groupedTypecodes`.
+        .init(id: "fam-sailplanes", type: .ga, title: "Sailplanes", entries: [
+            .init(id: "fsp-ask21", canonicalName: "Schleicher ASK 21", rarity: .rare,
+                  modelTokens: [], summary: "Two-seat fiberglass trainer. The glider most clubs teach in.",
+                  representativeTypecode: "AS21"),
+            .init(id: "fsp-asw20", canonicalName: "Schleicher ASW 20", rarity: .uncommon,
+                  modelTokens: [], summary: "Flapped 15-metre racer from the late 1970s, built in the hundreds.",
+                  representativeTypecode: "AS20"),
+            .init(id: "fsp-asw24", canonicalName: "Schleicher ASW 24 / ASW 28", rarity: .rare,
+                  modelTokens: [], summary: "Standard class single-seaters: 15 metres, no flaps.",
+                  groupedTypecodes: ["AS28"],
+                  representativeTypecode: "AS24"),
+            .init(id: "fsp-asw27", canonicalName: "Schleicher ASW 27 / ASG 29", rarity: .uncommon,
+                  modelTokens: [], summary: "Flapped racer, flown at 15 or 18 metres.",
+                  representativeTypecode: "AS29"),
+            .init(id: "fsp-ash", canonicalName: "Schleicher ASH / ASW 22", rarity: .rare,
+                  modelTokens: [],
+                  summary: "The long wings: 18 metres on the ASH 26 and 31, 26.5 on the two-seat ASH 30.",
+                  groupedTypecodes: ["AS22", "AS25", "AS26", "AS30"],
+                  representativeTypecode: "AS31"),
+            .init(id: "fsp-as33", canonicalName: "Schleicher ASG 32 / AS 33 / AS 34", rarity: .rare,
+                  modelTokens: [], summary: "Schleicher's current line. Most carry an engine that folds away.",
+                  groupedTypecodes: ["A33E", "A33P", "A34E"],
+                  representativeTypecode: "A32P"),
+            .init(id: "fsp-discus", canonicalName: "Schempp-Hirth Discus", rarity: .uncommon,
+                  modelTokens: [], summary: "The standard class benchmark since 1984.",
+                  representativeTypecode: "DISC"),
+            .init(id: "fsp-duo", canonicalName: "Schempp-Hirth Duo Discus / Arcus", rarity: .rare,
+                  modelTokens: [], summary: "20-metre two-seaters built for cross-country flying.",
+                  groupedTypecodes: ["ARCE", "ARCP"],
+                  representativeTypecode: "DUOD"),
+            .init(id: "fsp-ventus", canonicalName: "Schempp-Hirth Ventus", rarity: .uncommon,
+                  modelTokens: [], summary: "Flapped racer, now in its third generation.",
+                  groupedTypecodes: ["VNTE"],
+                  representativeTypecode: "VENT"),
+            .init(id: "fsp-nimbus", canonicalName: "Schempp-Hirth Nimbus / Janus", rarity: .rare,
+                  modelTokens: [], summary: "The open class Nimbus and the two-seat Janus.",
+                  groupedTypecodes: ["JANU"],
+                  representativeTypecode: "NIMB"),
+            .init(id: "fsp-g103", canonicalName: "Grob G 103 Twin Astir", rarity: .uncommon,
+                  modelTokens: [], summary: "Sturdy two-seat club trainer.",
+                  representativeTypecode: "G103"),
+            .init(id: "fsp-dg", canonicalName: "DG sailplanes", rarity: .rare,
+                  modelTokens: [],
+                  summary: "Glaser-Dirks and its successor DG Flugzeugbau, from the DG-400 to the DG-1000.",
+                  groupedTypecodes: ["DG40", "DG50", "DG60", "DG80"],
+                  representativeTypecode: "DG1T"),
+            .init(id: "fsp-ls", canonicalName: "Rolladen-Schneider LS8 / LS10", rarity: .rare,
+                  modelTokens: [], summary: "Standard class LS8 and the flapped LS10 that DG finished.",
+                  groupedTypecodes: ["LS10"],
+                  representativeTypecode: "LS8"),
+            .init(id: "fsp-jonker", canonicalName: "Jonker JS1 / JS3", rarity: .rare,
+                  modelTokens: [], summary: "South African racers, many with a jet or electric sustainer.",
+                  groupedTypecodes: ["JS1J", "JS3J"],
+                  representativeTypecode: "JS3E"),
+            // Was "Sailplane" in Sport & classics (GLID only); the id is kept
+            // for its card-back record. GLID and GLIM are ICAO's generic
+            // glider designators and have no table row, so this slot has no
+            // representative typecode and keeps a curated tier.
+            .init(id: "fsc-glider", canonicalName: "Other sailplane", rarity: .common,
+                  modelTokens: [],
+                  summary: "Every other glider: the generic designators and the rare makes.",
+                  exactTypecodes: ["GLID", "GLIM"],
+                  groupedTypecodes: ["EB29", "LK17", "LK7E", "S12S", "SF27", "SOLI", "TFK2"]),
+        ]),
         .init(id: "fam-bombardier-biz", type: .biz, title: "Bombardier Business Jets", entries: [
             .init(id: "fcl35", canonicalName: "Challenger 350", rarity: .uncommon,
                   modelTokens: ["challenger 3", "cl35", "cl30"], summary: "Super-midsize Challenger.",
@@ -1718,10 +1795,6 @@ nonisolated enum CardSets {
                   modelTokens: ["autogyro cavalon", "rotorsport cavalon"],
                   summary: "Enclosed side-by-side touring gyroplane.",
                   representativeTypecode: "CLON"),
-            .init(id: "fsc-glider", canonicalName: "Sailplane", rarity: .common,
-                  modelTokens: [],
-                  summary: "Unpowered soaring aircraft using ICAO's generic GLID designator.",
-                  exactTypecodes: ["GLID"]),
             .init(id: "fsc-ultralight", canonicalName: "Ultralight aircraft", rarity: .common,
                   modelTokens: [],
                   summary: "Ultralight aircraft using ICAO's generic ULAC designator.",
@@ -1775,6 +1848,18 @@ nonisolated enum CardSets {
 
     /// All make/model family sets — the Sets collection (the only lens).
     static let families: [CardSet] = familiesCore + familiesGapA + familiesGapB + familiesGapC
+
+    /// The family whose slots define what counts as a sailplane.
+    static let sailplaneFamilyID = "fam-sailplanes"
+
+    /// Every typecode that fills a Sailplanes slot, uppercase. The sailplane
+    /// trophies read this, so the set and the trophies can't disagree.
+    static let sailplaneTypecodes: Set<String> = {
+        guard let family = families.first(where: { $0.id == sailplaneFamilyID }) else { return [] }
+        return Set(family.entries.flatMap { entry in
+            entry.exactTypecodes + entry.groupedTypecodes + [entry.representativeTypecode].compactMap { $0 }
+        }.map { $0.uppercased() })
+    }()
 
     /// Slot status for a single entry against a catch list.
     enum SlotStatus: Equatable {
@@ -1894,7 +1979,7 @@ nonisolated enum CardSets {
             return true
         }
         if let ctc = key.typecode,
-           entry.exactTypecodes.contains(where: {
+           (entry.exactTypecodes + entry.groupedTypecodes).contains(where: {
                $0.caseInsensitiveCompare(ctc) == .orderedSame
            }) {
             return true

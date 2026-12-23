@@ -48,6 +48,11 @@ Re-running
         # cache responses (the typecode pass is ~35 min uncached). The
         # cache never expires: use a fresh directory for a real refresh.
     ... --typecode-limit 150  # first N typecodes only; implies --dry-run
+    ... --only-family fam-sailplanes
+        # One new family: resolve only its entries and the typecodes its
+        # slots group, and merge them into the existing file. Every other
+        # record stays byte-for-byte as it was (a full run re-reads Wikidata
+        # and Commons for all of them, and those drift). Takes --dry-run.
 
 Stdlib only; needs network. It is polite: batched requests, ~1 s apart, with an
 identifying User-Agent. Re-run whenever families are added to Sets.swift, then
@@ -349,6 +354,13 @@ OVERRIDES = {
     "fsc-bristell": "BRM Aero Bristell",
     "fsc-cavalon": "AutoGyro Cavalon",
     "fsc-glider": "Glider (sailplane)",
+    # Sailplanes: a slot that groups models gets its representative's article
+    # (the grouped ones keep their own typecode records).
+    "fsp-ash": "Schleicher ASH 31",
+    "fsp-dg": "DG Flugzeugbau",
+    "fsp-jonker": "Jonker JS-3 Rapture",
+    # "Schempp-Hirth Nimbus" redirects to the 1969 HS-3 prototype (one built).
+    "fsp-nimbus": "Schempp-Hirth Nimbus-2",
     "fsc-ultralight": "Ultralight aviation",
     "fsc-glastar": "Glasair GlaStar",
     "fsc-minicab": "Gardan GY-20 Minicab",
@@ -379,6 +391,28 @@ OVERRIDES = {
     "fsc-c42": "Ikarus C42",
     "fsc-zodiac": "AMD Zodiac",
     "fsc-bushcat": "SkyReach BushCat",
+}
+
+# Hand fixes for the typecode pass: typecode -> exact English Wikipedia title
+# (redirects followed). For a type whose article the search heuristic misses;
+# the title is taken as given, so read the report's mapping after adding one.
+TYPECODE_OVERRIDES = {
+    # Sailplanes grouped into a shared Sets slot.
+    "A33E": "Schleicher AS 33",
+    "A33P": "Schleicher AS 33",
+    "A34E": "Schleicher AS 34",
+    "AS22": "Schleicher ASW 22",
+    "AS25": "Schleicher ASH 25",
+    "AS26": "Schleicher ASH 26",
+    "AS28": "Schleicher ASW 28",
+    "AS30": "Schleicher ASH 30",
+    "DG80": "Glaser-Dirks DG-800",
+    "JS1J": "Jonker JS-1 Revelation",
+    "LK17": "LAK-17",
+    "LK7E": "LAK-17",
+    "LS10": "Rolladen-Schneider LS10",
+    "SF27": "Scheibe SF-27",
+    "VNTE": "Schempp-Hirth Ventus-3",
 }
 
 ALLOWED_LICENSE = re.compile(
@@ -449,6 +483,11 @@ def chunks(seq, n):
 # parse_families(). The typecode pass skips these (the family article wins).
 EXACT_TYPECODES = set()
 
+# Family id -> the typecodes its entries claim through `groupedTypecodes:`:
+# other models sharing a slot. Unlike exact typecodes these KEEP their own
+# typecode record (the app shows it instead of the slot's article).
+GROUPED_TYPECODES = {}
+
 def parse_families():
     """[(family_id, family_title, entry_id, canonical_name, typecode)]."""
     src = SETS_SWIFT.read_text()
@@ -472,6 +511,10 @@ def parse_families():
         exact = re.search(r'exactTypecodes:\s*\[([^\]]*)\]', segment)
         if exact:
             EXACT_TYPECODES.update(re.findall(r'"([^"]+)"', exact.group(1)))
+        grouped = re.search(r'groupedTypecodes:\s*\[([^\]]*)\]', segment)
+        if grouped:
+            GROUPED_TYPECODES.setdefault(family[0], set()).update(
+                re.findall(r'"([^"]+)"', grouped.group(1)))
         out.append((family[0], family[1], m.group(1), m.group(3),
                     tc.group(1) if tc else None))
     return [e for e in out if e[0] != "fam-unidentified"]
@@ -919,9 +962,17 @@ def pick_typecode_articles(types, exclude, limit=None):
         queries = dict(list(queries.items())[:limit])
     print(f"Typecode pass: {len(queries)} typecodes")
 
-    exact = resolve_titles([q[2] for q in queries.values()])
+    forced = {tc: TYPECODE_OVERRIDES[tc] for tc in queries if tc in TYPECODE_OVERRIDES}
+    exact = resolve_titles([q[2] for q in queries.values()] + list(forced.values()))
     picks, pending = {}, {}
     for tc, (make, model, q) in queries.items():
+        if tc in forced:
+            hit = exact.get(forced[tc])
+            if hit and not hit[2]:
+                picks[tc] = hit
+            else:
+                print(f"  TYPECODE_OVERRIDES[{tc}]: no article '{forced[tc]}'")
+            continue
         hit = exact.get(q)
         if typecode_article_ok(make, model, hit):
             picks[tc] = hit
@@ -959,8 +1010,18 @@ def main():
         limit = int(sys.argv[sys.argv.index("--typecode-limit") + 1])
         # A partial typecode pass must never overwrite the shipped file.
         dry_run = True
+    only = None
+    if "--only-family" in sys.argv:
+        only = sys.argv[sys.argv.index("--only-family") + 1]
     entries = parse_families()
     print(f"Parsed {len(entries)} family entries from Sets.swift")
+    existing = None
+    if only:
+        entries = [e for e in entries if e[0] == only]
+        if not entries:
+            raise SystemExit(f"--only-family: no family '{only}' in Sets.swift")
+        existing = json.loads(OUT_JSON.read_text())
+        print(f"Only {only}: {len(entries)} entries")
 
     wanted = {}
     for fam_id, _title, entry_id, canonical, _tc in entries:
@@ -976,6 +1037,9 @@ def main():
     # description too. Stored in `resolved` under "tc:<CODE>" so the photo
     # and Wikidata passes below cover them.
     types = json.loads(AIRCRAFT_TYPES.read_text())
+    if only:
+        wanted_tcs = {tc.upper() for tc in GROUPED_TYPECODES.get(only, ())}
+        types = {tc: rec for tc, rec in types.items() if tc.upper() in wanted_tcs}
     family_tcs = {tc.upper() for *_rest, tc in entries if tc} \
         | {tc.upper() for tc in EXACT_TYPECODES}
     tc_hits = pick_typecode_articles(types, family_tcs, limit)
@@ -1025,9 +1089,21 @@ def main():
     # Typecode records count sharing separately: a typecode on its family's
     # article must not strip the FAMILY entry's specs, but a typecode whose
     # article a family entry or another typecode also uses gets none itself.
+    if existing:
+        # Records this run does not rewrite still share articles with it.
+        mine = {e[2] for e in entries}
+        for eid, rec in existing["entries"].items():
+            title = rec.get("wikipediaTitle")
+            if eid not in mine and title:
+                article_users[title] = article_users.get(title, 0) + 1
     tc_article_users = dict(article_users)
     for hit in tc_hits.values():
         tc_article_users[hit[0]] = tc_article_users.get(hit[0], 0) + 1
+    if existing:
+        for tc, rec in existing.get("typecodes", {}).items():
+            title = rec.get("wikipediaTitle")
+            if tc not in tc_hits and title:
+                tc_article_users[title] = tc_article_users.get(title, 0) + 1
 
     # Third source: other photos in the article, for articles still without
     # a usable P18 or lead image.
@@ -1114,6 +1190,19 @@ def main():
         "entries": out,
         "typecodes": by_typecode,
     }
+    if existing:
+        # Merge: this family's records replace their old ones (an entry that
+        # no longer resolves loses its record); nothing else is touched.
+        mine = {e[2] for e in entries}
+        kept = {k: v for k, v in existing["entries"].items() if k not in mine}
+        kept_tcs = {k: v for k, v in existing.get("typecodes", {}).items()
+                    if k.upper() not in types}
+        doc = {
+            "version": existing["version"],
+            "generated": existing["generated"],
+            "entries": {**kept, **out},
+            "typecodes": {**kept_tcs, **by_typecode},
+        }
 
     print()
     print("=== Report ===")

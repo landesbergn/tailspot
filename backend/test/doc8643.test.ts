@@ -27,10 +27,21 @@ describe("parseDoc8643Json", () => {
     expect(rows.map((r) => r.typecode)).not.toContain("a380");
   });
 
-  it("loads the real bundled AircraftTypes.json (2,613 entries)", () => {
+  it("loads the real bundled AircraftTypes.json (2,653 entries)", () => {
     const realPath = join(__dirname, "../../ios/Tailspot/Tailspot/AircraftTypes.json");
     const rows = parseDoc8643Json(readFileSync(realPath, "utf8"));
-    expect(rows.length).toBe(2613);
+    expect(rows.length).toBe(2653);
+    // Sailplanes are not in DOC 8643; the generator adds them (scoring v17).
+    const byCode = new Map(rows.map((r) => [r.typecode, r]));
+    expect(byCode.get("AS20")).toMatchObject({
+      manufacturer: "Schleicher",
+      model: "ASW 20",
+      type: "ga",
+      rarity: "uncommon",
+    });
+    expect(byCode.get("AS24")?.rarity).toBe("rare");
+    // The generic glider bucket stays out: a row would rename its catches.
+    expect(byCode.has("GLID")).toBe(false);
     // Every row carries an uppercase typecode and the four fields.
     for (const r of rows) {
       expect(r.typecode).toBe(r.typecode?.toUpperCase());
