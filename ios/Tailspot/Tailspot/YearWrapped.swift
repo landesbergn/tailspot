@@ -155,6 +155,7 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     let peakHour: Int
     let peakHourCount: Int
     let routes: [Route]
+    /// Airports with a line drawn to them, so the words match the globe.
     let airportCount: Int
     let longestRoute: Route?
     let typeCount: Int
@@ -232,14 +233,12 @@ nonisolated struct YearWrapped: Sendable, Equatable {
         // Routes, as distinct airport pairs in first-seen order.
         var routes: [Route] = []
         var routeIndex: [String: Int] = [:]
-        var airportCodes = Set<String>()
         func place(_ icao: String?) -> Place? {
             guard let code = clean(icao)?.uppercased(), let a = airports[code] else { return nil }
             return Place(code: a.iata.isEmpty ? a.icao : a.iata, city: a.city, lat: a.lat, lon: a.lon)
         }
         func route(for c: Catch) -> Int? {
             let from = place(c.originIcao), to = place(c.destIcao)
-            for p in [from, to].compactMap({ $0 }) { airportCodes.insert(p.code) }
             guard let from, let to, from.code != to.code else { return nil }
             let key = "\(from.code)>\(to.code)"
             if let known = routeIndex[key] { return known }
@@ -362,7 +361,7 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             peakHour: peak.start,
             peakHourCount: peak.count,
             routes: routes,
-            airportCount: airportCodes.count,
+            airportCount: Set(routes.flatMap { [$0.from.code, $0.to.code] }).count,
             longestRoute: routes.max { $0.meters < $1.meters },
             typeCount: byType.count,
             topTypes: Array(ranked.prefix(5)),

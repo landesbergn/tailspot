@@ -133,7 +133,7 @@ struct YearWrappedTests {
         #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8), timeZone: pacific) == (0, false))
     }
 
-    @Test("Routes are distinct pairs; a half-known one adds an airport, not a line")
+    @Test("Routes are distinct pairs; a half-known one counts for nothing")
     func routes() throws {
         let w = try #require(build([
             mk("2026-03-01", "a1", from: "KSFO", to: "KJFK"), mk("2026-03-01", "a2", from: "KSFO", to: "KJFK"),
@@ -141,7 +141,7 @@ struct YearWrappedTests {
             mk("2026-03-01", "a5", from: "KSFO", to: "KSFO"),
         ]))
         #expect(w.routes.count == 2)
-        #expect(w.airportCount == 4)
+        #expect(w.airportCount == 3)
         #expect(w.longestRoute?.to.code == "JFK")
     }
 
