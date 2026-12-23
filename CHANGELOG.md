@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-22 — Tailspot Wrapped, the year in review ([PR #__PR__](https://github.com/landesbergn/tailspot/pull/__PR__))
+
+- Noah asked for a "Tailspot Wrapped" year in review and said to go ahead without questions. Claude chose the design; the choices Noah may want to change are in the PR and the review doc.
+- **The story.** `WrappedStory` is a full-screen story you tap through (right two-thirds forward, left third back, X closes). It has up to eleven pages: cover, the count, the calendar (busiest month, busiest day, longest run of days), the rarity spectrum (square-root bars so a few Epics stay visible beside hundreds of Commons), catch of the year (the weekly recap's standout rule), plane of the year and top airline as split-flap departures boards, the longest airport-to-airport route as an arc, records as gauges, and places. It ends on a boarding pass: JAN → DEC, the handle as spotter, the best tier as class, the catch of the year on the stub, and a barcode drawn from the year's numbers. Pages a year has nothing for are skipped. Each page runs one clock and pauses once settled; Reduce Motion shows the settled frame.
+- **Data.** `Wrapped.swift`: a year is the catches whose frozen day key falls in it. "New" means new to the whole Hangar. Types are grouped by display name (E75L and E75S are both Embraer 175). New types and airframes are counted distinct, because one multi-catch press stamps every plane with the same time. Country names fold back to ISO codes. Rows are built and counted off the main thread through `HangarBackgroundWork`, with a main-context fallback when unsaved rows exist. The catch-of-the-year photo is pre-decoded.
+- **Where.** In season (Dec 1–Jan 31, minimum 3 catches) a Hangar banner shows in place of the weekly recap banner until it is closed or watched to the end, and Profile has a card all season. A Debug-only launch argument, `-tailspot.debug.wrappedAnyDate YES`, shows it out of season.
+- **Share.** A 1080 × 1920 image (headline, the boarding pass, month-by-month bars, tailspot.app footer) and text with the "Tailspot Wrapped" App Store campaign link.
+- `AltitudeUnit.value(meters:)` and `SpeedUnit.value(mps:)` were added so the records page can count up in the user's units; `format` uses them.
+- Reviewed before the PR by five review agents, each checked by a verifier. The confirmed findings were fixed in the PR: distinct new counts, duplicate board ids, a settle timer that could freeze a revisited page, VoiceOver page announcements, singular copy, brand fonts on prose, contrast on small labels, off-main rows, and the cover's telemetry count.
+- Tests: `WrappedTests` (24) and `WrappedSnapshotTests` (2; renders every page, a small year and the share image). The full `TailspotTests` suite passes. Not yet on a phone.
+
 ## 2026-12-21 — A Sailplanes set and sailplane trophies ([PR #530](https://github.com/landesbergn/tailspot/pull/530))
 
 - Noah asked for a set and a trophy for gliders, then chose both trophy shapes on offer. App only: no server change, no new scoring version.
