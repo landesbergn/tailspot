@@ -90,7 +90,8 @@ struct YearWrappedBannerArt: View {
                 let shown = Array(wrapped.lights.prefix(260))
                 let k: CGFloat = shown.count < 20 ? 1.5 : 1
                 let spots = shown.map { l in
-                    WrappedSpot(x: size.width * (0.4 + 0.6 * CGFloat(l.sky.map { $0.bearing / 360 } ?? l.seedA)),
+                    // Between the words and the X (or the chevron).
+                    WrappedSpot(x: size.width * 0.56 + (size.width * 0.44 - 44) * CGFloat(l.sky.map { $0.bearing / 360 } ?? l.seedA),
                                 y: size.height * (0.92 - 0.84 * CGFloat(l.sky.map { $0.elevation / 90 } ?? l.seedB)),
                                 r: WrappedSky.size(l.rarity) * 0.62 * k, a: 0.7)
                 }
@@ -191,6 +192,9 @@ struct YearWrappedProfileCard: View {
 /// `-tailspotWrappedPlanes 3` sets how many planes it has.
 enum YearWrappedSample {
     static let launchArgument = "-tailspotWrapped"
+    static var hasPlanesArgument: Bool {
+        ProcessInfo.processInfo.arguments.contains("-tailspotWrappedPlanes")
+    }
 
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
 

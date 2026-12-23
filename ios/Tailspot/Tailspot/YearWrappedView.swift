@@ -36,12 +36,10 @@ nonisolated struct WrappedCopy: Equatable, Sendable {
                 : (n == 1 ? "Your year in the sky starts with it." : "This is your year in the sky.")
         case .count:
             eyebrow = w.yearIsOver ? "THE COUNT" : "THE COUNT SO FAR"
-            head = n == 1 ? "One plane. That's how it starts." : "You caught \(planes)."
-            sub = n == 1
-                ? "Caught on \(day(w.firstDayKey))."
-                : (w.daysOut == 1
-                    ? "All in one day, \(day(w.firstDayKey))."
-                    : "Across \(w.daysOut.formatted()) days, starting \(day(w.firstDayKey)).")
+            head = "You caught \(planes)."
+            sub = w.daysOut == 1
+                ? "All in one day, \(day(w.firstDayKey))."
+                : "Across \(w.daysOut.formatted()) days, starting \(day(w.firstDayKey))."
         case .months:
             let peak = w.monthCounts.max() ?? 0
             let m = (w.monthCounts.firstIndex(of: peak) ?? 0) + 1
@@ -49,8 +47,8 @@ nonisolated struct WrappedCopy: Equatable, Sendable {
             eyebrow = "MONTH BY MONTH"
             head = tied ? "Your sky filled up month by month."
                 : "\(YearWrappedDates.month(m, locale: locale)) was your month."
-            sub = tied ? "Each light sits in the month you first caught it."
-                : "\(CountCopy.phrase(peak, singular: "new plane")), more than any other month."
+            sub = tied ? "Each light sits in the month you first caught it this year."
+                : "\(CountCopy.phrase(peak, singular: "plane")) joined your year, more than in any other month."
         case .bestDay:
             let k = w.bestDay?.entries.count ?? 0
             eyebrow = "YOUR BEST DAY"
@@ -92,7 +90,7 @@ nonisolated struct WrappedCopy: Equatable, Sendable {
             sub = "You're in the corner. Each light sits at its height and distance from you."
         case .star:
             let s = w.star
-            eyebrow = "CATCH OF THE YEAR"
+            eyebrow = s.isFirstCatch ? "FIRST CATCH OF THE YEAR" : "CATCH OF THE YEAR"
             head = s.name
             var parts = [String]()
             if let notable = s.notable { parts.append(notable) }
@@ -137,12 +135,11 @@ nonisolated struct WrappedCopy: Equatable, Sendable {
             parts += w.monthCounts.enumerated().filter { $0.element > 0 }
                 .map { "\(YearWrappedDates.month($0.offset + 1)) \($0.element)" }
         case .bestDay:
-            parts += (w.bestDay?.entries.prefix(WrappedSky.BestDayRows.max) ?? []).map {
-                "\(YearWrappedDates.clock(minutes: $0.minutes)), \($0.typeName ?? $0.title)"
+            parts += (w.bestDay?.listed ?? []).map {
+                "\(YearWrappedDates.time($0)), \($0.typeName ?? $0.title)"
             }
         case .count:
-            let counts = Dictionary(grouping: w.lights, by: \.rarity).mapValues(\.count)
-            parts += Rarity.allCases.compactMap { r in counts[r].map { "\(r.label.capitalized) \($0)" } }
+            parts += Rarity.allCases.compactMap { r in w.tierCounts[r].map { "\(r.label.capitalized) \($0)" } }
         case .types:
             parts += w.topTypes.map { "\($0.name), \($0.count)" }
         case .records:
@@ -203,6 +200,8 @@ struct YearWrappedView: View {
 
     /// Tests open on any page, already settled.
     private let startIndex: Int
+    /// Worked out once: the rule looks at every light.
+    private let pages: [YearWrapped.Page]
     private let still: Bool
 
     init(wrapped: YearWrapped, via: String = "hangar", startPage: YearWrapped.Page = .cover,
@@ -211,7 +210,8 @@ struct YearWrappedView: View {
         self.via = via
         self.onClose = onClose
         self.still = still
-        startIndex = wrapped.pages.firstIndex(of: startPage) ?? 0
+        pages = wrapped.pages
+        startIndex = pages.firstIndex(of: startPage) ?? 0
         _index = State(initialValue: startIndex)
     }
 
@@ -237,13 +237,17 @@ struct YearWrappedView: View {
     @State private var rendering = false
     @State private var dragOffset: CGFloat = 0
     @State private var openedAt = Date()
+    /// When the app left the screen, so time away isn't counted as watching.
+    @State private var leftAt: Date?
     @State private var furthest = 0
 
-    private var pages: [YearWrapped.Page] { wrapped.pages }
     private var page: YearWrapped.Page { pages[min(index, pages.count - 1)] }
     private var isStill: Bool { still || reduceMotion }
     private var units: DisplayUnits { UnitPreferences.shared.units }
     private var autoAdvances: Bool { !still && !reduceMotion && !voiceOver }
+
+    /// A story that plays itself mustn't let the phone lock halfway.
+    private var keepsAwake: Bool { autoAdvances && inFront && index < pages.count - 1 }
 
     private struct PageRun: Equatable { let index: Int; let auto: Bool }
 
@@ -258,7 +262,8 @@ struct YearWrappedView: View {
             ZStack(alignment: .topLeading) {
                 WrappedBackdrop(page: page, stage: stage)
                 if let sky, let move {
-                    WrappedSkyView(sky: sky, move: move, units: units, still: isStill)
+                    WrappedSkyView(sky: sky, move: move, units: units, still: isStill,
+                                   paused: rendering || shareItems != nil)
                     if page == .star {
                         // Over the lights: the star arrives, then opens into
                         // its photo.
@@ -296,7 +301,18 @@ struct YearWrappedView: View {
         .statusBarHidden()
         .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: index)
         .task(id: PageRun(index: index, auto: autoAdvances)) { await run() }
-        .onChange(of: scenePhase, initial: true) { _, phase in inFront = phase == .active }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            inFront = phase == .active
+            if inFront {
+                if let leftAt { openedAt += Date().timeIntervalSince(leftAt) }
+                leftAt = nil
+            } else if leftAt == nil {
+                leftAt = Date()
+            }
+        }
+        .onChange(of: keepsAwake, initial: true) { _, on in
+            if !still { UIApplication.shared.isIdleTimerDisabled = on }
+        }
         .task { await loadPhoto() }
         .sheet(item: $shareItems) { share in
             ActivityShareSheet(items: share.items) { method in
@@ -306,6 +322,7 @@ struct YearWrappedView: View {
         }
         .onDisappear {
             guard !still else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
             YearWrappedTelemetry.closed(wrapped, via: via, furthest: furthest,
                                         seconds: Date().timeIntervalSince(openedAt))
         }
@@ -315,16 +332,21 @@ struct YearWrappedView: View {
     // MARK: Layers
 
     private func words(stage: WrappedStage, sky: WrappedSky) -> some View {
-        WrappedWords(page: page, wrapped: wrapped, units: units, planesPerLight: sky.planesPerLight,
-                     stage: stage, still: isStill)
-            .id(page)
-            .transition(.asymmetric(
-                insertion: .opacity,
-                removal: .opacity.animation(.easeIn(duration: 0.16))))
+        // The container is one element that outlives the page swap, with the
+        // page as its value: VoiceOver reads a new value out by itself.
+        ZStack(alignment: .topLeading) {
+            WrappedWords(page: page, wrapped: wrapped, units: units, planesPerLight: sky.planesPerLight,
+                         stage: stage, still: isStill)
+                .id(page)
+                .transition(.asymmetric(
+                    insertion: .opacity,
+                    removal: .opacity.animation(.easeIn(duration: 0.16))))
+        }
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(WrappedCopy.spoken(page, wrapped, units: units, planesPerLight: sky.planesPerLight))
-            .accessibilityValue("Page \(index + 1) of \(pages.count)")
+            .accessibilityLabel("Tailspot Wrapped")
+            .accessibilityValue("Page \(index + 1) of \(pages.count). "
+                + WrappedCopy.spoken(page, wrapped, units: units, planesPerLight: sky.planesPerLight))
             .accessibilityHint("Swipe up or down to change page")
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -442,6 +464,8 @@ struct YearWrappedView: View {
         guard stage.size.width > 0, sky?.stage != stage else { return }
         let fresh = WrappedSky(wrapped, stage: stage)
         sky = fresh
+        // Only the size changed: carry on from where the story is.
+        if move != nil { return }
         // Opening: the lights come up out of the ground.
         let start = isStill ? fresh.spots(page) : fresh.shown.map { i -> WrappedSpot in
             var s = WrappedSky.dust(wrapped.lights[i], stage: stage, unit: 1)
@@ -466,8 +490,9 @@ struct YearWrappedView: View {
         clock.fraction = 0
         move = WrappedMove(from: from, page: pages[next], previous: current.page, start: now)
         withAnimation(.easeInOut(duration: isStill ? 0.3 : 0.9)) { index = next }
+        let last = pages.count - 1
+        if next == last, furthest < last, !still { YearWrappedTelemetry.finished(wrapped, via: via) }
         furthest = max(furthest, next)
-        if next == pages.count - 1, !still { YearWrappedTelemetry.finished(wrapped, via: via) }
     }
 
     /// The page clock. Restarted by `.task(id: index)`, cancelled with it.
@@ -822,7 +847,7 @@ struct WrappedTierKey: View {
     var size: CGFloat = 10
 
     var body: some View {
-        let present = Rarity.allCases.filter { r in wrapped.lights.contains { $0.rarity == r } }
+        let present = Rarity.allCases.filter { wrapped.tierCounts[$0] != nil }
         HStack(spacing: size) {
             ForEach(present, id: \.self) { r in
                 HStack(spacing: size * 0.45) {
@@ -866,7 +891,7 @@ private struct WrappedTierCounts: View {
     let wrapped: YearWrapped
 
     var body: some View {
-        let counts = Dictionary(grouping: wrapped.lights, by: \.rarity).mapValues(\.count)
+        let counts = wrapped.tierCounts
         HStack(alignment: .top, spacing: 0) {
             ForEach(Rarity.allCases.filter { counts[$0] != nil }, id: \.self) { r in
                 VStack(spacing: 5) {

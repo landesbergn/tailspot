@@ -200,10 +200,17 @@ nonisolated struct WrappedSky: Sendable {
     /// The routes as finished lines, once they have drawn themselves in.
     let arcs: Path
     let longestArc: Path
+    /// Dates and times as drawn, because a DateFormatter per frame is slow.
+    let dayTimes: [String]
+    let dialHours: [String]
+    let friendDates: [String]
+    let monthLetters: [String]
     private let settled: [YearWrapped.Page: [WrappedSpot]]
     private let unit: CGFloat
 
     static let cap = 900
+    /// Rings around the regular, one a day.
+    static let mostRings = 14
 
     /// How many planes one light stands for (1 for nearly everyone).
     var planesPerLight: Int {
@@ -231,6 +238,10 @@ nonisolated struct WrappedSky: Sendable {
         side = SideView(w, stage: stage)
         constellation = WrappedDome.constellation(w, among: Set(shown))
         (arcs, longestArc) = Self.arcs(w, globe: g, reach: 1)
+        dayTimes = (w.bestDay?.listed ?? []).map { YearWrappedDates.time($0) }
+        dialHours = [0, 6, 12, 18].map { YearWrappedDates.hour($0) }
+        friendDates = (w.friend?.dayKeys.suffix(Self.mostRings) ?? []).map { YearWrappedDates.shortDay($0).uppercased() }
+        monthLetters = YearWrappedDates.monthLetters()
         var all: [YearWrapped.Page: [WrappedSpot]] = [:]
         for page in w.pages where page != .routes {
             all[page] = Self.layout(page, w, shown: shown, slot: slot, stage: stage, unit: unit)
@@ -285,7 +296,7 @@ nonisolated struct WrappedSky: Sendable {
         var keep = Set<Int>([w.star.light])
         for r in [w.highest, w.fastest, w.farthest].compactMap({ $0 }) { keep.insert(r.light) }
         if let f = w.friend { keep.insert(f.light) }
-        for e in (w.bestDay?.entries ?? []).prefix(BestDayRows.max) { keep.insert(e.light) }
+        for e in w.bestDay?.listed ?? [] { keep.insert(e.light) }
         let step = Double(n) / Double(cap)
         for k in 0..<cap { keep.insert(min(n - 1, Int(Double(k) * step))) }
         return keep.sorted()
@@ -293,7 +304,7 @@ nonisolated struct WrappedSky: Sendable {
 
     /// How the best-day list divides the stage.
     enum BestDayRows {
-        static let max = 7
+        static let max = YearWrapped.BestDay.most
         /// Centre of the "and 23 more" line.
         static func tailY(_ stage: WrappedStage, count: Int) -> CGFloat {
             stage.rect.minY + CGFloat(max) * height(stage, count: count) + 12
@@ -381,22 +392,24 @@ nonisolated struct WrappedSky: Sendable {
             var out = rest
             let rowH = BestDayRows.height(stage, count: day.entries.count)
             var tail: CGFloat = 0
-            for (k, e) in day.entries.enumerated() {
+            for (k, e) in day.listed.enumerated() {
                 guard let j = slot[e.light] else { continue }
-                if k < BestDayRows.max {
-                    out[j] = WrappedSpot(x: rect.minX + 78, y: rect.minY + (CGFloat(k) + 0.5) * rowH,
-                                         r: max(4.2, size(lights[j].rarity) * 1.9), a: 1)
-                } else {
-                    // The rest of that day, two rows under "and 23 more".
-                    let across = ((rect.width - 98) / 9).rounded(.down)
-                    let row = (tail / across).rounded(.down)
-                    if row < 2 {
-                        out[j] = WrappedSpot(x: rect.minX + 98 + (tail - row * across + 0.5) * 9,
-                                             y: BestDayRows.tailY(stage, count: day.entries.count) + 19 + row * 9,
-                                             r: 2.4, a: 1)
-                    }
-                    tail += 1
-                }
+                out[j] = WrappedSpot(x: rect.minX + 78, y: rect.minY + (CGFloat(k) + 0.5) * rowH,
+                                     r: max(4.2, size(lights[j].rarity) * 1.9), a: 1)
+            }
+            // The rest of that day, two rows under "and 23 more", but only
+            // when there is a dot for each of them.
+            let named = Set(day.listed.map(\.light))
+            let others = day.entries.filter { !named.contains($0.light) }
+            let across = ((rect.width - 98) / 9).rounded(.down)
+            let dots = others.compactMap { slot[$0.light] }
+            guard dots.count == others.count, CGFloat(dots.count) <= across * 2 else { return out }
+            for j in dots {
+                let row = (tail / across).rounded(.down)
+                out[j] = WrappedSpot(x: rect.minX + 98 + (tail - row * across + 0.5) * 9,
+                                     y: BestDayRows.tailY(stage, count: day.entries.count) + 19 + row * 9,
+                                     r: 2.4, a: 1)
+                tail += 1
             }
             return out
 
@@ -570,8 +583,9 @@ nonisolated struct WrappedSky: Sendable {
             origin = CGPoint(x: r.minX + 8, y: r.maxY - 26)
             width = r.width - 30
             height = r.height - 62
-            topMeters = max(1500, w.lights.compactMap(\.altitudeMeters).max() ?? 12_000)
-            farMeters = max(3000, w.lights.compactMap(\.groundMeters).max() ?? 30_000)
+            let records = [w.highest, w.farthest, w.fastest].compactMap { $0 }
+            topMeters = (w.lights.compactMap(\.altitudeMeters) + records.map(\.altitudeMeters) + [1500]).max()!
+            farMeters = (w.lights.compactMap(\.groundMeters) + records.map(\.groundMeters) + [3000]).max()!
         }
 
         func x(_ meters: Double) -> CGFloat { origin.x + CGFloat((meters / farMeters).squareRoot()) * width }
@@ -654,6 +668,26 @@ nonisolated enum WrappedDigits {
     static func spots(for number: Int, count: Int, in rect: CGRect) -> [WrappedSpot]? {
         guard count >= minimum, let path = path(String(number), in: rect) else { return nil }
         let box = path.boundingBoxOfPath
+        // The digits as a small bitmap: tens of thousands of points are
+        // tested below, and looking up a pixel beats testing an outline.
+        let fine: CGFloat = 3
+        let wide = Int((box.width * fine).rounded(.up)), tall = Int((box.height * fine).rounded(.up))
+        guard wide > 0, tall > 0,
+              let bitmap = CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide,
+                                     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let data = bitmap.data else { return nil }
+        bitmap.setFillColor(gray: 1, alpha: 1)
+        // Row 0 of the bitmap is its top, as on the screen.
+        bitmap.translateBy(x: 0, y: CGFloat(tall))
+        bitmap.scaleBy(x: fine, y: -fine)
+        bitmap.translateBy(x: -box.minX, y: -box.minY)
+        bitmap.addPath(path)
+        bitmap.fillPath()
+        let ink = data.bindMemory(to: UInt8.self, capacity: wide * tall)
+        func inside(_ p: CGPoint) -> Bool {
+            let x = Int((p.x - box.minX) * fine), y = Int((p.y - box.minY) * fine)
+            return x >= 0 && y >= 0 && x < wide && y < tall && ink[y * wide + x] > 127
+        }
         // Hex grid inside the digits; find the spacing that gives every light
         // a place, then thin evenly to exactly `count`.
         func grid(_ s: CGFloat) -> [CGPoint] {
@@ -664,7 +698,7 @@ nonisolated enum WrappedDigits {
                 var x = box.minX + (row % 2 == 0 ? s * 0.4 : s * 0.9)
                 while x < box.maxX {
                     let p = CGPoint(x: x, y: y)
-                    if path.contains(p) { out.append(p) }
+                    if inside(p) { out.append(p) }
                     x += s
                 }
                 y += s * 0.866
@@ -772,7 +806,9 @@ enum WrappedPainter {
                         .init(color: tint.opacity(0), location: 1),
                      ]), center: CGPoint(x: s.x, y: s.y), startRadius: s.r * 0.6, endRadius: reach))
         }
-        for (k, p) in cores {
+        // Rarer lights on top, and always in the same order: a dictionary's
+        // own order changes from frame to frame.
+        for (k, p) in cores.sorted(by: { ($0.key.tier, $0.key.level) < ($1.key.tier, $1.key.level) }) {
             ctx.fill(p, with: .color(WrappedInk.light(Rarity.allCases[k.tier]).opacity(Double(k.level) / 10)))
         }
     }
@@ -814,9 +850,8 @@ enum WrappedPainter {
             base.move(to: CGPoint(x: rect.minX, y: y))
             base.addLine(to: CGPoint(x: rect.minX + rect.width * CGFloat(fade(t, 0, 0.7)), y: y))
             ctx.stroke(base, with: .color(line.opacity(0.4)), lineWidth: 1)
-            let letters = YearWrappedDates.monthLetters()
             let peak = w.monthCounts.max() ?? 0
-            for (m, l) in letters.enumerated() where m < 12 {
+            for (m, l) in sky.monthLetters.enumerated() where m < 12 {
                 let hot = w.monthCounts[m] == peak
                 let x = rect.minX + (CGFloat(m) + 0.5) * rect.width / 12
                 ctx.draw(mono(l, 11, (hot ? Brand.Color.textPrimary : WrappedInk.label).opacity(fade(t, 0.1, 0.6))),
@@ -826,7 +861,7 @@ enum WrappedPainter {
         case .bestDay:
             guard let day = w.bestDay else { return }
             let rowH = WrappedSky.BestDayRows.height(sky.stage, count: day.entries.count)
-            let shown = day.entries.prefix(WrappedSky.BestDayRows.max)
+            let shown = day.listed
             let x = rect.minX + 78
             var rail = Path()
             rail.move(to: CGPoint(x: x, y: rect.minY + rowH / 2))
@@ -836,7 +871,7 @@ enum WrappedPainter {
             for (k, e) in shown.enumerated() {
                 let o = fade(t, 0.15 + Double(k) * 0.08, 0.45 + Double(k) * 0.08)
                 let y = rect.minY + (CGFloat(k) + 0.5) * rowH
-                let time = ctx.resolve(mono(YearWrappedDates.clock(minutes: e.minutes), 11, WrappedInk.label.opacity(o)))
+                let time = ctx.resolve(mono(sky.dayTimes[k], 11, WrappedInk.label.opacity(o)))
                 ctx.draw(time, at: CGPoint(x: x - 14, y: y), anchor: .trailing)
                 let room = CGSize(width: rect.maxX - x - 20, height: 20)
                 func put(_ text: Text, y: CGFloat) {
@@ -884,7 +919,7 @@ enum WrappedPainter {
                 tick.addLine(to: d.point(hour: Double(h), radius: d.radius))
                 ctx.stroke(tick, with: .color(line.opacity((major ? 0.9 : 0.4) * o)), lineWidth: major ? 1.5 : 1)
                 if major {
-                    ctx.draw(mono(YearWrappedDates.hour(h), 11, WrappedInk.label.opacity(o)),
+                    ctx.draw(mono(sky.dialHours[h / 6], 11, WrappedInk.label.opacity(o)),
                              at: d.point(hour: Double(h), radius: d.radius + (h % 12 == 0 ? 12 : 24)))
                 }
             }
@@ -893,8 +928,8 @@ enum WrappedPainter {
                        with: .color(line.opacity(0.3 * fade(t, 0, 0.5))), lineWidth: 1)
             ctx.draw(mono(w.peakHourCount.formatted(), 24, Brand.Color.textPrimary.opacity(fade(t, 0.6, 1))),
                      at: CGPoint(x: d.center.x, y: d.center.y - 7))
-            ctx.draw(mono("OF \(w.planeCount.formatted())", 10, WrappedInk.label.opacity(fade(t, 0.6, 1))),
-                     at: CGPoint(x: d.center.x, y: d.center.y + 14))
+            ctx.draw(mono("OF \(w.planeCount.formatted())", 11, WrappedInk.label.opacity(fade(t, 0.6, 1))),
+                     at: CGPoint(x: d.center.x, y: d.center.y + 15))
 
         case .routes:
             let g = sky.globe
@@ -908,8 +943,8 @@ enum WrappedPainter {
             ctx.stroke(disc, with: .color(line.opacity(0.35 * fade(t, 0, 0.5))), lineWidth: 1)
             // The ground is the world's airports, a dot each.
             var land = Path()
-            for p in sky.land { land.addRect(CGRect(x: p.x - 0.7, y: p.y - 0.7, width: 1.4, height: 1.4)) }
-            ctx.fill(land, with: .color(line.opacity(0.36 * fade(t, 0.1, 0.6))))
+            for p in sky.land { land.addRect(CGRect(x: p.x - 0.95, y: p.y - 0.95, width: 1.9, height: 1.9)) }
+            ctx.fill(land, with: .color(line.opacity(0.58 * fade(t, 0.1, 0.6))))
             let reach = fade(t, 0.15, 1)
             let (arcs, hero) = reach >= 1 ? (sky.arcs, sky.longestArc) : WrappedSky.arcs(w, globe: g, reach: reach)
             let many = Double(w.routes.count)
@@ -930,27 +965,25 @@ enum WrappedPainter {
         case .friend:
             guard let f = w.friend else { return }
             // One ring for every day you met, dated like a contour line.
-            let n = min(f.days, 14)
-            let keys = Array(f.dayKeys.suffix(n))
+            let n = sky.friendDates.count
             let maxR = min(rect.width, rect.height) / 2 - 8
             let first: CGFloat = 34
             let step = min(22, (maxR - first) / CGFloat(max(1, n - 1)))
             let every = max(1, Int((17 / step).rounded(.up)))
             let c = CGPoint(x: rect.midX, y: rect.midY)
             let tint = WrappedInk.light(w.lights[f.light].rarity)
-            for (k, key) in keys.enumerated() {
+            for (k, date) in sky.friendDates.enumerated() {
                 let o = fade(t, Double(k) / Double(n) * 0.7, Double(k) / Double(n) * 0.7 + 0.3)
                 let r = first + step * CGFloat(k) - 6 * CGFloat(1 - o)
                 let dated = (n - 1 - k) % every == 0
-                let text = ctx.resolve(mono(YearWrappedDates.shortDay(key).uppercased(), 10, Brand.Color.textPrimary.opacity(o)))
-                let size = text.measure(in: CGSize(width: 120, height: 20))
+                let text = dated ? ctx.resolve(mono(date, 11, Brand.Color.textPrimary.opacity(o))) : nil
                 // Leaves a gap at the top for the date.
-                let gap = dated ? Double((size.width / 2 + 5) / r) : 0
+                let gap = text.map { Double(($0.measure(in: CGSize(width: 120, height: 20)).width / 2 + 5) / r) } ?? 0
                 var ring = Path()
                 ring.addArc(center: c, radius: r, startAngle: .radians(-.pi / 2 + gap),
                             endAngle: .radians(1.5 * .pi - gap), clockwise: false)
                 ctx.stroke(ring, with: .color(tint.opacity(o * (0.7 - 0.4 * Double(k) / Double(n)))), lineWidth: 1.4)
-                if dated { ctx.draw(text, at: CGPoint(x: c.x, y: c.y - r)) }
+                if let text { ctx.draw(text, at: CGPoint(x: c.x, y: c.y - r)) }
             }
 
         case .records:
@@ -966,14 +999,14 @@ enum WrappedPainter {
                 tick.move(to: CGPoint(x: v.origin.x, y: v.y(m)))
                 tick.addLine(to: CGPoint(x: v.origin.x + v.width, y: v.y(m)))
                 ctx.stroke(tick, with: .color(line.opacity(0.13 * o)), lineWidth: 1)
-                ctx.draw(mono(units.altitude.format(meters: m), 9, WrappedInk.label.opacity(0.85 * o)),
-                         at: CGPoint(x: v.origin.x + 5, y: v.y(m) - 7), anchor: .leading)
+                ctx.draw(mono(units.altitude.format(meters: m), 11, WrappedInk.label.opacity(o)),
+                         at: CGPoint(x: v.origin.x + 5, y: v.y(m) - 8), anchor: .leading)
             }
             for m in distanceTicks(v.farMeters, units.distance) {
-                ctx.draw(mono(whole(units.distance, m), 9, WrappedInk.label.opacity(o)),
-                         at: CGPoint(x: v.x(m), y: v.origin.y + 11))
+                ctx.draw(mono(whole(units.distance, m), 11, WrappedInk.label.opacity(o)),
+                         at: CGPoint(x: v.x(m), y: v.origin.y + 13))
             }
-            ctx.draw(mono("YOU", 9, Brand.Color.cyan.opacity(o)), at: CGPoint(x: v.origin.x, y: v.origin.y + 11))
+            ctx.draw(mono("YOU", 11, Brand.Color.cyan.opacity(o)), at: CGPoint(x: v.origin.x + 2, y: v.origin.y + 13))
             ctx.fill(Path(ellipseIn: CGRect(x: v.origin.x - 3.5, y: v.origin.y - 3.5, width: 7, height: 7)),
                      with: .color(Brand.Color.cyan.opacity(o)))
 
@@ -1026,14 +1059,17 @@ enum WrappedPainter {
         let rect = sky.stage.rect
         let v = sky.side
         let o = fade(t, 0.55, 1)
-        // One plane can hold several records; it gets one label, two lines.
-        var byLight: [(light: Int, words: [String])] = []
+        // One catch can hold several records; it gets one label, two lines.
+        var byCatch: [(record: YearWrapped.Record, words: [String])] = []
         func add(_ r: YearWrapped.Record?, _ text: (Double) -> String) {
             guard let r else { return }
-            if let k = byLight.firstIndex(where: { $0.light == r.light }) {
-                byLight[k].words.append(text(r.value))
+            if let k = byCatch.firstIndex(where: {
+                $0.record.light == r.light && $0.record.altitudeMeters == r.altitudeMeters
+                    && $0.record.groundMeters == r.groundMeters
+            }) {
+                byCatch[k].words.append(text(r.value))
             } else {
-                byLight.append((r.light, [text(r.value)]))
+                byCatch.append((r, [text(r.value)]))
             }
         }
         add(w.highest) { "HIGHEST \(units.altitude.format(meters: $0))" }
@@ -1041,8 +1077,14 @@ enum WrappedPainter {
         add(w.fastest) { "FASTEST \(units.speed.format(mps: $0))" }
 
         var taken: [CGRect] = []
-        for item in byLight {
-            guard let p = v.point(w.lights[item.light]) else { continue }
+        for item in byCatch {
+            let p = CGPoint(x: v.x(item.record.groundMeters), y: v.y(item.record.altitudeMeters))
+            let light = w.lights[item.record.light]
+            if v.point(light) != p {
+                // The same plane on another day: its light is elsewhere.
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)),
+                         with: .color(WrappedInk.light(light.rarity).opacity(o)))
+            }
             let text = ctx.resolve(mono(item.words.joined(separator: "\n"), 11, Brand.Color.textPrimary.opacity(o)))
             let size = text.measure(in: CGSize(width: 220, height: 80))
             // Try above, below, then further down until nothing overlaps.
@@ -1133,19 +1175,28 @@ struct WrappedSkyView: View {
     var units: DisplayUnits = UnitPreferences.shared.units
     /// A still frame: Reduce Motion, and tests.
     var still = false
+    /// Covered by the share sheet, or busy drawing the poster.
+    var paused = false
+    /// The lights have landed. Twinkling needs far fewer frames than flying.
+    @State private var landed = false
 
     var body: some View {
         Group {
             if still {
                 Canvas { ctx, _ in paint(&ctx, elapsed: 60, twinkle: nil) }
             } else {
-                TimelineView(.animation(minimumInterval: 1 / 60)) { time in
+                TimelineView(.animation(minimumInterval: landed && move.page != .routes ? 1 / 20 : 1 / 60, paused: paused)) { time in
                     Canvas { ctx, _ in
                         paint(&ctx, elapsed: time.date.timeIntervalSince(move.start),
                               twinkle: time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000))
                     }
                 }
             }
+        }
+        .task(id: move.start) {
+            landed = false
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { landed = true }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)

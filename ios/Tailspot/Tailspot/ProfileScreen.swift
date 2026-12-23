@@ -130,6 +130,8 @@ struct ProfileScreen: View {
                             YearWrappedProfileCard(wrapped: yearWrapped) {
                                 YearWrappedTelemetry.opened(yearWrapped, via: "profile")
                                 showingYearWrapped = true
+                                // Seen here, so the Hangar needn't offer it.
+                                UserDefaults.standard.set(String(yearWrapped.year), forKey: YearWrappedSeason.bannerDoneKey)
                             }
                         }
                         if let weeklyRecap {

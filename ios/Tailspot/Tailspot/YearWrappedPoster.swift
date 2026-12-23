@@ -42,9 +42,19 @@ struct YearWrappedPoster: View {
     }
 
     static func caption(_ w: YearWrapped) -> String {
-        guard w.chartsDirections else { return "Every light is a plane I caught." }
-        let lines = WrappedDome.constellation(w, among: Set(WrappedSky.sample(w))).isEmpty ? "" : " The lines join my best day."
-        return "Every light is a plane I caught, where I saw it.\(lines)"
+        let every = w.planeCount == 1 ? "This light is a plane I caught" : "Every light is a plane I caught"
+        guard w.chartsDirections else { return "\(every)." }
+        let lines = !WrappedDome.constellation(w, among: Set(WrappedSky.sample(w))).isEmpty
+        return w.lights.contains { $0.sky == nil }
+            ? "\(every). Inside the ring: where I saw it.\(lines ? " The lines: my best day." : "")"
+            : "\(every), where I saw it.\(lines ? " The lines join my best day." : "")"
+    }
+
+    /// With this few planes the plane is the story, not the totals.
+    static let fewPlanes = 5
+
+    static func starLabel(_ w: YearWrapped) -> String {
+        w.star.isFirstCatch ? "First catch of the year" : "Catch of the year"
     }
 
     struct Stat: Identifiable {
@@ -109,30 +119,7 @@ struct YearWrappedPoster: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Color(hex: 0xC6D4E4))
                     .padding(.bottom, 12)
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(Self.stats(wrapped)) { stat in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(Brand.monoTight(stat.value, size: 28))
-                                .font(Brand.Font.mono(fixedSize: 28, weight: .bold))
-                                .foregroundStyle(Brand.Color.textPrimary)
-                            Text(stat.label)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(Color(hex: 0xD5DFEB))
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                HStack(spacing: 7) {
-                    Circle().fill(WrappedInk.light(wrapped.star.rarity)).frame(width: 7, height: 7)
-                    Text("Catch of the year: \(wrapped.star.name)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Brand.Color.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                }
-                .padding(.top, 14)
+                if wrapped.planeCount < Self.fewPlanes { star } else { totals }
                 Text("tailspot.app")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Brand.Color.textPrimary)
@@ -143,5 +130,52 @@ struct YearWrappedPoster: View {
             .padding(.bottom, 24)
         }
         .frame(width: Self.canvas.width, height: Self.canvas.height)
+    }
+
+    private var star: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 7) {
+                Circle().fill(WrappedInk.light(wrapped.star.rarity)).frame(width: 7, height: 7)
+                Text(Self.starLabel(wrapped))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xD5DFEB))
+            }
+            Text(wrapped.star.name)
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(Brand.Color.textPrimary)
+                .minimumScaleFactor(0.6)
+            Text("\(wrapped.star.title), \(YearWrappedDates.day(wrapped.star.dayKey))")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(hex: 0xD5DFEB))
+        }
+        .lineLimit(1)
+    }
+
+    private var totals: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Self.stats(wrapped)) { stat in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Brand.monoTight(stat.value, size: 28))
+                            .font(Brand.Font.mono(fixedSize: 28, weight: .bold))
+                            .foregroundStyle(Brand.Color.textPrimary)
+                        Text(stat.label)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color(hex: 0xD5DFEB))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            HStack(spacing: 7) {
+                Circle().fill(WrappedInk.light(wrapped.star.rarity)).frame(width: 7, height: 7)
+                Text("\(Self.starLabel(wrapped)): \(wrapped.star.name)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Brand.Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            }
+        }
     }
 }

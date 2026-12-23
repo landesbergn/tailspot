@@ -217,9 +217,12 @@ struct HangarView: View {
             }
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
-                weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
                 planeCount = Set(catches.map(\.icao24)).count
+                // Before the recap, or its banner would show (and count as
+                // shown) for the moment Wrapped takes to load.
                 await loadWrapped()
+                guard !Task.isCancelled else { return }
+                weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
             }
             // On the stable container, not the banner: the banner can vanish
             // (week rolls over) while the recap or its share sheet is up.

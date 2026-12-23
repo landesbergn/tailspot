@@ -95,6 +95,17 @@ struct RootView: View {
                 // Seed one catch so the Hangar shows its segmented Sets browser
                 // (the empty state hides it). icao24 only — the Sets list shows
                 // every family regardless of catch contents.
+                #if DEBUG
+                // With `-tailspotWrappedPlanes N`: a whole sample year, to see
+                // Wrapped's banner over a real Hangar.
+                if !hasExistingCatches, YearWrappedSample.hasPlanesArgument {
+                    for row in YearWrappedSample.rows(planes: YearWrappedSample.requestedPlanes) {
+                        modelContext.insert(row)
+                    }
+                    try? modelContext.save()
+                    return
+                }
+                #endif
                 if !hasExistingCatches {
                     modelContext.insert(Catch(
                         icao24: "uitest",

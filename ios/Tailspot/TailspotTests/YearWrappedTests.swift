@@ -121,10 +121,16 @@ struct YearWrappedTests {
     func tripHours() {
         let pacific = TimeZone(identifier: "America/Los_Angeles")!
         // 08:00 UTC: midnight in California, 4 PM in Bali.
-        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8, lat: -8.7, lon: 115.2), timeZone: pacific) == 16)
-        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8, lat: 37.9, lon: -122.3), timeZone: pacific) == 0)
+        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8, lat: -8.7, lon: 115.2), timeZone: pacific) == (16, true))
+        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8, lat: 37.9, lon: -122.3), timeZone: pacific) == (0, false))
+        // New York is three hours over, in winter and in summer.
+        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 17, lat: 40.7, lon: -74), timeZone: pacific) == (12, true))
+        #expect(YearWrapped.localHour(mk("2026-07-10", "a", hour: 17, lat: 40.7, lon: -74), timeZone: pacific).inferred)
+        // Spain's clock is far from the sun but right.
+        let madrid = TimeZone(identifier: "Europe/Madrid")!
+        #expect(YearWrapped.localHour(mk("2026-07-10", "a", hour: 10, lat: 42.2, lon: -8.7), timeZone: madrid) == (12, false))
         // No position saved: the phone's zone is all there is.
-        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8), timeZone: pacific) == 0)
+        #expect(YearWrapped.localHour(mk("2026-01-10", "a", hour: 8), timeZone: pacific) == (0, false))
     }
 
     @Test("Routes are distinct pairs; a half-known one adds an airport, not a line")
@@ -152,11 +158,42 @@ struct YearWrappedTests {
         #expect(w.lights[0].groundMeters == 4000)
     }
 
+    @Test("A plane holding two records from different days keeps both places")
+    func splitRecords() throws {
+        let w = try #require(build([
+            mk("2026-05-01", "a1", altitude: 3000, slant: 50_000, speed: 100),
+            mk("2026-08-01", "a1", altitude: 12_000, slant: 13_000, speed: 90),
+            mk("2026-08-01", "a2", altitude: 2000, slant: 3000, speed: 50),
+        ]))
+        #expect(w.farthest?.light == w.highest?.light)
+        #expect(w.farthest?.altitudeMeters == 3000)
+        #expect(w.highest?.altitudeMeters == 12_000)
+        #expect((w.farthest?.groundMeters ?? 0) > 49_000)
+    }
+
+    @Test("The best day names its rarest planes, in the order they came")
+    func bestDayList() throws {
+        let rows = (0..<12).map { mk("2026-04-10", "a\($0)", hour: Double($0), typecode: $0 == 11 ? "B52" : "B738") }
+        let day = try #require(build(rows)?.bestDay)
+        #expect(day.entries.count == 12)
+        #expect(day.listed.map(\.title) == ["Na0", "Na1", "Na2", "Na3", "Na4", "Na5", "Na11"])
+    }
+
+    @Test("With nothing but commons, the star is the first catch and says so")
+    func allCommon() throws {
+        let w = try #require(build((0..<6).map { mk("2026-0\($0 + 2)-01", "a\($0)", typecode: "B738") }))
+        #expect(w.star.isFirstCatch)
+        #expect(w.lights[w.star.light].id == "a0")
+        #expect(copy(.star, w).eyebrow == "FIRST CATCH OF THE YEAR")
+        #expect(YearWrappedPoster.starLabel(w) == "First catch of the year")
+    }
+
     @Test("The catch of the year is the rarest")
     func star() throws {
         let w = try #require(build([mk("2026-03-01", "a1"), mk("2026-09-01", "a2", typecode: "B52"), mk("2026-10-01", "a3")]))
         #expect(w.lights[w.star.light].id == "a2")
         #expect(w.star.rarity == .legendary)
+        #expect(!w.star.isFirstCatch)
     }
 
     // MARK: Directions
@@ -174,6 +211,11 @@ struct YearWrappedTests {
         let real = try #require(YearWrapped.skyPoint(c))
         #expect(abs(real.bearing) < 0.5 || abs(real.bearing - 360) < 0.5)
         #expect(abs(real.elevation - 45) < 1)
+
+        // Seen from high ground: the aim corrects the height.
+        d.cameraElevationDeg = 36; d.targetOffsetDeg = 1
+        c.captureDiagnosticsJSON = d.jsonString()
+        #expect(YearWrapped.skyPoint(c)?.elevation == 39)
     }
 
     @Test("Too few directions: laid out by order, with no compass words")
@@ -183,9 +225,12 @@ struct YearWrappedTests {
         #expect(!w.chartsDirections)
         #expect(copy(.sky, w).sub == "Your first catch is in the middle, your latest at the edge.")
         #expect(!YearWrappedPoster.caption(w).contains("where I saw it"))
+        let some = try #require(build((0..<30).map { mk("2026-03-01", "a\($0)", pose: $0 < 12 ? (90, 30) : nil) }))
+        #expect(!some.chartsDirections)
         let most = try #require(build((0..<30).map { mk("2026-03-01", "a\($0)", pose: $0 < 20 ? (90, 30) : nil) }))
         #expect(most.chartsDirections)
         #expect(copy(.sky, most).sub.hasSuffix("Lights outside it have no saved direction."))
+        #expect(YearWrappedPoster.caption(most).contains("Inside the ring: where I saw it."))
     }
 
     @Test("Chart: zenith in the middle, north up, east to the right; unknown outside the rim")
@@ -214,14 +259,14 @@ struct YearWrappedTests {
     @Test("One catch still tells a story, in the singular")
     func oneCatch() throws {
         let w = try #require(build([mk("2026-08-03", "a1")]))
-        #expect(w.pages == [.cover, .count, .star, .sky])
+        #expect(w.pages == [.cover, .star, .sky])
         for page in w.pages {
             let c = copy(page, w)
             #expect(!c.head.contains("1 planes") && !c.sub.contains("1 planes"))
             #expect(!c.head.isEmpty && !c.sub.isEmpty)
         }
         #expect(copy(.cover, w).head == "This light is a plane you caught.")
-        #expect(copy(.count, w).sub == "Caught on August 3.")
+        #expect(YearWrappedPoster.caption(w).hasPrefix("This light is"))
         #expect(YearWrappedPoster.message(w).contains("1 plane caught"))
     }
 
@@ -231,6 +276,14 @@ struct YearWrappedTests {
         #expect(copy(.count, try #require(build(rows, today: "2026-12-30"))).eyebrow == "THE COUNT SO FAR")
         #expect(copy(.count, try #require(build(rows, today: "2026-12-31"))).eyebrow == "THE COUNT")
         #expect(copy(.count, try #require(build(rows, today: "2027-01-09"))).eyebrow == "THE COUNT")
+    }
+
+    @Test("Hours and months read right on other clocks and calendars")
+    func locales() {
+        #expect(YearWrappedDates.hour(16, locale: Locale(identifier: "en_GB")) == "16:00")
+        #expect(YearWrappedDates.hour(16, locale: Locale(identifier: "en_US")).hasSuffix("PM"))
+        #expect(YearWrappedDates.month(10, locale: Locale(identifier: "en_SA")) == "October")
+        #expect(YearWrappedDates.day("2026-10-10", locale: Locale(identifier: "en_US@calendar=islamic")) == "October 10")
     }
 
     @Test("Tied months and tied types name no winner")

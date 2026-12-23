@@ -82,6 +82,9 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     struct DayEntry: Sendable, Equatable {
         let light: Int
         let minutes: Int
+        /// The hour was worked out from the longitude (see `localHour`), so
+        /// its minutes mean nothing and only the hour is shown.
+        let hourOnly: Bool
         let title: String
         let typeName: String?
     }
@@ -90,6 +93,11 @@ nonisolated struct YearWrapped: Sendable, Equatable {
         let dayKey: String
         /// Distinct planes, in the order they were caught that day.
         let entries: [DayEntry]
+        /// The few that get a line of their own: the rarest, in the order
+        /// they were caught. The rest are "and 20 more".
+        let listed: [DayEntry]
+
+        static let most = 7
     }
 
     struct TypeCount: Sendable, Equatable {
@@ -110,11 +118,18 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     struct Record: Sendable, Equatable {
         let light: Int
         let value: Double
+        /// The side view of the catch that set it, which for a plane caught
+        /// again can differ from where its light sits.
+        let altitudeMeters: Double
+        let groundMeters: Double
     }
 
     /// The catch of the year.
     struct Star: Sendable, Equatable {
         let light: Int
+        /// Nothing stood out (every plane a plain common), so this is the
+        /// year's first catch and is called that.
+        let isFirstCatch: Bool
         let name: String
         let title: String
         let rarity: Rarity
@@ -150,9 +165,13 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     let farthest: Record?
     let star: Star
 
+    /// How many lights of each tier.
+    let tierCounts: [Rarity: Int]
+
     /// Whether the last page can be a chart of real directions. Directions
-    /// are only saved since mid-2026, so an older Hangar may have next to
-    /// none; its chart is laid out by order caught instead.
+    /// are only saved since mid-2026, so for an older Hangar it would be a
+    /// chart of when that began; when most planes have none, the lights are
+    /// laid out by order caught instead.
     let chartsDirections: Bool
 
     var planeCount: Int { lights.count }
@@ -161,8 +180,8 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     // MARK: - Pages
 
     /// A page appears only when the year has enough in it to say something
-    /// true and interesting. The cover, the count, the catch of the year and
-    /// the finished sky are always there, so one catch still gets a story.
+    /// true and interesting. The cover, the catch of the year and the
+    /// finished sky are always there, so one catch still gets a story.
     enum Page: String, CaseIterable, Sendable {
         case cover, count, months, bestDay, clock, routes, types, friend, records, star, sky
     }
@@ -170,14 +189,15 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     var pages: [Page] {
         Page.allCases.filter { page in
             switch page {
-            case .cover, .count, .star, .sky: true
+            case .cover, .star, .sky: true
+            case .count: planeCount > 1
             case .months: planeCount >= 8 && monthCounts.filter { $0 > 0 }.count >= 2
             case .bestDay: (bestDay?.entries.count ?? 0) >= 3
             case .clock: planeCount >= 8
             case .routes: routes.count >= 3
             case .types: typeCount >= 3 && planeCount >= 5
             case .friend: friend != nil
-            case .records: highest != nil && lights.filter { $0.altitudeMeters != nil }.count >= 3
+            case .records: highest != nil && lights.count { $0.altitudeMeters != nil } >= 3
             }
         }
     }
@@ -250,7 +270,7 @@ nonisolated struct YearWrapped: Sendable, Equatable {
                 rarity: mine.map(\.row.resolvedRarity).max { $0.ordinal < $1.ordinal } ?? .common,
                 dayKey: first.day,
                 month: Int(first.day.dropFirst(5).prefix(2)) ?? 1,
-                hour: localHour(first.row, timeZone: timeZone),
+                hour: localHour(first.row, timeZone: timeZone).hour,
                 sky: sky,
                 altitudeMeters: profile?.altitude,
                 groundMeters: profile?.ground,
@@ -260,20 +280,18 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             ))
         }
 
-        // Records come from every row, and the light then shows the row that
-        // set the record, so the label and the light agree.
+        // Records come from every row, and the light moves to the row that
+        // set the record, so the ring lands on it.
         func record(_ value: (Catch) -> Double?) -> Record? {
             var best: (row: Catch, v: Double)?
             for r in rows {
                 guard let v = value(r.row), best.map({ v > $0.v }) ?? true else { continue }
                 best = (r.row, v)
             }
-            guard let best, let i = indexOf[planeID(best.row)] else { return nil }
-            if let p = sideView(best.row) {
-                lights[i].altitudeMeters = p.altitude
-                lights[i].groundMeters = p.ground
-            }
-            return Record(light: i, value: best.v)
+            guard let best, let i = indexOf[planeID(best.row)], let p = sideView(best.row) else { return nil }
+            lights[i].altitudeMeters = p.altitude
+            lights[i].groundMeters = p.ground
+            return Record(light: i, value: best.v, altitudeMeters: p.altitude, groundMeters: p.ground)
         }
         // Only rows that can be drawn (height AND distance known) compete.
         // The caps drop broken ADS-B values, not real aircraft: nothing the
@@ -302,10 +320,14 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             let entries = byDay[best.key]!.compactMap { r -> DayEntry? in
                 let id = planeID(r.row)
                 guard seen.insert(id).inserted, let i = indexOf[id] else { return nil }
-                return DayEntry(light: i, minutes: Int(localHour(r.row, timeZone: timeZone) * 60),
+                let at = localHour(r.row, timeZone: timeZone)
+                return DayEntry(light: i, minutes: Int(at.hour * 60), hourOnly: at.inferred,
                                 title: title(r.row), typeName: lights[i].typeName)
             }
-            return BestDay(dayKey: best.key, entries: entries)
+            let picked = Set(entries.enumerated()
+                .sorted { (-lights[$0.element.light].rarity.ordinal, $0.offset) < (-lights[$1.element.light].rarity.ordinal, $1.offset) }
+                .prefix(BestDay.most).map(\.element.light))
+            return BestDay(dayKey: best.key, entries: entries, listed: entries.filter { picked.contains($0.light) })
         }
 
         // Types, by how many different planes of each.
@@ -324,7 +346,9 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             return Friend(light: i, dayKeys: days)
         }.max { ($0.days, $1.light) < ($1.days, $0.light) }
 
-        let starRow = rows.max { starRank($0.row) < starRank($1.row) }!
+        let top = rows.max { starRank($0.row) < starRank($1.row) }!
+        let nothingStoodOut = top.row.resolvedRarity == .common && !top.row.claimsNotable
+        let starRow = nothingStoodOut ? rows[0] : top
         let starIndex = indexOf[planeID(starRow.row)]!
 
         return YearWrapped(
@@ -346,8 +370,9 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             highest: highest,
             fastest: fastest,
             farthest: farthest,
-            star: star(starRow.row, light: starIndex, day: starRow.day, name: lights[starIndex].typeName),
-            chartsDirections: lights.count { $0.sky != nil } * 10 >= lights.count
+            star: star(starRow.row, light: starIndex, day: starRow.day, name: lights[starIndex].typeName, isFirst: nothingStoodOut),
+            tierCounts: Dictionary(grouping: lights, by: \.rarity).mapValues(\.count),
+            chartsDirections: lights.count { $0.sky != nil } * 2 >= lights.count
         )
     }
 
@@ -386,7 +411,13 @@ nonisolated struct YearWrapped: Sendable, Equatable {
            let alt = d.aircraftAltitudeMeters ?? c.altitudeMeters,
            c.observerLat != 0 || c.observerLon != 0 {
             let ground = Geo.distance(fromLat: c.observerLat, lon: c.observerLon, toLat: lat, lon: lon)
-            let el = Geo.elevation(observerAltMeters: 0, targetAltMeters: alt, groundDistanceMeters: ground)
+            var el = Geo.elevation(observerAltMeters: 0, targetAltMeters: alt, groundDistanceMeters: ground)
+            // The user's own height isn't saved, and from a mile-high city
+            // that matters. The plane was `targetOffsetDeg` from where the
+            // phone pointed, so it can't have been further off than that.
+            if let aim = d.cameraElevationDeg, let off = d.targetOffsetDeg, aim.isFinite, off.isFinite {
+                el = min(max(el, aim - abs(off) - 2), aim + abs(off) + 2)
+            }
             if ground.isFinite, el.isFinite {
                 return SkyPoint(
                     bearing: Geo.bearing(fromLat: c.observerLat, lon: c.observerLon, toLat: lat, lon: lon),
@@ -411,18 +442,23 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     /// The local clock time of a catch. No time zone is stored with a catch,
     /// so a catch made on a trip would read in the phone's zone of today.
     /// When the longitude can't belong to that zone, use the zone the
-    /// longitude implies (within an hour or so) instead.
-    static func localHour(_ c: Catch, timeZone: TimeZone) -> Double {
+    /// longitude implies instead (`inferred`: good to an hour or so). The
+    /// limit clears Spain and Argentina, whose clocks run 1.6 hours off the
+    /// sun, and catches California to New York; a trip one zone over goes
+    /// unnoticed, and far western China is corrected when it shouldn't be.
+    static func localHour(_ c: Catch, timeZone: TimeZone) -> (hour: Double, inferred: Bool) {
         let device = Double(timeZone.secondsFromGMT(for: c.caughtAt)) / 3600
+        let standard = device - timeZone.daylightSavingTimeOffset(for: c.caughtAt) / 3600
         var offset = device
+        var inferred = false
         if c.observerLat != 0 || c.observerLon != 0 {
             let solar = c.observerLon / 15
-            let gap = abs((device - solar + 36).truncatingRemainder(dividingBy: 24) - 12)
-            if gap > 3.25 { offset = solar.rounded() }
+            let gap = abs((standard - solar + 36).truncatingRemainder(dividingBy: 24) - 12)
+            if gap > 2.25 { offset = solar.rounded(); inferred = true }
         }
         let utcHours = c.caughtAt.timeIntervalSince1970 / 3600 + offset
         let h = utcHours.truncatingRemainder(dividingBy: 24)
-        return h < 0 ? h + 24 : h
+        return (h < 0 ? h + 24 : h, inferred)
     }
 
     /// The three-hour window holding the most lights. Ties go to the window
@@ -458,7 +494,7 @@ nonisolated struct YearWrapped: Sendable, Equatable {
          -c.caughtAt.timeIntervalSince1970)
     }
 
-    private static func star(_ c: Catch, light: Int, day: String, name: String?) -> Star {
+    private static func star(_ c: Catch, light: Int, day: String, name: String?, isFirst: Bool) -> Star {
         let route: String? = switch (clean(c.originIata ?? c.originIcao), clean(c.destIata ?? c.destIcao)) {
         case let (o?, d?): "\(o) → \(d)"
         case let (o?, nil): "From \(o)"
@@ -470,6 +506,7 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             ? NotablePlane(kind: c.notableKind, label: c.notableLabel, name: c.notableName) : nil
         return Star(
             light: light,
+            isFirstCatch: isFirst,
             name: name ?? title(c),
             title: title(c),
             rarity: c.resolvedRarity,
@@ -488,7 +525,12 @@ nonisolated enum YearWrappedDates {
     private static func formatter(_ template: String, _ locale: Locale) -> DateFormatter {
         let f = DateFormatter()
         f.locale = locale
-        f.timeZone = TimeZone(identifier: "UTC")
+        // Day keys and month counts are Gregorian, so their names must be too.
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = locale
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        f.calendar = cal
+        f.timeZone = cal.timeZone
         f.setLocalizedDateFormatFromTemplate(template)
         return f
     }
@@ -530,12 +572,18 @@ nonisolated enum YearWrappedDates {
 
     /// "4 PM", or "16:00" where people use the 24-hour clock.
     static func hour(_ h: Int, locale: Locale = .current) -> String {
-        clock(minutes: ((h % 24) + 24) % 24 * 60, template: "j", locale: locale)
+        // "j" alone gives a bare "16" on a 24-hour clock.
+        let h24 = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("H") ?? false
+        return clock(minutes: ((h % 24) + 24) % 24 * 60, template: h24 ? "jmm" : "j", locale: locale)
     }
 
     /// "4:05 PM"
     static func clock(minutes: Int, template: String = "jmm", locale: Locale = .current) -> String {
         let d = Date(timeIntervalSince1970: Double(minutes) * 60)
         return formatter(template, locale).string(from: d)
+    }
+
+    static func time(_ e: YearWrapped.DayEntry, locale: Locale = .current) -> String {
+        e.hourOnly ? hour(e.minutes / 60, locale: locale) : clock(minutes: e.minutes, locale: locale)
     }
 }

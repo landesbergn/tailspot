@@ -5,6 +5,18 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-23 — Tailspot Wrapped ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+
+- Noah asked for a year in review. The idea: every light on screen is one plane the user caught, and nothing else is a light. The same lights fly from page to page, becoming the year's count, columns per month, the best day's log, a 24-hour dial, routes on a globe, the commonest types, a plane met on three or more days, a side view with the height, speed and distance records, the catch of the year, and last an all-sky chart (straight up in the middle, north at the top) with each plane where it was seen. The best day lists its seven rarest planes in time order. Its planes are joined as a constellation. The chart is the share image (1080 × 1920).
+- **Who sees what.** Pages appear only when the year can fill them: one catch gives three pages, a full year eleven. When every plane is a plain common, the catch of the year is the year's first catch and is called that. Under five planes the share image names that plane instead of the totals. Past 900 planes the lights are an even sample and the cover says how many planes each stands for. Counts are distinct planes, the rule from PR #529.
+- **Directions.** They come from `Catch.captureDiagnosticsJSON`: the plane's own position when it was saved, else where the phone pointed. Planes with neither sit outside the horizon ring and the page says so. If fewer than half have a direction, the last page is a spiral in the order caught, with no compass.
+- **Season and way in.** 15 December to 31 January. December shows the current year ("so far" until the 31st), January the year before. A banner over the Hangar until it is opened or closed (the weekly recap's banner waits behind it), and a card on Profile all season.
+- Tap for the next page, tap the left side to go back, hold to pause, swipe down to leave. Tapping a light on the chart names the plane. Reduce Motion and VoiceOver turn pages by hand, and each page reads as one sentence with its numbers.
+- **Times.** A catch stores no time zone. When the longitude can't belong to the phone's zone (a trip from California to New York, say), the hour comes from the longitude and is shown without minutes. A trip one zone over goes unnoticed.
+- On the phone only: no server change, no schema change. The year is computed off the main thread (22,000 planes took 1.7 s in the Simulator).
+- Events: `year_wrapped_shown`, `_opened`, `_dismissed`, `_closed` (furthest page, seconds), `_finished`, `_share_tapped`, `_shared`.
+- To see it without a camera (Debug, Simulator): `-tailspotWrapped`, with `-tailspotWrappedPlanes 3` for another size; `-uiTestHangar -tailspotWrappedPlanes 312` puts the banner over a seeded Hangar.
+
 ## 2026-12-21 — A catch is a distinct plane ([PR #529](https://github.com/landesbergn/tailspot/pull/529))
 
 - Noah saw "858 catches" in the Hangar's pill and "Show 791 catches" in its filter sheet. The pill counted catch records; the list and the sheet count cards, one per airframe. His rule: a catch is tied to a card, so three catches of one plane are one catch.
