@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-23 — Tailspot Wrapped ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+## 2026-12-23 — Tailspot Wrapped ([PR #533](https://github.com/landesbergn/tailspot/pull/533))
 
 - Noah asked for a year in review. The idea: every light on screen is one plane the user caught, and nothing else is a light. The same lights fly from page to page, becoming the year's count, columns per month, the best day's log, a 24-hour dial, routes on a globe, the commonest types, a plane met on three or more days, a side view with the height, speed and distance records, the catch of the year, and last an all-sky chart (straight up in the middle, north at the top) with each plane where it was seen. The best day lists its seven rarest planes in time order. Its planes are joined as a constellation. The chart is the share image (1080 × 1920).
 - **Who sees what.** Pages appear only when the year can fill them: one catch gives three pages, a full year eleven. When every plane is a plain common, the catch of the year is the year's first catch and is called that. Under five planes the share image names that plane instead of the totals. Past 900 planes the lights are an even sample and the cover says how many planes each stands for. Counts are distinct planes, the rule from PR #529.
