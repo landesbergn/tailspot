@@ -79,8 +79,7 @@ struct RootView: View {
         Group {
             #if DEBUG
             if YearWrappedSample.isRequested {
-                YearWrappedView(wrapped: YearWrappedSample.year(planes: YearWrappedSample.requestedPlanes),
-                                onClose: {})
+                YearWrappedSample.Host()
             } else {
                 launchScreen
             }

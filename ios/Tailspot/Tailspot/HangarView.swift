@@ -56,7 +56,8 @@ struct HangarView: View {
     /// background context, on the same key as the recap.
     @State private var yearWrapped: YearWrapped?
     @State private var showingWrapped = false
-    @AppStorage(YearWrappedSeason.bannerDoneKey) private var wrappedBannerDone = ""
+    @AppStorage(YearWrappedSeason.openedKey) private var wrappedOpened = ""
+    @AppStorage(YearWrappedSeason.hiddenKey) private var wrappedHidden = ""
     @AppStorage(YearWrappedSeason.shownKey) private var wrappedShown = ""
 
     /// The number in the top bar's pill: distinct planes (icao24), which
@@ -239,11 +240,11 @@ struct HangarView: View {
 
     // MARK: - Tailspot Wrapped
 
-    /// Skipped once the banner is done, and never while the story is open:
+    /// Skipped once the tile is hidden, and never while the story is open:
     /// replacing its numbers mid-page would restart it.
     private func loadWrapped() async {
         guard !showingWrapped else { return }
-        guard let year = YearWrappedSeason.year(), wrappedBannerDone != String(year) else {
+        guard let year = YearWrappedSeason.year(), wrappedHidden != String(year) else {
             yearWrapped = nil
             return
         }
@@ -252,29 +253,34 @@ struct HangarView: View {
         withAnimation(.snappy) { yearWrapped = built }
     }
 
-    /// One banner at a time: Wrapped goes first, and the weekly recap's comes
-    /// back as soon as Wrapped has been opened or closed.
+    /// Wrapped's tile is large, and alone, until it has been opened. After
+    /// that a smaller one stays all season and the weekly recap's banner
+    /// takes its turn below it.
     @ViewBuilder
     private var topBanner: some View {
-        if let yearWrapped, wrappedBannerDone != String(yearWrapped.year) {
-            YearWrappedBanner(
-                wrapped: yearWrapped,
+        if let yearWrapped, wrappedHidden != String(yearWrapped.year) {
+            let year = String(yearWrapped.year), seen = wrappedOpened == year
+            YearWrappedTile(
+                year: yearWrapped.year,
+                large: !seen,
                 onOpen: {
                     YearWrappedTelemetry.opened(yearWrapped, via: "hangar")
                     showingWrapped = true
-                    wrappedBannerDone = String(yearWrapped.year)
                 },
-                onDismiss: {
+                onHide: {
                     YearWrappedTelemetry.dismissed(yearWrapped)
-                    withAnimation(.snappy) { wrappedBannerDone = String(yearWrapped.year) }
+                    withAnimation(.snappy) { wrappedHidden = year }
                 }
             )
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
             .transition(.opacity.combined(with: .move(edge: .top)))
             .onAppear {
-                guard wrappedShown != String(yearWrapped.year) else { return }
-                wrappedShown = String(yearWrapped.year)
+                guard wrappedShown != year else { return }
+                wrappedShown = year
                 YearWrappedTelemetry.shown(yearWrapped)
             }
+            if seen { recapBanner }
         } else {
             recapBanner
         }

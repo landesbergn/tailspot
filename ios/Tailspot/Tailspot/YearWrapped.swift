@@ -2,26 +2,27 @@
 //  YearWrapped.swift
 //  Tailspot
 //
-//  Tailspot Wrapped: a year of catches, told as one sky. The idea behind
-//  every page is that each light IS a plane the user caught. The same
-//  lights rearrange from page to page (months, a clock, routes on a globe,
-//  altitude) and end as a chart of the user's own sky. Nothing on screen is
-//  a decorative star.
+//  Tailspot Wrapped: a year of catches as a short animated story you tap
+//  through, ending in two pictures to share (your catch of the year, and
+//  your year as a Tailspot card).
 //
 //  This file is the numbers: what happened in the year, worked out once
 //  from the Hangar and kept as plain values. The other files:
-//   - YearWrappedSky.swift     where each light sits on each page, drawing
-//   - YearWrappedView.swift    the full-screen story
-//   - YearWrappedPoster.swift  the 9:16 share image
-//   - YearWrappedEntry.swift   the season, the banner, the Profile card
+//   - YearWrappedPen.swift     drawing helpers, colours and type
+//   - YearWrappedStory.swift   what each page draws
+//   - YearWrappedMedia.swift   the user's own cards and photos
+//   - YearWrappedView.swift    the full-screen player
+//   - YearWrappedShare.swift   the two share images
+//   - YearWrappedEntry.swift   the season and the ways in
 //
 //  Rules the numbers follow:
 //   - A plane is a distinct icao24, like every catch count in the app
-//     (2026-12-21), so a plane caught three times is one light.
+//     (2026-12-21), so a plane caught three times counts once.
 //   - A catch's day is its frozen day key (Streaks.swift), so travel can't
 //     move it to another date.
 //   - No `Catch` object is kept: this is built on a background context, and
-//     a stored model that gets deleted traps when it is read.
+//     a stored model that gets deleted traps when it is read. A catch the
+//     story shows is a `CatchRef`, looked up again when its card is drawn.
 //
 
 import Foundation
@@ -30,175 +31,149 @@ import SwiftData
 
 nonisolated struct YearWrapped: Sendable, Equatable {
 
-    /// One caught plane.
-    struct Light: Sendable, Equatable, Identifiable {
+    /// One catch the story shows by name.
+    struct CatchRef: Sendable, Equatable, Identifiable {
+        let id: PersistentIdentifier
         /// Lowercased icao24.
-        let id: String
-        /// "Boeing 737-800", or nil when the type was never identified.
-        let typeName: String?
-        /// Registration, else callsign, else hex. What to call it.
-        let title: String
-        let rarity: Rarity
-        /// The first day this year it was caught, and that day's month (1…12).
+        let plane: String
+        /// "Gulfstream G650", else the tail number.
+        let name: String
+        /// "Santa Cruz", when the place is known.
+        let place: String?
         let dayKey: String
-        let month: Int
-        /// Local clock time of that first catch, 0..<24.
-        let hour: Double
-        /// Where it was in the user's sky. nil when the app didn't record
-        /// where the phone was pointing (before July 2026, or a row restored
-        /// from the server). Never guessed.
-        let sky: SkyPoint?
-        /// The side view: height and distance over the ground from the user.
-        var altitudeMeters: Double?
-        var groundMeters: Double?
-        /// Index into `routes`, when the plane had a two-ended route.
-        let route: Int?
-        /// Stable 0..<1 values from the hex, so a light keeps its own small
-        /// offsets on every page and every launch.
-        let seedA: Double
-        let seedB: Double
+        /// The first of its type in the whole Hangar, as the phone sees it.
+        var firstOfType = false
     }
 
-    struct SkyPoint: Sendable, Equatable {
-        /// Degrees from true north, clockwise.
-        let bearing: Double
-        /// Degrees above the horizon, 0…90.
-        let elevation: Double
+    /// A passport stamp.
+    struct Stamp: Sendable, Equatable {
+        let place: String
+        let firstDayKey: String
+        let planes: Int
     }
 
-    struct Place: Sendable, Equatable {
-        let code: String
-        let city: String
-        let lat: Double
-        let lon: Double
-    }
-
-    struct Route: Sendable, Equatable {
-        let from: Place
-        let to: Place
-        let meters: Double
-    }
-
-    struct DayEntry: Sendable, Equatable {
-        let light: Int
-        let minutes: Int
-        /// The hour was worked out from the longitude (see `localHour`), so
-        /// its minutes mean nothing and only the hour is shown.
-        let hourOnly: Bool
-        let title: String
-        let typeName: String?
+    /// The running total at the end of one day (0 = January 1).
+    struct Point: Sendable, Equatable {
+        let day: Int
+        let total: Int
     }
 
     struct BestDay: Sendable, Equatable {
+        let day: Int
         let dayKey: String
-        /// Distinct planes, in the order they were caught that day.
-        let entries: [DayEntry]
-        /// The few that get a line of their own: the rarest, in the order
-        /// they were caught. The rest are "and 20 more".
-        let listed: [DayEntry]
-
-        static let most = 7
+        let planes: Int
     }
 
-    struct TypeCount: Sendable, Equatable {
-        let name: String
-        let count: Int
-        let lights: [Int]
+    struct Streak: Sendable, Equatable {
+        let first: Int
+        let last: Int
+        var days: Int { last - first + 1 }
     }
 
-    struct Friend: Sendable, Equatable {
-        let light: Int
-        /// The days it was caught on, in order.
-        let dayKeys: [String]
-        var days: Int { dayKeys.count }
-        var firstDayKey: String { dayKeys.first ?? "" }
-        var lastDayKey: String { dayKeys.last ?? "" }
+    /// How many of each type had been caught by each sampled day.
+    struct Race: Sendable, Equatable {
+        struct Runner: Sendable, Equatable {
+            let name: String
+            let totals: [Int]
+        }
+        /// Most caught first.
+        let runners: [Runner]
+        let firstDay: Int
+        let lastDay: Int
+        var winner: Runner { runners[0] }
     }
 
     struct Record: Sendable, Equatable {
-        let light: Int
+        let ref: CatchRef
+        /// Meters, or meters per second for the fastest.
         let value: Double
-        /// The side view of the catch that set it, which for a plane caught
-        /// again can differ from where its light sits.
-        let altitudeMeters: Double
-        let groundMeters: Double
+        let altitudeMeters: Double?
     }
 
-    /// The catch of the year.
-    struct Star: Sendable, Equatable {
-        let light: Int
-        /// Nothing stood out (every plane a plain common), so this is the
-        /// year's first catch and is called that.
-        let isFirstCatch: Bool
-        let name: String
+    struct Airport: Sendable, Equatable {
+        let code: String
+        let city: String
+    }
+
+    struct Route: Sendable, Equatable {
+        let from: Airport
+        let to: Airport
+        let meters: Double
+        /// "SIA24", or the tail number.
+        let flight: String
+        let ref: CatchRef
+    }
+
+    /// A card offered as the catch of the year.
+    struct Pick: Sendable, Equatable {
+        let ref: CatchRef
+        /// "Your rarest"
+        let reason: String
+        /// The same on the seal: "Rarest"
+        let seal: String
+    }
+
+    /// One row of "choose from all".
+    struct Plane: Sendable, Equatable, Identifiable {
+        let ref: CatchRef
         let title: String
         let rarity: Rarity
-        let dayKey: String
-        let route: String?
         let photoFilename: String?
         let focus: CGPoint?
-        /// "Team plane · Golden State Warriors" for a notable airframe.
-        let notable: String?
+        var id: String { ref.plane }
     }
 
     let year: Int
-    /// Today's key when built. Before Dec 31 the year isn't over yet.
-    let throughDayKey: String
-    let firstDayKey: String
-    let lights: [Light]
-    /// Days with at least one catch.
-    let daysOut: Int
-    /// Lights per month of their first catch, January first.
-    let monthCounts: [Int]
-    let bestDay: BestDay?
-    /// Start hour of the busiest three-hour window, and the lights in it.
-    let peakHour: Int
-    let peakHourCount: Int
-    let routes: [Route]
-    /// Airports with a line drawn to them, so the words match the globe.
-    let airportCount: Int
-    let longestRoute: Route?
+    /// Distinct planes, newest catch first.
+    let planes: [Plane]
+    /// Most planes first, eight at most.
+    let stamps: [Stamp]
+    let placeCount: Int
     let typeCount: Int
-    let topTypes: [TypeCount]
-    let friend: Friend?
+    let routeCount: Int
+    /// Days with at least one catch → planes caught that day.
+    let dayCounts: [Int: Int]
+    /// A day with this many planes gets the middle shade, then the dark one.
+    let dayShades: [Int]
+    let points: [Point]
+    let bestDay: BestDay
+    let streak: Streak?
+    /// Planes by local hour of the first catch, midnight first.
+    let hours: [Int]
+    let race: Race?
     let highest: Record?
     let fastest: Record?
     let farthest: Record?
-    let star: Star
+    let longestRoute: Route?
+    let picks: [Pick]
 
-    /// How many lights of each tier.
-    let tierCounts: [Rarity: Int]
-
-    /// Whether the last page can be a chart of real directions. Directions
-    /// are only saved since mid-2026, so for an older Hangar it would be a
-    /// chart of when that began; when most planes have none, the lights are
-    /// laid out by order caught instead.
-    let chartsDirections: Bool
-
-    var planeCount: Int { lights.count }
-    var yearIsOver: Bool { throughDayKey >= "\(year)-12-31" }
+    var planeCount: Int { planes.count }
+    var daysOut: Int { dayCounts.count }
 
     // MARK: - Pages
 
-    /// A page appears only when the year has enough in it to say something
-    /// true and interesting. The cover, the catch of the year and the
-    /// finished sky are always there, so one catch still gets a story.
     enum Page: String, CaseIterable, Sendable {
-        case cover, count, months, bestDay, clock, routes, types, friend, records, star, sky
+        case runway, passport, climb, seats, hours, signs, highest, fastest, farthest, route, pick, result, end
     }
 
+    /// A page appears only when the year has enough in it for the page to
+    /// say something. The count, the catch of the year and the year's card
+    /// are always there, so one catch still gets a story.
     var pages: [Page] {
         Page.allCases.filter { page in
             switch page {
-            case .cover, .star, .sky: true
-            case .count: planeCount > 1
-            case .months: planeCount >= 8 && monthCounts.filter { $0 > 0 }.count >= 2
-            case .bestDay: (bestDay?.entries.count ?? 0) >= 3
-            case .clock: planeCount >= 8
-            case .routes: routes.count >= 3
-            case .types: typeCount >= 3 && planeCount >= 5
-            case .friend: friend != nil
-            case .records: highest != nil && lights.count { $0.altitudeMeters != nil } >= 3
+            case .runway, .result, .end: true
+            case .passport: placeCount >= 2
+            case .climb: planeCount >= 8 && points.count >= 4 && bestDay.planes >= 2
+            case .seats: daysOut >= 8
+            case .hours: planeCount >= 12
+            case .signs: race != nil
+            // With one or two planes these would show the same card again.
+            case .highest: highest != nil && planeCount >= 3
+            case .fastest: fastest != nil && planeCount >= 3
+            case .farthest: farthest != nil && planeCount >= 8
+            case .route: longestRoute != nil && planeCount >= 8
+            case .pick: picks.count >= 2
             }
         }
     }
@@ -209,180 +184,125 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     static func build(
         year: Int,
         rows allRows: [Catch],
-        now: Date = Date(),
         timeZone: TimeZone = .current,
         airports: [String: GuessAirport] = GuessOptions.airportsByIcao
     ) -> YearWrapped? {
         let prefix = String(format: "%04d-", year)
-        let rows: [(row: Catch, day: String)] = allRows
+        let calendar = YearWrappedCalendar(year: year)
+        var typeStart: [String: Date] = [:]
+        for c in allRows {
+            if let code = c.typecode { typeStart[code] = min(typeStart[code] ?? c.caughtAt, c.caughtAt) }
+        }
+        let rows: [Row] = allRows
             .map { ($0, Streaks.dayKey(for: $0, timeZone: timeZone)) }
             .filter { $0.1.hasPrefix(prefix) }
             .sorted { $0.0.caughtAt < $1.0.caughtAt }
+            .compactMap { c, key in
+                calendar.day(key).map {
+                    Row(c: c, id: planeID(c), key: key, day: $0, place: place(c.placeName),
+                        firstOfType: c.typecode.map { typeStart[$0] == c.caughtAt } ?? false)
+                }
+            }
         guard !rows.isEmpty else { return nil }
 
-        // Group by airframe, keeping first-seen order.
-        var order: [String] = []
-        var byPlane: [String: [(row: Catch, day: String)]] = [:]
+        // First row of each airframe, in order, and every row of it.
+        var firsts: [Row] = []
+        var byPlane: [String: [Row]] = [:]
         for r in rows {
-            let id = planeID(r.row)
-            if byPlane[id] == nil { order.append(id) }
-            byPlane[id, default: []].append(r)
-        }
-        let indexOf = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
-
-        // Routes, as distinct airport pairs in first-seen order.
-        var routes: [Route] = []
-        var routeIndex: [String: Int] = [:]
-        func place(_ icao: String?) -> Place? {
-            guard let code = clean(icao)?.uppercased(), let a = airports[code] else { return nil }
-            return Place(code: a.iata.isEmpty ? a.icao : a.iata, city: a.city, lat: a.lat, lon: a.lon)
-        }
-        func route(for c: Catch) -> Int? {
-            let from = place(c.originIcao), to = place(c.destIcao)
-            guard let from, let to, from.code != to.code else { return nil }
-            let key = "\(from.code)>\(to.code)"
-            if let known = routeIndex[key] { return known }
-            routes.append(Route(from: from, to: to, meters: Geo.distance(
-                fromLat: from.lat, lon: from.lon, toLat: to.lat, lon: to.lon)))
-            routeIndex[key] = routes.count - 1
-            return routes.count - 1
+            if byPlane[r.id] == nil { firsts.append(r) }
+            byPlane[r.id, default: []].append(r)
         }
 
-        var lights: [Light] = []
-        lights.reserveCapacity(order.count)
-        for id in order {
-            let mine = byPlane[id]!
-            let first = mine[0]
-            // Later rows can know more than the first one did.
-            var routeIdx: Int?
-            for r in mine {
-                let found = route(for: r.row)
-                if routeIdx == nil { routeIdx = found }
-            }
-            let sky = mine.lazy.compactMap { skyPoint($0.row) }.first
-            let profile = mine.lazy.compactMap { sideView($0.row) }.first
-            let (a, b) = seeds(id)
-            lights.append(Light(
-                id: id,
-                typeName: mine.lazy.compactMap { typeName($0.row) }.first,
-                title: title(first.row),
-                rarity: mine.map(\.row.resolvedRarity).max { $0.ordinal < $1.ordinal } ?? .common,
-                dayKey: first.day,
-                month: Int(first.day.dropFirst(5).prefix(2)) ?? 1,
-                hour: localHour(first.row, timeZone: timeZone).hour,
-                sky: sky,
-                altitudeMeters: profile?.altitude,
-                groundMeters: profile?.ground,
-                route: routeIdx,
-                seedA: a,
-                seedB: b
-            ))
+        let planes: [Plane] = byPlane.values.map { mine -> Plane in
+            let r = mine.first { $0.c.photoFilename != nil } ?? mine[0]
+            return Plane(ref: ref(r), title: title(r.c), rarity: r.c.resolvedRarity,
+                         photoFilename: r.c.photoFilename, focus: focus(r.c))
+        }.sorted { ($0.ref.dayKey, $0.id) > ($1.ref.dayKey, $1.id) }
+
+        // Days.
+        var planesByDay: [Int: Set<String>] = [:]
+        for r in rows { planesByDay[r.day, default: []].insert(r.id) }
+        let dayCounts = planesByDay.mapValues(\.count)
+        let best = dayCounts.max { ($0.value, $1.key) < ($1.value, $0.key) }!
+
+        var newByDay: [Int: Int] = [:]
+        for r in firsts { newByDay[r.day, default: 0] += 1 }
+        var total = 0
+        let everyDay = newByDay.keys.sorted().map { day -> Point in
+            total += newByDay[day]!
+            return Point(day: day, total: total)
         }
 
-        // Records come from every row, and the light moves to the row that
-        // set the record, so the ring lands on it.
-        func record(_ value: (Catch) -> Double?) -> Record? {
-            var best: (row: Catch, v: Double)?
-            for r in rows {
-                guard let v = value(r.row), best.map({ v > $0.v }) ?? true else { continue }
-                best = (r.row, v)
-            }
-            guard let best, let i = indexOf[planeID(best.row)], let p = sideView(best.row) else { return nil }
-            lights[i].altitudeMeters = p.altitude
-            lights[i].groundMeters = p.ground
-            return Record(light: i, value: best.v, altitudeMeters: p.altitude, groundMeters: p.ground)
+        // Places.
+        let regions = regionsByTown(rows)
+        var byPlace: [String: (first: String, planes: Set<String>)] = [:]
+        for r in rows {
+            guard let p = town(r.c.placeName, regions: regions) else { continue }
+            byPlace[p, default: (r.key, [])].planes.insert(r.id)
         }
-        // Only rows that can be drawn (height AND distance known) compete.
-        // The caps drop broken ADS-B values, not real aircraft: nothing the
-        // app can see flies above 20 km or at 1,000 m/s.
-        let fastest = record { c in sideView(c) == nil ? nil : c.velocityMps.flatMap { $0 > 0 && $0 < 1000 ? $0 : nil } }
-        let farthest = record { c in sideView(c) == nil ? nil : c.slantDistanceMeters }
-        let highest = record { c in sideView(c)?.altitude }
+        let stamps = byPlace
+            .map { Stamp(place: place($0.key) ?? $0.key, firstDayKey: $0.value.first, planes: $0.value.planes.count) }
+            .sorted { ($1.planes, $0.firstDayKey, $0.place) < ($0.planes, $1.firstDayKey, $1.place) }
 
-        var monthCounts = Array(repeating: 0, count: 12)
-        for l in lights where (1...12).contains(l.month) { monthCounts[l.month - 1] += 1 }
+        var hours = Array(repeating: 0, count: 24)
+        for r in firsts { hours[min(23, max(0, Int(localHour(r.c, timeZone: timeZone))))] += 1 }
 
-        let peak = peakWindow(hours: lights.map(\.hour))
-
-        // Best day: most distinct planes, then the rarer haul, then earliest.
-        var byDay: [String: [(row: Catch, day: String)]] = [:]
-        for r in rows { byDay[r.day, default: []].append(r) }
-        let days: [(key: String, planes: Int, points: Int)] = byDay.map { key, dayRows in
-            let planes = Set(dayRows.map { planeID($0.row) })
-            return (key, planes.count, planes.reduce(0) { $0 + lights[indexOf[$1]!].rarity.basePoints })
-        }
-        let best = days.max {
-            ($0.planes, $0.points, $1.key) < ($1.planes, $1.points, $0.key)
-        }
-        let bestDay: BestDay? = best.map { best in
-            var seen = Set<String>()
-            let entries = byDay[best.key]!.compactMap { r -> DayEntry? in
-                let id = planeID(r.row)
-                guard seen.insert(id).inserted, let i = indexOf[id] else { return nil }
-                let at = localHour(r.row, timeZone: timeZone)
-                return DayEntry(light: i, minutes: Int(at.hour * 60), hourOnly: at.inferred,
-                                title: title(r.row), typeName: lights[i].typeName)
-            }
-            let picked = Set(entries.enumerated()
-                .sorted { (-lights[$0.element.light].rarity.ordinal, $0.offset) < (-lights[$1.element.light].rarity.ordinal, $1.offset) }
-                .prefix(BestDay.most).map(\.element.light))
-            return BestDay(dayKey: best.key, entries: entries, listed: entries.filter { picked.contains($0.light) })
+        var typeDays: [String: [Int]] = [:]
+        for r in firsts {
+            if let name = typeName(r.c) { typeDays[name, default: []].append(r.day) }
         }
 
-        // Types, by how many different planes of each.
-        var byType: [String: [Int]] = [:]
-        for (i, l) in lights.enumerated() {
-            if let name = l.typeName { byType[name, default: []].append(i) }
+        let routes = longest(rows, airports: airports)
+
+        // The caps drop broken ADS-B values, not real aircraft.
+        func record(_ value: @escaping (Catch) -> Double?) -> Record? {
+            let top = rows.lazy.compactMap { r in value(r.c).map { (r, $0) } }.max { $0.1 < $1.1 }
+            return top.map { Record(ref: ref($0.0), value: $0.1, altitudeMeters: $0.0.c.altitudeMeters) }
         }
-        let ranked = byType
-            .map { TypeCount(name: $0.key, count: $0.value.count, lights: $0.value) }
-            .sorted { ($1.count, $0.name) < ($0.count, $1.name) }
-
-        // The plane met on the most different days (three at least).
-        let friend: Friend? = order.enumerated().compactMap { i, id -> Friend? in
-            let days = Set(byPlane[id]!.map(\.day)).sorted()
-            guard days.count >= 3 else { return nil }
-            return Friend(light: i, dayKeys: days)
-        }.max { ($0.days, $1.light) < ($1.days, $0.light) }
-
-        let top = rows.max { starRank($0.row) < starRank($1.row) }!
-        let nothingStoodOut = top.row.resolvedRarity == .common && !top.row.claimsNotable
-        let starRow = nothingStoodOut ? rows[0] : top
-        let starIndex = indexOf[planeID(starRow.row)]!
+        let highest = record { c in c.altitudeMeters.flatMap { $0 > 0 && $0 < 25_000 ? $0 : nil } }
+        let fastest = record { c in c.velocityMps.flatMap { $0 > 0 && $0 < 700 ? $0 : nil } }
+        // A restored row has distance 0, which means "unknown".
+        let farthest = record { c in c.slantDistanceMeters > 0 && c.slantDistanceMeters < 400_000 ? c.slantDistanceMeters : nil }
 
         return YearWrapped(
             year: year,
-            throughDayKey: min(Streaks.dayKey(for: now, timeZone: timeZone), "\(prefix)12-31"),
-            firstDayKey: rows.map(\.day).min()!,
-            lights: lights,
-            daysOut: byDay.count,
-            monthCounts: monthCounts,
-            bestDay: bestDay,
-            peakHour: peak.start,
-            peakHourCount: peak.count,
-            routes: routes,
-            airportCount: Set(routes.flatMap { [$0.from.code, $0.to.code] }).count,
-            longestRoute: routes.max { $0.meters < $1.meters },
-            typeCount: byType.count,
-            topTypes: Array(ranked.prefix(5)),
-            friend: friend,
+            planes: planes,
+            stamps: Array(stamps.prefix(8)),
+            placeCount: stamps.count,
+            typeCount: typeDays.count,
+            routeCount: routes.count,
+            dayCounts: dayCounts,
+            dayShades: shades(Array(dayCounts.values)),
+            points: thinned(everyDay, to: 40),
+            bestDay: BestDay(day: best.key, dayKey: calendar.key(best.key), planes: best.value),
+            streak: streak(dayCounts.keys.sorted()),
+            hours: hours,
+            race: race(typeDays, planes: firsts.count, from: rows[0].day, to: rows.map(\.day).max()!),
             highest: highest,
             fastest: fastest,
             farthest: farthest,
-            star: star(starRow.row, light: starIndex, day: starRow.day, name: lights[starIndex].typeName, isFirst: nothingStoodOut),
-            tierCounts: Dictionary(grouping: lights, by: \.rarity).mapValues(\.count),
-            chartsDirections: lights.count { $0.sky != nil } * 2 >= lights.count
+            longestRoute: routes.longest,
+            picks: picks(rows)
         )
     }
 
     /// Off the main thread: the largest Hangars hold over 20,000 rows.
-    static func load(year: Int, in container: ModelContainer, now: Date = Date()) async -> YearWrapped? {
+    static func load(year: Int, in container: ModelContainer) async -> YearWrapped? {
         await HangarBackgroundWork.withAllCatches(in: container) { rows in
-            build(year: year, rows: rows, now: now)
+            build(year: year, rows: rows)
         }
     }
 
     // MARK: - Pieces
+
+    private struct Row {
+        let c: Catch
+        let id: String
+        let key: String
+        let day: Int
+        let place: String?
+        let firstOfType: Bool
+    }
 
     static func planeID(_ c: Catch) -> String {
         c.icao24.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -393,128 +313,263 @@ nonisolated struct YearWrapped: Sendable, Equatable {
         return t
     }
 
-    private static func title(_ c: Catch) -> String {
+    static func title(_ c: Catch) -> String {
         clean(c.registration) ?? Callsign.clean(c.callsign) ?? c.icao24.uppercased()
     }
 
     private static func typeName(_ c: Catch) -> String? {
-        AircraftNaming.canonical(typecode: c.typecode, manufacturer: c.manufacturer, model: c.model).displayName
+        clean(AircraftNaming.canonical(typecode: c.typecode, manufacturer: c.manufacturer, model: c.model).displayName)
     }
 
-    /// Where the plane was in the sky at the press. The plane's own ADS-B
-    /// position is best; before that was recorded (2026-09-07) the phone's
-    /// aim is within a few degrees of it.
-    static func skyPoint(_ c: Catch) -> SkyPoint? {
-        guard let d = CatchCaptureDiagnostics.from(json: c.captureDiagnosticsJSON) else { return nil }
-        if let lat = d.aircraftLat, let lon = d.aircraftLon,
-           let alt = d.aircraftAltitudeMeters ?? c.altitudeMeters,
-           c.observerLat != 0 || c.observerLon != 0 {
-            let ground = Geo.distance(fromLat: c.observerLat, lon: c.observerLon, toLat: lat, lon: lon)
-            var el = Geo.elevation(observerAltMeters: 0, targetAltMeters: alt, groundDistanceMeters: ground)
-            // The user's own height isn't saved, and from a mile-high city
-            // that matters. The plane was `targetOffsetDeg` from where the
-            // phone pointed, so it can't have been further off than that.
-            if let aim = d.cameraElevationDeg, let off = d.targetOffsetDeg, aim.isFinite, off.isFinite {
-                el = min(max(el, aim - abs(off) - 2), aim + abs(off) + 2)
+    private static func focus(_ c: Catch) -> CGPoint? {
+        guard let x = c.photoFocusX, let y = c.photoFocusY else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+
+    private static func ref(_ r: Row) -> CatchRef {
+        CatchRef(id: r.c.persistentModelID, plane: r.id, name: typeName(r.c) ?? title(r.c),
+                 place: r.place, dayKey: r.key, firstOfType: r.firstOfType)
+    }
+
+    /// "Berkeley" from "Berkeley, CA" or "Berkeley, CA, United States": the
+    /// geocoder has written the same town several ways over the year.
+    static func place(_ raw: String?) -> String? {
+        clean(raw.flatMap { $0.split(separator: ",").first.map(String.init) })
+    }
+
+    /// Every region seen with each town name: Portland has two.
+    private static func regionsByTown(_ rows: [Row]) -> [String: Set<String>] {
+        var seen: [String: Set<String>] = [:]
+        for r in rows {
+            let parts = (r.c.placeName ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count > 1 { seen[parts[0], default: []].insert(parts[1]) }
+        }
+        return seen
+    }
+
+    /// Town and region, so Portland, OR and Portland, ME stay apart. A bare
+    /// "Berkeley" joins the only Berkeley the year has.
+    private static func town(_ raw: String?, regions: [String: Set<String>]) -> String? {
+        guard let name = place(raw) else { return nil }
+        let parts = (raw ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        if parts.count > 1 { return "\(name), \(parts[1])" }
+        if let known = regions[name], known.count == 1, let only = known.first { return "\(name), \(only)" }
+        return name
+    }
+
+    /// The longest run of days in a row, three at least.
+    static func streak(_ days: [Int]) -> Streak? {
+        var best: Streak?
+        var start = 0
+        for i in days.indices {
+            if i > 0, days[i] != days[i - 1] + 1 { start = i }
+            let run = Streak(first: days[start], last: days[i])
+            if run.days > (best?.days ?? 2) { best = run }
+        }
+        return best
+    }
+
+    /// Where the seat map's shades change: about half the days stay light and
+    /// the busiest eighth go dark.
+    static func shades(_ counts: [Int]) -> [Int] {
+        let s = counts.sorted()
+        guard !s.isEmpty else { return [2, 3] }
+        let mid = max(2, s[s.count / 2] + 1)
+        return [mid, max(mid + 1, s[min(s.count - 1, s.count * 7 / 8)])]
+    }
+
+    /// At most `n` points, always keeping the first and the last.
+    private static func thinned(_ p: [Point], to n: Int) -> [Point] {
+        guard p.count > n else { return p }
+        let step = Double(p.count - 1) / Double(n - 1)
+        return (0..<n).map { p[Int((Double($0) * step).rounded())] }
+    }
+
+    /// Up to twelve types that end up most caught, sampled across the year.
+    private static func race(_ typeDays: [String: [Int]], planes: Int, from first: Int, to last: Int) -> Race? {
+        let top = typeDays.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.prefix(12)
+        guard top.count >= 3, planes >= 12, last - first >= 7,
+              let lead = top.first, lead.value.count >= 3 else { return nil }
+        let samples = min(80, last - first + 1)
+        return Race(
+            runners: top.map { name, days in
+                let sorted = days.sorted()
+                var i = 0
+                return Race.Runner(name: name, totals: (0..<samples).map { k in
+                    let day = first + (last - first) * k / (samples - 1)
+                    while i < sorted.count, sorted[i] <= day { i += 1 }
+                    return i
+                })
+            },
+            firstDay: first, lastDay: last)
+    }
+
+    /// Different airport pairs caught, and the longest one worth showing.
+    ///
+    /// The route feed sometimes strings a flight's stops together, so a
+    /// 747 freighter that refuels in Anchorage can read as Singapore to
+    /// Dallas. No airline flies further than Singapore–New York (9,537 mi),
+    /// and no 747 or MD-11 flies 7,000 mi in one go in normal service.
+    private static func longest(_ rows: [Row], airports: [String: GuessAirport]) -> (count: Int, longest: Route?) {
+        func find(_ icao: String?) -> GuessAirport? { clean(icao).flatMap { airports[$0.uppercased()] } }
+        let mile = 1609.344
+        var seen = Set<String>()
+        var best: (row: Row, from: GuessAirport, to: GuessAirport, meters: Double)?
+        for r in rows {
+            guard let from = find(r.c.originIcao), let to = find(r.c.destIcao), from.icao != to.icao else { continue }
+            seen.insert("\(from.icao)>\(to.icao)")
+            let meters = Geo.distance(fromLat: from.lat, lon: from.lon, toLat: to.lat, lon: to.lon)
+            guard meters > (best?.meters ?? 0), meters < 9_560 * mile else { continue }
+            let code = clean(r.c.typecode)?.uppercased() ?? ""
+            if code.hasPrefix("B74") || code == "MD11" || code == "DC10", meters > 7_000 * mile { continue }
+            best = (r, from, to, meters)
+        }
+        let route = best.map { b in
+            func airport(_ a: GuessAirport) -> Airport { Airport(code: a.iata.isEmpty ? a.icao : a.iata, city: a.city) }
+            return Route(from: airport(b.from), to: airport(b.to), meters: b.meters,
+                         flight: Callsign.clean(b.row.c.callsign) ?? title(b.row.c), ref: ref(b.row))
+        }
+        return (seen.count, route)
+    }
+
+    // MARK: - Catch of the year
+
+    /// Planes with a story of their own, by type.
+    private static let storied: [String: (reason: String, seal: String)] = {
+        var out: [String: (reason: String, seal: String)] = [
+            "DC3": ("1930s airliner", "Classic"),
+            "F22": ("Stealth fighter", "Stealth"), "F35": ("Stealth fighter", "Stealth"),
+            "B2": ("Stealth bomber", "Stealth"),
+        ]
+        for t in ["P51", "SPIT", "P40", "CORS", "P47", "HURI"] { out[t] = ("World War II fighter", "Warbird") }
+        for t in ["B17", "B24", "B25", "B29", "A26", "LANC"] { out[t] = ("World War II bomber", "Warbird") }
+        for t in ["T6", "ST75"] { out[t] = ("World War II trainer", "Warbird") }
+        return out
+    }()
+
+    /// Up to five different planes, each with a reason, the strongest first.
+    /// Catches with a photo win: this is the picture people share. A claim
+    /// like "Your rarest" still has to be true of the whole year, so it is
+    /// dropped when the real one has no photo.
+    private static func picks(_ rows: [Row]) -> [Pick] {
+        let withPhoto = rows.filter { $0.c.photoFilename != nil }
+        let pool = Set(withPhoto.map(\.id)).count >= 2 ? withPhoto : rows
+        var out: [Pick] = []
+        func add(_ r: Row?, _ reason: String, _ seal: String) {
+            guard out.count < 5, let r, !out.contains(where: { $0.ref.plane == r.id }) else { return }
+            out.append(Pick(ref: ref(r), reason: reason, seal: seal))
+        }
+        func top(_ value: @escaping (Catch) -> Double?) -> Row? {
+            guard let best = pool.lazy.compactMap({ r in value(r.c).map { (r, $0) } }).max(by: { $0.1 < $1.1 }),
+                  let overall = rows.lazy.compactMap({ value($0.c) }).max(), best.1 >= overall else { return nil }
+            return best.0
+        }
+        // One plane is not the rarest, closest or fastest of anything.
+        guard Set(rows.map(\.id)).count > 1 else {
+            add(pool[0], "Your first of the year", "First")
+            return out
+        }
+        if let rare = pool.max(by: { rank($0.c) < rank($1.c) }), rare.c.resolvedRarity != .common || rare.c.claimsNotable,
+           !rows.contains(where: { rank($0.c).0 > rank(rare.c).0 || (rank($0.c).0 == rank(rare.c).0 && rank($0.c).1 > rank(rare.c).1) }) {
+            add(rare, "Your rarest", "Rarest")
+        }
+        add(top { $0.slantDistanceMeters > 30 ? -$0.slantDistanceMeters : nil }, "Your closest", "Closest")
+        func story(_ r: Row) -> (reason: String, seal: String)? {
+            clean(r.c.typecode).flatMap { storied[$0.uppercased()] }
+        }
+        if let r = pool.first(where: { story($0) != nil }), let s = story(r) { add(r, s.reason, s.seal) }
+        add(top { c in
+            AircraftNaming.dimensionsFeet(forTypecode: c.typecode).flatMap { d in
+                let size = (d.wingspan ?? 0) + (d.length ?? 0)
+                return size > 0 ? size : nil
             }
-            if ground.isFinite, el.isFinite {
-                return SkyPoint(
-                    bearing: Geo.bearing(fromLat: c.observerLat, lon: c.observerLon, toLat: lat, lon: lon),
-                    elevation: min(90, max(0, el)))
+        }, "Your biggest", "Biggest")
+        add(top { $0.slantDistanceMeters > 0 && $0.slantDistanceMeters < 400_000 ? $0.slantDistanceMeters : nil },
+            "Your farthest", "Farthest")
+        add(top { c in c.velocityMps.flatMap { $0 < 700 ? $0 : nil } }, "Your fastest", "Fastest")
+        add(top { c in c.altitudeMeters.flatMap { $0 < 25_000 ? $0 : nil } }, "Your highest", "Highest")
+        if pool[0].id == rows[0].id { add(pool[0], "Your first of the year", "First") }
+        // Not enough claims left: the rarest of the photographed ones, with
+        // where they were caught instead of a claim.
+        if out.count < 3 {
+            for r in pool.sorted(by: { rank($0.c) > rank($1.c) }) where out.count < 3 {
+                add(r, r.place.map { "Caught in \($0)" } ?? "One of your catches", "My pick")
             }
         }
-        guard let heading = d.headingDeg, let el = d.cameraElevationDeg,
-              heading.isFinite, el.isFinite else { return nil }
-        let wrapped = heading.truncatingRemainder(dividingBy: 360)
-        return SkyPoint(bearing: wrapped < 0 ? wrapped + 360 : wrapped, elevation: min(90, max(0, el)))
+        return out
     }
 
-    /// Height and distance over the ground, when both are real. A restored
-    /// row has slant 0, which means "unknown".
-    static func sideView(_ c: Catch) -> (altitude: Double, ground: Double)? {
-        guard let alt = c.altitudeMeters, alt > 0, alt < 20_000,
-              c.slantDistanceMeters > 0, c.slantDistanceMeters < 400_000 else { return nil }
-        let g2 = c.slantDistanceMeters * c.slantDistanceMeters - alt * alt
-        return (alt, g2 > 0 ? g2.squareRoot() : 0)
+    /// Rarest first, then a notable plane, then the earliest.
+    private static func rank(_ c: Catch) -> (Int, Int, Double) {
+        (c.resolvedRarity.ordinal, c.claimsNotable ? 1 : 0, -c.caughtAt.timeIntervalSince1970)
     }
 
     /// The local clock time of a catch. No time zone is stored with a catch,
     /// so a catch made on a trip would read in the phone's zone of today.
     /// When the longitude can't belong to that zone, use the zone the
-    /// longitude implies instead (`inferred`: good to an hour or so). The
+    /// longitude implies instead (good to an hour or so). The
     /// limit clears Spain and Argentina, whose clocks run 1.6 hours off the
     /// sun, and catches California to New York; a trip one zone over goes
     /// unnoticed, and far western China is corrected when it shouldn't be.
-    static func localHour(_ c: Catch, timeZone: TimeZone) -> (hour: Double, inferred: Bool) {
+    static func localHour(_ c: Catch, timeZone: TimeZone) -> Double {
         let device = Double(timeZone.secondsFromGMT(for: c.caughtAt)) / 3600
         let standard = device - timeZone.daylightSavingTimeOffset(for: c.caughtAt) / 3600
         var offset = device
-        var inferred = false
         if c.observerLat != 0 || c.observerLon != 0 {
             let solar = c.observerLon / 15
             let gap = abs((standard - solar + 36).truncatingRemainder(dividingBy: 24) - 12)
-            if gap > 2.25 { offset = solar.rounded(); inferred = true }
+            if gap > 2.25 {
+                offset = solar.rounded()
+                // Summer time: the Americas and Europe keep it on nearly the
+                // same dates, Asia and the tropics not at all.
+                if (25..<66).contains(c.observerLat), c.observerLon < 45,
+                   (3...10).contains(Calendar.gmtGregorian.component(.month, from: c.caughtAt)) { offset += 1 }
+            }
         }
         let utcHours = c.caughtAt.timeIntervalSince1970 / 3600 + offset
         let h = utcHours.truncatingRemainder(dividingBy: 24)
-        return (h < 0 ? h + 24 : h, inferred)
+        return h < 0 ? h + 24 : h
+    }
+}
+
+nonisolated private extension Calendar {
+    static let gmtGregorian: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .gmt
+        return c
+    }()
+}
+
+// MARK: - Calendar
+
+/// Day numbers within one Gregorian year, 0 = January 1.
+nonisolated struct YearWrappedCalendar: Sendable, Equatable {
+    let year: Int
+    /// The day number each month starts on.
+    let monthStarts: [Int]
+    let dayCount: Int
+    /// Weekday of January 1, 0 = Sunday.
+    let firstWeekday: Int
+
+    init(year: Int) {
+        self.year = year
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        monthStarts = lengths.indices.map { lengths[..<$0].reduce(0, +) }
+        dayCount = leap ? 366 : 365
+        let y = year - 1
+        firstWeekday = (1 + y + y / 4 - y / 100 + y / 400) % 7
     }
 
-    /// The three-hour window holding the most lights. Ties go to the window
-    /// whose middle hour is busiest, then the earliest.
-    static func peakWindow(hours: [Double]) -> (start: Int, count: Int) {
-        var bins = Array(repeating: 0, count: 24)
-        for h in hours { bins[min(23, max(0, Int(h)))] += 1 }
-        var best = (start: 0, count: -1, mid: -1)
-        for start in 0..<24 {
-            let mid = bins[(start + 1) % 24]
-            let count = bins[start] + mid + bins[(start + 2) % 24]
-            if count > best.count || (count == best.count && mid > best.mid) {
-                best = (start, count, mid)
-            }
-        }
-        return (best.start, best.count)
+    func day(_ key: String) -> Int? {
+        let p = key.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3, p[0] == year, (1...12).contains(p[1]), p[2] >= 1 else { return nil }
+        return min(dayCount - 1, monthStarts[p[1] - 1] + p[2] - 1)
     }
 
-    /// Two stable values in 0..<1 from an id (FNV-1a). `hashValue` is
-    /// reseeded on every launch, which would move the lights around.
-    static func seeds(_ id: String) -> (Double, Double) {
-        var h: UInt64 = 0xcbf2_9ce4_8422_2325
-        for b in id.utf8 { h = (h ^ UInt64(b)) &* 0x100_0000_01b3 }
-        h ^= h >> 29; h = h &* 0xbf58_476d_1ce4_e5b9; h ^= h >> 32
-        return (Double(h & 0xFFFF_FFFF) / 4_294_967_296, Double(h >> 32) / 4_294_967_296)
-    }
-
-    /// Rarest first; then a notable plane, one with a photo, the earliest.
-    private static func starRank(_ c: Catch) -> (Int, Int, Int, Double) {
-        (c.resolvedRarity.ordinal,
-         c.claimsNotable ? 1 : 0,
-         c.photoFilename == nil ? 0 : 1,
-         -c.caughtAt.timeIntervalSince1970)
-    }
-
-    private static func star(_ c: Catch, light: Int, day: String, name: String?, isFirst: Bool) -> Star {
-        let route: String? = switch (clean(c.originIata ?? c.originIcao), clean(c.destIata ?? c.destIcao)) {
-        case let (o?, d?): "\(o) → \(d)"
-        case let (o?, nil): "From \(o)"
-        case let (nil, d?): "To \(d)"
-        default: nil
-        }
-        let focus: CGPoint? = if let x = c.photoFocusX, let y = c.photoFocusY { CGPoint(x: x, y: y) } else { nil }
-        let notable = c.claimsNotable
-            ? NotablePlane(kind: c.notableKind, label: c.notableLabel, name: c.notableName) : nil
-        return Star(
-            light: light,
-            isFirstCatch: isFirst,
-            name: name ?? title(c),
-            title: title(c),
-            rarity: c.resolvedRarity,
-            dayKey: day,
-            route: route,
-            photoFilename: c.photoFilename,
-            focus: focus,
-            notable: notable.map { n in n.name.map { "\(n.label) · \($0)" } ?? n.label }
-        )
+    func key(_ day: Int) -> String {
+        let m = monthStarts.lastIndex { $0 <= day } ?? 0
+        return String(format: "%04d-%02d-%02d", year, m + 1, day - monthStarts[m] + 1)
     }
 }
 
@@ -552,37 +607,32 @@ nonisolated enum YearWrappedDates {
         date(key).map { formatter("MMMd", locale).string(from: $0) } ?? key
     }
 
-    /// "Saturday, October 10"
-    static func weekday(_ key: String, locale: Locale = .current) -> String {
-        date(key).map { formatter("EEEEMMMMd", locale).string(from: $0) } ?? key
+    /// "Oct 10, 2026"
+    static func fullDay(_ key: String, locale: Locale = .current) -> String {
+        date(key).map { formatter("MMMdyyyy", locale).string(from: $0) } ?? key
     }
 
-    /// "October", for 1…12.
-    static func month(_ m: Int, locale: Locale = .current) -> String {
-        date(String(format: "2026-%02d-15", m)).map { formatter("LLLL", locale).string(from: $0) } ?? ""
+    /// "Oct 10" for every day of a year, made once: a page that counts
+    /// through the days can't build a formatter per frame.
+    static func shortDays(_ calendar: YearWrappedCalendar, locale: Locale = .current) -> [String] {
+        let f = formatter("MMMd", locale)
+        return (0..<calendar.dayCount).map { d in
+            let key = calendar.key(d)
+            return date(key).map { f.string(from: $0) } ?? key
+        }
     }
 
-    /// "J F M A …"
-    static func monthLetters(locale: Locale = .current) -> [String] {
-        var cal = Calendar(identifier: .gregorian)
-        cal.locale = locale
-        return cal.veryShortStandaloneMonthSymbols
+    /// "Jan"… "Dec"
+    static func shortMonths(locale: Locale = .current) -> [String] {
+        let f = formatter("LLL", locale)
+        return (1...12).map { date(String(format: "2026-%02d-15", $0)).map { f.string(from: $0) } ?? "" }
     }
 
     /// "4 PM", or "16:00" where people use the 24-hour clock.
     static func hour(_ h: Int, locale: Locale = .current) -> String {
         // "j" alone gives a bare "16" on a 24-hour clock.
         let h24 = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("H") ?? false
-        return clock(minutes: ((h % 24) + 24) % 24 * 60, template: h24 ? "jmm" : "j", locale: locale)
-    }
-
-    /// "4:05 PM"
-    static func clock(minutes: Int, template: String = "jmm", locale: Locale = .current) -> String {
-        let d = Date(timeIntervalSince1970: Double(minutes) * 60)
-        return formatter(template, locale).string(from: d)
-    }
-
-    static func time(_ e: YearWrapped.DayEntry, locale: Locale = .current) -> String {
-        e.hourOnly ? hour(e.minutes / 60, locale: locale) : clock(minutes: e.minutes, locale: locale)
+        let at = Date(timeIntervalSince1970: Double(((h % 24) + 24) % 24 * 3600))
+        return formatter(h24 ? "jmm" : "j", locale).string(from: at)
     }
 }

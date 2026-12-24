@@ -2,15 +2,16 @@
 //  YearWrappedSnapshotTests.swift
 //  TailspotTests
 //
-//  Visual-pass harness for Tailspot Wrapped (WeeklyRecapSnapshotTests
-//  pattern): writes every page to /private/tmp/tailspot_snaps for review, at
-//  the sizes and Hangar sizes that stress the layout. Beyond "it rendered",
-//  it only checks the share image's size.
+//  Visual-pass harness for Tailspot Wrapped: writes contact sheets of every
+//  page, mid-way and finished, to /private/tmp/tailspot_snaps for review, at
+//  the Hangar and phone sizes that stress the layout. Beyond "it rendered",
+//  it only checks the share images' size.
 //
 
 #if DEBUG
 import Testing
 import SwiftUI
+import SwiftData
 import UIKit
 @testable import Tailspot
 
@@ -19,30 +20,44 @@ import UIKit
 struct YearWrappedSnapshotTests {
 
     private static let snapDir = URL(fileURLWithPath: "/private/tmp/tailspot_snaps", isDirectory: true)
-    private static let phone = CGSize(width: 393, height: 852)
-    private static let small = CGSize(width: 375, height: 667)
+    nonisolated private static let phone = CGSize(width: 393, height: 852)
+    nonisolated private static let us = DisplayUnits(altitude: .feet, speed: .mph, distance: .miles)
 
-    private func snapshot<V: View>(_ view: V, as name: String, size: CGSize, insets: UIEdgeInsets = .zero,
-                                   text: UIContentSizeCategory = .large,
-                                   settle: Double = 0.1) async {
-        try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
-        let bounds = CGRect(origin: .zero, size: size)
-        let host = UIHostingController(rootView: view)
-        host.additionalSafeAreaInsets = insets
-        host.traitOverrides.preferredContentSizeCategory = text
-        let window = UIWindow(frame: bounds)
-        window.rootViewController = host
-        window.overrideUserInterfaceStyle = .dark
-        window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        try? await Task.sleep(for: .seconds(settle))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        let png = UIGraphicsImageRenderer(bounds: bounds, format: format).pngData { _ in
-            host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+    private func write(_ image: UIImage?, _ name: String) throws {
+        try FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
+        try #require(image).jpegData(compressionQuality: 0.88)?.write(to: Self.snapDir.appendingPathComponent("wrapped_\(name).jpg"))
+    }
+
+    /// Each page part-way through and finished, seven to a row.
+    private func sheet(_ story: WrappedStory, _ name: String, size: CGSize = phone, middles: Bool = false) throws {
+        let shots = story.wrapped.pages.flatMap { page -> [(YearWrapped.Page, Double)] in
+            middles ? [(page, story.length(page) * 0.45), (page, 60)] : [(page, 60)]
         }
-        try? png.write(to: Self.snapDir.appendingPathComponent("\(name).png"))
-        window.isHidden = true
+        let k = 0.62, cell = CGSize(width: size.width * k, height: size.height * k), columns = 7
+        let rows = (shots.count + columns - 1) / columns
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let all = UIGraphicsImageRenderer(
+            size: CGSize(width: (cell.width + 6) * CGFloat(columns), height: (cell.height + 6) * CGFloat(rows)), format: format
+        ).image { _ in
+            for (i, shot) in shots.enumerated() {
+                let renderer = ImageRenderer(content: WrappedPageView(story: story, page: shot.0, time: shot.1, still: true)
+                    .frame(width: size.width, height: size.height))
+                renderer.scale = 1.5
+                renderer.uiImage?.draw(in: CGRect(origin: CGPoint(x: CGFloat(i % columns) * (cell.width + 6),
+                                                                  y: CGFloat(i / columns) * (cell.height + 6)), size: cell))
+            }
+        }
+        try write(all, name)
+    }
+
+    private func shares(_ story: WrappedStory, _ name: String) throws {
+        for page in [YearWrapped.Page.result, .end] {
+            let image = try #require(YearWrappedShare.image(page, story))
+            #expect(image.size.width * image.scale == 1080)
+            #expect(image.size.height * image.scale == 1920)
+            try write(image, "share_\(name)_\(page.rawValue)")
+        }
     }
 
     /// The sample photo from marketing/, saved into the test host's store.
@@ -54,55 +69,49 @@ struct YearWrappedSnapshotTests {
             .flatMap { CatchPhotoStore.save($0, icao24: "a1b2c3", at: Date(timeIntervalSince1970: 2)) }
     }
 
-    private func pages(_ w: YearWrapped, _ tag: String, size: CGSize, text: UIContentSizeCategory = .large) async {
-        for (i, page) in w.pages.enumerated() {
-            await snapshot(YearWrappedView(wrapped: w, startPage: page, still: true, onClose: {}),
-                           as: "wrapped_\(tag)_\(String(format: "%02d", i))_\(page.rawValue)", size: size, text: text,
-                           settle: page == .star || page == .sky || page == .count ? 0.8 : 0.1)
+    private func story(_ planes: Int, photo: String? = nil, units: DisplayUnits = us) async throws -> (WrappedStory, ModelContainer) {
+        let container = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        for row in YearWrappedSample.rows(planes: planes, photo: photo, focus: CGPoint(x: 0.512, y: 0.505)) {
+            container.mainContext.insert(row)
         }
-    }
-
-    private func poster(_ w: YearWrapped, _ tag: String) throws {
-        let image = try #require(YearWrappedPoster.render(w, handle: "noah"))
-        #expect(image.size.width * image.scale == 1080)
-        #expect(image.size.height * image.scale == 1920)
-        try image.pngData()?.write(to: Self.snapDir.appendingPathComponent("wrapped_poster_\(tag).png"))
+        try container.mainContext.save()
+        let wrapped = try #require(await YearWrapped.load(year: 2026, in: container))
+        let story = WrappedStory(wrapped, units: units, handle: "noah", media: WrappedMedia())
+        let records = [wrapped.highest, wrapped.fastest, wrapped.farthest].compactMap { $0?.ref }
+        await story.media.load(records + story.picks.map(\.ref), from: container.mainContext)
+        return (story, container)
     }
 
     @Test func fullYear() async throws {
         let photo = samplePhoto()
         defer { CatchPhotoStore.delete(filename: photo) }
-        let w = YearWrappedSample.year(planes: 312, photo: photo, focus: CGPoint(x: 0.512, y: 0.505))
-        await pages(w, "full", size: Self.phone)
-        await pages(w, "se", size: Self.small)
-        try poster(w, "full")
+        let (s, c) = try await story(722, photo: photo)
+        try sheet(s, "full", middles: true)
+        try sheet(s, "se", size: CGSize(width: 375, height: 667))
+        try shares(s, "full")
+        withExtendedLifetime(c) {}
     }
 
-    @Test func otherYears() async throws {
-        for n in [1, 3, 20, 4000] {
-            let w = YearWrappedSample.year(planes: n)
-            await pages(w, "n\(n)", size: Self.phone)
-            try poster(w, "n\(n)")
+    @Test(arguments: [1, 5, 30, 12_408])
+    func otherYears(planes: Int) async throws {
+        let (s, c) = try await story(planes, units: planes == 30 ? .init(altitude: .meters, speed: .kph, distance: .kilometers) : Self.us)
+        try sheet(s, "n\(planes)")
+        try shares(s, "n\(planes)")
+        withExtendedLifetime(c) {}
+    }
+
+    @Test func entryPoints() async throws {
+        let view = VStack(spacing: 12) {
+            YearWrappedTile(year: 2026, large: true, onOpen: {}, onHide: {})
+            YearWrappedTile(year: 2026, large: false, onOpen: {}, onHide: {})
+            YearWrappedTile(year: 2026, large: true, onOpen: {})
         }
-        // An older Hangar with no recorded directions.
-        let blind = YearWrappedSample.year(planes: 90, posed: false)
-        await pages(blind, "blind", size: Self.phone)
-        try poster(blind, "blind")
-    }
-
-    @Test func largeText() async {
-        await pages(YearWrappedSample.year(planes: 312), "ax", size: Self.phone, text: .accessibilityExtraLarge)
-    }
-
-    @Test func entryPoints() async {
-        let w = YearWrappedSample.year(planes: 312)
-        let one = YearWrappedSample.year(planes: 3)
-        await snapshot(VStack(spacing: 12) {
-            YearWrappedBanner(wrapped: w, onOpen: {}, onDismiss: {})
-            YearWrappedBanner(wrapped: one, onOpen: {}, onDismiss: {})
-            GlassEffectContainer { YearWrappedProfileCard(wrapped: w, onOpen: {}) }.padding(.horizontal, 16)
-            Spacer()
-        }.background(Brand.Color.bgPrimary), as: "wrapped_entry", size: CGSize(width: 393, height: 340))
+        .padding(16)
+        .frame(width: 393)
+        .background(Brand.Color.bgPrimary)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        try write(renderer.uiImage, "entry")
     }
 }
 #endif

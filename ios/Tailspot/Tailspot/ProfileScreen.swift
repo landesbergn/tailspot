@@ -64,6 +64,7 @@ struct ProfileScreen: View {
     @Environment(\.modelContext) private var modelContext
     @State private var yearWrapped: YearWrapped?
     @State private var showingYearWrapped = false
+    @AppStorage(YearWrappedSeason.openedKey) private var wrappedOpened = ""
     /// "Handle changed to @x" confirmation, cleared after a few seconds.
     @State private var handleToast: String?
     /// Memo for the whole-Hangar derivations (see `ProfileDerived`). Held in
@@ -127,12 +128,10 @@ struct ProfileScreen: View {
                         identityHeader(stats: stats)
                         statsAndStreak(stats: stats, inputs: inputs, streak: streak)
                         if let yearWrapped {
-                            YearWrappedProfileCard(wrapped: yearWrapped) {
+                            YearWrappedTile(year: yearWrapped.year, large: wrappedOpened != String(yearWrapped.year), onOpen: {
                                 YearWrappedTelemetry.opened(yearWrapped, via: "profile")
                                 showingYearWrapped = true
-                                // Seen here, so the Hangar needn't offer it.
-                                UserDefaults.standard.set(String(yearWrapped.year), forKey: YearWrappedSeason.bannerDoneKey)
-                            }
+                            })
                         }
                         if let weeklyRecap {
                             weeklyRecapCard(weeklyRecap)
@@ -154,6 +153,8 @@ struct ProfileScreen: View {
             .task { await loadStanding() }
             .task(id: "\(catches.count)|\(Streaks.dayKey(for: Date()))") {
                 weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
+                // Never under an open cover: the season can end while it is up.
+                guard !showingYearWrapped else { return }
                 guard let year = YearWrappedSeason.year() else { yearWrapped = nil; return }
                 let built = await YearWrapped.load(year: year, in: modelContext.container)
                 guard !Task.isCancelled, !showingYearWrapped else { return }

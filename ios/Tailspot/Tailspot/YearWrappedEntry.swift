@@ -2,23 +2,29 @@
 //  YearWrappedEntry.swift
 //  Tailspot
 //
-//  The way in to Tailspot Wrapped: when it's in season, the banner above the
-//  Hangar's switcher, the card on Profile, and the analytics.
+//  The ways in to Tailspot Wrapped, and its analytics.
 //
 //  Season: 15 December to 31 January. In December it covers the year that is
 //  ending (and keeps counting until midnight on the 31st); in January, the
-//  year that just ended. The Hangar banner goes away once Wrapped has been
-//  opened or closed; the Profile card stays all season.
+//  year that just ended.
+//
+//  Three ways in, because the version with one small banner was easy to miss
+//  (Noah, 2026-12-23):
+//   - it opens by itself, once, the first time the app is launched in season;
+//   - a large tile at the top of the Hangar, smaller once it has been seen;
+//   - the same tile on Profile.
 //
 
 import SwiftUI
 import SwiftData
 
 nonisolated enum YearWrappedSeason {
-    /// "2026" once the user has opened or closed that year's banner.
-    static let bannerDoneKey = "tailspot.yearWrapped.bannerDone"
-    /// "2026" once `year_wrapped_shown` was sent for it.
-    static let shownKey = "tailspot.yearWrapped.shown"
+    /// Each holds the year it is about, so next December starts afresh.
+    static let openedKey = "tailspot.yearWrapped.opened"
+    static let autoOpenedKey = "tailspot.yearWrapped.autoOpened"
+    static let hiddenKey = "tailspot.yearWrapped.tileHidden"
+    static let shownKey = "tailspot.yearWrapped.tileShown"
+    private static func choiceKey(_ year: Int) -> String { "tailspot.yearWrapped.catchOfYear.\(year)" }
 
     /// The year Wrapped is about on this day, or nil out of season.
     static func year(todayKey: String) -> Int? {
@@ -32,6 +38,14 @@ nonisolated enum YearWrappedSeason {
     static func year(now: Date = Date(), timeZone: TimeZone = .current) -> Int? {
         year(todayKey: Streaks.dayKey(for: now, timeZone: timeZone))
     }
+
+    /// Past the first page: opening it and closing it at once doesn't count.
+    static func markOpened(_ year: Int, _ store: UserDefaults = .standard) { store.set(String(year), forKey: openedKey) }
+
+    static func saveChoice(_ plane: String, year: Int, _ store: UserDefaults = .standard) {
+        store.set(plane, forKey: choiceKey(year))
+    }
+    static func choice(year: Int, _ store: UserDefaults = .standard) -> String? { store.string(forKey: choiceKey(year)) }
 }
 
 // MARK: - Analytics
@@ -56,10 +70,18 @@ enum YearWrappedTelemetry {
 
     static func shown(_ w: YearWrapped) { fire("year_wrapped_shown", w) }
     static func dismissed(_ w: YearWrapped) { fire("year_wrapped_dismissed", w) }
+    /// `via`: launch, hangar or profile.
     static func opened(_ w: YearWrapped, via: String) { fire("year_wrapped_opened", w, ["via": .string(via)]) }
     static func finished(_ w: YearWrapped, via: String) { fire("year_wrapped_finished", w, ["via": .string(via)]) }
-    static func shareTapped(_ w: YearWrapped) { fire("year_wrapped_share_tapped", w) }
-    static func shared(_ w: YearWrapped, method: String) { fire("year_wrapped_shared", w, ["method": .string(method)]) }
+    /// `reason`: the seal of the suggestion taken, or "all".
+    static func chose(_ w: YearWrapped, reason: String) { fire("year_wrapped_catch_chosen", w, ["reason": .string(reason)]) }
+    /// `page`: result (the catch of the year) or end (the year's card).
+    static func shareTapped(_ w: YearWrapped, page: YearWrapped.Page) {
+        fire("year_wrapped_share_tapped", w, ["page": .string(page.rawValue)])
+    }
+    static func shared(_ w: YearWrapped, page: YearWrapped.Page, method: String) {
+        fire("year_wrapped_shared", w, ["page": .string(page.rawValue), "method": .string(method)])
+    }
 
     /// How far people get, and for how long.
     static func closed(_ w: YearWrapped, via: String, furthest: Int, seconds: Double) {
@@ -72,115 +94,178 @@ enum YearWrappedTelemetry {
     }
 }
 
-// MARK: - Banner
+// MARK: - Tile
 
-/// A strip of the user's own sky: the same lights the story opens on.
-struct YearWrappedBannerArt: View {
-    let wrapped: YearWrapped
-
-    var body: some View {
-        ZStack {
-            LinearGradient(stops: [
-                .init(color: Color(hex: 0x0B1230), location: 0),
-                .init(color: Color(hex: 0x2A2A5E), location: 0.55),
-                .init(color: Color(hex: 0x8A4F70), location: 0.9),
-                .init(color: Color(hex: 0xE58A66), location: 1.12),
-            ], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Canvas { ctx, size in
-                let shown = Array(wrapped.lights.prefix(260))
-                let k: CGFloat = shown.count < 20 ? 1.5 : 1
-                let spots = shown.map { l in
-                    // Between the words and the X (or the chevron).
-                    WrappedSpot(x: size.width * 0.56 + (size.width * 0.44 - 44) * CGFloat(l.sky.map { $0.bearing / 360 } ?? l.seedA),
-                                y: size.height * (0.92 - 0.84 * CGFloat(l.sky.map { $0.elevation / 90 } ?? l.seedB)),
-                                r: WrappedSky.size(l.rarity) * 0.62 * k, a: 0.7)
-                }
-                WrappedPainter.lights(&ctx, spots, tiers: shown.map(\.rarity))
-            }
-            // Keeps the words readable over a busy year.
-            LinearGradient(colors: [Color(hex: 0x0B1230).opacity(0.86), Color(hex: 0x0B1230).opacity(0)],
-                           startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The words on the banner and the Profile card.
-private struct YearWrappedLabel: View {
-    let wrapped: YearWrapped
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("TAILSPOT WRAPPED")
-                .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
-                .tracking(1.2)
-                .foregroundStyle(Color(hex: 0xC6D4E4))
-            Text("Your \(String(wrapped.year)) sky is ready")
-                .font(Brand.Font.cardTitle)
-                .foregroundStyle(Brand.Color.textPrimary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct YearWrappedBanner: View {
-    let wrapped: YearWrapped
+/// The Hangar and Profile tile: the runway the story opens on, seen from
+/// above, with the year painted on it.
+struct YearWrappedTile: View {
+    let year: Int
+    /// Big until the story has been seen.
+    let large: Bool
     let onOpen: () -> Void
-    let onDismiss: () -> Void
+    /// nil leaves the X out (Profile).
+    var onHide: (() -> Void)?
+
+    private var height: CGFloat { large ? 156 : 76 }
 
     var body: some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .topTrailing) {
             Button(action: onOpen) {
-                YearWrappedLabel(wrapped: wrapped)
-                    .padding(.leading, 16)
-                    .padding(.vertical, 18)
-                    .contentShape(.rect)
+                VStack(alignment: .leading, spacing: large ? 7 : 1) {
+                    if large {
+                        VStack(alignment: .leading, spacing: -9) {
+                            Text("Tailspot")
+                            Text("Wrapped")
+                        }
+                        .font(WrappedFont.display(33))
+                        .foregroundStyle(.white)
+                    } else {
+                        Text("Tailspot Wrapped")
+                            .font(WrappedFont.display(21))
+                            .foregroundStyle(.white)
+                    }
+                    if large {
+                        Text("See your \(String(year))")
+                            .font(WrappedFont.label(16))
+                            .foregroundStyle(WrappedInk.black.color())
+                            .padding(.horizontal, 14)
+                            .frame(height: 33)
+                            .background(WrappedInk.yellow.color(), in: .rect(cornerRadius: Brand.Radius.chip))
+                    } else {
+                        Text("See your \(String(year))")
+                            .font(WrappedFont.label(15))
+                            .foregroundStyle(WrappedInk.yellow.color())
+                    }
+                }
+                .padding(.leading, 20)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+                .background { art }
+                .clipShape(.rect(cornerRadius: Brand.Radius.card))
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tailspot Wrapped. Your \(String(wrapped.year)) sky is ready.")
-            .accessibilityHint("Opens your year in review")
+            .accessibilityLabel("Tailspot Wrapped. See your \(String(year)).")
             .accessibilityAddTraits(.isButton)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Brand.Color.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
+            if let onHide {
+                Button(action: onHide) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(WrappedInk.black.color(0.6), in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide Tailspot Wrapped")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Hide Tailspot Wrapped")
         }
-        .background(YearWrappedBannerArt(wrapped: wrapped))
-        .clipShape(.rect(cornerRadius: Brand.Radius.card))
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
+
+    private var art: some View {
+        Canvas { context, size in
+            let pen = WrappedPen(context, size: size, artboard: size)
+            let w = size.width, h = size.height, grass = h * 0.07
+            pen.rect(0, 0, w, h, WrappedInk(0x5A8C42))
+            pen.rect(0, grass, w, h - grass * 2, WrappedInk(0x3B3E43))
+            for y in [grass + 4, h - grass - 6.5] { pen.rect(0, y, w, 2.5, .paint) }
+            // Tyre marks, threshold bars and the year, all lying on their side.
+            for i in 0..<9 {
+                let k = Double(i)
+                pen.rect(M.scatter(k) * w, h * (0.3 + M.scatter(k + 5) * 0.4), 90 + M.scatter(k + 9) * 120, 3, WrappedInk(0x141518), 0.25)
+            }
+            let edge = w - (onHide == nil ? 14 : 48), bars = h - grass * 2 - 28
+            for i in 0..<8 {
+                let slot = bars / 8
+                pen.rect(edge - 26, grass + 14 + Double(i) * slot + slot * 0.18, 26, slot * 0.64, .paint)
+            }
+            pen.save()
+            pen.move(edge - 26 - h * 0.35, h / 2)
+            pen.turn(-.pi / 2)
+            pen.digits(String(year), 0, 0, bars, h * 0.5)
+            pen.restore()
+        }
+        .accessibilityHidden(true)
+    }
+    private typealias M = WrappedMotion
 }
 
-/// The same strip on Profile, there all season.
-struct YearWrappedProfileCard: View {
-    let wrapped: YearWrapped
-    let onOpen: () -> Void
+// MARK: - Opens by itself, once
+
+/// A zero-size view in one of ContentView's overlay slots (its body is at the
+/// type-checker's budget, like `WeeklyRecapRouter`). The first time the app
+/// is on screen in season with nothing else up, it opens Wrapped.
+struct YearWrappedOpener: View {
+    /// False while a sheet, card, prompt or link is up. If that is so when
+    /// the year is ready, it waits for the next launch or return.
+    let clear: Bool
+    /// True while the story covers the camera.
+    @Binding var covering: Bool
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var clearNow = false
+    /// What the cover shows. The cover is presented by this value, not by a
+    /// flag beside it: with a flag, the first cover is built before the year
+    /// is set and comes up black with no way out.
+    /// ContentView holds it so a tapped invite or recap notification can
+    /// close it first.
+    @Binding var opened: Opened?
+    /// True at launch and after each trip to the background. Coming back
+    /// from Control Center is not a launch, and may be mid-aim.
+    @State private var fresh = true
+
+    struct Opened: Identifiable {
+        let id = UUID()
+        let wrapped: YearWrapped
+    }
+
+    static let fewestPlanes = 3
+
+    static func isDue(year: Int?, _ store: UserDefaults = .standard) -> Bool {
+        guard let year else { return false }
+        let done = String(year)
+        return store.string(forKey: YearWrappedSeason.autoOpenedKey) != done
+            && store.string(forKey: YearWrappedSeason.openedKey) != done
+            && store.string(forKey: YearWrappedSeason.hiddenKey) != done
+    }
 
     var body: some View {
-        Button(action: onOpen) {
-            HStack {
-                YearWrappedLabel(wrapped: wrapped)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Brand.Color.textPrimary)
-                    .accessibilityHidden(true)
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .onChange(of: clear, initial: true) { clearNow = clear }
+            .onChange(of: scenePhase) { if scenePhase == .background { fresh = true } }
+            .task(id: scenePhase) { if scenePhase == .active, fresh { await open() } }
+            .fullScreenCover(item: $opened, onDismiss: { covering = false }) { it in
+                YearWrappedView(wrapped: it.wrapped, via: "launch") {
+                    covering = false
+                    opened = nil
+                }
+                // Only once the cover hides it, or the sky would freeze
+                // behind the cover sliding up.
+                .task {
+                    try? await Task.sleep(for: .seconds(0.7))
+                    if !Task.isCancelled, opened != nil { covering = true }
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 18)
-            .background(YearWrappedBannerArt(wrapped: wrapped))
-            .clipShape(.rect(cornerRadius: Brand.Radius.card))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens your year in review")
+    }
+
+    private func open() async {
+        guard opened == nil, let year = YearWrappedSeason.year(), Self.isDue(year: year) else { return }
+        // Lets the camera and the first planes appear, so the app is
+        // recognisably itself before something covers it.
+        try? await Task.sleep(for: .seconds(1.5))
+        guard !Task.isCancelled else { return }
+        fresh = false
+        guard clearNow else { return }
+        let built = await YearWrapped.load(year: year, in: modelContext.container)
+        guard !Task.isCancelled, clearNow, Self.isDue(year: year),
+              let built, built.planeCount >= Self.fewestPlanes else { return }
+        UserDefaults.standard.set(String(year), forKey: YearWrappedSeason.autoOpenedKey)
+        YearWrappedTelemetry.opened(built, via: "launch")
+        opened = Opened(wrapped: built)
     }
 }
 
@@ -224,7 +309,7 @@ enum YearWrappedSample {
 
     /// `planes` airframes caught in 2026 from the East Bay, mostly on days
     /// out, with repeats, photos absent, and a pose for most of them.
-    static func rows(planes: Int, posed: Bool = true, photo: String? = nil, focus: CGPoint? = nil) -> [Catch] {
+    static func rows(planes: Int, photo: String? = nil, focus: CGPoint? = nil) -> [Catch] {
         var rng = RNG(state: 0x5EED)
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
@@ -253,28 +338,26 @@ enum YearWrappedSample {
             let ground = alt * Double.random(in: 0.5...5, using: &rng) * (light ? 1 : 0.8)
             let away = far[Int(pow(Double.random(in: 0..<1, using: &rng), 1.4) * Double(far.count))]
             let inbound = Bool.random(using: &rng)
+            let airlines = ["UAL", "SWA", "ASA", "DAL", "JBU", "AAL", "SKW"]
             let routed = !light && type != "B52" && type != "C17"
             func catchRow(at when: Date) -> Catch {
                 let star = type == "B52"
+                let far = ["Santa Cruz", "San Francisco", "Oakland", "Half Moon Bay", "Napa", "Sausalito", "Monterey", "Reno", "Truckee"]
+                let out = Double.random(in: 0..<1, using: &rng)
                 let c = Catch(
                     icao24: String(format: "a%05x", 0x1000 + i * 37),
-                    callsign: routed ? "UAL\(100 + i)" : nil, model: nil, manufacturer: nil,
+                    callsign: routed ? "\(airlines[i % airlines.count])\(100 + i % 900)" : nil, model: nil, manufacturer: nil,
                     photoFilename: star ? photo : nil, caughtAt: when,
                     observerLat: 37.87, observerLon: -122.27,
-                    slantDistanceMeters: (alt * alt + ground * ground).squareRoot(),
+                    slantDistanceMeters: min(74_000, (alt * alt + ground * ground).squareRoot()),
                     registration: "N\(100 + i * 7)\(["UA", "SW", "TS", "QS"][i % 4])", typecode: type,
                     altitudeMeters: alt, velocityMps: light ? 55 : 110 + alt / 90,
                     originIcao: routed ? (inbound ? away : "KSFO") : nil,
                     destIcao: routed ? (inbound ? "KSFO" : away) : nil,
+                    placeName: "\(out < 0.55 ? "Berkeley" : far[Int(pow((out - 0.55) / 0.45, 1.6) * Double(far.count))]), CA",
                     photoFocusX: star ? focus.map { Double($0.x) } : nil,
                     photoFocusY: star ? focus.map { Double($0.y) } : nil)
                 c.caughtDayKey = Streaks.dayKey(for: when, timeZone: cal.timeZone)
-                if posed, i % 17 != 4 {
-                    // The bay is west and south: more sky is watched there.
-                    let bearing = 235 + Double.random(in: -1...1, using: &rng) * Double.random(in: 20...180, using: &rng)
-                    c.captureDiagnosticsJSON = CatchCaptureDiagnostics(
-                        headingDeg: bearing, cameraElevationDeg: atan2(alt, ground) * 180 / .pi).jsonString()
-                }
                 return c
             }
             out.append(catchRow(at: when))
@@ -287,11 +370,32 @@ enum YearWrappedSample {
         return out
     }
 
-    static func year(planes: Int, posed: Bool = true, photo: String? = nil, focus: CGPoint? = nil) -> YearWrapped {
-        let zone = TimeZone(identifier: "America/Los_Angeles")!
-        return YearWrapped.build(
-            year: 2026, rows: rows(planes: planes, posed: posed, photo: photo, focus: focus),
-            now: Date(timeIntervalSince1970: 1_798_056_000), timeZone: zone)!   // 2026-12-23
+    static func year(planes: Int, photo: String? = nil, focus: CGPoint? = nil) -> YearWrapped {
+        YearWrapped.build(year: 2026, rows: rows(planes: planes, photo: photo, focus: focus),
+                          timeZone: TimeZone(identifier: "America/Los_Angeles")!)!
+    }
+
+    /// The story over a throwaway Hangar holding the sample, so its cards and
+    /// "choose from all" work like the real thing.
+    struct Host: View {
+        @State private var container: ModelContainer?
+        @State private var wrapped: YearWrapped?
+
+        var body: some View {
+            ZStack {
+                if let container, let wrapped {
+                    YearWrappedView(wrapped: wrapped) { self.wrapped = nil }
+                        .modelContainer(container)
+                }
+            }
+            .task {
+                guard let made = try? ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true)) else { return }
+                for row in rows(planes: requestedPlanes) { made.mainContext.insert(row) }
+                try? made.mainContext.save()
+                container = made
+                wrapped = await YearWrapped.load(year: 2026, in: made)
+            }
+        }
     }
 }
 #endif

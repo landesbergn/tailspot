@@ -574,6 +574,46 @@ extension CardPlane {
     }
 }
 
+extension CardPlane {
+    /// The full card for a saved catch: route, place, server score. Used by
+    /// the Hangar's detail screen and by Tailspot Wrapped. Route display
+    /// codes prefer IATA (`Catch.displayOrigin`/`displayDest`).
+    static func settled(_ c: Catch, photoURL: URL?, photoFocus: CGPoint?,
+                        rarity: Rarity, type: AircraftType, isFirstOfType: Bool) -> CardPlane {
+        let canonical = AircraftNaming.canonical(
+            typecode: c.typecode, manufacturer: c.manufacturer, model: c.model)
+        return CardPlane(
+            callsign: Callsign.cardIdentifier(callsign: c.callsign, registration: c.registration),
+            model: canonical.displayName ?? c.model,
+            carrier: Airlines.operatorLabel(operatorName: c.operatorName, callsign: c.callsign),
+            rarity: rarity,
+            type: type,
+            altText: altText(fromMeters: c.altitudeMeters),
+            speedText: speedText(fromMps: c.velocityMps),
+            distText: distText(fromMeters: c.slantDistanceMeters),
+            photoURL: photoURL,
+            photoFocus: photoFocus,
+            originIcao: c.displayOrigin,
+            destIcao: c.displayDest,
+            originName: c.originName,
+            destName: c.destName,
+            isFirstOfType: isFirstOfType,
+            // The points come from the server once it has answered
+            // (ServerScore.swift): its guess verdict, press size and total.
+            guessKind: c.creditedGuessKind,
+            guessBonusPoints: c.creditedGuessBonus,
+            pressSize: c.scoredPressSize,
+            notable: c.notableInfo,
+            icao24: c.icao24,
+            serverPoints: c.syncedServerPoints,
+            caughtAt: c.caughtAt,
+            multiCatchConfirmed: c.multiCatchConfirmed,
+            registration: c.registration,
+            placeName: c.placeName
+        )
+    }
+}
+
 // MARK: - String helpers
 
 private extension String {

@@ -265,6 +265,9 @@ struct ContentView: View {
     /// `performCatch(mode:)` via `presentReveal`; cleared by the user
     /// via the reveal's dismiss buttons.
     @State private var pendingReveal: PendingReveal?
+    /// Tailspot Wrapped is open over the camera (YearWrappedOpener).
+    @State private var wrappedCovering = false
+    @State private var launchWrapped: YearWrappedOpener.Opened?
     /// Carries the multi-catch reveal payload when the user
     /// captures N≥2 planes from a single frame. Non-nil → full-screen
     /// `MultiCatchReveal` sheet is presented.
@@ -1693,6 +1696,7 @@ struct ContentView: View {
     private var cameraOccluded: Bool {
         primarySheetVisible
             || showCompassSheet
+            || wrappedCovering
     }
 
     /// A sheet's content tree is mounted before its presentation starts, so
@@ -2030,7 +2034,8 @@ struct ContentView: View {
         ZStack {
             ChallengeInviteRouter(
                 sheetOpen: primarySheet,
-                dismissPrimarySheet: { primarySheet = nil },
+                covered: launchWrapped != nil,
+                dismissPrimarySheet: { primarySheet = nil; launchWrapped = nil },
                 presentChallenges: { primarySheet = .challenges },
                 showUnavailableToast: { presentTopToast(.challengesUnavailable) }
             )
@@ -2038,10 +2043,21 @@ struct ContentView: View {
             // zero-size slot so ContentView.body pays nothing for it.
             WeeklyRecapRouter(
                 sheetOpen: primarySheet,
-                dismissPrimarySheet: { primarySheet = nil },
+                covered: launchWrapped != nil,
+                dismissPrimarySheet: { primarySheet = nil; launchWrapped = nil },
                 presentRecap: { primarySheet = .weeklyRecap }
             )
+            // Tailspot Wrapped, by itself, once a season.
+            YearWrappedOpener(clear: nothingOnTop, covering: $wrappedCovering, opened: $launchWrapped)
         }
+    }
+
+    /// Nothing is over the sky, or about to be.
+    private var nothingOnTop: Bool {
+        pendingReveal == nil && pendingMultiReveal == nil && primarySheet == nil && !showCompassSheet
+            && !restoreManager.isPresenting && !unlockCenter.hasPending
+            && streakAsk == nil && pendingStreakAsk == nil
+            && !WeeklyRecapRelay.shared.pendingOpen && challenges?.pendingInviteCode == nil
     }
 
     // MARK: - Hangar restore overlay
