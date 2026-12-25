@@ -213,6 +213,8 @@ struct YearWrappedBanner: View {
     @AppStorage(YearWrappedSeason.bannerClosedKey) private var closed = ""
     @State private var year: Int?
     @State private var loading = false
+    /// `clear` as it is now: a task keeps the value it started with.
+    @State private var clearNow = false
 
     private struct Check: Equatable { let count: Int; let phase: ScenePhase }
 
@@ -227,6 +229,7 @@ struct YearWrappedBanner: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .onChange(of: clear, initial: true) { clearNow = clear }
         .task(id: Check(count: catchCount, phase: scenePhase)) {
             guard scenePhase == .active else { return }
             let due = YearWrappedSeason.year().flatMap { Self.enough(in: $0, modelContext) ? $0 : nil }
@@ -249,7 +252,7 @@ struct YearWrappedBanner: View {
         loading = true
         Task {
             defer { loading = false }
-            guard let built = await YearWrapped.load(year: year, in: modelContext.container), clear, opened == nil else { return }
+            guard let built = await YearWrapped.load(year: year, in: modelContext.container), clearNow, opened == nil else { return }
             UserDefaults.standard.set(String(year), forKey: YearWrappedSeason.autoOpenedKey)
             YearWrappedTelemetry.opened(built, via: "camera")
             opened = .init(wrapped: built, via: "camera")

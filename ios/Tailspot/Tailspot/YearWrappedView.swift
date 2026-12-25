@@ -358,11 +358,16 @@ struct YearWrappedView: View {
     /// it doesn't wait.
     private func quiet() async {
         let needed = pages.firstIndex { [.highest, .fastest, .farthest, .pick, .result, .end].contains($0) } ?? 0
-        while !Task.isCancelled, pageStart != nil, !nextShown, index < needed {
-            try? await Task.sleep(for: .milliseconds(100))
+        while !Task.isCancelled, pageStart != nil, index < needed {
+            if nextShown {
+                // Next is bouncing in, and may be pressed meanwhile.
+                let page = index
+                try? await Task.sleep(for: .milliseconds(500))
+                if index == page { return }
+            } else {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
-        // Next is bouncing in.
-        if pageStart != nil, nextShown { try? await Task.sleep(for: .milliseconds(500)) }
     }
 
     /// The page's timed extras: the thumps, and Next once it has said its piece.
