@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-25 — Docs and website PRs no longer wait for a macOS runner ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+
+- A PR that changes only `web/` or top-level Markdown has skipped the iOS suite since 2026-11-26, but the step that decided it ran inside the macOS job. So the PR still had to win a macOS runner to run a few seconds of shell. In this month's runner shortage the docs PR [#532](https://github.com/landesbergn/tailspot/pull/532) sat through five 15-minute queue timeouts in a row before a sixth try passed in 21 seconds. Noah said yes to changing it.
+- `tests.yml` is now three jobs. **Scope and catalog tests** (Linux) makes the same decision with the same rule and runs the aircraft catalog tests. **iOS suite** (macOS) runs only when the decision says so. **Unit tests** (Linux) is the required check: it runs whatever happened to the other two and is green in two cases only, the suite passed, or the decision was to skip and the suite job was skipped. A failed, cancelled or timed-out job, or a decision job that gave no answer, is red.
+- Unchanged: the allowlist and its fail-toward-running rule, the notice and summary on a skip, the full run on every push to `main`, the runner image and Xcode pin, the build caches, and the required check's name. No branch rule was changed.
+- A PR that needs the suite still waits for a macOS runner, so the shortage can still cancel those. Re-running the failed jobs re-runs the suite and the required check.
+- Tested: the decision and the pass/fail rule were run locally against 11 and 16 cases (docs only, web only, an iOS file moved into `web/`, an empty diff, a bad base commit, a push to `main`; every combination of job results). This PR changes the workflow, so its own run took the full-suite path. Not yet seen on GitHub: the skip path, which the next docs-only PR will be the first to take.
+
 ## 2026-12-24 — Tailspot Wrapped ([PR #533](https://github.com/landesbergn/tailspot/pull/533))
 
 - Noah asked for a year in review. The first version (a night sky with a light per plane) was rejected: low-budget graphics, radial charts that confused, a last page nobody would share, an entry people would miss. 3D planes modelled in Blender were tried next and dropped, because the models were not good enough and could not cover a year of 10,000 catches. This version was approved as a playable web prototype first, then rebuilt in SwiftUI `Canvas`.
