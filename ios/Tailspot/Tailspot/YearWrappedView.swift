@@ -98,7 +98,7 @@ struct YearWrappedView: View {
     private func canvas(_ story: WrappedStory, width: CGFloat) -> some View {
         ZStack {
             // Under the first page, which covers it.
-            if let warming { WrappedPageView(story: story, page: warming, time: story.length(warming) * 0.75, still: true) }
+            if let warming { WrappedPageView(story: story, page: warming, time: story.warmTime(warming), still: true) }
             ForEach([leaving, Turn(id: target, page: page, start: pageStart)].compactMap(\.self)) { turn in
                 let arriving = turn.id == target
                 WrappedPagePlayer(story: story, page: turn.page, start: turn.start, drag: turn.page == .pick ? drag : 0,
@@ -402,7 +402,7 @@ struct YearWrappedView: View {
             await Task.yield()
             var items: [Any] = []
             if let image = YearWrappedShare.image(page, story) {
-                items.append(WrappedPicture(image, title: story.headline(page).joined(separator: " ")))
+                items.append(WrappedPicture(image, title: story.title(page)))
             }
             items.append(YearWrappedShare.message(page, story))
             sharing = false

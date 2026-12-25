@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  The two pictures people share from Tailspot Wrapped, 1080 × 1920: their
-//  catch of the year, and their year as a Tailspot card. Each is the page
+//  catch of the year, and their year on a bag tag. Each is the page
 //  itself, drawn offscreen with the app's name where the buttons were.
 //
 //  Privacy: the cards show the place name the catch was saved with, the same

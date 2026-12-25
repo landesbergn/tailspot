@@ -4,7 +4,7 @@
 //
 //  Tailspot Wrapped: a year of catches as a short animated story you tap
 //  through, ending in two pictures to share (your catch of the year, and
-//  your year as a Tailspot card).
+//  your year on a bag tag).
 //
 //  This file is the numbers: what happened in the year, worked out once
 //  from the Hangar and kept as plain values. The other files:
@@ -129,7 +129,6 @@ nonisolated struct YearWrapped: Sendable, Equatable {
     /// Most planes first, eight at most.
     let stamps: [Stamp]
     let placeCount: Int
-    let typeCount: Int
     let routeCount: Int
     /// Days with at least one catch → planes caught that day.
     let dayCounts: [Int: Int]
@@ -269,7 +268,6 @@ nonisolated struct YearWrapped: Sendable, Equatable {
             planes: planes,
             stamps: Array(stamps.prefix(8)),
             placeCount: stamps.count,
-            typeCount: typeDays.count,
             routeCount: routes.count,
             dayCounts: dayCounts,
             dayShades: shades(Array(dayCounts.values)),

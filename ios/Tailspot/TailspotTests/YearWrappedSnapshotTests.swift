@@ -100,6 +100,21 @@ struct YearWrappedSnapshotTests {
         withExtendedLifetime(c) {}
     }
 
+    /// The last page with nothing to put in its records, a handle as long as
+    /// they get, and a type whose name needs three lines.
+    @Test func barestTag() async throws {
+        let container = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        let c = Catch(icao24: "a1", callsign: nil, model: nil, manufacturer: nil, caughtAt: YearWrappedSample.rows(planes: 1)[0].caughtAt,
+                      observerLat: 0, observerLon: 0, slantDistanceMeters: 0, typecode: "DH2T")
+        c.caughtDayKey = "2026-08-03"
+        container.mainContext.insert(c)
+        try container.mainContext.save()
+        let wrapped = try #require(await YearWrapped.load(year: 2026, in: container))
+        let story = WrappedStory(wrapped, units: Self.us, handle: "wwwwwwwwwwwwwwwwwwww", media: WrappedMedia())
+        try write(YearWrappedShare.image(.end, story), "share_bare_end")
+        withExtendedLifetime(container) {}
+    }
+
     @Test func entryPoints() async throws {
         let view = VStack(spacing: 12) {
             YearWrappedBanner.Strip(year: 2026, onOpen: {}, onClose: {})

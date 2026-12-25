@@ -237,6 +237,8 @@ struct YearWrappedTests {
         let arabic = 12_408.formatted(.number.locale(Locale(identifier: "en_US@numbers=arab")))
         #expect(!arabic.contains("1"))
         for c in arabic { #expect(!WrappedDigits.glyph(c).path.boundingRect.isEmpty) }
+        // French "12 408" must not turn into "12,408".
+        #expect(WrappedDigits.glyph("\u{202F}").path.isEmpty)
         #expect(WrappedDigits.glyph("٧").advance == WrappedDigits.glyph("7").advance)
     }
 

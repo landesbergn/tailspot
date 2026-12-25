@@ -121,7 +121,8 @@ final class WrappedStory {
         case .farthest: 7.5
         case .route: 6
         case .result: 3
-        case .climb, .hours, .highest, .fastest, .pick, .end: nil
+        case .end: 5.5
+        case .climb, .hours, .highest, .fastest, .pick: nil
         }
     }
 
@@ -132,7 +133,7 @@ final class WrappedStory {
         case .highest: [(0.8 + climbSeconds, .medium)]
         case .farthest: [(5.05, .medium)]
         case .result: [(0.89, .heavy)]
-        case .end: [(2.05, .medium)]
+        case .end: [(2.43, .medium)]
         default: []
         }
     }
@@ -169,6 +170,14 @@ final class WrappedStory {
     private var busiestHour: Int { wrapped.hours.indices.max { (wrapped.hours[$0], $1) < (wrapped.hours[$1], $0) } ?? 0 }
     private func tenths(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1))) }
 
+    /// When a page is drawn ahead of time, everything on it has come in.
+    func warmTime(_ page: Page) -> Double { page == .end ? length(page) : length(page) * 0.75 }
+
+    /// The page's title on one line. The last page draws its own.
+    func title(_ page: Page) -> String {
+        page == .end ? "My \(String(wrapped.year)) on Tailspot" : headline(page).joined(separator: " ")
+    }
+
     /// The headline, one or two lines.
     func headline(_ page: Page) -> [String] {
         switch page {
@@ -191,7 +200,7 @@ final class WrappedStory {
 
     /// The whole page for VoiceOver.
     func spoken(_ page: Page) -> String {
-        let head = headline(page).joined(separator: " ")
+        let head = title(page)
         func about(_ r: YearWrapped.CatchRef?) -> String {
             guard let r else { return "." }
             return ". \(r.name)\(r.place.map { ", \($0)" } ?? ""), \(day(r.dayKey))."
@@ -1105,111 +1114,117 @@ final class WrappedStory {
         p.text("tailspot.app", x + z + 12, y + 18 * k, F.label(17 * k), ink)
     }
 
-    // MARK: The year as a card
+    // MARK: The year as a bag tag
 
     private struct StatCell { let label: String; let value: Double; let unit: String }
 
     private var statCells: [StatCell] {
         var out: [StatCell] = []
-        if wrapped.highest != nil { out.append(.init(label: "HIGHEST", value: altitude(topFeet).rounded(), unit: units.altitude.symbol)) }
-        if wrapped.fastest != nil { out.append(.init(label: "FASTEST", value: speed(topMph).rounded(), unit: units.speed.symbol)) }
+        if wrapped.highest != nil { out.append(.init(label: "Highest", value: altitude(topFeet).rounded(), unit: units.altitude.symbol)) }
+        if wrapped.fastest != nil { out.append(.init(label: "Fastest", value: speed(topMph).rounded(), unit: units.speed.symbol)) }
         if wrapped.farthest != nil {
-            out.append(.init(label: "FARTHEST", value: (distance(farMiles) * 10).rounded() / 10, unit: units.distance.symbol))
+            out.append(.init(label: "Farthest", value: (distance(farMiles) * 10).rounded() / 10, unit: units.distance.symbol))
         }
         if wrapped.longestRoute != nil {
-            out.append(.init(label: "LONGEST ROUTE", value: distance(routeMiles).rounded(), unit: units.distance.symbol))
+            out.append(.init(label: "Longest route", value: distance(routeMiles).rounded(), unit: units.distance.symbol))
         }
         return out
     }
 
-    private func value(_ v: Double, _ a: Double = 1) -> String { v == v.rounded() ? n(v * a) : tenths(v * a) }
-
-    /// Split-flap letters, clattering into place.
-    private func flaps(_ p: WrappedPen, _ s: String, _ x: Double, _ y: Double, _ limit: Double, _ h: Double, _ t: Double) -> Double {
-        let drum = Array(" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-@"), chars = Array(s), gap = 2.4
-        let w = min(h * 0.86, (limit - Double(chars.count - 1) * gap) / Double(chars.count)), tall = min(h, w * 1.35)
-        for (i, c) in chars.enumerated() where c != " " {
-            let k = (t - Double(i) * 0.04) / 0.055, turns = 5 + Int(M.scatter(Double(i + chars.count)) * 7)
-            var show = c
-            if k < 0 { show = " " } else if k < Double(turns), let home = drum.firstIndex(of: c) {
-                show = drum[(home + drum.count * 9 - (turns - Int(k)) * 3) % drum.count]
-            }
-            let cx = x + Double(i) * (w + gap)
-            p.box(cx, y, w, tall, 3, WrappedInk(0x1B2130))
-            p.text(String(show), cx + w / 2, y + tall * 0.5 + w * 0.37, mono: w * 0.98, bold: true, .white, .center, max: w)
-            p.rect(cx, y + tall / 2 - 0.6, w, 1.2, .halo, 0.75)
-        }
-        return tall
-    }
+    private func value(_ v: Double) -> String { v == v.rounded() ? n(v) : tenths(v) }
 
     private func end(_ p: WrappedPen, _ t: Double, clean: Bool) {
-        p.sky([(0, WrappedInk(0x1A62B8)), (0.5, WrappedInk(0x479FE4)), (1, WrappedInk(0x9BD0F3))])
-        for (i, c) in [(20.0, 300.0, 2.4), (290, 210, 2.0), (250, 560, 3.2), (-10, 640, 2.8)].enumerated() {
-            p.cloud((c.0 + t * (3 + Double(i)) + 560).truncatingRemainder(dividingBy: 560) - 130, c.1, c.2, 0.85, kind: i)
-        }
-        p.text("My \(String(wrapped.year)) on Tailspot", clean ? p.W / 2 : 24, clean ? 126 : 122, F.display(clean ? 36 : 32), .white,
+        let ground = WrappedInk(0xE8543F), paper = WrappedInk(0xFDFCF8), grey = WrappedInk(0x5C5F66)
+        p.ground(ground)
+        p.text(title(.end), clean ? p.W / 2 : 24, clean ? 126 : 122, F.display(clean ? 36 : 32), .white,
                clean ? .center : .left, max: clean ? 340 : 290)
 
-        let cells = statCells, rows = (cells.count + 1) / 2
-        let w = 332.0, h = 520 - Double(2 - rows) * 60, x = (p.W - w) / 2, y = (clean ? 156.0 : 148) + Double(2 - rows) * 24
-        let f = M.spring((t - 0.1) * 0.9, 0.62, 8), dim = WrappedInk(0x8FA0B1)
-        p.save()
-        p.move(p.W / 2, y + h / 2 + (1 - f) * 700)
-        p.turn((1 - f) * 0.25)
-        p.move(-p.W / 2, -y - h / 2)
-        p.box(x + 5, y + 12, w, h, 28, WrappedInk(0x06142E), 0.35)
-        p.box(x, y, w, h, 28, WrappedInk(0x07090E))
-        p.g.stroke(WrappedPen.round(x + 1, y + 1, w - 2, h - 2, 27), with: .color(WrappedInk.gold.color()), lineWidth: 2)
+        let cells = statCells, rows = Double((cells.count + 1) / 2)
+        // From the top of the tag: the band, the count, the records, the catch.
+        let w = 326.0, band = 90.0, records = 310.0, panel = records + (rows > 0 ? rows * 56 + 18 : 0), tall = 102.0
+        // A year with fewer records has a shorter tag, nearer the middle.
+        let h = panel + tall + 20, y = (clean ? 153.0 : 163) + (562 - h) * 0.35
 
-        // The viewfinder locks on to the count.
-        let vx = x + 16, vy = y + 16, vw = w - 32, vh = 204.0, cx = vx + vw / 2, cy = vy + vh / 2
+        // It drops in and swings from its hole until it hangs, a little
+        // crooked. The hole is left of the middle by half of what that tilt
+        // moves the bottom to the right.
+        let eye = 26.0, tilt = 0.035
+        let drop = M.out((t - 0.1) / 0.55), swing = 0.1 * exp(-max(0, t - 0.4) * 1.7) * cos((t - 0.4) * 5.2)
         p.save()
-        p.clip(WrappedPen.round(vx, vy, vw, vh, 16))
-        p.g.fill(Path(CGRect(x: vx, y: vy, width: vw, height: vh)), with: .linearGradient(
-            Gradient(colors: [WrappedInk(0x2A6FC4).color(), WrappedInk(0x7DBDF0).color()]),
-            startPoint: CGPoint(x: 0, y: vy), endPoint: CGPoint(x: 0, y: vy + vh)))
-        p.cloud(vx + 2 + min(12, t), vy + 112, 1.0, 0.75, kind: 2)
-        p.cloud(vx + vw - 38 - min(12, t), vy + 84, 1.0, 0.75, kind: 4)
-        p.save()
-        p.fade((t - 0.8) / 0.2)
-        p.digits(n(Double(wrapped.planeCount) * M.out((t - 0.9) / 1.1)), cx, cy - 13, 190, 108, .white)
-        p.text(wrapped.planeCount == 1 ? "real plane caught" : "real planes caught", cx, cy + 75, F.label(17), .white, .center)
-        p.restore()
-        if t > 1.1 {
-            let k = M.clamp(t - 1.1), e = M.out((t - 2.05) / 0.22), wander = 1 - M.inOut(k)
-            p.brackets(cx + sin(t * 5) * 62 * wander, M.mix(cy - 13, cy + 2, e) + cos(t * 4) * 34 * wander,
-                       M.mix(120, 238, e), M.mix(120, 176, e), arm: 26, width: 3.6)
+        p.move(p.W / 2 - (h - eye) * tilt / 2, y + eye - (1 - drop) * 760)
+        p.turn(swing - tilt)
+        p.move(-w / 2, -eye)
+        // Cut corners at the top, and a hole that goes right through, shadow
+        // and all.
+        let cut = 40.0
+        var tag = Path()
+        tag.move(to: CGPoint(x: w / 2, y: 0))
+        for (a, b, r) in [((w - cut, 0.0), (w, cut), 10.0), ((w, cut), (w, h), 10), ((w, h), (0, h), 18), ((0, h), (0, cut), 18),
+                          ((0, cut), (cut, 0), 10), ((cut, 0), (w / 2, 0), 10)] {
+            tag.addArc(tangent1End: CGPoint(x: a.0, y: a.1), tangent2End: CGPoint(x: b.0, y: b.1), radius: r)
         }
-        p.restore()
+        tag.closeSubpath()
+        tag.addEllipse(in: CGRect(x: w / 2 - 10, y: eye - 10, width: 20, height: 20))
+        p.g.fill(tag.offsetBy(dx: 0, dy: 11), with: .color(WrappedInk(0x7A1F12).color(0.38)), style: FillStyle(eoFill: true))
+        let crop = media.crop(pick.ref)
+        // The catch lands late. Its photo is drawn from the start, under the
+        // tag, so that its first draw doesn't cost a frame then.
+        if t < 2.5, let crop { p.picture(crop, 19, panel + 9, 134, 84) }
+        // One fill, so no paper shows round the edge of the band.
+        p.g.fill(tag, with: .linearGradient(Gradient(stops: [
+            .init(color: WrappedInk.black.color(), location: (band + 2) / h), .init(color: paper.color(), location: (band + 2) / h),
+        ]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h)), style: FillStyle(eoFill: true))
+        // The gradient's own step is jagged on a tilted tag.
+        p.rect(0, band, w, 4, paper)
+        p.g.stroke(Path(ellipseIn: CGRect(x: w / 2 - 13, y: eye - 13, width: 26, height: 26)), with: .color(paper.color()), lineWidth: 6)
 
-        var at = vy + vh + 18
-        at += flaps(p, "\(handle.map { "@" + $0 } ?? "My") \(String(wrapped.year))".uppercased(), x + 20, at, w - 40, 30, t - 1.2) + 18
-        func rule() { p.rect(x + 20, at, w - 40, 1, WrappedInk(0x262C3A)) }
+        let year = p.text(String(wrapped.year), w - 20, 73, F.display(29), .yellow, .right)
+        p.text(handle.map { "@" + $0 } ?? "Tailspot", 20, 73, F.display(29), .white, max: w - 40 - year - 16)
+
+        p.rolling(n(wrapped.planeCount), w / 2, 179, w - 40, 130, .black, on: paper, t - 0.6)
+        p.text(wrapped.planeCount == 1 ? "real plane caught" : "real planes caught", w / 2, 284, F.display(27), .black, .center)
+
+        // The labels are printed on the tag; the records come in after it.
+        if rows > 0 { p.line([(20, records - 6), (w - 20, records - 6)], WrappedInk(0xC9C6BD), 2, dash: [6, 5], cap: .butt) }
         for (i, cell) in cells.enumerated() {
-            if i % 2 == 0 { rule() }
-            let a = M.out((t - 2 - Double(i) * 0.12) / 0.7), cellX = i % 2 == 0 ? x + 20 : x + w / 2 + 12
-            p.text(cell.label, cellX, at + 20, mono: 10.5, bold: false, dim)
-            let used = p.text(value(cell.value, a), cellX, at + 46, mono: 21, bold: true, .white, max: 100)
-            p.text(cell.unit, cellX + used + 4, at + 46, mono: 11, bold: false, dim)
-            if i % 2 == 1 || i == cells.count - 1 { at += 60 }
-        }
-        rule()
-        p.save()
-        p.fade((t - 2.6) / 0.3)
-        let crop = media.crop(pick.ref), wide = crop == nil ? w - 40 : 138
-        p.text("CATCH OF THE YEAR", x + 20, at + 21, mono: 10.5, bold: false, .gold)
-        let words = pick.ref.name.uppercased().split(separator: " ").map(String.init)
-        let split = words.count > 2 ? 2 : 1
-        p.text(words.prefix(split).joined(separator: " "), x + 20, at + 48, mono: 18, bold: true, .gold, max: wide)
-        p.text(words.dropFirst(split).joined(separator: " "), x + 20, at + 71, mono: 18, bold: true, .gold, max: wide)
-        if let crop {
+            let a = M.out((t - 1.1 - Double(i) * 0.14) / 0.45)
+            let cx = i % 2 == 0 ? 20 : w / 2 + 10, cy = records + Double(i / 2) * 56
+            p.text(cell.label, cx, cy + 20, F.label(14), grey)
             p.save()
-            p.clip(WrappedPen.round(x + w - 154, at + 12, 134, 85, 10))
-            p.picture(crop, x + w - 154, at + 12, 134, 85)
+            p.fade(a)
+            p.text("\(value(cell.value)) \(cell.unit)", cx, cy + 45 + (1 - a) * 8, F.display(26), .black, max: w / 2 - 30)
+            p.restore()
+        }
+
+        // The catch of the year, stuck on last.
+        let on = M.clamp((t - 2.25) / 0.18)
+        if on > 0 {
+            p.save()
+            p.move(w / 2, panel + tall / 2)
+            p.scale(M.mix(1.2, 1, on * on))
+            p.fade(on)
+            p.move(-w / 2, -panel - tall / 2)
+            p.box(20, panel, w - 40, tall, 12, .yellow)
+            if let crop {
+                p.save()
+                p.clip(WrappedPen.round(29, panel + 9, 114, 84, 6))
+                p.picture(crop, 19, panel + 9, 134, 84)
+                p.restore()
+            }
+            let from = crop == nil ? 36.0 : 155, wide = w - 30 - from
+            func lines(_ size: Double) -> [String] { Self.wrap(pick.ref.name) { p.width($0, F.display(size)) <= wide } }
+            // The larger size only fits two lines.
+            let size = crop == nil && lines(28).count < 3 ? 28.0 : 23, name = lines(size)
+            var at = panel + (tall - 18 - Double(name.count) * size) / 2
+            p.text("Catch of the year", from, at + 11, F.label(14), .black, max: wide)
+            at += 18
+            for l in name {
+                p.text(l, from, at + size * 0.83, F.display(size), .black, max: wide)
+                at += size
+            }
             p.restore()
         }
         p.restore()
-        p.restore()
-        signature(p, clean ? 738 : 724, WrappedInk(0x062240), clean ? 1 : 0.8)
+        if clean { signature(p, 764, .white) }
     }
 }

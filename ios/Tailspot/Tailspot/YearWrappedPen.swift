@@ -190,6 +190,9 @@ nonisolated enum WrappedDigits {
     /// The font only has 0-9: draw that one instead of nothing.
     static func glyph(_ c: Character) -> Glyph {
         let latin = c.wholeNumberValue.flatMap { (0...9).contains($0) ? Character(String($0)) : nil }
+        // French groups with a thin space the font doesn't have: leave a gap,
+        // not a comma, which would read as a decimal.
+        if c.isWhitespace { return Glyph(path: Path(), advance: 40) }
         return table[latin ?? c] ?? table[","] ?? Glyph(path: Path(), advance: 40)
     }
 }
@@ -382,6 +385,53 @@ final class WrappedPen {
             fill(glyph.path.applying(t), c)
             x += cw * sx
         }
+    }
+
+    /// A count that rolls into place digit by digit, like a counter's
+    /// wheels. Every digit keeps its place from the start, so nothing shifts
+    /// as it turns. Shaped like the headlines when it fits, and only as
+    /// narrow as it has to be when it doesn't.
+    func rolling(_ s: String, _ cx: Double, _ cy: Double, _ w: Double, _ h: Double, _ c: WrappedInk, on paper: WrappedInk, _ t: Double) {
+        let chars = Array(s), sy = h / Double(WrappedDigits.height)
+        let widths = chars.map { $0.isNumber ? Double(WrappedDigits.glyph($0).advance) : 34 }
+        let whole = widths.reduce(0, +), sx = min(w / max(1, whole), sy), pitch = h * 1.25
+        // Right-hand wheels stop later. Never as much as half a digit per
+        // frame, or they would seem to flicker in place instead of rolling.
+        func seconds(_ i: Int) -> Double { 1.15 + Double(min(i, 5)) * 0.08 }
+        let window = CGRect(x: cx - w / 2 - 4, y: cy - h * 0.55, width: w + 8, height: h * 1.1)
+        var x = cx - whole * sx / 2
+        save()
+        clip(Path(window))
+        var marks: [(Path, Double)] = []
+        for (i, ch) in chars.enumerated() {
+            let cw = widths[i] * sx, glyph = WrappedDigits.glyph(ch)
+            if let digit = ch.wholeNumberValue {
+                let turns = digit + (i == 0 ? 0 : 10)
+                let at = (1 - cos(.pi * WrappedMotion.clamp(t / seconds(i)))) / 2 * Double(turns)
+                for k in Int(at)...(Int(at) + 1) where k <= turns {
+                    let y = cy + h / 2 + (Double(k) - at) * pitch
+                    fill(WrappedDigits.glyph(Character(String(k % 10))).path
+                        .applying(CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: x, ty: y)), c)
+                }
+            } else {
+                let k = min(0.45, sx * 0.78)
+                marks.append((glyph.path.applying(CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: x + cw / 2 - glyph.advance * k / 2, ty: cy + h / 2)),
+                              WrappedMotion.clamp((t - 0.8) / 0.3)))
+            }
+            x += cw
+        }
+        restore()
+        // The wheels curve away above and below while they turn. A point
+        // wider than the window, or its cut edge shows as a hairline.
+        let turning = WrappedMotion.clamp(min(t / 0.2, (seconds(chars.count - 1) - t) / 0.35))
+        if turning > 0 {
+            g.fill(Path(window.insetBy(dx: -1, dy: -1)), with: .linearGradient(Gradient(stops: [
+                .init(color: paper.color(turning), location: 0), .init(color: paper.color(0), location: 0.24),
+                .init(color: paper.color(0), location: 0.76), .init(color: paper.color(turning), location: 1),
+            ]), startPoint: CGPoint(x: 0, y: window.minY), endPoint: CGPoint(x: 0, y: window.maxY)))
+        }
+        // Outside the window: a comma hangs below the line.
+        for (path, a) in marks { fill(path, c, a) }
     }
 
     // MARK: Pictures
