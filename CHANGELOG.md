@@ -19,6 +19,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - On the phone only: no server change, no schema change. The year is computed off the main thread.
 - Events: `year_wrapped_shown`, `_opened` (`via` launch, camera, hangar or profile), `_banner_closed`, `_dismissed`, `_closed` (furthest page, seconds), `_finished`, `_catch_chosen`, `_share_tapped`, `_shared` (the last two with the page).
 - To see it without a camera (Debug, Simulator): `-tailspotWrapped`, with `-tailspotWrappedPlanes 3` for another size; `-uiTestHangar -tailspotWrappedPlanes 312` puts the tile over a seeded Hangar.
+- Merged 2026-12-24 (050ce966); the test run on `main` passed. **Xcode Cloud build 141** (1.3.2) succeeded the same day from that commit. Since build 140 it adds Wrapped and nothing else.
 
 ## 2026-12-23 — Scoring v17 is live in production; Xcode Cloud build 140
 
