@@ -19,13 +19,24 @@ Git history + PLAN.md §9 remain the authoritative record.
 - On the phone only: no server change, no schema change. The year is computed off the main thread.
 - Events: `year_wrapped_shown`, `_opened` (`via` launch, camera, hangar or profile), `_banner_closed`, `_dismissed`, `_closed` (furthest page, seconds), `_finished`, `_catch_chosen`, `_share_tapped`, `_shared` (the last two with the page).
 - To see it without a camera (Debug, Simulator): `-tailspotWrapped`, with `-tailspotWrappedPlanes 3` for another size; `-uiTestHangar -tailspotWrappedPlanes 312` puts the tile over a seeded Hangar.
+- Merged 2026-12-24 (050ce966); the test run on `main` passed. **Xcode Cloud build 141** (1.3.2) succeeded the same day from that commit. Since build 140 it adds Wrapped and nothing else.
+
+## 2026-12-23 — Scoring v17 is live in production; Xcode Cloud build 140
+
+- **The v17 rollout is done**, each step on Noah's go. On 2026-12-22: a full `pg_dump` (`~/code/tailspot_utils/db-snapshots/tailspot_api-2026-12-22-pre-v17.sql.gz`) and a Fly volume snapshot, then the 40 sailplane rows inserted into `typecodes` (2,613 → 2,653; 19 Epic, 16 Rare, 5 Uncommon), then the server deploy (API v83, from `main` at e50e825c). The dump showed production's type table matched the repo's exactly apart from those 40 rows.
+- **The rescore ran on 2026-12-23**, from a checkout through `fly proxy`, after a dry run that Noah saw. It wrote 42,270 catches: 8 gained a tier and the other 42,262 only took the v17 stamp. Points went from 766,474 to 766,884 (+410): 4 catches to Rare (+230), 3 to Uncommon (+45), 1 to Epic (+135). They are the 8 catches of 7 planes the tier PR predicted. Every catch is now on v17 and a second dry run finds nothing to change. The before-copy of all 42,270 rows is `~/code/tailspot_utils/rescore-backups/2026-12-22-pre-v17.csv`.
+- **Still untiered: 113 catches.** 103 have no typecode at all. The other 10 carry codes that have no table row on purpose: SHIP 4, BALL 2, GLID 2, ULAC 1, ZZZZ 1.
+- **The Sailplanes set** ([PR #530](https://github.com/landesbergn/tailspot/pull/530)) was checked by Noah on his iPhone on 2026-12-22 and merged the same day (e50e825c).
+- **The distinct-plane catch count** ([PR #529](https://github.com/landesbergn/tailspot/pull/529)): its server half is live (API v84, 2026-12-23). The website counter reads 29,600 against 42,298 catch rows. Builds up to 1.3.1 count rows locally, so their Hangar and Profile numbers can differ from the leaderboard's.
+- **Xcode Cloud build 140** (1.3.2) succeeded on 2026-12-23 from `main` at 9547b871. Since build 139 it adds the sailplane tiers ([PR #528](https://github.com/landesbergn/tailspot/pull/528)), the Sailplanes set and trophies (#530) and the distinct-plane catch count (#529).
+- **CI:** the test job on `main` for each of those three merges was cancelled after 15 minutes without ever getting a macOS runner, and passed on a re-run. No test failed. `main` was green before the build was cut.
 
 ## 2026-12-21 — A catch is a distinct plane ([PR #529](https://github.com/landesbergn/tailspot/pull/529))
 
 - Noah saw "858 catches" in the Hangar's pill and "Show 791 catches" in its filter sheet. The pill counted catch records; the list and the sheet count cards, one per airframe. His rule: a catch is tied to a card, so three catches of one plane are one catch.
 - App: the Hangar pill, the camera screen's Hangar badge and the Profile's Catches stat count distinct `icao24`s. The Profile's Unique stat is removed (it would equal Catches). The two new counts are computed in existing `.task(id: catches.count)` blocks, not in a view body.
 - Trophies: the Logbook counts distinct planes. The Airframes track (Collector 25, World Tour 100, Globe Trotter 300 and its endless levels) is retired, Noah's pick, because it now matched the Logbook at 25 and 100. Holders lose those three trophies, and a player with repeat catches can drop below a Logbook level. `TrophyProgressInputs.totalCatches` stays the record count: the unlock center uses it to notice a new catch.
-- Server: `catches` is `count(distinct icao24)` on the leaderboard, in the challenge scorer and in the weekly and monthly crown inserts, and distinct (device, plane) pairs on `/v1/stats`. Points still sum every row. No migration and no response-shape change. Not deployed yet.
+- Server: `catches` is `count(distinct icao24)` on the leaderboard, in the challenge scorer and in the weekly and monthly crown inserts, and distinct (device, plane) pairs on `/v1/stats`. Points still sum every row. No migration and no response-shape change. Deployed 2026-12-23 (API v84).
 - The weekly recap (banner, share card and reminder push) counts distinct planes in the week.
 - Left as they were: the other count trophies still count repeat catches, and stored crowns keep their old counts. Known gaps from the PR review, not fixed: the restore prompt and a challenge row's expanded catch log still show catch rows; Logbook earned dates keep the old rule; a Logbook level lost and earned back gets no unlock card; builds up to 1.3.1 count rows locally, so they will disagree with the server's numbers once it deploys.
 
@@ -36,7 +47,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **Card backs.** `CardSetEntry.groupedTypecodes` is new: other models that share a slot. They fill it like `exactTypecodes`, but each keeps its own card-back record, so an ASW 28 shows the ASW 28 article and photo, not the ASW 24's. All 26 grouped codes have a record. Two slots have an article but no photo that passes the licence check (Ventus, and the DG slot, whose article is the maker's).
 - **Trophies.** Silent Flight is a secret feat for the first sailplane, like Whirlybird. Sailplanes is a three-level track for 5, 15 and 30 different sailplanes (distinct airframes). The ladder starts at 5 because the first glider is Silent Flight's, and its track stays off the Trophies tab, the chases and the "almost there" cards until that first catch (`TrophyTrack.hiddenUntilStarted`): a visible "0 of 5 sailplanes" would give the secret away. A sailplane is a typecode in the set, or an airframe broadcasting the glider emitter category (B1). Roster version 6 → 7, so anyone who already qualifies gets the unlock card on first launch of the build that carries it.
 - `tools/generate-type-info.py` gained `--only-family <id>` (resolve one family and merge it into the existing file, leaving every other record untouched) and `TYPECODE_OVERRIDES` (hand-picked articles for the typecode pass). Only the sailplane records were added: 14 entries and 26 typecodes.
-- The ladder's thresholds (5 / 15 / 30) and the hidden-until-first-catch rule were Claude's picks; Noah saw them in the review doc and kept them as built (2026-12-21). Not yet on a phone.
+- The ladder's thresholds (5 / 15 / 30) and the hidden-until-first-catch rule were Claude's picks; Noah saw them in the review doc and kept them as built (2026-12-21). He checked the set on his iPhone on 2026-12-22 and it merged that day.
 
 ## 2026-12-21 — Sailplanes get a tier ([PR #528](https://github.com/landesbergn/tailspot/pull/528))
 
@@ -46,7 +57,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Left out: the generic buckets GLID (3,412 US planes, 2 caught) and GLIM. A row would replace a catch's own make and model ("Glaser-Dirks DG 300") with the bucket's name, so they still score as unknown. Also out: balloons, airships and ultralights (BALL, SHIP, ULAC), and sailplane codes with no US plane, which the rule would call Common anyway.
 - Known limits: the tier follows how the registry files a plane. The one Ventus 3E filed alone under VNTE is Epic while the 173 under VENT are Uncommon. Noah was asked and keeps those Epics as the rule gives them. DG1T holds 23 DG-800Bs beside the DG-1000s, so its row is named "DG 1000 / DG 800B". A sailplane catch does not fill the Sets "Sailplane" slot, which still matches GLID only.
 - The table was not regenerated from ICAO. The live list has drifted from the committed file (4 designators added, 2 removed, 2 renamed), so only the 40 rows were added, exactly as the generator emits them.
-- Not done: the production rollout. It is 40 new `typecodes` rows, a server deploy, then the rescore. 8 catches of 7 planes gain a tier (the three from 2026-12-20, a DG1T caught twice, an LS8, a G 103 and an AS 33 Es).
+- The production rollout (40 new `typecodes` rows, a server deploy, then the rescore) was finished on 2026-12-23: see the entry of that date. 8 catches of 7 planes gained a tier (the three from 2026-12-20, a DG1T caught twice, an LS8, a G 103 and an AS 33 Es).
 
 ## 2026-12-20 — The daily registry import opens no issue
 
