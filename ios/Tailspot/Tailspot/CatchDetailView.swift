@@ -277,44 +277,13 @@ struct CatchDetailView: View {
     /// (`Catch.displayOrigin`/`displayDest`). Photo slot: catch JPEG →
     /// Planespotters thumbnail (once loaded) → the card's placeholder.
     private var detailPlane: CardPlane {
-        let canonical = AircraftNaming.canonical(
-            typecode: shown.typecode,
-            manufacturer: shown.manufacturer,
-            model: shown.model
-        )
-        let photoURL = hasCatchPhoto
-            ? shown.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) }
-            : planespottersPhoto?.thumbnailLargeURL
-        return CardPlane(
-            callsign: Callsign.cardIdentifier(callsign: shown.callsign,
-                                              registration: shown.registration),
-            model: canonical.displayName ?? shown.model,
-            carrier: Airlines.operatorLabel(operatorName: shown.operatorName,
-                                            callsign: shown.callsign),
-            rarity: rarity,
-            type: type,
-            altText: CardPlane.altText(fromMeters: shown.altitudeMeters),
-            speedText: CardPlane.speedText(fromMps: shown.velocityMps),
-            distText: CardPlane.distText(fromMeters: shown.slantDistanceMeters),
-            photoURL: photoURL,
+        CardPlane.settled(
+            shown,
+            photoURL: hasCatchPhoto
+                ? shown.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) }
+                : planespottersPhoto?.thumbnailLargeURL,
             photoFocus: hasCatchPhoto ? shown.photoFocus : nil,
-            originIcao: shown.displayOrigin,
-            destIcao: shown.displayDest,
-            originName: shown.originName,
-            destName: shown.destName,
-            isFirstOfType: wasFirstOfType,
-            // The points come from the server once it has answered
-            // (ServerScore.swift): its guess verdict, press size and total.
-            guessKind: shown.creditedGuessKind,
-            guessBonusPoints: shown.creditedGuessBonus,
-            pressSize: shown.scoredPressSize,
-            notable: shown.notableInfo,
-            icao24: shown.icao24,
-            serverPoints: shown.syncedServerPoints,
-            caughtAt: shown.caughtAt,
-            multiCatchConfirmed: shown.multiCatchConfirmed,
-            registration: shown.registration,
-            placeName: shown.placeName
+            rarity: rarity, type: type, isFirstOfType: wasFirstOfType
         )
     }
 
