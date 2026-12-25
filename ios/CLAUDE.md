@@ -97,6 +97,10 @@ legacy mentions above. -->
   serial queue, never main. **`MotionManager` does not publish**: a 30 Hz
   `@Published` re-ran ContentView's whole body. Anything that must track motion
   live goes inside a `TimelineView`; one-shot reads just read it.
+- **A paused `TimelineView` redraws with its last tick, not the current date.**
+  If the main thread stalled, that tick is stale and an animation driven by
+  `context.date` freezes partway. Once done, draw the finished state from your
+  own flag or date (`revealClockDate`), never from `context.date`.
 - **Never detach the preview layer's session.** `previewLayer.session = nil`
   while a sheet covers the camera makes that sheet's buttons need two taps;
   `PreviewView.setSessionActive` hides the view instead. If a sheet button
