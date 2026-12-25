@@ -64,10 +64,11 @@ struct ContentView: View {
     @State private var pressHold = PressHold()
     /// Catch-rule feature flag (see `CatchMode.swift`). `catchMode` is
     /// what the view actually runs: the PostHog `frame-is-the-catch` flag,
-    /// unless this Debug install has a wrench override (Release ignores
-    /// the override). The wrench-panel `catchModeRow` is the override's
-    /// only writer; `reconcileCatchMode` clears the outgoing mode's state
-    /// whenever the effective mode changes, whichever side changed it.
+    /// unless this Debug install has a stored override (Release ignores
+    /// it). The wrench switch that wrote the override is gone (2026-12-25);
+    /// a `-tailspot.debug.catchMode frame` launch argument still sets it
+    /// for Simulator runs. `reconcileCatchMode` clears the outgoing mode's
+    /// state whenever the effective mode changes.
     @AppStorage(CatchMode.storageKey) private var catchModeOverrideRaw: String?
     private let catchModeFlag = CatchModeFlag.shared
     private var catchMode: CatchMode {
@@ -115,12 +116,6 @@ struct ContentView: View {
     #if DEBUG
     /// Cycles the debug "Simulate catch" preset (tier) on each tap.
     @State private var simCatchIndex = 0
-    /// Bumped to force the wrench panel's STREAK row to re-read the
-    /// override, which lives in UserDefaults where SwiftUI can't see it.
-    @State private var streakDebugRefresh = 0
-    /// Last line the STREAK row printed (permission state, what's queued,
-    /// or the result of a manual fire).
-    @State private var streakDebugStatus = "—"
     #endif
     /// Which full-height surface is up over the AR view: the Hangar (bottom
     /// left), the Leaderboard (bottom right) or the Profile (account button,
@@ -240,10 +235,6 @@ struct ContentView: View {
     /// latches `StreakReminders.permissionAskedKey` (or, for the re-offer,
     /// `reofferUsedKey`) immediately, so a kill mid-card still counts.
     @State private var streakAsk: StreakReminders.Offer? = nil
-    /// True while the visible card was forced by the wrench's 🔔 Ask —
-    /// keeps the ask-shown/response events real-promotions-only (the
-    /// debug-seam rule: debug paths stay out of telemetry).
-    @State private var streakAskFromDebug = false
     /// Strong whole-frame not-sky evidence suppresses ambient labels after
     /// a sustained spell. There is deliberately no user-facing warning:
     /// the classifier is useful as a conservative visibility guard, not as
@@ -311,9 +302,6 @@ struct ContentView: View {
     /// end — a working press must be distinguishable from a missed one
     /// before any async work starts. Counter, like `catchHaptic`.
     @State private var captureTapHaptic = 0
-    /// Collapsed by default. Tap the NEARBY AIRCRAFT header in the
-    /// debug panel to expand the per-plane list.
-    @State private var showAircraftList = false
     /// Active empty-tap ripple, if any: (tap point, timestamp). Set by
     /// `showEmptyTapRipple` when a tap lands in truly empty sky (no
     /// plane within the widened 250 px search). Auto-clears after 1.0 s
@@ -370,8 +358,6 @@ struct ContentView: View {
     /// catches and had never retired it. DEBUG-only; read through
     /// `steeringEligible`, and keeps the pill out of telemetry.
     @AppStorage(SteeringPill.debugForceKey) private var steeringDebugForce = false
-    /// Wrench override: treat every plane as notable (NotableDebug).
-    @AppStorage(NotableDebug.forceKey) private var notableDebugForce = false
     #endif
     /// The plane the pill points at, carried across ticks for hysteresis.
     /// Written only by the 1 Hz `steeringPillTick`, never from `body`.
@@ -835,6 +821,9 @@ struct ContentView: View {
         // without touching the network. Delete once it has run.
         .task {
             LaunchTiming.cameraAppeared(catchCount: catches.count)
+            #if DEBUG
+            retireRemovedDebugSwitches()
+            #endif
             await missedCatchRepair.runIfNeeded(context: modelContext)
             // Press sizes for multi-catches made before the field existed
             // (and for restored rows, which arrive without one), so their
@@ -1511,35 +1500,6 @@ struct ContentView: View {
     }
 
     #if DEBUG
-    /// Wrench-panel row for the catch-rule flag. Flipping the switch sets
-    /// a Debug-only override of the PostHog flag; "Follow PostHog" drops
-    /// the override. Persists across launches on this Debug install only.
-    private var catchModeRow: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            debugFlagRow(
-                title: "New catch rule",
-                detail: "On: a press catches every bright-labeled plane on screen (up to 3, biggest first); a tap only rescues a plane the app is hiding. Off: App Store behavior, where you aim the center at a plane or tap to pin it, then press.",
-                isOn: Binding(
-                    get: { catchMode == .frame },
-                    set: { setCatchModeOverride($0 ? .frame : .legacy) }
-                )
-            )
-            HStack(spacing: 8) {
-                Text(CatchMode.override(stored: catchModeOverrideRaw) == nil
-                     ? "Following the PostHog flag (\(catchModeFlag.remoteEnabled ? "on" : "off"))."
-                     : "Set on this phone. PostHog says \(catchModeFlag.remoteEnabled ? "on" : "off").")
-                    .font(Brand.Font.mono(size: 10))
-                    .foregroundStyle(Brand.Color.textTertiary)
-                if CatchMode.override(stored: catchModeOverrideRaw) != nil {
-                    Button("Follow PostHog") { setCatchModeOverride(nil) }
-                        .font(Brand.Font.mono(size: 10, weight: .bold))
-                        .buttonStyle(.bordered)
-                        .tint(Brand.Color.cyan)
-                }
-            }
-        }
-    }
-
     /// Always-on screen badge while the NEW rule is live, so a field
     /// session (and its screenshots) can't mistake it for App Store
     /// behaviour. Nothing renders under the shipped rule.
@@ -2116,16 +2076,14 @@ struct ContentView: View {
     /// dialog can't be shown twice). "Not now" on the FIRST ask records the
     /// decline that makes the one re-offer possible.
     private func resolveStreakAsk(_ offer: StreakReminders.Offer, accepted: Bool) {
-        if !streakAskFromDebug {
-            if let reoffer = offer.reoffer {
-                StreakTelemetry.fireReofferResponse(reoffer, streakDays: offer.days, accepted: accepted)
-            } else {
-                StreakTelemetry.fireAskResponse(accepted: accepted, streakDays: offer.days)
-                if !accepted {
-                    UserDefaults.standard.set(true, forKey: StreakReminders.permissionDeclinedKey)
-                    UserDefaults.standard.set(Streaks.dayKey(for: Date()),
-                                              forKey: StreakReminders.permissionDeclinedDayKey)
-                }
+        if let reoffer = offer.reoffer {
+            StreakTelemetry.fireReofferResponse(reoffer, streakDays: offer.days, accepted: accepted)
+        } else {
+            StreakTelemetry.fireAskResponse(accepted: accepted, streakDays: offer.days)
+            if !accepted {
+                UserDefaults.standard.set(true, forKey: StreakReminders.permissionDeclinedKey)
+                UserDefaults.standard.set(Streaks.dayKey(for: Date()),
+                                          forKey: StreakReminders.permissionDeclinedDayKey)
             }
         }
         withAnimation(.easeIn(duration: 0.2)) { streakAsk = nil }
@@ -2233,7 +2191,6 @@ struct ContentView: View {
                     defaults.set(true, forKey: StreakReminders.permissionAskedKey)
                     StreakTelemetry.fireAskShown(streakDays: offer.days)
                 }
-                streakAskFromDebug = false
                 withAnimation(.easeOut(duration: 0.25)) { streakAsk = offer }
                 momentClaimed = true
             }
@@ -3592,106 +3549,18 @@ struct ContentView: View {
     /// from the already-stored row + (when available) the current
     /// live observation for fresh alt/speed/distance.
     #if DEBUG
-    /// STREAK row of the wrench panel. The feature's three surfaces all key
-    /// off streak LENGTH and an evening clock, so without this the only way to
-    /// see any of them is to catch planes on N consecutive days and then
-    /// wait for the evening. The override is DEBUG-only and printed back on
-    /// the line above in amber whenever it's live — a stuck override that
-    /// quietly makes the Profile lie is the mock-mode failure mode.
-    @ViewBuilder
-    private var streakDebugRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(StreakDebug.label)
-                    .foregroundStyle(StreakDebug.override == nil
-                                     ? Brand.Color.textTertiary
-                                     : Brand.Color.alertCaution)
-                Text("·")
-                    .foregroundStyle(Brand.Color.textTertiary)
-                Text(streakDebugStatus)
-                    .foregroundStyle(Brand.Color.textTertiary)
-            }
-            .font(Brand.Font.mono(size: 10, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+    #endif
 
-            debugActionGrid {
-                // nil → 2 → 3 → … → 12 → nil. Re-plans on every step so the
-                // pending reminder always matches what the panel claims.
-                debugAction(StreakDebug.override.map { "Streak: \($0.current) days" } ?? "Set a streak") {
-                    StreakDebug.cycle()
-                    streakDebugRefresh &+= 1
-                    Task { await StreakReminderCenter.shared.sync(context: modelContext) }
-                }
-                // At-risk vs safe — the branch the card's state line and the
-                // planner's "today" test both hang off.
-                debugAction(streakSummaryNow.caughtToday ? "Today: caught" : "Today: at risk") {
-                    StreakDebug.toggleCaughtToday()
-                    streakDebugRefresh &+= 1
-                    Task { await StreakReminderCenter.shared.sync(context: modelContext) }
-                }
-                .disabled(StreakDebug.override == nil)
-                // The real notification, 10 s out: same id, same content, same
-                // delegate — only the trigger differs, plus a marker that
-                // lets it through the camera-silence rule (this button IS on
-                // the camera). Re-reads the status once it has landed so the
-                // row reports what the delegate actually did with it.
-                debugAction("Send reminder in 10 s") {
-                    let streak = max(streakSummaryNow.current, StreakReminders.minimumStreak)
-                    Task {
-                        streakDebugStatus = await StreakReminderCenter.shared
-                            .debugFireReminder(streakAtStake: streak)
-                        try? await Task.sleep(for: .seconds(13))
-                        streakDebugStatus = await StreakReminderCenter.shared.debugStatusLine()
-                    }
-                }
-                // The one-shot pre-prompt, unlatched so it can be re-tested.
-                debugAction("Show notify ask") {
-                    streakAskFromDebug = true
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        streakAsk = StreakReminders.Offer(
-                            days: max(streakSummaryNow.current, StreakReminders.minimumStreak))
-                    }
-                }
-                // Clear the override AND the asked latch, then re-plan from
-                // the real Hangar — back to a truthful device.
-                debugAction("Reset streak tools") {
-                    StreakDebug.clear()
-                    for key in [StreakReminders.permissionAskedKey,
-                                StreakReminders.permissionDeclinedKey,
-                                StreakReminders.permissionDeclinedDayKey,
-                                StreakReminders.reofferUsedKey,
-                                StreakReminders.reofferShownAtKey] {
-                        UserDefaults.standard.removeObject(forKey: key)
-                    }
-                    // The debug fire has its own slot, so `sync` below won't
-                    // clear it — Reset has to.
-                    UNUserNotificationCenter.current().removePendingNotificationRequests(
-                        withIdentifiers: [StreakReminders.debugNotificationId])
-                    UNUserNotificationCenter.current().removeDeliveredNotifications(
-                        withIdentifiers: [StreakReminders.debugNotificationId])
-                    StreakReminderCenter.lastForegroundDecision = nil
-                    streakDebugRefresh &+= 1
-                    Task {
-                        await StreakReminderCenter.shared.sync(context: modelContext)
-                        streakDebugStatus = await StreakReminderCenter.shared.debugStatusLine()
-                    }
-                }
-            }
+    #if DEBUG
+    /// Once per install: undo what the removed wrench switches left behind
+    /// (see `RetiredDebugSwitches`), then take the test star off any catch
+    /// made while "Every plane is notable" was on.
+    private func retireRemovedDebugSwitches() {
+        guard RetiredDebugSwitches.clearStoredOnce() else { return }
+        if NotableDebug.clearTestFlags(in: catches) > 0 {
+            try? modelContext.save()
         }
-        // `streakDebugRefresh` is read here so mutating it re-evaluates the
-        // row — the override lives in UserDefaults, which SwiftUI can't
-        // observe on its own.
-        .id(streakDebugRefresh)
-        .task {
-            streakDebugStatus = await StreakReminderCenter.shared.debugStatusLine()
-        }
-    }
-
-    /// The live summary the panel reports and its buttons act on — override
-    /// included, since that is the whole point of the row.
-    private var streakSummaryNow: Streaks.Summary {
-        Streaks.summary(catches: catches)
+        Task { await StreakReminderCenter.shared.sync(context: modelContext) }
     }
     #endif
 
@@ -4566,41 +4435,22 @@ struct ContentView: View {
                         #if DEBUG
                         debugActionGrid {
                             debugAction("Fake a catch") { simulateCatch() }
-                            debugAction("Reset rating prompt") {
-                                ReviewPrompter.shared.debugClearStamp()
-                            }
-                            // The card's new-user peek (CardFlipTease) runs
-                            // again on the next cards.
-                            debugAction("Reset card peek") { CardFlipTeaseStore.debugReset() }
-                            // The post-reveal "Almost there" card, without
-                            // needing a catch that lands two short.
-                            debugAction("Show almost-there card") {
-                                unlockCenter.debugShowSampleNearMiss()
-                            }
                         }
                         #endif
                     }
                 }
-                #if DEBUG
-                debugSection("STREAK") { streakDebugRow }
-                debugSection("CARDS VS LEADERBOARD") { CardPointsSyncRow() }
-                #endif
                 debugSection("SWITCHES") {
                     VStack(alignment: .leading, spacing: 10) {
                         localGateRow
                         detectorGateRow
-                        liveTrackingRow
                         #if DEBUG
-                        catchModeRow
                         steeringDebugRow
-                        notableDebugRow
                         tripodRow
                         #endif
                     }
                     .font(Brand.Font.mono(size: 12))
                     .foregroundStyle(Brand.Color.textPrimary)
                 }
-                aircraftList
             }
             .padding(14)
         }
@@ -4655,85 +4505,6 @@ struct ContentView: View {
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 28)
         }
-    }
-
-    // MARK: - Bottom: nearby-aircraft list
-
-    private var aircraftList: some View {
-        // Same predicate as the AR layer: above horizon + within
-        // maxVisibleDistanceMeters. Keeps the bottom panel honest with
-        // what's on-screen instead of dumping the full 50 km bbox.
-        let visible = adsb.observed.filter(\.isLikelyVisibleToObserver)
-        return VStack(alignment: .leading, spacing: 0) {
-            // Tappable header — always visible, shows live count
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    showAircraftList.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("NEARBY AIRCRAFT (\(visible.count))")
-                        .font(Brand.Font.mono(size: 10))
-                        .foregroundStyle(Brand.Color.textTertiary)
-                    Spacer()
-                    Image(systemName: showAircraftList ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Brand.Color.textTertiary)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            if showAircraftList {
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(visible) { obs in
-                            aircraftRow(obs)
-                        }
-                        if visible.isEmpty {
-                            Text(emptyListMessage)
-                                .font(Brand.Font.mono(size: 12))
-                                .foregroundStyle(Brand.Color.textPrimary.opacity(0.7))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                        }
-                    }
-                    .padding(.bottom, 12)
-                }
-                .frame(maxHeight: 320)
-            }
-        }
-        .background(Brand.Color.bgPrimary.opacity(0.7))
-    }
-
-    private func aircraftRow(_ obs: ObservedAircraft) -> some View {
-        let cs = obs.aircraft.callsign ?? obs.aircraft.icao24
-        let altKm = obs.aircraft.altitudeMeters / 1000
-        let distUnit = UnitPreferences.shared.distance
-        let dist = distUnit.value(meters: obs.slantDistanceMeters)
-
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(cs)
-                .frame(width: 70, alignment: .leading)
-                .bold()
-            Text(String(format: "brg %5.1f°", obs.bearingDeg))
-                .frame(width: 86, alignment: .leading)
-            Text(String(format: "el %+5.1f°", obs.elevationDeg))
-                .frame(width: 76, alignment: .leading)
-            Text(String(format: "%4.1f%@", dist, distUnit.symbol))
-                .frame(width: 60, alignment: .leading)
-            // Flight-level shorthand in feet mode; whole meters otherwise.
-            Text(UnitPreferences.shared.altitude == .feet
-                 ? String(format: "FL%03.0f", altKm * 32.8)
-                 : String(format: "%5.0fm", obs.aircraft.altitudeMeters))
-                .foregroundStyle(Brand.Color.textPrimary.opacity(0.7))
-        }
-        .font(Brand.Font.mono(size: 11))
-        .foregroundStyle(Brand.Color.textPrimary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 2)
     }
 
     // MARK: - Permission
@@ -4843,16 +4614,6 @@ struct ContentView: View {
         return String(format: "Cam-el:  %+.1f°", camElDeg)
     }
 
-    /// Empty-state message for the bottom list. Surfaces the actual
-    /// reason — error, no fix yet, or just no traffic — instead of the
-    /// blanket "Waiting for first fetch…" which used to stick around
-    /// even after a failure.
-    private var emptyListMessage: String {
-        if let err = adsb.lastError { return err }
-        if adsb.lastFetched == nil  { return "Waiting for first fetch…" }
-        return "No aircraft nearby."
-    }
-
     private func formatADSBStatus() -> String {
         if let t = adsb.lastFetched {
             let secs = Int(Date().timeIntervalSince(t))
@@ -4870,7 +4631,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 2) {
             debugFlagRow(
                 title: "Tripod recording",
-                detail: "On: the phone stays awake and, every 3 seconds, logs every plane the camera can see and where the app thinks each plane is. Keep the phone still on a tripod, plugged in. Off: nothing extra is recorded.",
+                detail: "Logs every plane the camera sees, every 3 seconds. Keep the phone still and plugged in.",
                 isOn: Binding(
                     get: { tripod.isRunning },
                     set: { on in
@@ -4934,26 +4695,8 @@ struct ContentView: View {
     private var steeringDebugRow: some View {
         debugFlagRow(
             title: "Act like a first-timer",
-            detail: "On: the camera treats this phone as if it had never caught a plane, so the \"turn left / behind you\" pill shows. Off: normal behavior, where the pill only shows for someone with no catches yet.",
+            detail: "Shows the \"turn left / behind you\" pill as if you had no catches.",
             isOn: $steeringDebugForce
-        )
-    }
-
-    /// Wrench row: see notable planes without waiting for a real one.
-    /// Turning it off removes the test star from every catch made with it.
-    private var notableDebugRow: some View {
-        debugFlagRow(
-            title: "Every plane is notable",
-            detail: "On: every plane gets the gold star, and a catch shows a test plate (\"Wrench Test Team\") and the +50% on this phone only. The leaderboard does not pay it. Off: only real notable planes, and the test star is removed from catches made while this was on.",
-            isOn: Binding(
-                get: { notableDebugForce },
-                set: { on in
-                    notableDebugForce = on
-                    if !on, NotableDebug.clearTestFlags(in: catches) > 0 {
-                        try? modelContext.save()
-                    }
-                }
-            )
         )
     }
 
@@ -4965,25 +4708,10 @@ struct ContentView: View {
     private var localGateRow: some View {
         debugFlagRow(
             title: "Building/tree check",
-            detail: "On: when the camera says a bracket sits on a building or tree, the catch is quietly marked suspect, and with the new catch rule the plane also drops out of the press. Off: the check only logs.",
+            detail: "Marks a catch suspect when its bracket lands on a building or tree.",
             isOn: Binding(
                 get: { visualConfirm.localGateEnforcing },
                 set: { visualConfirm.localGateEnforcing = $0 }
-            )
-        )
-    }
-
-    /// Feature flag: visual confirmation's live pre-press tracking (ships
-    /// ON). Only the old catch rule tracks before the press; the catch-time
-    /// photo snap runs either way. Back since the flag made the old rule
-    /// the default again (a stored OFF otherwise had no way back).
-    private var liveTrackingRow: some View {
-        debugFlagRow(
-            title: "Live plane tracking",
-            detail: "On: with the old catch rule, the pinned plane's bracket follows the camera's detection of it. Off: the bracket stays at the predicted position.",
-            isOn: Binding(
-                get: { visualConfirm.enabled },
-                set: { visualConfirm.enabled = $0 }
             )
         )
     }
@@ -4995,7 +4723,7 @@ struct ContentView: View {
     private var detectorGateRow: some View {
         debugFlagRow(
             title: "Plane-in-photo check",
-            detail: "On: a single catch whose photo shows no detectable plane is quietly marked suspect. Off: the check only logs.",
+            detail: "Marks a catch suspect when no plane shows in the photo.",
             isOn: Binding(
                 get: { visualConfirm.detectorGateEnforcing },
                 set: { visualConfirm.detectorGateEnforcing = $0 }
@@ -5006,7 +4734,7 @@ struct ContentView: View {
     /// One feature-flag row for the wrench panel (Noah, 2026-09-05: plain
     /// language, consistent on/off, "think of them like feature flags").
     /// A real switch — same look for every flag — with the title and a
-    /// one-sentence "On: … Off: …" description under it.
+    /// short sentence under it saying what On does.
     private func debugFlagRow(
         title: String,
         detail: String,
@@ -5238,16 +4966,6 @@ struct ContentView: View {
             legacyPin(icao, at: now, tapPoint: nil, via: "voiceover")
         }
     }
-
-    #if DEBUG
-    /// The ONLY writer of the Debug catch-rule override (wrench-panel row);
-    /// nil = follow the PostHog flag. Persisted via `@AppStorage`; Release
-    /// builds never read it.
-    private func setCatchModeOverride(_ mode: CatchMode?) {
-        catchModeOverrideRaw = mode?.rawValue
-        reconcileCatchMode()
-    }
-    #endif
 
     /// Clears the state the outgoing mode owns whenever the effective mode
     /// changes, so nothing leaks across: legacy's pin / reveal / engine

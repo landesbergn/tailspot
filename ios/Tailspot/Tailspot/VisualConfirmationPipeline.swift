@@ -55,7 +55,7 @@ final class VisualConfirmationPipeline: ObservableObject {
             if !newValue { fixes = [:] }
         }
     }
-    static let enabledKey = "tailspot.debug.visualConfirm"
+    nonisolated static let enabledKey = "tailspot.debug.visualConfirm"
     private static let defaultEnabled = true
 
     /// L2 localized sky gate ENFORCEMENT. Ships ON since 2026-07-04: the
