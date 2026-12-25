@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-24 — The bonus round no longer freezes half-faded ([PR #534](https://github.com/landesbergn/tailspot/pull/534))
+
+- Skidplate_73 reported a bonus round showing only its first choice, the rest fading out down the list, with some taps ignored. The screenshot matched a chip pop stopped about 0.1 s in.
+- Cause: the reveal pauses its `TimelineView` when its animations finish, and the code relied on that pause drawing one last frame at the current time. It redraws with the last tick's date instead. When the main thread stalled during the 0.6 s pop, the pause arrived before the next tick and the choices stayed where they were. A choice at zero opacity takes no taps. The pause dates from PR #148.
+- Fix: once the clocks settle, the card reads the settled time rather than the tick (`revealClockDate`). This covers the split-flap reveal and the bonus count-up too. The multi-catch summary paused the same way and gets the same fix; Tailspot Wrapped was already safe.
+- `RevealStallTests` blocks the main thread mid-pop in a live reveal and compares it with one that didn't stall. It fails on the old code (iOS 26.5 and 27.0).
+- Not fixed: whatever stalls the main thread at that moment. The reporter has the largest Hangar, which may be why they see it; not measured.
+
 ## 2026-12-24 — Tailspot Wrapped ([PR #533](https://github.com/landesbergn/tailspot/pull/533))
 
 - Noah asked for a year in review. The first version (a night sky with a light per plane) was rejected: low-budget graphics, radial charts that confused, a last page nobody would share, an entry people would miss. 3D planes modelled in Blender were tried next and dropped, because the models were not good enough and could not cover a year of 10,000 catches. This version was approved as a playable web prototype first, then rebuilt in SwiftUI `Canvas`.
