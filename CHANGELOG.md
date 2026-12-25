@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-25 — Docs and website PRs no longer wait for a macOS runner ([PR #535](https://github.com/landesbergn/tailspot/pull/535))
+
+- A PR that changes only `web/` or top-level Markdown has skipped the iOS suite since 2026-11-26, but the step that decided it ran inside the macOS job. So the PR still had to win a macOS runner to run a few seconds of shell. In this month's runner shortage the docs PR [#532](https://github.com/landesbergn/tailspot/pull/532) sat through five 15-minute queue timeouts in a row before a sixth try passed in 21 seconds. Noah said yes to changing it.
+- `tests.yml` is now three jobs. **Scope and catalog tests** (Linux) makes the same decision with the same rule and runs the aircraft catalog tests. **iOS suite** (macOS) runs only when the decision says so. **Unit tests** (Linux) is the required check: it runs whatever happened to the other two and is green in two cases only, the suite passed, or the decision was to skip and the suite job was skipped. A failed, cancelled or timed-out job, or a decision job that gave no answer, is red.
+- Unchanged: the allowlist and its fail-toward-running rule, the notice and summary on a skip, the full run on every push to `main`, the runner image and Xcode pin, the build caches, and the required check's name. No branch rule was changed.
+- A PR that needs the suite still waits for a macOS runner, so the shortage can still cancel those. Re-running the failed jobs re-runs the suite and the required check.
+- Tested: the decision and the pass/fail rule were run locally against 11 and 16 cases (docs only, web only, an iOS file moved into `web/`, an empty diff, a bad base commit, a push to `main`; every combination of job results). This PR changes the workflow, so its own run took the full-suite path. Not yet seen on GitHub: the skip path, which the next docs-only PR will be the first to take.
+
 ## 2026-12-24 — A cloud session answers registry review lines ([PR #527](https://github.com/landesbergn/tailspot/pull/527))
 
 - Noah asked how the registry upkeep could correct itself through Claude. On 2026-12-21 he picked the middle option: a scheduled Claude session answers the review lines that are not his and merges them; he decides only lines that cross a tier or are on a military or notable airframe. On 2026-12-24 he chose to run it as a cloud session, so his Mac need not be on.
@@ -16,14 +24,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **The session.** Its standing instructions are `backend/README.md`, "The unattended review": fetch the stored run, stop on a missing, failed or refused run, check its earlier answers against the run's outcomes, finish an earlier pull request, answer at most 10 lines a day from the stored evidence and a second source, open one pull request to the decisions file through the GitHub REST API, merge it when all three checks are green, and report to Noah. The token reaches it as a network secret it cannot read. It never runs an undo and puts no plane, catch or error text on GitHub outside the decisions file.
 - The first version, for Noah's Mac, was written in this pull request and removed before it merged: two shell scripts under `backend/tools/` (one to create a read-only database login, one to run a command with it through a proxy). The login was never created.
 - Not done yet: migration 0018 is not applied, `REGISTRY_REVIEW_TOKEN` is not set, the backend is not deployed, and the cloud environment and scheduled task do not exist. The steps are in the same README section, "Setup, once, by the owner".
-
-## 2026-12-25 — Docs and website PRs no longer wait for a macOS runner ([PR #535](https://github.com/landesbergn/tailspot/pull/535))
-
-- A PR that changes only `web/` or top-level Markdown has skipped the iOS suite since 2026-11-26, but the step that decided it ran inside the macOS job. So the PR still had to win a macOS runner to run a few seconds of shell. In this month's runner shortage the docs PR [#532](https://github.com/landesbergn/tailspot/pull/532) sat through five 15-minute queue timeouts in a row before a sixth try passed in 21 seconds. Noah said yes to changing it.
-- `tests.yml` is now three jobs. **Scope and catalog tests** (Linux) makes the same decision with the same rule and runs the aircraft catalog tests. **iOS suite** (macOS) runs only when the decision says so. **Unit tests** (Linux) is the required check: it runs whatever happened to the other two and is green in two cases only, the suite passed, or the decision was to skip and the suite job was skipped. A failed, cancelled or timed-out job, or a decision job that gave no answer, is red.
-- Unchanged: the allowlist and its fail-toward-running rule, the notice and summary on a skip, the full run on every push to `main`, the runner image and Xcode pin, the build caches, and the required check's name. No branch rule was changed.
-- A PR that needs the suite still waits for a macOS runner, so the shortage can still cancel those. Re-running the failed jobs re-runs the suite and the required check.
-- Tested: the decision and the pass/fail rule were run locally against 11 and 16 cases (docs only, web only, an iOS file moved into `web/`, an empty diff, a bad base commit, a push to `main`; every combination of job results). This PR changes the workflow, so its own run took the full-suite path. Not yet seen on GitHub: the skip path, which the next docs-only PR will be the first to take.
 
 ## 2026-12-24 — The bonus round no longer freezes half-faded ([PR #534](https://github.com/landesbergn/tailspot/pull/534))
 
