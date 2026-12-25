@@ -4,12 +4,13 @@
 //
 //  Single source of truth for the Tailspot visual identity.
 //  Every color or font value used across the app routes through
-//  here so a one-file edit re-themes the whole app — with three
+//  here so a one-file edit re-themes the whole app — with four
 //  deliberate ARTBOARD exceptions that carry local vocabularies
 //  (fixed card canvases, the same class the type rule exempts):
 //  the reveal's `RP` palette (CatchRevealView), the holo-foil
-//  rainbow + dust gold (CatchCardView), and the onboarding
-//  illustration sky (OnboardingFlow). Keep them local; document
+//  rainbow + dust gold (CatchCardView), the onboarding
+//  illustration sky (OnboardingFlow), and Tailspot Wrapped's airport
+//  signage (`WrappedInk`, YearWrappedPen). Keep them local; document
 //  new ones here.
 //
 //  Design spec: docs/archive/superpowers/specs/2026-05-18-tailspot-visual-identity-design.md

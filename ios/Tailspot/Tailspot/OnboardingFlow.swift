@@ -77,17 +77,15 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if uiTestHangar {
-                HangarView()
-            } else if demoCatchReveal {
-                demoReveal
-            } else if completed {
-                ContentView()
+            #if DEBUG
+            if YearWrappedSample.isRequested {
+                YearWrappedSample.Host()
             } else {
-                OnboardingFlow {
-                    completed = true
-                }
+                launchScreen
             }
+            #else
+            launchScreen
+            #endif
         }
         .task {
             guard !didMigrate else { return }
@@ -96,6 +94,17 @@ struct RootView: View {
                 // Seed one catch so the Hangar shows its segmented Sets browser
                 // (the empty state hides it). icao24 only — the Sets list shows
                 // every family regardless of catch contents.
+                #if DEBUG
+                // With `-tailspotWrappedPlanes N`: a whole sample year, to see
+                // Wrapped's banner over a real Hangar.
+                if !hasExistingCatches, YearWrappedSample.hasPlanesArgument {
+                    for row in YearWrappedSample.rows(planes: YearWrappedSample.requestedPlanes) {
+                        modelContext.insert(row)
+                    }
+                    try? modelContext.save()
+                    return
+                }
+                #endif
                 if !hasExistingCatches {
                     modelContext.insert(Catch(
                         icao24: "uitest",
@@ -115,6 +124,21 @@ struct RootView: View {
                 completed = true
             }
             if !completed { LaunchTiming.onboardingShown() }
+        }
+    }
+
+    @ViewBuilder
+    private var launchScreen: some View {
+        if uiTestHangar {
+            HangarView()
+        } else if demoCatchReveal {
+            demoReveal
+        } else if completed {
+            ContentView()
+        } else {
+            OnboardingFlow {
+                completed = true
+            }
         }
     }
 }

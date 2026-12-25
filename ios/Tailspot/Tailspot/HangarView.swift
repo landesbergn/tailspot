@@ -52,6 +52,14 @@ struct HangarView: View {
     /// stutter on big Hangars.)
     @State private var weeklyRecap: WeeklyRecap?
 
+    /// Tailspot Wrapped (YearWrappedEntry.swift), in season only. Built on a
+    /// background context, on the same key as the recap.
+    @State private var yearWrapped: YearWrapped?
+    @State private var showingWrapped = false
+    @AppStorage(YearWrappedSeason.openedKey) private var wrappedOpened = ""
+    @AppStorage(YearWrappedSeason.hiddenKey) private var wrappedHidden = ""
+    @AppStorage(YearWrappedSeason.shownKey) private var wrappedShown = ""
+
     /// The number in the top bar's pill: distinct planes (icao24), which
     /// is what the Catches list and its filter sheet count, since a plane
     /// caught twice is one card. It used to be every catch record, so the
@@ -180,7 +188,7 @@ struct HangarView: View {
             emptyState
         } else {
             VStack(spacing: 0) {
-                recapBanner
+                topBanner
                 HangarSegmentedSwitcher(selection: segment)
                 // A paged TabView keeps every segment alive (no @Query re-run
                 // or List rebuild on switch — that was the original lag) AND
@@ -210,14 +218,71 @@ struct HangarView: View {
             }
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
-                weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
                 planeCount = Set(catches.map(\.icao24)).count
+                // Before the recap, or its banner would show (and count as
+                // shown) for the moment Wrapped takes to load.
+                await loadWrapped()
+                guard !Task.isCancelled else { return }
+                weeklyRecap = WeeklyRecap.lastWeek(catches: catches)
             }
             // On the stable container, not the banner: the banner can vanish
             // (week rolls over) while the recap or its share sheet is up.
             .sheet(isPresented: $showingRecap) {
                 if let weeklyRecap { WeeklyRecapScreen(recap: weeklyRecap) }
             }
+            .fullScreenCover(isPresented: $showingWrapped) {
+                if let yearWrapped {
+                    YearWrappedView(wrapped: yearWrapped, via: "hangar") { showingWrapped = false }
+                }
+            }
+        }
+    }
+
+    // MARK: - Tailspot Wrapped
+
+    /// Skipped once the tile is hidden, and never while the story is open:
+    /// replacing its numbers mid-page would restart it.
+    private func loadWrapped() async {
+        guard !showingWrapped else { return }
+        guard let year = YearWrappedSeason.year(), wrappedHidden != String(year) else {
+            yearWrapped = nil
+            return
+        }
+        let built = await YearWrapped.load(year: year, in: modelContext.container)
+        guard !Task.isCancelled, !showingWrapped else { return }
+        withAnimation(.snappy) { yearWrapped = built }
+    }
+
+    /// Wrapped's tile is large, and alone, until it has been opened. After
+    /// that a smaller one stays all season and the weekly recap's banner
+    /// takes its turn below it.
+    @ViewBuilder
+    private var topBanner: some View {
+        if let yearWrapped, wrappedHidden != String(yearWrapped.year) {
+            let year = String(yearWrapped.year), seen = wrappedOpened == year
+            YearWrappedTile(
+                year: yearWrapped.year,
+                large: !seen,
+                onOpen: {
+                    YearWrappedTelemetry.opened(yearWrapped, via: "hangar")
+                    showingWrapped = true
+                },
+                onHide: {
+                    YearWrappedTelemetry.dismissed(yearWrapped)
+                    withAnimation(.snappy) { wrappedHidden = year }
+                }
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .onAppear {
+                guard wrappedShown != year else { return }
+                wrappedShown = year
+                YearWrappedTelemetry.shown(yearWrapped)
+            }
+            if seen { recapBanner }
+        } else {
+            recapBanner
         }
     }
 

@@ -16,6 +16,8 @@ import os
 
 struct WeeklyRecapRouter: View {
     let sheetOpen: PrimarySheet?
+    /// Tailspot Wrapped opened itself over the camera; it closes first.
+    var covered = false
     let dismissPrimarySheet: () -> Void
     let presentRecap: () -> Void
 
@@ -34,7 +36,7 @@ struct WeeklyRecapRouter: View {
         guard WeeklyRecapRelay.shared.pendingOpen else { return }
         let plan: ChallengeInvitePresentation.Plan
         switch sheetOpen {
-        case .none: plan = .presentNow
+        case .none: plan = covered ? .dismissThenPresent : .presentNow
         case .weeklyRecap: plan = .handInPlace
         default: plan = .dismissThenPresent
         }
