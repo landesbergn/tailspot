@@ -5,6 +5,13 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-25 — Wrench panel trimmed
+
+- Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.
+- What is left: the GPS / ADS-B / sensor readouts, the replay recording row, "Fake a catch", and four switches ("Building/tree check", "Plane-in-photo check", "Act like a first-timer", "Tripod recording").
+- A removed switch could have been left on with no way to turn it off, so a Debug build clears those stored settings once on its next launch (`RetiredDebugSwitches`) and takes the test star off any catch made with "Every plane is notable". The settings themselves still work from a launch argument for Simulator runs.
+- [PR #468](https://github.com/landesbergn/tailspot/pull/468) (aim eval) merged 2026-12-25 as b68044e and is on Noah's iPhone. Still no recorded sample or tripod session.
+
 ## 2026-12-25 — Docs and website PRs no longer wait for a macOS runner ([PR #535](https://github.com/landesbergn/tailspot/pull/535))
 
 - A PR that changes only `web/` or top-level Markdown has skipped the iOS suite since 2026-11-26, but the step that decided it ran inside the macOS job. So the PR still had to win a macOS runner to run a few seconds of shell. In this month's runner shortage the docs PR [#532](https://github.com/landesbergn/tailspot/pull/532) sat through five 15-minute queue timeouts in a row before a sixth try passed in 21 seconds. Noah said yes to changing it.
