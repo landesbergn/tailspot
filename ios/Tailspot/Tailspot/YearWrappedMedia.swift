@@ -146,6 +146,9 @@ nonisolated enum WrappedPhotoCrop {
 final class WrappedMedia {
     private struct Item {
         let card: UIImage
+        /// For the pages that show it small: shrinking the large one on every
+        /// frame would shimmer as it slides.
+        let small: UIImage
         let crop: UIImage?
         let foundPlane: Bool
     }
@@ -153,21 +156,49 @@ final class WrappedMedia {
     /// Goes up with each card, so a screen that isn't animating redraws.
     private(set) var version = 0
     @ObservationIgnored private var items: [PersistentIdentifier: Item] = [:]
-    @ObservationIgnored lazy var appIcon: UIImage? = {
-        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
-        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
-        let names = primary?["CFBundleIconFiles"] as? [String] ?? []
-        return names.last.flatMap { UIImage(named: $0) } ?? UIImage(named: "AppIcon")
-    }()
+    @ObservationIgnored private(set) var appIcon: UIImage?
 
-    func card(_ ref: YearWrapped.CatchRef) -> UIImage? { items[ref.id]?.card }
+    /// The card to draw `width` points wide.
+    func card(_ ref: YearWrapped.CatchRef, width: Double = 300) -> UIImage? {
+        width > 200 ? items[ref.id]?.card : items[ref.id]?.small
+    }
     func crop(_ ref: YearWrapped.CatchRef) -> UIImage? { items[ref.id]?.crop }
     func foundPlane(_ ref: YearWrapped.CatchRef) -> Bool { items[ref.id]?.foundPlane ?? false }
 
+    /// What the pages draw besides cards, ready before the first one moves.
+    func warm() async {
+        WrappedPen.warmIcons()
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        let names = primary?["CFBundleIconFiles"] as? [String] ?? []
+        if let icon = names.last.flatMap({ UIImage(named: $0) }) ?? UIImage(named: "AppIcon") {
+            appIcon = await Self.ready(icon, width: 180)
+        }
+        await Self.warmSky()
+    }
+
+    @concurrent private static func warmSky() async { _ = (WrappedSky.clouds, WrappedSky.paper) }
+
+    /// A plain bitmap at the size it is shown. A picture straight from a
+    /// renderer or a file is unpacked the first time it is drawn, on the main
+    /// thread, in the middle of whatever is moving.
+    @concurrent private static func ready(_ image: UIImage, width: CGFloat) async -> UIImage {
+        let size = CGSize(width: width, height: (width * image.size.height / max(1, image.size.width)).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        format.preferredRange = .standard
+        let plain = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            ctx.cgContext.interpolationQuality = .high
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return await plain.byPreparingForDisplay() ?? plain
+    }
+
     /// Makes the cards for `refs`, in order. The photos are cropped off the
-    /// main thread; drawing a card has to happen on it, one card at a time
-    /// with a gap between, so the story keeps moving.
-    func load(_ refs: [YearWrapped.CatchRef], from context: ModelContext) async {
+    /// main thread, but drawing a card has to happen on it and can cost
+    /// several frames, so each one waits for `quiet`.
+    func load(_ refs: [YearWrapped.CatchRef], from context: ModelContext, quiet: () async -> Void = {}) async {
         for ref in refs where items[ref.id] == nil {
             guard !Task.isCancelled else { return }
             let id = ref.id
@@ -181,6 +212,8 @@ final class WrappedMedia {
                 photo = await WrappedPhotoCrop.make(source, focus: file.1)
                 if let photo { await RevealPhoto.preloadDecoded(url: photo.url) }
             }
+            await quiet()
+            guard !Task.isCancelled else { return }
             // Fetched again: the row can go away during the wait.
             guard let c = (try? context.fetch(one))?.first else { continue }
             let first = c.firstOfTypeShown(local: ref.firstOfType)
@@ -194,7 +227,8 @@ final class WrappedMedia {
                     .environment(\.colorScheme, .dark))
             renderer.scale = 3
             if let card = renderer.uiImage {
-                items[id] = Item(card: card, crop: photo.flatMap { RevealPhoto.cachedDecode(url: $0.url) },
+                items[id] = Item(card: await Self.ready(card, width: 900), small: await Self.ready(card, width: 480),
+                                 crop: photo.flatMap { RevealPhoto.cachedDecode(url: $0.url) },
                                  foundPlane: photo?.foundPlane ?? false)
                 version += 1
             }

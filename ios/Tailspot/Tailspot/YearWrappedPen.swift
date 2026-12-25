@@ -67,6 +67,14 @@ nonisolated enum WrappedMotion {
         let t = clamp(t)
         return t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
     }
+    /// Eases in and out more gently, for long moves that should mostly run at
+    /// one pace: no lurch at the start, no dead stop at the end.
+    static func soft(_ t: Double) -> Double {
+        let t = clamp(t), e = 0.24, v = 1 / (1 - e)
+        if t < e { return v * t * t / (2 * e) }
+        if t > 1 - e { return 1 - v * (1 - t) * (1 - t) / (2 * e) }
+        return v * (t - e / 2)
+    }
     static func spring(_ t: Double, _ z: Double = 0.42, _ w: Double = 11) -> Double {
         guard t > 0 else { return 0 }
         let d = w * (1 - z * z).squareRoot()
@@ -81,14 +89,75 @@ nonisolated enum WrappedMotion {
 
 // MARK: - Type
 
+/// One typeface at one size: as outlines for the pages, or as a `Font` for
+/// the buttons around them.
+nonisolated struct WrappedFace: Hashable, Sendable {
+    let name: String
+    let size: Double
+    /// Closes up after commas and points, for the wide-set instrument face
+    /// (the same tightening as `Brand.monoTight`).
+    var tight = false
+
+    var font: Font { .custom(name, fixedSize: size) }
+}
+
 nonisolated enum WrappedFont {
     /// Headlines and big numbers, like the lettering on airport signs.
-    static func display(_ size: Double) -> Font { .custom("HelveticaNeue-CondensedBlack", fixedSize: size) }
-    static func label(_ size: Double) -> Font { .custom("HelveticaNeue-Bold", fixedSize: size) }
-    static func note(_ size: Double) -> Font { .custom("HelveticaNeue-Medium", fixedSize: size) }
+    static func display(_ size: Double) -> WrappedFace { .init(name: "HelveticaNeue-CondensedBlack", size: size) }
+    static func label(_ size: Double) -> WrappedFace { .init(name: "HelveticaNeue-Bold", size: size) }
+    static func note(_ size: Double) -> WrappedFace { .init(name: "HelveticaNeue-Medium", size: size) }
     /// Readouts, in the app's own instrument face.
-    static func mono(_ size: Double, bold: Bool = true) -> Font {
-        .custom(bold ? "B612Mono-Bold" : "B612Mono-Regular", fixedSize: size)
+    static func mono(_ size: Double, bold: Bool = true) -> WrappedFace {
+        .init(name: bold ? "B612Mono-Bold" : "B612Mono-Regular", size: size, tight: true)
+    }
+}
+
+/// Lines of text as outlines, baseline at zero.
+///
+/// `GraphicsContext` draws text by snapping each letter to whole pixels, so
+/// on anything that moves, turns or grows the letters jump about against
+/// each other. An outline has no pixels to snap to. Laying a line out is
+/// also the slow part of drawing it, and this does it once per line.
+enum WrappedLines {
+    struct Line { let path: Path; let width: Double }
+    private struct Key: Hashable { let text: String; let face: WrappedFace }
+    private static var known: [Key: Line] = [:]
+    private static var fonts: [WrappedFace: CTFont] = [:]
+
+    static func line(_ s: String, _ face: WrappedFace) -> Line {
+        let key = Key(text: s, face: face)
+        if let hit = known[key] { return hit }
+        // Counters make a new line for every number they pass.
+        if known.count > 900 { known.removeAll(keepingCapacity: true) }
+        let made = outline(s, face)
+        known[key] = made
+        return made
+    }
+
+    private static func outline(_ s: String, _ face: WrappedFace) -> Line {
+        let font = fonts[face] ?? CTFontCreateWithName(face.name as CFString, face.size, nil)
+        fonts[face] = font
+        let text = NSMutableAttributedString(string: s, attributes: [.init(kCTFontAttributeName as String): font])
+        if face.tight {
+            for (i, unit) in s.utf16.enumerated() where unit == 0x2C || unit == 0x2E {
+                text.addAttribute(.init(kCTKernAttributeName as String), value: -0.3 * face.size, range: NSRange(location: i, length: 1))
+            }
+        }
+        let line = CTLineCreateWithAttributedString(text), out = CGMutablePath()
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count), at = [CGPoint](repeating: .zero, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: 0), &at)
+            // The run's own font: a place name can be in a script the face lacks.
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            let used = attributes[kCTFontAttributeName as String].map { $0 as! CTFont } ?? font
+            for i in 0..<count {
+                let place = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: at[i].x, ty: -at[i].y)
+                if let glyph = CTFontCreatePathForGlyph(used, glyphs[i], nil) { out.addPath(glyph, transform: place) }
+            }
+        }
+        return Line(path: Path(out), width: CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 }
 
@@ -207,13 +276,37 @@ final class WrappedPen {
                  style: StrokeStyle(lineWidth: width, lineCap: cap, lineJoin: .round, dash: dash))
     }
 
-    func cloud(_ x: Double, _ y: Double, _ s: Double, _ c: WrappedInk, _ a: Double = 1) {
-        var p = Path()
-        p.addEllipse(in: CGRect(x: x - 9 * s, y: y - 9 * s, width: 18 * s, height: 18 * s))
-        p.addEllipse(in: CGRect(x: x + s, y: y - 18 * s, width: 24 * s, height: 24 * s))
-        p.addEllipse(in: CGRect(x: x + 19 * s, y: y - 9 * s, width: 18 * s, height: 18 * s))
-        p.addRect(CGRect(x: x - s, y: y - s, width: 30 * s, height: 10 * s))
-        g.fill(p, with: .color(c.color(a)))
+    /// A cloud about 46 × 27 points at `s` = 1, its left end and base near a point.
+    func cloud(_ x: Double, _ y: Double, _ s: Double, _ a: Double = 1, kind: Int = 0) {
+        guard a > 0 else { return }
+        let k = s * 56 / WrappedSky.size.width
+        var at = g
+        at.opacity *= a
+        at.draw(Image(uiImage: WrappedSky.clouds[kind % WrappedSky.kinds]),
+                in: CGRect(x: x - 14 * s, y: y + 9 * s - 98 * k, width: WrappedSky.size.width * k, height: WrappedSky.size.height * k))
+    }
+
+    /// A streak of high cirrus: a long, thin, feathered lens.
+    func wisp(_ x: Double, _ y: Double, _ w: Double, _ tilt: Double, _ a: Double) {
+        for (k, h, dy) in [(1.0, 5.0, 0.0), (0.7, 3.0, -7.0), (0.55, 3.4, 8.0)] {
+            var lens = Path()
+            let l = w * k
+            lens.move(to: CGPoint(x: -l / 2, y: dy))
+            lens.addQuadCurve(to: CGPoint(x: l / 2, y: dy), control: CGPoint(x: l * 0.1, y: dy - h))
+            lens.addQuadCurve(to: CGPoint(x: -l / 2, y: dy), control: CGPoint(x: l * 0.1, y: dy + h))
+            var at = g
+            at.translateBy(x: x + w / 2, y: y)
+            at.rotate(by: .radians(tilt))
+            at.fill(lens, with: .linearGradient(Gradient(colors: [WrappedInk.white.color(0), WrappedInk.white.color(a * 1.6), WrappedInk.white.color(0)]),
+                                                startPoint: CGPoint(x: -l / 2, y: 0), endPoint: CGPoint(x: l / 2, y: 0)))
+        }
+    }
+
+    /// The whole page in one sweep of colour, top to bottom.
+    func sky(_ stops: [(Double, WrappedInk)]) {
+        g.fill(Path(CGRect(x: left, y: top, width: right - left, height: bottom - top)), with: .linearGradient(
+            Gradient(stops: stops.map { .init(color: $0.1.color(), location: $0.0) }),
+            startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
     }
 
     /// The app's lock-on brackets, `w` × `h` around a point.
@@ -237,33 +330,25 @@ final class WrappedPen {
 
     /// Draws one line with its baseline at `y`, squeezed evenly to fit `max`.
     @discardableResult
-    func text(_ s: String, _ x: Double, _ y: Double, _ font: Font, _ c: WrappedInk, _ align: Align = .left,
+    func text(_ s: String, _ x: Double, _ y: Double, _ face: WrappedFace, _ c: WrappedInk, _ align: Align = .left,
               max limit: Double = 0) -> Double {
-        draw(Text(verbatim: s).font(font), x, y, c, align, limit)
+        let line = WrappedLines.line(s, face)
+        let k = limit > 0 && line.width > limit ? limit / line.width : 1, w = line.width * k
+        var at = g
+        at.translateBy(x: x - (align == .left ? 0 : align == .center ? w / 2 : w), y: y)
+        if k != 1 { at.scaleBy(x: k, y: k) }
+        at.fill(line.path, with: .color(c.color()))
+        return w
     }
 
     /// A readout in the instrument face, with the app's tightened commas.
     @discardableResult
     func text(_ s: String, _ x: Double, _ y: Double, mono size: Double, bold: Bool, _ c: WrappedInk, _ align: Align = .left,
               max limit: Double = 0) -> Double {
-        draw(Text(Brand.monoTight(s, size: size)).font(WrappedFont.mono(size, bold: bold)), x, y, c, align, limit)
+        text(s, x, y, WrappedFont.mono(size, bold: bold), c, align, max: limit)
     }
 
-    private func draw(_ text: Text, _ x: Double, _ y: Double, _ c: WrappedInk, _ align: Align, _ limit: Double) -> Double {
-        let r = g.resolve(text.foregroundStyle(c.color()))
-        let size = r.measure(in: CGSize(width: 4000, height: 1000))
-        let k = limit > 0 && size.width > limit ? limit / size.width : 1
-        var at = g
-        at.translateBy(x: x, y: y)
-        if k != 1 { at.scaleBy(x: k, y: k) }
-        let dx = switch align { case .left: 0.0; case .center: -size.width / 2; case .right: -size.width }
-        at.draw(r, at: CGPoint(x: dx, y: -r.firstBaseline(in: size)), anchor: .topLeading)
-        return size.width * k
-    }
-
-    func width(_ s: String, _ font: Font) -> Double {
-        g.resolve(Text(verbatim: s).font(font)).measure(in: CGSize(width: 4000, height: 1000)).width
-    }
+    func width(_ s: String, _ face: WrappedFace) -> Double { WrappedLines.line(s, face).width }
 
     /// The page's headline. The first line leaves room for the close button.
     func head(_ lines: [String], _ c: WrappedInk) {
@@ -312,6 +397,14 @@ final class WrappedPen {
         at.rotate(by: .radians(turn))
         let h = w * i.ratio
         at.draw(i.image, in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
+    }
+
+    /// Makes the symbols the pages use ahead of time: the first use of one
+    /// draws it at full size, which costs a frame.
+    static func warmIcons() {
+        for name in ["airplane", "airplane.departure", "figure.run", "car.side.fill", "bird.fill", "train.side.front.car", "iphone.gen3"] {
+            for c in [WrappedInk.white, .yellow, .black] { _ = icon(name, c) }
+        }
     }
 
     static func iconRatio(_ name: String) -> Double { icon(name, .white)?.ratio ?? 1 }

@@ -715,6 +715,7 @@ struct ContentView: View {
                         // default — say so on screen, always.
                         catchModeBadge
                         #endif
+                        wrappedBanner
                     }
                     // Keep the loud compass banner off the screen edges
                     // without narrowing the notice/toast region below it.
@@ -1859,6 +1860,12 @@ struct ContentView: View {
                 streakRelay.streakLine = nil
             }
         }
+    }
+
+    /// Tailspot Wrapped from the camera. Level with the account button, and
+    /// under the compass warning when there is one.
+    private var wrappedBanner: some View {
+        YearWrappedBanner(clear: nothingOnTop, catchCount: catches.count, opened: $launchWrapped)
     }
 
     /// Show `kind` as the single top toast for ~`duration` s. The timestamp

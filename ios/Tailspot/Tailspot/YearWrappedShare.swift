@@ -27,7 +27,8 @@ struct WrappedPageView: View {
     var version = 0
 
     var body: some View {
-        Canvas { context, size in
+        // Every page paints its whole ground, so nothing shows through.
+        Canvas(opaque: true) { context, size in
             story.draw(page, time, on: WrappedPen(context, size: size), drag: drag, clean: clean, still: still)
         }
     }

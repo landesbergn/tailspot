@@ -102,6 +102,7 @@ struct YearWrappedSnapshotTests {
 
     @Test func entryPoints() async throws {
         let view = VStack(spacing: 12) {
+            YearWrappedBanner.Strip(year: 2026, onOpen: {}, onClose: {})
             YearWrappedTile(year: 2026, large: true, onOpen: {}, onHide: {})
             YearWrappedTile(year: 2026, large: false, onOpen: {}, onHide: {})
             YearWrappedTile(year: 2026, large: true, onOpen: {})

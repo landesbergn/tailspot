@@ -28,6 +28,15 @@ struct YearWrappedView: View {
     /// When this page began, nil while the first one waits for the cards.
     @State private var pageStart: Date?
     @State private var nextShown = false
+    /// The page on its way out, stopped.
+    @State private var leaving: Turn?
+    /// Goes up by one with each change of page, animated: how far the new
+    /// page still has to slide is what is left of the last one.
+    @State private var turns = 0.0
+    @State private var target = 0.0
+    @State private var forward = true
+    /// A page being drawn once out of sight, before the story starts.
+    @State private var warming: YearWrapped.Page?
     @State private var chosen = 0
     @State private var drag: CGFloat = 0
     @State private var choosing = false
@@ -36,6 +45,14 @@ struct YearWrappedView: View {
     @State private var openedAt = Date()
     @State private var furthest = 0
     @State private var thump = WrappedThump()
+
+    /// One showing of a page. Its number is its identity, so the page being
+    /// left keeps the view it had instead of being drawn afresh.
+    private struct Turn: Identifiable {
+        let id: Double
+        let page: YearWrapped.Page
+        let start: Date?
+    }
 
     private var pages: [YearWrapped.Page] { wrapped.pages }
     private var page: YearWrapped.Page { pages[min(index, pages.count - 1)] }
@@ -46,7 +63,7 @@ struct YearWrappedView: View {
                 Color(hex: 0x3B3E43)
                 if let story {
                     let stage = WrappedStage(size: geo.size)
-                    canvas(story)
+                    canvas(story, width: geo.size.width)
                     touch(story, stage: stage)
                     controls(story, stage: stage)
                 }
@@ -56,7 +73,7 @@ struct YearWrappedView: View {
         .statusBarHidden()
         .sensoryFeedback(trigger: thump) { _, new in new.feedback }
         .task { await prepare() }
-        .task(id: PageRun(index: index, started: pageStart != nil)) { await run() }
+        .task(id: pageStart) { await run() }
         .onDisappear {
             YearWrappedTelemetry.closed(wrapped, via: via, furthest: furthest, seconds: Date().timeIntervalSince(openedAt))
             WrappedPhotoCrop.cleanUp()
@@ -76,16 +93,20 @@ struct YearWrappedView: View {
         }
     }
 
-    private struct PageRun: Equatable { let index: Int; let started: Bool }
-
     // MARK: - Page
 
-    private func canvas(_ story: WrappedStory) -> some View {
-        TimelineView(.animation(paused: reduceMotion || scenePhase != .active || shareItems != nil || choosing)) { line in
-            WrappedPageView(story: story, page: page,
-                            time: reduceMotion ? 60 : pageStart.map { max(0, line.date.timeIntervalSince($0)) } ?? 0,
-                            drag: page == .pick ? drag : 0, still: reduceMotion,
-                            chosen: chosen, version: story.media.version)
+    private func canvas(_ story: WrappedStory, width: CGFloat) -> some View {
+        ZStack {
+            // Under the first page, which covers it.
+            if let warming { WrappedPageView(story: story, page: warming, time: story.length(warming) * 0.75, still: true) }
+            ForEach([leaving, Turn(id: target, page: page, start: pageStart)].compactMap(\.self)) { turn in
+                let arriving = turn.id == target
+                WrappedPagePlayer(story: story, page: turn.page, start: turn.start, drag: turn.page == .pick ? drag : 0,
+                                  paused: !arriving || scenePhase != .active || shareItems != nil || choosing, still: reduceMotion,
+                                  chosen: chosen, version: story.media.version)
+                    .modifier(WrappedPush(turns: turns, target: target, travel: (arriving ? 1 : -0.3) * (forward ? 1 : -1),
+                                          arriving: arriving, width: width))
+            }
         }
         .catchPhotoReplayMask()
         .accessibilityElement(children: .ignore)
@@ -197,7 +218,7 @@ struct YearWrappedView: View {
                 Text(title).opacity(sharing ? 0 : 1)
                 if sharing { ProgressView().tint(text) }
             }
-            .font(WrappedFont.label(17 * stage.scale))
+            .font(WrappedFont.label(17 * stage.scale).font)
             .foregroundStyle(text)
             .frame(width: 345 * stage.scale, height: 54 * stage.scale)
             .background(fill.color(), in: .rect(cornerRadius: Brand.Radius.row))
@@ -210,7 +231,7 @@ struct YearWrappedView: View {
     private func minor(_ title: String, stage: WrappedStage, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(WrappedFont.label(15 * stage.scale))
+                .font(WrappedFont.label(15 * stage.scale).font)
                 .foregroundStyle(WrappedInk.black.color())
                 .frame(width: 200 * stage.scale, height: 44)
                 .contentShape(.rect)
@@ -228,8 +249,21 @@ struct YearWrappedView: View {
         if page == .pick, by > 0 { remember() }
         nextShown = false
         drag = 0
-        index = to
-        pageStart = Date()
+        forward = by > 0
+        if reduceMotion {
+            index = to
+            pageStart = Date()
+        } else {
+            leaving = Turn(id: target, page: page, start: pageStart)
+            index = to
+            // The page starts its piece as it settles, not while it slides.
+            pageStart = Date().addingTimeInterval(0.3)
+            target += 1
+            let mine = target
+            withAnimation(.smooth(duration: 0.42)) { turns = mine } completion: {
+                if target == mine { leaving = nil }
+            }
+        }
         if to > furthest {
             furthest = to
             YearWrappedSeason.markOpened(wrapped.year)
@@ -292,12 +326,23 @@ struct YearWrappedView: View {
            let plane = wrapped.planes.first(where: { $0.ref.plane == saved }) {
             put(plane, in: story)
         }
+        // Not while the screen itself is still coming up.
+        try? await Task.sleep(for: .seconds(0.5))
+        await story.media.warm()
+        // The first time a page is drawn it lays out its text and readies the
+        // graphics chip, which would show as a skip just as the page arrives.
+        for page in pages where !reduceMotion {
+            guard !Task.isCancelled else { return }
+            warming = page
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        warming = nil
         let start = Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled, pageStart == nil { pageStart = Date() }
         }
         let records = [wrapped.highest, wrapped.fastest, wrapped.farthest].compactMap { $0?.ref }
-        await story.media.load(records + story.picks.map(\.ref), from: modelContext)
+        await story.media.load(records + story.picks.map(\.ref), from: modelContext) { await quiet() }
         start.cancel()
         // A photo where the plane can be seen goes before one where it can't,
         // unless the user has got there already.
@@ -308,12 +353,25 @@ struct YearWrappedView: View {
         if pageStart == nil { pageStart = Date() }
     }
 
+    /// Waits until making a card can't be felt: before the first page moves,
+    /// or once a page has said its piece. From the pages that show cards on,
+    /// it doesn't wait.
+    private func quiet() async {
+        let needed = pages.firstIndex { [.highest, .fastest, .farthest, .pick, .result, .end].contains($0) } ?? 0
+        while !Task.isCancelled, pageStart != nil, !nextShown, index < needed {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Next is bouncing in.
+        if pageStart != nil, nextShown { try? await Task.sleep(for: .milliseconds(500)) }
+    }
+
     /// The page's timed extras: the thumps, and Next once it has said its piece.
     private func run() async {
-        guard let story, pageStart != nil else { return }
+        guard let story, let pageStart else { return }
         let length = story.length(page)
         if !reduceMotion {
-            var clock = 0.0
+            // The page may start a moment from now.
+            var clock = -max(0, pageStart.timeIntervalSinceNow)
             for beat in story.beats(page) {
                 try? await Task.sleep(for: .seconds(max(0, beat.at - clock)))
                 guard !Task.isCancelled else { return }
@@ -345,6 +403,60 @@ struct YearWrappedView: View {
             sharing = false
             shareItems = WrappedShareItems(page: page, items: items)
         }
+    }
+}
+
+/// Runs one page's clock, and stops it when the page has come to rest.
+private struct WrappedPagePlayer: View {
+    let story: WrappedStory
+    let page: YearWrapped.Page
+    /// nil while the first page waits on its still frame.
+    let start: Date?
+    let drag: Double
+    let paused: Bool
+    /// Reduce Motion: only the finished page.
+    let still: Bool
+    let chosen: Int
+    let version: Int
+
+    @State private var rested: Date?
+
+    private var done: Bool { still || (rested != nil && rested == start) }
+
+    var body: some View {
+        TimelineView(.animation(paused: paused || done)) { line in
+            WrappedPageView(story: story, page: page,
+                            time: done ? 60 : start.map { max(0, line.date.timeIntervalSince($0)) } ?? 0,
+                            drag: drag, still: still, chosen: chosen, version: version)
+        }
+        .task(id: start) {
+            guard !still, let start, let rest = story.rest(page) else { return }
+            try? await Task.sleep(for: .seconds(max(0, start.timeIntervalSinceNow) + rest))
+            if !Task.isCancelled { rested = start }
+        }
+    }
+}
+
+/// Slides a page in over the one before it, which drifts the same way and
+/// darkens.
+private struct WrappedPush: ViewModifier, Animatable {
+    var turns: Double
+    let target: Double
+    /// Where it comes from or goes to, in screen widths.
+    let travel: Double
+    let arriving: Bool
+    let width: CGFloat
+
+    var animatableData: Double {
+        get { turns }
+        set { turns = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let left = min(1, max(0, target - turns))
+        content
+            .overlay { if !arriving { Color.black.opacity(0.35 * (1 - left)) } }
+            .offset(x: travel * width * (arriving ? left : 1 - left))
     }
 }
 

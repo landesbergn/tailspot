@@ -11,6 +11,7 @@ import Testing
 import SwiftUI
 import Foundation
 import CoreGraphics
+import SwiftData
 @testable import Tailspot
 
 @Suite("YearWrapped")
@@ -237,6 +238,51 @@ struct YearWrappedTests {
         #expect(!arabic.contains("1"))
         for c in arabic { #expect(!WrappedDigits.glyph(c).path.boundingRect.isEmpty) }
         #expect(WrappedDigits.glyph("٧").advance == WrappedDigits.glyph("7").advance)
+    }
+
+    @Test("The camera banner waits for a few catches in the year it is about")
+    func banner() throws {
+        let box = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        for (day, plane) in [("2025-06-01", "a1"), ("2026-06-01", "a2"), ("2026-06-02", "a3")] { box.mainContext.insert(mk(day, plane)) }
+        try box.mainContext.save()
+        #expect(!YearWrappedBanner.enough(in: 2026, box.mainContext))
+        box.mainContext.insert(mk("2026-06-03", "a4"))
+        try box.mainContext.save()
+        #expect(YearWrappedBanner.enough(in: 2026, box.mainContext))
+        #expect(!YearWrappedBanner.enough(in: 2025, box.mainContext))
+    }
+
+    // MARK: Drawing
+
+    @Test("Text is outlined in any script, and a counter doesn't change width")
+    func outlines() {
+        for s in ["722 planes", "東京", "القاهرة", "São Paulo"] {
+            let line = WrappedLines.line(s, WrappedFont.display(40))
+            #expect(!line.path.isEmpty && line.width > 20, "\(s)")
+            #expect(abs(line.path.boundingRect.width - line.width) < 14, "\(s)")
+        }
+        #expect(WrappedLines.line("1", WrappedFont.mono(20)).width == WrappedLines.line("8", WrappedFont.mono(20)).width)
+        #expect(WrappedLines.line("1,000", WrappedFont.mono(20)).width < WrappedLines.line("10000", WrappedFont.mono(20)).width)
+    }
+
+    @Test("The gentle ease starts at 0, ends at 1, and never lurches")
+    func soft() {
+        #expect(WrappedMotion.soft(-1) == 0 && WrappedMotion.soft(0) == 0)
+        #expect(abs(WrappedMotion.soft(1) - 1) < 1e-9 && abs(WrappedMotion.soft(2) - 1) < 1e-9)
+        let v = stride(from: 0.0, through: 1, by: 0.01).map(WrappedMotion.soft)
+        let steps = zip(v, v.dropFirst()).map { $1 - $0 }
+        #expect(steps.allSatisfy { $0 >= 0 && $0 < 0.0135 })
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { abs($1 - $0) < 0.001 })
+    }
+
+    @Test("A page stops its clock only after its last tap on the phone")
+    func rests() {
+        let s = story(YearWrappedSample.year(planes: 722))
+        for page in s.wrapped.pages {
+            guard let rest = s.rest(page) else { continue }
+            #expect(rest >= s.length(page), "\(page)")
+            #expect(s.beats(page).allSatisfy { $0.at < rest }, "\(page)")
+        }
     }
 
     // MARK: Pages and words

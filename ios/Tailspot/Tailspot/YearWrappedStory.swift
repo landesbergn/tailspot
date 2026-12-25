@@ -110,6 +110,21 @@ final class WrappedStory {
         }
     }
 
+    /// When nothing on the page moves any more, so it can stop being redrawn
+    /// (people leave a page up while they talk about it). nil: it never rests.
+    func rest(_ page: Page) -> Double? {
+        switch page {
+        case .runway: 7
+        case .passport: length(page) + 1.5
+        case .seats: 6
+        case .signs: 9
+        case .farthest: 7.5
+        case .route: 6
+        case .result: 3
+        case .climb, .hours, .highest, .fastest, .pick, .end: nil
+        }
+    }
+
     /// Taps on the phone, in step with what lands on the page.
     func beats(_ page: Page) -> [(at: Double, weight: WrappedThump.Weight)] {
         switch page {
@@ -169,7 +184,7 @@ final class WrappedStory {
         case .farthest: ["Your farthest catch,", "\(tenths(distance(farMiles))) \(units.distance.spokenName) away"]
         case .route: ["You caught a plane", "flying \(n(distance(routeMiles))) \(units.distance.spokenName)"]
         case .pick: ["Pick your catch", "of the year"]
-        case .result: ["My catch", "of the year"]
+        case .result: ["My Tailspot", "catch of the year"]
         case .end: []
         }
     }
@@ -203,14 +218,8 @@ final class WrappedStory {
         case .result: return "\(head): \(pick.ref.name), \(day(pick.ref.dayKey))."
         case .end:
             let cells = statCells.map { "\($0.label.lowercased()) \(self.value($0.value)) \($0.unit)" }.joined(separator: ", ")
-            return "Your \(String(wrapped.year)) on Tailspot. \(planes(wrapped.planeCount)), \(totals). \(cells.isEmpty ? "" : cells + ". ")Catch of the year: \(pick.ref.name)."
+            return "Your \(String(wrapped.year)) on Tailspot. \(planes(wrapped.planeCount)). \(cells.isEmpty ? "" : cells + ". ")Catch of the year: \(pick.ref.name)."
         }
-    }
-
-    private var totals: String {
-        [CountCopy.phrase(wrapped.placeCount, singular: "place"), CountCopy.phrase(wrapped.typeCount, singular: "type"),
-         CountCopy.phrase(wrapped.routeCount, singular: "route")]
-            .filter { !$0.hasPrefix("0 ") }.joined(separator: ", ")
     }
 
     // MARK: - Draw
@@ -284,7 +293,9 @@ final class WrappedStory {
             let y = mid - Double(k) * gap + s, last = k == marks.count
             if k > 0 {
                 for j in 0..<3 {
-                    let yy = y + gap / 2 + Double(j - 1) * 92 + (last ? 52 : 0)
+                    // Below the total they start as far off as they end above it.
+                    if last, j == 2 { continue }
+                    let yy = y + gap / 2 + Double(j - 1) * 92 + (last ? 74 : 0)
                     if yy > p.top - 60, yy < p.bottom + 60 { p.rect(p.W / 2 - 5, yy - 28 - v * 14, 10, 56 + v * 28, .paint) }
                 }
             }
@@ -308,7 +319,7 @@ final class WrappedStory {
         if landing > p.top - 500 {
             p.digits(n(wrapped.planeCount), p.W / 2, landing, wrapped.planeCount > 999 ? 312 : 304, 350)
             p.text("\(wrapped.planeCount == 1 ? "plane" : "planes") caught in \(String(wrapped.year))",
-                   p.W / 2, landing + 226, F.display(31), .paint, .center)
+                   p.W / 2, landing + 235, F.display(31), .paint, .center)
         }
     }
 
@@ -323,39 +334,24 @@ final class WrappedStory {
 
     private func passport(_ p: WrappedPen, _ t: Double) {
         let stamps = wrapped.stamps
-        // The page jolts as each stamp lands.
-        var jolt = 0.0
-        for i in stamps.indices {
-            let a = t - 0.7 - Double(i) * 0.42 - 0.13
-            if a > 0, a < 0.16 { jolt = (1 - a / 0.16) * 4 }
-        }
         p.ground(WrappedInk(0xD5E6E4))
-        p.save()
-        p.move(0, jolt)
-        for k in 0..<36 {
-            let kk = Double(k)
-            var line: [(Double, Double)] = []
-            var x = p.left
-            while x <= p.right + 6 {
-                line.append((x, kk * 27 - 40 + sin(x / 38 + kk * 0.55) * 17 + sin(x / 13 + kk) * 3))
-                x += 6
-            }
-            p.line(line, k % 2 == 1 ? WrappedInk(0x2F7D8C) : WrappedInk(0xC45C6E), 0.8, k % 2 == 1 ? 0.28 : 0.2)
-        }
+        let paper = WrappedSky.paperFrame
+        p.picture(WrappedSky.paper, paper.minX, paper.minY, paper.width, paper.height)
         let few = stamps.count < 4
         for (i, s) in stamps.enumerated() {
-            let a = (t - 0.7 - Double(i) * 0.42) / 0.13
+            let a = (t - 0.7 - Double(i) * 0.42) / 0.16
             guard a > 0 else { continue }
             let spot = few ? (p.W / 2 + (i > 0 ? 26 : -22), 340 + Double(i) * 180, i > 0 ? 0.1 : -0.12) : Self.stampSpots[i]
             p.save()
             p.move(spot.0, spot.1)
             p.turn(spot.2)
-            p.scale(M.mix(1.9, 1, pow(M.clamp(a), 2)) * (few ? 1.35 : 1))
-            p.fade(M.mix(0.15, 0.88, a > 1 ? 1 : a))
+            // Comes down on the page, presses in, and lets go.
+            let press = a < 1 ? M.mix(1.45, 0.965, a * a) : M.mix(0.965, 1, M.out((a - 1) / 1.1))
+            p.scale(press * (few ? 1.35 : 1))
+            p.fade(M.mix(0, 0.88, a))
             stamp(p, shape: i % 4, Self.stampInks[i % 8], "Since \(YearWrappedDates.shortDay(s.firstDayKey))", s.place, planes(s.planes))
             p.restore()
         }
-        p.restore()
     }
 
     private func stamp(_ p: WrappedPen, shape k: Int, _ c: WrappedInk, _ above: String, _ name: String, _ below: String) {
@@ -382,6 +378,8 @@ final class WrappedStory {
 
     // MARK: Contrail
 
+    private static let navy = WrappedInk(0x0B2B57)
+
     /// The running total between two recorded days, on a curve that never
     /// dips (a cubic with its slopes held to the neighbours').
     private func total(at k: Double) -> Double {
@@ -407,20 +405,28 @@ final class WrappedStory {
     }
 
     private func climb(_ p: WrappedPen, _ t: Double) {
-        p.ground(WrappedInk(0x2F86D6))
-        p.band(560, WrappedInk(0x3F93DF))
-        p.band(690, WrappedInk(0x56A3E6))
+        p.sky([(0, WrappedInk(0x0C3F8C)), (0.3, WrappedInk(0x1B66BC)), (0.62, WrappedInk(0x3F93DB)), (0.86, WrappedInk(0x7DBCEB)),
+               (1, WrappedInk(0xA9D5F3))])
         guard trail.count > 1, let first = wrapped.points.first, let last = wrapped.points.last else { return }
         let a0 = Double(first.day), a1 = Double(last.day), u = M.inOut((t - 0.4) / 4.4)
         func X(_ k: Double) -> Double { 34 + (k - a0) / (a1 - a0) * 292 }
         /// Where on the path a day falls.
         func place(_ k: Double) -> Int { trail.firstIndex { $0.x >= X(k) - 0.01 } ?? trail.count - 1 }
-        for (i, c) in [(40.0, 640.0, 2.3), (250, 590, 1.7), (60, 380, 1.1)].enumerated() {
-            let x = (c.0 - t * (5 + Double(i) * 3)).truncatingRemainder(dividingBy: 520)
-            p.cloud((x < 0 ? x + 520 : x) - 60, c.1, c.2, .white, i > 1 ? 0.35 : 0.55)
+        // High wisps, then clouds that are nearer, whiter and quicker the
+        // lower they sit. They keep below the trail, which is white too.
+        for (x, y, w, tilt) in [(250.0, 236.0, 150.0, -0.10), (30, 300, 120, -0.07), (120, 262, 90, -0.12)] {
+            p.wisp(x - t * 1.5, y, w, tilt, 0.16)
+        }
+        for (i, c) in [(270.0, 520.0, 1.7, 0.45), (420, 584, 2.6, 0.6), (180, 640, 2.0, 0.7), (330, 694, 4.2, 0.95)].enumerated() {
+            let span = p.right - p.left + 260, x = (c.0 - p.left + 200 - t * (2 + Double(i) * 2)).truncatingRemainder(dividingBy: span)
+            p.cloud((x < 0 ? x + span : x) + p.left - 200, c.1, c.2, c.3, kind: i)
+        }
+        // The bank the plane climbed out of.
+        for (i, c) in [(-70.0, 838.0, 4.6), (110, 852, 5.4), (285, 842, 4.8), (0, 880, 6.5), (210, 884, 6.5)].enumerated() {
+            p.cloud(c.0 - sin(t * 0.12 + Double(i)) * 5, c.1, c.2, kind: i + 1)
         }
         for s in calendar.monthStarts where Double(s) > a0 && Double(s) < a1 {
-            p.line([(X(Double(s)), 738), (X(Double(s)), 746)], .white, 1, 0.28, cap: .butt)
+            p.line([(X(Double(s)), 738), (X(Double(s)), 746)], Self.navy, 1.4, 0.5, cap: .butt)
         }
         let now = M.mix(a0, a1, u)
         // Between two points of the path, so the plane glides.
@@ -432,19 +438,23 @@ final class WrappedStory {
             return atan2(b.y - a.y, b.x - a.x)
         }
         let ang = heading(upper)
-        // Two trails, wider and softer the older they are. They start just
-        // behind the tail.
+        // Two trails, wider the older they are, starting just behind the tail.
+        // Each is one filled shape: hundreds of short strokes would show
+        // their joins and take longer to draw.
         let newest = upper - 7
         if newest > 1 {
-            func edge(_ i: Int, _ side: Double) -> (Double, Double) {
-                let o = side * (7 + 2.5 * Double(upper - i) / Double(trail.count)), an = heading(i)
-                return (trail[i].x - sin(an) * o, trail[i].y + cos(an) * o)
-            }
             for side in [-1.0, 1.0] {
-                for i in 1...newest {
-                    let age = Double(upper - i) / Double(trail.count)
-                    p.line([edge(i - 1, side), edge(i, side)], .white, 2.6 + age * 4.5, 1)
+                var over: [CGPoint] = [], under: [CGPoint] = []
+                for i in stride(from: 0, through: newest, by: 2) {
+                    let age = Double(upper - i) / Double(trail.count), an = heading(i), half = 1.3 + age * 2.25
+                    let o = side * (7 + 2.5 * age), nx = -sin(an), ny = cos(an)
+                    over.append(CGPoint(x: trail[i].x + nx * (o + half), y: trail[i].y + ny * (o + half)))
+                    under.append(CGPoint(x: trail[i].x + nx * (o - half), y: trail[i].y + ny * (o - half)))
                 }
+                var ribbon = Path()
+                ribbon.addLines(over + under.reversed())
+                ribbon.closeSubpath()
+                p.fill(ribbon, .white)
             }
         }
         let bob = u >= 1 ? sin(t * 2.2) * 1.6 : 0
@@ -477,7 +487,7 @@ final class WrappedStory {
         }
         let mids = zip(months, calendar.monthStarts).map { ($0, Double($1) + 15) }.filter { $0.1 >= a0 + 2 && $0.1 <= a1 + 8 }
         for (i, m) in mids.enumerated() where mids.count < 9 || i % 2 == 0 {
-            p.text(m.0, M.clamp(X(m.1), 36, p.W - 34), 767, F.label(14), .white, .center)
+            p.text(m.0, M.clamp(X(m.1), 36, p.W - 34), 767, F.label(14), Self.navy, .center)
         }
     }
 
@@ -491,9 +501,6 @@ final class WrappedStory {
         func row(_ d: Int) -> Double { y0 + Double((d + calendar.firstWeekday) / 7) * rh }
         p.save()
         p.move(0, (1 - M.out(t / 0.7)) * 90)
-        let wing = WrappedInk(0xD64530)
-        p.poly([(cx - 112, 430), (p.left - 20, 560), (p.left - 20, 660), (cx - 112, 560)], wing)
-        p.poly([(cx + 112, 430), (p.right + 90, 560), (p.right + 90, 660), (cx + 112, 560)], wing)
         var hull = Path()
         hull.move(to: CGPoint(x: cx - 122, y: p.bottom + 40))
         hull.addLine(to: CGPoint(x: cx - 122, y: 356))
@@ -510,17 +517,22 @@ final class WrappedStory {
         for (i, c) in "SMTWTFS".enumerated() { p.text(String(c), col(i), y0 - 9, F.label(13), WrappedInk(0x6B6A66), .center) }
 
         let filled = (t - 0.6) / 3.4 * Double(calendar.dayCount), hi = M.out((t - 4.3) / 0.5)
-        let shade = [WrappedInk(0x8DB9E6), WrappedInk(0x2F6FB5), WrappedInk(0x0F2F57)]
+        let shade = [WrappedInk(0xE3E0D8), WrappedInk(0x8DB9E6), WrappedInk(0x2F6FB5), WrappedInk(0x0F2F57)]
+        // Seats that are standing still are drawn together, by colour.
+        var still: [Int: Path] = [:]
         for d in 0..<calendar.dayCount {
             let count = wrapped.dayCounts[d] ?? 0, a = M.clamp((filled - Double(d)) / 10)
-            var c = WrappedInk(0xE3E0D8), pop = 1.0
-            if count > 0, a > 0 {
-                c = shade[count >= wrapped.dayShades[1] ? 2 : count >= wrapped.dayShades[0] ? 1 : 0]
-                if a < 1 { pop = 1 + sin(a * .pi) * 0.5 }
+            let run = hi > 0 && wrapped.streak.map { d >= $0.first && d <= $0.last } == true
+            let tone = count > 0 && a > 0 ? (count >= wrapped.dayShades[1] ? 3 : count >= wrapped.dayShades[0] ? 2 : 1) : 0
+            let pop = tone > 0 && a < 1 ? 1 + sin(a * .pi) * 0.5 : 1
+            let seat = WrappedPen.round(col((d + calendar.firstWeekday) % 7) - sw / 2 * pop, row(d) - sh / 2 * pop, sw * pop, sh * pop, 2.6)
+            if run || pop != 1 {
+                p.fill(seat, run ? shade[tone].mixed(WrappedInk(0xFFB400), hi) : shade[tone])
+            } else {
+                still[tone, default: Path()].addPath(seat)
             }
-            if hi > 0, let s = wrapped.streak, d >= s.first, d <= s.last { c = c.mixed(WrappedInk(0xFFB400), hi) }
-            p.box(col((d + calendar.firstWeekday) % 7) - sw / 2 * pop, row(d) - sh / 2 * pop, sw * pop, sh * pop, 2.6, c)
         }
+        for (tone, path) in still { p.fill(path, shade[tone]) }
         for (m, s) in zip(months, calendar.monthStarts) { p.text(m, 66, row(s) + (s > 0 ? 9 : 4), F.label(13), .white, .right, max: 40) }
         if hi > 0, let s = wrapped.streak {
             let a = row(s.first), b = row(s.last), mid = min(738, (a + b) / 2), x = (cx + 128 + p.W) / 2
@@ -547,7 +559,7 @@ final class WrappedStory {
         let ink = WrappedInk(0x26282C), counts = wrapped.hours, peak = busiestHour, most = Double(max(1, counts[peak]))
         p.ground(WrappedInk(0xE9E6DF))
         p.band(512, WrappedInk(0xDEDAD1), to: 515)
-        let open = M.spring((t - 0.35) * 0.9, 0.62, 8), sweep = M.clamp((t - 0.9) / 3.3) * 24
+        let open = M.spring((t - 0.35) * 0.9, 0.62, 8), sweep = M.soft((t - 0.9) / 3.3) * 24
         let settle = M.inOut((t - 4.35) / 0.9)
         let hr = sweep < 24 ? sweep : M.mix(24, Double(peak) + 0.5, settle)
         let cx = p.W / 2, x = cx - 98, y = 204.0, w = 196.0, h = 280.0
@@ -573,7 +585,7 @@ final class WrappedStory {
                   sun < 0.12 || sun > 0.86 ? WrappedInk(0xFFD48A) : WrappedInk(0xFFF3B8))
         }
         for (a, b, c, v) in [(0.0, 0.62, 1.8, 16.0), (120, 0.44, 1.2, 10), (190, 0.74, 1.5, 22)] {
-            p.cloud(x + (a + t * v).truncatingRemainder(dividingBy: w + 90) - 60, y + h * b, c, .white, 0.8 * (1 - night * 0.85))
+            p.cloud(x + (a + t * v).truncatingRemainder(dividingBy: w + 130) - 100, y + h * b, c, 0.9 * (1 - night * 0.85), kind: Int(c * 5))
         }
         var hills: [(Double, Double)] = [(x, y + h)]
         for k in stride(from: 0.0, through: w + 6, by: 6) { hills.append((x + k, y + h - 34 - sin(k / 31) * 9 - sin(k / 13) * 3)) }
@@ -617,7 +629,7 @@ final class WrappedStory {
         let runners = race.runners, last = race.winner.totals.count - 1
         // Start once there is a race to watch.
         let start = (0...last).first { i in runners.count { $0.totals[i] > 0 } >= min(5, runners.count) } ?? 0
-        let q0 = Double(start) / Double(max(1, last)), at = M.mix(q0, 1, M.clamp((t - 1) / 4))
+        let q0 = Double(start) / Double(max(1, last)), at = M.mix(q0, 1, M.soft((t - 1) / 4))
         func value(_ r: YearWrapped.Race.Runner, _ q: Double) -> Double {
             let f = M.clamp(q) * Double(last), i = min(max(0, last - 1), Int(f))
             return last == 0 ? Double(r.totals[0]) : M.mix(Double(r.totals[i]), Double(r.totals[i + 1]), f - Double(i))
@@ -636,7 +648,7 @@ final class WrappedStory {
             for (i, r) in ranks(at + back).enumerated() { place[i] += Double(r) / 13 }
         }
         let most = max(1, runners.map { value($0, at) }.max() ?? 1)
-        let top = 286.0, hh = 60.0, gap = 9.0, w = p.W - 32, square = hh - 6
+        let top = 288.0, hh = 76.0, gap = 11.0, w = p.W - 32, square = hh - 6
         let sway = t > 0.3 ? sin((t - 0.3) * 4) * exp(-(t - 0.3) * 0.9) * 7 : 0
         let rows = min(5, runners.count)
         p.save()
@@ -662,33 +674,17 @@ final class WrappedStory {
             p.rect(16 + square, y, (w - square) * v / most, hh, .yellow)
             p.rect(16, y, square, hh, .black)
             p.restore()
-            p.text(String(pos + 1), 16 + square / 2, y + 43, F.display(38), .yellow, .center)
-            let number = p.text(n(v), p.W - 30, y + 41, F.display(30), .black, .right)
-            p.text(runners[i].name, 16 + hh + 6, y + 37, F.label(17), .black, max: p.W - 30 - number - 12 - (16 + hh + 6))
+            p.text(String(pos + 1), 16 + square / 2, y + 54, F.display(46), .yellow, .center)
+            let number = p.text(n(v), p.W - 32, y + 51, F.display(38), .black, .right)
+            p.text(runners[i].name, 16 + hh + 8, y + 45, F.label(20), .black, max: p.W - 32 - number - 12 - (16 + hh + 8))
         }
         p.restore()
     }
 
-    /// The departures hall: glass, tails outside, a tower.
+    /// The hall the signs hang in: a slatted ceiling and a plain wall, so
+    /// the signs are the only thing to look at.
     private func terminal(_ p: WrappedPen) {
-        p.ground(WrappedInk(0xC9D2D7))
-        p.band(640, WrappedInk(0x8FC0E6))
-        p.band(720, WrappedInk(0xA9CFEC), to: 782)
-        p.band(782, WrappedInk(0x7D8A92))
-        let tower = WrappedInk(0x55646E)
-        p.rect(298, 672, 13, 112, tower)
-        p.poly([(284, 650), (325, 650), (318, 676), (291, 676)], tower)
-        p.rect(300, 634, 9, 16, tower)
-        p.rect(289, 655, 31, 9, WrappedInk(0xCFE4F3))
-        for (x, c) in [(20.0, 0xD9422F), (118, 0x1F5FAE), (206, 0x1F7A4D)] {
-            p.box(x - 34, 752, 96, 20, 10, WrappedInk(0xF4F5F6))
-            p.poly([(x + 24, 754), (x + 46, 712), (x + 60, 712), (x + 56, 754)], WrappedInk(UInt32(c)))
-        }
-        let frame = WrappedInk(0xE8EDF0)
-        for i in -3...7 { p.rect(-4 + Double(i) * 99, 640, 8, p.bottom - 640, frame) }
-        p.band(634, frame, to: 642)
-        p.band(820, frame)
-        p.band(820, WrappedInk(0xB9C4CA), to: 823)
+        p.ground(WrappedInk(0xD3DBDF))
         p.band(p.top, WrappedInk(0xAAB6BD), to: 196)
         for i in -3...10 { p.rect(Double(i) * 56 - 8, p.top, 4, 196 - p.top, WrappedInk(0x9CA9B1)) }
         p.band(186, WrappedInk(0xF7FBFD), to: 194)
@@ -763,7 +759,7 @@ final class WrappedStory {
     private func highest(_ p: WrappedPen, _ t: Double) {
         guard let record = wrapped.highest else { return }
         let goal = topFeet, seconds = climbSeconds, done = 0.4 + seconds
-        let q = M.clamp((t - 0.4) / seconds), a = goal * M.mix(q, q * q * (3 - 2 * q), 0.8)
+        let q = M.clamp((t - 0.4) / seconds), a = goal * M.soft(q)
         let perFoot = 0.05, py = 404.0
         func Y(_ v: Double) -> Double { py + (a - v) * perFoot }
         p.ground(WrappedInk.ramp([(0, WrappedInk(0x4A9BE0)), (12_000, WrappedInk(0x3B8AD6)), (28_000, WrappedInk(0x2468B8)),
@@ -771,10 +767,13 @@ final class WrappedStory {
         let end = t > done - 0.1 ? M.clamp((t - done + 0.1) / 0.4) : 0
         if a > 30_000 {
             let bright = M.clamp((a - 30_000) / 14_000) * 0.9
+            var stars = Path()
             for i in 0..<56 {
                 let k = Double(i)
-                p.rect(M.mix(p.left, p.right, M.scatter(k + 70)), (M.scatter(k) * p.H + a * 0.006).truncatingRemainder(dividingBy: p.H), 1.8, 1.8, .white, bright)
+                stars.addRect(CGRect(x: M.mix(p.left, p.right, M.scatter(k + 70)),
+                                     y: (M.scatter(k) * p.H + a * 0.006).truncatingRemainder(dividingBy: p.H), width: 1.8, height: 1.8))
             }
+            p.fill(stars, .white, bright)
         }
         for mark in Self.landmarks.reversed() {
             let y = Y(mark.feet)
@@ -803,7 +802,7 @@ final class WrappedStory {
         }
         for (v, x, s) in [(4100.0, 320.0, 1.8), (7600, 150, 2.4), (9600, 320, 1.5), (15_800, 320, 2), (16_800, 130, 1.4), (23_600, 140, 1.8), (25_200, 300, 1.1)] {
             let y = Y(v), see = M.clamp((y - 215) / 50) * (1 - end * 0.75)
-            if y < p.bottom + 40, see > 0 { p.cloud(x + sin(v) * 10 - t * 4, y, s, .white, 0.75 * see) }
+            if y < p.bottom + 40, see > 0 { p.cloud(x + sin(v) * 10 - t * 4, y, s, 0.9 * see, kind: Int(v / 100)) }
         }
 
         // The altimeter tape, in the user's unit.
@@ -874,7 +873,7 @@ final class WrappedStory {
 
     /// The user's card, or a plain one with its name while it is being made.
     private func card(_ p: WrappedPen, _ ref: YearWrapped.CatchRef, _ cx: Double, _ cy: Double, _ w: Double, turn: Double) {
-        if let image = media.card(ref) {
+        if let image = media.card(ref, width: w) {
             p.card(image, cx, cy, w, turn: turn)
             return
         }
@@ -982,10 +981,9 @@ final class WrappedStory {
             let k = Double(i) * 70
             p.poly([(-60 + k, p.bottom), (40 + k, 196), (74 + k, 196), (-26 + k, p.bottom)], WrappedInk(0x1A56BD))
         }
-        // The pass prints out in jerks, the way a gate printer feeds paper.
-        let x = 30.0, w = p.W - 60, h = 560.0, e = t < 0.4 ? 0 : M.clamp((t - 0.4) / 1.7)
-        let fed = (e * 9).rounded(.down) / 9 + M.clamp((e * 9).truncatingRemainder(dividingBy: 1) * 2.2) / 9
-        let y = slot + 8 - h * (1 - min(1, fed))
+        // The pass feeds out of the slot.
+        let x = 30.0, w = p.W - 60, h = 560.0
+        let y = slot + 8 - h * (1 - M.inOut((t - 0.4) / 1.7))
         p.box(18, slot - 10, p.W - 36, 20, 10, WrappedInk(0x0D3A86))
         p.save()
         p.clip(Path(CGRect(x: p.left, y: slot, width: p.right - p.left, height: p.bottom)))
@@ -1034,10 +1032,9 @@ final class WrappedStory {
     // MARK: Catch of the year
 
     private func pickPage(_ p: WrappedPen, _ t: Double, drag: Double, still: Bool) {
-        p.ground(WrappedInk(0xBFE1F6))
-        p.band(560, WrappedInk(0xD3EBF9))
-        p.cloud(30, 250, 2.2, WrappedInk(0xE6F4FC))
-        p.cloud(290, 640, 2.8, WrappedInk(0xF1F9FD))
+        p.sky([(0, WrappedInk(0x9CCDF0)), (0.6, WrappedInk(0xC6E4F7)), (1, WrappedInk(0xE4F3FB))])
+        p.cloud(20, 262, 2.4, 0.75, kind: 1)
+        p.cloud(290, 668, 3, 0.9, kind: 3)
 
         // The row glides to the chosen card, at the same pace at any frame rate.
         let step = M.clamp(t - (lastPickDraw ?? t), 0, 0.1)
@@ -1068,7 +1065,7 @@ final class WrappedStory {
     func settle(drag: Double) { shown -= drag / 250 }
 
     private func result(_ p: WrappedPen, _ t: Double, clean: Bool) {
-        let a = (t - 0.75) / 0.14, jolt = a > 1 && a < 2.4 ? (1 - (a - 1) / 1.4) * 6 : 0
+        let a = (t - 0.75) / 0.14, jolt = a > 1 && a < 3 ? sin((a - 1) / 2 * .pi) * 3 : 0
         p.ground(.yellow)
         for i in -4..<8 {
             let k = Double(i) * 110
@@ -1076,10 +1073,10 @@ final class WrappedStory {
         }
         p.save()
         p.move(0, jolt)
-        card(p, pick.ref, p.W / 2, 452, M.mix(262, 284, M.spring(t, 0.6, 9)), turn: -0.03 * M.out(t / 0.5))
+        card(p, pick.ref, p.W / 2, 466, M.mix(258, 280, M.spring(t, 0.6, 9)), turn: -0.03 * M.out(t / 0.5))
         if a > 0 {
             p.save()
-            p.move(306, 222)
+            p.move(322, 262)
             p.turn(0.2)
             p.scale(M.mix(2.3, 1, pow(M.clamp(a), 2)))
             p.fade(a)
@@ -1087,8 +1084,7 @@ final class WrappedStory {
                 let r = i % 2 == 1 ? 54.0 : 49, at = Double(i) / 20 * .pi
                 return (cos(at) * r, sin(at) * r)
             }, WrappedInk(0xD3202F))
-            p.text(String(wrapped.year), 0, 2, F.display(33), .white, .center)
-            p.text(pick.seal, 0, 21, F.label(13), .white, .center, max: 84)
+            p.text(String(wrapped.year), 0, 13.5, F.display(38), .white, .center)
             p.restore()
         }
         p.restore()
@@ -1147,17 +1143,15 @@ final class WrappedStory {
     }
 
     private func end(_ p: WrappedPen, _ t: Double, clean: Bool) {
-        p.ground(WrappedInk(0x3A97E4))
-        p.band(470, WrappedInk(0x5AACEB))
-        p.band(690, WrappedInk(0x7FC1F1))
-        for (i, c) in [(20.0, 250.0, 2.0), (290, 150, 1.5), (250, 560, 2.6), (-10, 640, 2.2)].enumerated() {
-            p.cloud((c.0 + t * (3 + Double(i)) + 560).truncatingRemainder(dividingBy: 560) - 80, c.1, c.2, .white, 0.55)
+        p.sky([(0, WrappedInk(0x1A62B8)), (0.5, WrappedInk(0x479FE4)), (1, WrappedInk(0x9BD0F3))])
+        for (i, c) in [(20.0, 300.0, 2.4), (290, 210, 2.0), (250, 560, 3.2), (-10, 640, 2.8)].enumerated() {
+            p.cloud((c.0 + t * (3 + Double(i)) + 560).truncatingRemainder(dividingBy: 560) - 130, c.1, c.2, 0.85, kind: i)
         }
         p.text("My \(String(wrapped.year)) on Tailspot", clean ? p.W / 2 : 24, clean ? 126 : 122, F.display(clean ? 36 : 32), .white,
                clean ? .center : .left, max: clean ? 340 : 290)
 
         let cells = statCells, rows = (cells.count + 1) / 2
-        let w = 332.0, h = 542 - Double(2 - rows) * 60, x = (p.W - w) / 2, y = (clean ? 146.0 : 138) + Double(2 - rows) * 24
+        let w = 332.0, h = 520 - Double(2 - rows) * 60, x = (p.W - w) / 2, y = (clean ? 156.0 : 148) + Double(2 - rows) * 24
         let f = M.spring((t - 0.1) * 0.9, 0.62, 8), dim = WrappedInk(0x8FA0B1)
         p.save()
         p.move(p.W / 2, y + h / 2 + (1 - f) * 700)
@@ -1174,8 +1168,8 @@ final class WrappedStory {
         p.g.fill(Path(CGRect(x: vx, y: vy, width: vw, height: vh)), with: .linearGradient(
             Gradient(colors: [WrappedInk(0x2A6FC4).color(), WrappedInk(0x7DBDF0).color()]),
             startPoint: CGPoint(x: 0, y: vy), endPoint: CGPoint(x: 0, y: vy + vh)))
-        p.cloud(vx + 8 + min(40, t * 2), vy + 44, 1.5, .white, 0.4)
-        p.cloud(vx + 232 - min(40, t * 2), vy + 52, 1.3, .white, 0.35)
+        p.cloud(vx + 2 + min(12, t), vy + 112, 1.0, 0.75, kind: 2)
+        p.cloud(vx + vw - 38 - min(12, t), vy + 84, 1.0, 0.75, kind: 4)
         p.save()
         p.fade((t - 0.8) / 0.2)
         p.digits(n(Double(wrapped.planeCount) * M.out((t - 0.9) / 1.1)), cx, cy - 13, 190, 108, .white)
@@ -1189,9 +1183,7 @@ final class WrappedStory {
         p.restore()
 
         var at = vy + vh + 18
-        at += flaps(p, "\(handle ?? "My") \(String(wrapped.year))".uppercased(), x + 20, at, w - 40, 26, t - 1.2) + 21
-        p.text(totals, x + 20, at, mono: 12, bold: false, WrappedInk(0xC9D6E2), max: w - 40)
-        at += 13
+        at += flaps(p, "\(handle.map { "@" + $0 } ?? "My") \(String(wrapped.year))".uppercased(), x + 20, at, w - 40, 30, t - 1.2) + 18
         func rule() { p.rect(x + 20, at, w - 40, 1, WrappedInk(0x262C3A)) }
         for (i, cell) in cells.enumerated() {
             if i % 2 == 0 { rule() }
