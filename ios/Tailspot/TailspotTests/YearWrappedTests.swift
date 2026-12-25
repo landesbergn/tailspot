@@ -8,6 +8,7 @@
 //
 
 import Testing
+import SwiftUI
 import Foundation
 import CoreGraphics
 @testable import Tailspot
@@ -228,6 +229,14 @@ struct YearWrappedTests {
     func invite() {
         #expect(ChallengeInvitePresentation.plan(sheetOpen: nil, covered: true) == .dismissThenPresent)
         #expect(ChallengeInvitePresentation.plan(sheetOpen: nil) == .presentNow)
+    }
+
+    @Test("The big count is drawn whatever digits the phone uses")
+    func digits() {
+        let arabic = 12_408.formatted(.number.locale(Locale(identifier: "en_US@numbers=arab")))
+        #expect(!arabic.contains("1"))
+        for c in arabic { #expect(!WrappedDigits.glyph(c).path.boundingRect.isEmpty) }
+        #expect(WrappedDigits.glyph("٧").advance == WrappedDigits.glyph("7").advance)
     }
 
     // MARK: Pages and words

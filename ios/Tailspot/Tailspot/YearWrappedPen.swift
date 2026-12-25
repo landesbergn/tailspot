@@ -117,7 +117,12 @@ nonisolated enum WrappedDigits {
         return out
     }()
 
-    static func glyph(_ c: Character) -> Glyph { table[c] ?? Glyph(path: Path(), advance: 40) }
+    /// Counts follow the phone's number setting, so a digit can arrive as "٧".
+    /// The font only has 0-9: draw that one instead of nothing.
+    static func glyph(_ c: Character) -> Glyph {
+        let latin = c.wholeNumberValue.flatMap { (0...9).contains($0) ? Character(String($0)) : nil }
+        return table[latin ?? c] ?? table[","] ?? Glyph(path: Path(), advance: 40)
+    }
 }
 
 // MARK: - Pen

@@ -2052,9 +2052,10 @@ struct ContentView: View {
         }
     }
 
-    /// Nothing is over the sky, or about to be.
+    /// Nothing is over the sky, or about to be: a catch in progress ends in
+    /// a reveal, and two full-screen covers can't be up at once.
     private var nothingOnTop: Bool {
-        pendingReveal == nil && pendingMultiReveal == nil && primarySheet == nil && !showCompassSheet
+        !captureInFlight && pendingReveal == nil && pendingMultiReveal == nil && primarySheet == nil && !showCompassSheet
             && !restoreManager.isPresenting && !unlockCenter.hasPending
             && streakAsk == nil && pendingStreakAsk == nil
             && !WeeklyRecapRelay.shared.pendingOpen && challenges?.pendingInviteCode == nil
