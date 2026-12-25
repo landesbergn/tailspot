@@ -94,7 +94,7 @@ final class WrappedStory {
     /// When the page has finished saying its piece, and Next appears.
     func length(_ page: Page) -> Double {
         switch page {
-        case .runway: 6.4
+        case .runway: 5.2
         case .passport: 0.9 + Double(wrapped.stamps.count) * 0.42
         case .climb: 5.8
         case .seats: 5.2
@@ -114,7 +114,7 @@ final class WrappedStory {
     /// (people leave a page up while they talk about it). nil: it never rests.
     func rest(_ page: Page) -> Double? {
         switch page {
-        case .runway: 7
+        case .runway: 5.8
         case .passport: length(page) + 1.5
         case .seats: 6
         case .signs: 9
@@ -276,7 +276,7 @@ final class WrappedStory {
         let marks = Self.milestones(wrapped.planeCount), gap = 640.0, mid = p.H / 2
         let end = Double(marks.count) * gap
         func travelled(_ t: Double) -> Double {
-            let u = M.clamp((t - 1.3) / 5.2)
+            let u = M.clamp((t - 0.1) / 5.2)
             return end * (u < 0.35 ? 0.99 * u * u / 0.35 : M.mix(0.3465, 1, 1 - pow(1 - (u - 0.35) / 0.65, 3)))
         }
         let s = travelled(t), v = M.clamp((s - travelled(t - 1 / 60)) / 38)

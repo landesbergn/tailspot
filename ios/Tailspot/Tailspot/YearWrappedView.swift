@@ -25,9 +25,10 @@ struct YearWrappedView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var story: WrappedStory?
     @State private var index = 0
-    /// When this page began, nil while the first one waits for the cards.
+    /// When this page began, nil until the pages are ready.
     @State private var pageStart: Date?
     @State private var nextShown = false
+    @State private var nextAt = Date.distantPast
     /// The page on its way out, stopped.
     @State private var leaving: Turn?
     /// Goes up by one with each change of page, animated: how far the new
@@ -313,9 +314,9 @@ struct YearWrappedView: View {
 
     // MARK: - Time
 
-    /// Makes the cards. The first page holds on its still frame until they
-    /// are ready, two seconds at most, because drawing a card takes the main
-    /// thread for a moment and would make the runway stutter.
+    /// Gets the pages ready, starts the first one, then makes the cards.
+    /// Drawing a card takes the main thread for a moment, so each one waits
+    /// for a page to be at rest instead of holding up the runway.
     private func prepare() async {
         guard story == nil else { return }
         openedAt = Date()
@@ -327,46 +328,35 @@ struct YearWrappedView: View {
             put(plane, in: story)
         }
         // Not while the screen itself is still coming up.
-        try? await Task.sleep(for: .seconds(0.5))
+        try? await Task.sleep(for: .seconds(0.4))
         await story.media.warm()
         // The first time a page is drawn it lays out its text and readies the
         // graphics chip, which would show as a skip just as the page arrives.
         for page in pages where !reduceMotion {
             guard !Task.isCancelled else { return }
             warming = page
-            try? await Task.sleep(for: .milliseconds(40))
+            try? await Task.sleep(for: .milliseconds(25))
         }
         warming = nil
-        let start = Task {
-            try? await Task.sleep(for: .seconds(1.2))
-            if !Task.isCancelled, pageStart == nil { pageStart = Date() }
-        }
+        if pageStart == nil { pageStart = Date() }
         let records = [wrapped.highest, wrapped.fastest, wrapped.farthest].compactMap { $0?.ref }
         await story.media.load(records + story.picks.map(\.ref), from: modelContext) { await quiet() }
-        start.cancel()
         // A photo where the plane can be seen goes before one where it can't,
         // unless the user has got there already.
         if furthest < (pages.firstIndex(of: .pick) ?? pages.count - 2), YearWrappedSeason.choice(year: wrapped.year) == nil {
             let seen = story.picks.filter { story.media.foundPlane($0.ref) }
             if !seen.isEmpty { story.picks = seen + story.picks.filter { !story.media.foundPlane($0.ref) } }
         }
-        if pageStart == nil { pageStart = Date() }
     }
 
-    /// Waits until making a card can't be felt: before the first page moves,
-    /// or once a page has said its piece. From the pages that show cards on,
-    /// it doesn't wait.
+    /// Waits until making a card can't be felt: once a page has said its
+    /// piece and Next has bounced in. From the pages that show cards on, it
+    /// doesn't wait.
     private func quiet() async {
         let needed = pages.firstIndex { [.highest, .fastest, .farthest, .pick, .result, .end].contains($0) } ?? 0
-        while !Task.isCancelled, pageStart != nil, index < needed {
-            if nextShown {
-                // Next is bouncing in, and may be pressed meanwhile.
-                let page = index
-                try? await Task.sleep(for: .milliseconds(500))
-                if index == page { return }
-            } else {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+        while !Task.isCancelled, index < needed {
+            if nextShown, Date().timeIntervalSince(nextAt) > 0.5 { return }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
@@ -386,6 +376,7 @@ struct YearWrappedView: View {
             try? await Task.sleep(for: .seconds(max(0, length - clock)))
             guard !Task.isCancelled else { return }
         }
+        nextAt = Date()
         withAnimation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.4)) { nextShown = true }
     }
 
