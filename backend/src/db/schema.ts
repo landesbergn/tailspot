@@ -176,6 +176,32 @@ export const registryCatchLog = pgTable(
 );
 
 /**
+ * What each daily import run left for review (`src/registry/reviewRun.ts`
+ * builds `body`, `GET /v1/admin/registry-review` serves the newest). One row
+ * per run that looked at production: its counts, the review list with the
+ * evidence a reviewer needs, and what happened to each answer. A derived
+ * snapshot: nothing reads it to decide a write, undo ignores it, and old rows
+ * are deleted as new ones arrive. `body` holds plane and catch detail (never
+ * a device id or a location), so it is served only behind the review token.
+ */
+export const registryReviewRuns = pgTable(
+  "registry_review_runs",
+  {
+    /** The import run (`registry_change_log.run_id`). */
+    runId: text("run_id").primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    /** "applied" | "refused" (the brake) | "failed" (the run threw). */
+    status: text("status").notNull(),
+    reviewLines: integer("review_lines").notNull(),
+    /** `ReviewRunBody` (src/registry/reviewRunTypes.ts). */
+    body: jsonb("body").notNull(),
+  },
+  (t) => ({
+    byCreated: index("registry_review_runs_created_idx").on(t.createdAt),
+  }),
+);
+
+/**
  * ICAO DOC 8643 type designators (loaded from `AircraftTypes.json`).
  * Authoritative for clean manufacturer/model names + the app's type/rarity.
  */

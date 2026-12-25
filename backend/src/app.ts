@@ -50,6 +50,7 @@ import {
 import { UpstreamBudget } from "./providers/upstreamBudget.js";
 import { type ApnsTransport, Http2ApnsTransport, createApnsTransport } from "./push/apns.js";
 import { makeFeedStamper } from "./registry/feedStamp.js";
+import { DrizzleRegistryReviewStore, type RegistryReviewStore } from "./registry/reviewRunStore.js";
 import { serializeRequest } from "./requestLog.js";
 import { registerAircraftRoute } from "./routes/aircraft.js";
 import { registerCatchesRoute } from "./routes/catches.js";
@@ -60,6 +61,10 @@ import { registerHandlesRoute } from "./routes/handles.js";
 import { registerInvitesRoutes } from "./routes/invites.js";
 import { registerLeaderboardRoute } from "./routes/leaderboard.js";
 import { registerMetadataRoute } from "./routes/metadata.js";
+import {
+  MIN_REGISTRY_REVIEW_TOKEN_LENGTH,
+  registerRegistryReviewRoute,
+} from "./routes/registryReview.js";
 import { registerRoutesRoute } from "./routes/routes.js";
 import { registerStatsRoute } from "./routes/stats.js";
 import { registerStreakForgivenessRoute } from "./routes/streakForgiveness.js";
@@ -181,6 +186,18 @@ export interface BuildAppOptions {
    * inject a PGlite-backed or stub one). Lazily built over Postgres in prod.
    */
   streakForgivenessStore?: StreakForgivenessStore;
+  /**
+   * Stored-import-run store override for GET /v1/admin/registry-review (tests
+   * inject a PGlite-backed or stub one). Lazily built over Postgres in prod.
+   */
+  registryReviewStore?: RegistryReviewStore;
+  /**
+   * The shared secret for GET /v1/admin/registry-review. Production reads
+   * `REGISTRY_REVIEW_TOKEN` once at build time; a value passed here wins over
+   * the environment, an explicit `undefined` included. Unset, empty or shorter
+   * than 32 characters means the route answers 404 to everyone.
+   */
+  registryReviewToken?: string;
   /** Injectable clock (unix ms) for the rate limiters (tests pass a fake). */
   rateLimitNow?: () => number;
   /**
@@ -557,6 +574,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // ceiling on how fast one address can spin the route — generous for the same
   // shared-IPv4 reason as the other per-IP limits.
   const streakForgivenessLimiter = new RateLimiter({ capacity: 120, windowMs: 60_000 }, rlNow); // 120/min per IP
+  // GET /v1/admin/registry-review: 30 per 10 min per IP, taken before the
+  // token is looked at. The one honest caller reads it once a day (a handful
+  // of times when someone is debugging), so unlike the limits above there is
+  // no shared-IPv4 crowd to leave room for, and a slow refill is what brakes
+  // a wrong-token guesser: about 4,300 tries a day per address per machine
+  // against a secret of 128 bits or more.
+  const registryReviewLimiter = new RateLimiter({ capacity: 30, windowMs: 600_000 }, rlNow);
 
   // ── Routes ────────────────────────────────────────────────────────────────
 
@@ -1069,6 +1093,35 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
     ipLimiter: streakForgivenessLimiter,
     now: rlNow,
+  });
+
+  // GET /v1/admin/registry-review — the newest stored import run, behind a
+  // bearer secret. The store is resolved lazily like the others so
+  // DATABASE_URL is only read on first use (and never without a valid token).
+  const registryReviewToken =
+    "registryReviewToken" in options
+      ? options.registryReviewToken
+      : process.env.REGISTRY_REVIEW_TOKEN?.trim() || undefined;
+  if (registryReviewToken && registryReviewToken.length < MIN_REGISTRY_REVIEW_TOKEN_LENGTH) {
+    // Said once, at start-up, and never with the value: the route itself
+    // cannot tell a caller why it answers 404.
+    app.log.warn(
+      { length: registryReviewToken.length, minLength: MIN_REGISTRY_REVIEW_TOKEN_LENGTH },
+      "REGISTRY_REVIEW_TOKEN is too short and is ignored; GET /v1/admin/registry-review answers 404",
+    );
+  }
+  let registryReviewStore = options.registryReviewStore;
+  registerRegistryReviewRoute(app, {
+    store: {
+      latest: () => {
+        if (!registryReviewStore) {
+          registryReviewStore = new DrizzleRegistryReviewStore(getDb());
+        }
+        return registryReviewStore.latest();
+      },
+    },
+    token: registryReviewToken,
+    ipLimiter: registryReviewLimiter,
   });
 
   return app;

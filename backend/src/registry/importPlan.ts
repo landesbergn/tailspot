@@ -42,7 +42,7 @@
  * written row and undo is a per-row restore.
  */
 
-import type { ReviewDecision } from "./reviewDecisions.js";
+import { type ReviewDecision, UNATTENDED_BY } from "./reviewDecisions.js";
 
 // ── Inputs ───────────────────────────────────────────────────────────────────
 
@@ -116,6 +116,12 @@ export interface PlanInput {
    * plane is ambiguous, so nothing is planned for them; they are counted.
    */
   faaAmbiguous?: ReadonlySet<string>;
+  /**
+   * Typecode → tier and the notable hexes. With them, an unattended answer
+   * (`by` = UNATTENDED_BY) on a line that is the owner's is held, not applied.
+   */
+  rarity?: ReadonlyMap<string, string | null>;
+  notable?: ReadonlySet<string>;
   /** "Dated now": when a change seen in this run starts. */
   now: Date;
 }
@@ -173,6 +179,8 @@ export interface ReviewLine {
   theirs: { source: "faa" | "tar1090"; registration: string | null; typecode: string | null };
   caught: CaughtInfo;
   military: boolean;
+  /** Set when the line is the owner's; "tier" leaves `keep_ours` to an unattended reviewer. */
+  owner?: OwnerKind;
   /** FAA model code and names, for US planes. */
   faa?: { code: string; aircraft: string };
   /** For 4a: when the change was dated. */
@@ -185,8 +193,8 @@ export interface ReviewLine {
 
 export interface DecisionOutcome {
   decision: ReviewDecision;
-  /** applied: written this run. quiet: in force, nothing to do. stale: no longer matches. obsolete: stale and the plane has no disagreement any more. */
-  state: "applied" | "quiet" | "stale" | "obsolete";
+  /** applied: written this run. quiet: in force, nothing to do. stale: no longer matches. obsolete: stale and the plane has no disagreement any more. held: an unattended answer on a line that is the owner's; ignored. */
+  state: "applied" | "quiet" | "stale" | "obsolete" | "held";
   why: string;
 }
 
@@ -294,7 +302,12 @@ export function planImport(input: PlanInput): ImportPlan {
     const faa = input.faa.get(icao24);
     const tar = input.tar.get(icao24);
     const caught = input.caught.get(icao24);
-    const decision = decisions.get(icao24);
+    let decision = decisions.get(icao24);
+    const held = decision && ownerOnly(decision, tar, input);
+    if (decision && held) {
+      plan.decisions.push({ decision, state: "held", why: held });
+      decision = undefined;
+    }
 
     let stale: ReviewDecision | undefined;
     let staleBySerial = false;
@@ -342,7 +355,13 @@ export function planImport(input: PlanInput): ImportPlan {
     for (const r of out.labels) count(r);
     if (out.action) plan.actions.push(out.action);
     if (out.review) {
-      plan.review.push(stale ? { ...out.review, staleDecision: stale } : out.review);
+      const r = out.review;
+      const owner = ownerKind(icao24, r.ours.typecode, r.theirs.typecode, r.military, input);
+      plan.review.push({
+        ...r,
+        ...(owner ? { owner } : {}),
+        ...(stale ? { staleDecision: stale } : {}),
+      });
     } else if (stale && !staleBySerial) {
       const d = plan.decisions[plan.decisions.length - 1];
       d.state = "obsolete";
@@ -721,6 +740,51 @@ const sameRT = (
 ) =>
   regKey(a.registration) === regKey(b.registration) &&
   normType(a.typecode) === normType(b.typecode);
+
+/** Why a line is the owner's (README, "Answering the review list"). */
+export type OwnerKind = "military" | "notable" | "tier";
+
+/**
+ * Is this disagreement the owner's to answer? Military and notable airframes
+ * always; "tier" when taking theirs would move the plane to another tier (or
+ * a tier is unknown), in which case only `keep_ours` is open to an
+ * unattended reviewer. Without `rarity` the tier is not checked.
+ */
+function ownerKind(
+  icao24: string,
+  oursType: string | null,
+  theirsType: string | null,
+  military: boolean,
+  input: Pick<PlanInput, "rarity" | "notable">,
+): OwnerKind | undefined {
+  if (military) return "military";
+  if (input.notable?.has(icao24)) return "notable";
+  if (!input.rarity) return undefined;
+  const tier = (t: string | null) => (t === null ? null : (input.rarity?.get(t) ?? null));
+  const from = tier(oursType);
+  const to = tier(theirsType);
+  return from === null || to === null || from !== to ? "tier" : undefined;
+}
+
+/** Why an unattended answer is not applied. Undefined when it may apply. */
+function ownerOnly(
+  d: ReviewDecision,
+  tar: TarPlane | undefined,
+  input: Pick<PlanInput, "rarity" | "notable">,
+): string | undefined {
+  if (d.by !== UNATTENDED_BY) return undefined;
+  const kind = ownerKind(
+    d.icao24,
+    d.ours.typecode,
+    d.theirs.typecode,
+    tar?.military ?? false,
+    input,
+  );
+  if (!kind || (kind === "tier" && d.answer === "keep_ours")) return undefined;
+  return kind === "tier"
+    ? "an unattended answer that would move the plane to another tier, or to or from a type with no tier: the owner answers it"
+    : `an unattended answer on a ${kind} airframe: the owner answers it`;
+}
 
 /** Does `ours` show the decision's "theirs" (fields theirs leaves blank are not compared)? */
 const showsTheirs = (

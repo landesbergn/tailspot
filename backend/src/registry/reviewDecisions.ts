@@ -35,6 +35,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export const REVIEW_DECISIONS_PATH = join(__dirname, "../../data/registry-review-decisions.json");
 
+/**
+ * The `by` of an answer made by the unattended review session (README, "The
+ * unattended review"). No person read it before it merged, so the planner
+ * holds it for the owner when the line is the owner's, and the brake counts it.
+ */
+export const UNATTENDED_BY = "claude-auto";
+
 export type ReviewAnswer = "keep_ours" | "take_theirs" | "take_theirs_as_change";
 
 export interface ReviewDecision {
@@ -86,6 +93,16 @@ export function parseReviewDecisions(jsonText: string): Map<string, ReviewDecisi
       if (typeof v[field] !== "string" || (v[field] as string).trim() === "") {
         throw bad(`"${field}" is required`);
       }
+    }
+    // The hold and the brake turn on `by` being exactly the unattended
+    // label, so a near miss ("Claude-auto", a trailing space) must not parse
+    // as a person's answer.
+    const by = v.by as string;
+    if (!/^[a-z][a-z0-9-]*$/.test(by)) {
+      throw bad('"by" must be a lowercase name with no spaces, such as noah or claude-auto');
+    }
+    if (by.startsWith("claude") && by !== "claude" && by !== UNATTENDED_BY) {
+      throw bad(`"by" ${by}: an unattended answer is "${UNATTENDED_BY}", an attended one "claude"`);
     }
     let changeDate: Date | undefined;
     if (v.answer === "take_theirs_as_change") {

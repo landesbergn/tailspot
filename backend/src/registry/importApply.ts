@@ -56,6 +56,7 @@ import {
 } from "./entries.js";
 import type { ActionKind, EntryFields, ImportPlan, OurEntry, PlannedAction } from "./importPlan.js";
 import { type PaceOptions, type PaceTotals, type Pacer, makePacer } from "./pace.js";
+import { UNATTENDED_BY } from "./reviewDecisions.js";
 
 export interface BrakeLimits {
   /** Most caught planes one run may move points on. */
@@ -68,7 +69,7 @@ export const DEFAULT_BRAKE: BrakeLimits = { maxCaught: 25, maxRows: 2000 };
 
 export interface BrakeCheck {
   tripped: boolean;
-  /** Caught planes whose points this run can move (decisions excluded: a person answered them). */
+  /** Caught planes whose points this run can move (a person's decisions excluded; unattended ones count). */
   caughtPlanes: number;
   rows: number;
   reasons: string[];
@@ -76,7 +77,9 @@ export interface BrakeCheck {
 
 /** Can this write move a caught plane's points (what the brake counts)? */
 const brakeCounts = (a: PlannedAction) =>
-  a.caught && a.kind !== "decision" && (a.typeChanged || a.op === "change" || a.op === "backdate");
+  a.caught &&
+  (a.kind !== "decision" || a.decision?.by === UNATTENDED_BY) &&
+  (a.typeChanged || a.op === "change" || a.op === "backdate");
 
 /**
  * Does this write go in the points transaction? A type write on a caught

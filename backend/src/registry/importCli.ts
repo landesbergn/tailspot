@@ -63,6 +63,14 @@ import {
   type ReviewDecision,
   loadReviewDecisions,
 } from "./reviewDecisions.js";
+import {
+  type ReviewRunContext,
+  buildReviewRunBody,
+  loadReviewEvidence,
+  reviewRunsTableExists,
+  saveFailedRun,
+  saveReviewRun,
+} from "./reviewRun.js";
 
 export interface ImportRunOptions {
   faa: ReadonlyMap<string, FaaPlane>;
@@ -84,12 +92,16 @@ export interface ImportRunOptions {
   onProgress?: (message: string) => void;
   /** Rests between the bulk-write batches (see pace.ts); `false` turns them off. */
   pace?: PaceOptions | false;
+  /** The commit the run's checkout is at, stored with the review list. */
+  gitSha?: string | null;
 }
 
 export interface ImportRun {
   plan: ImportPlan;
   result: ApplyResult;
   report: string;
+  /** The run was stored for the reviewer (`registry_review_runs`); never on a dry run. */
+  reviewRunSaved: boolean;
 }
 
 /** Plan, apply (or dry-run) and report one import. Shared by the CLI and the tests. */
@@ -105,13 +117,55 @@ export async function runImport(db: Database, opts: ImportRunOptions): Promise<I
     onProgress: opts.onProgress,
     pace: opts.pace,
   });
-  const report = renderImportReport(plan, result, {
+  const reportCtx = {
     today: now.toISOString().slice(0, 10),
     rarity: await loadRarities(db),
-    notable: opts.notable ?? new Set(),
+    notable: opts.notable ?? new Set<string>(),
     sources: opts.sources ?? [],
-  });
-  return { plan, result, report };
+  };
+  const report = renderImportReport(plan, result, reportCtx);
+  const reviewRunSaved = opts.dryRun
+    ? false
+    : await storeReviewRun(db, plan, result, {
+        ...reportCtx,
+        now,
+        answered: new Set(opts.decisions?.keys()),
+        gitSha: opts.gitSha ?? null,
+        limits: opts.limits ?? DEFAULT_BRAKE,
+        say: opts.onProgress ?? (() => {}),
+      });
+  return { plan, result, report, reviewRunSaved };
+}
+
+/**
+ * Store a real run (applied, or refused by the brake) for the reviewer, who
+ * has no database. It runs after the registry writes have committed, so a
+ * failure here is reported and the run carries on. The progress lines reach
+ * a public log: counts only, and never the error's text.
+ */
+async function storeReviewRun(
+  db: Database,
+  plan: ImportPlan,
+  result: ApplyResult,
+  ctx: Omit<ReviewRunContext, "evidence"> & { say: (message: string) => void },
+): Promise<boolean> {
+  const { say, ...rest } = ctx;
+  try {
+    if (!(await reviewRunsTableExists(db))) {
+      say("review list not saved: migration 0018 is not applied");
+      return false;
+    }
+    const evidence = await loadReviewEvidence(
+      db,
+      plan.review.map((l) => l.icao24),
+    );
+    await saveReviewRun(db, buildReviewRunBody(plan, result, { ...rest, evidence }));
+    say(`saved the review list (${plan.review.length} lines) for the reviewer`);
+    return true;
+  } catch {
+    say("review list not saved: the write failed");
+    return false;
+  }
 }
 
 /** Read the registry and the caught set and plan the import. Reads only. */
@@ -132,6 +186,8 @@ export async function planOnly(db: Database, opts: ImportRunOptions): Promise<Im
     entryDates,
     driftCovered: opts.driftCovered,
     faaAmbiguous: opts.faaAmbiguous,
+    rarity: await loadRarities(db),
+    notable: opts.notable,
     now,
   });
   say(`planned ${plan.actions.length} writes and ${plan.review.length} review lines`);
@@ -217,24 +273,45 @@ async function main(): Promise<number> {
     maxCaught: numberArg(args, "--max-caught") ?? DEFAULT_BRAKE.maxCaught,
     maxRows: numberArg(args, "--max-rows") ?? DEFAULT_BRAKE.maxRows,
   };
-  // Read and check the repo files first: a malformed decision fails before
-  // anything is downloaded.
-  const decisions = loadReviewDecisions(argValue(args, "--decisions") ?? REVIEW_DECISIONS_PATH);
-  const driftCovered = loadDriftCoverage(DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH);
-  const notable = new Set(loadNotableSnapshot().keys());
+  const realRun = !dryRun && !planOnlyMode;
+  const gitSha = process.env.GITHUB_SHA || null;
+  const inputs = await readInputs().catch(async (err) => {
+    // Nothing was written and no run id was printed, but the reviewer should
+    // still see that today's run failed. Best effort, and only for a real run.
+    if (realRun) {
+      try {
+        await saveFailedRun(getDb(), randomUUID(), err, new Date(), gitSha);
+      } catch {
+        // The error thrown below is the run's own.
+      } finally {
+        await closeDb();
+      }
+    }
+    throw err;
+  });
+  const { decisions, driftCovered, notable, faa, tar, sources } = inputs;
 
-  // Both sources in full before the database is touched. A failed or short
-  // download throws here, and the run writes nothing.
-  const faaDir = argValue(args, "--faa-dir") ?? (await downloadFaaRegistry());
-  const faa = await readFaaPlanes(faaDir, loadTypecodeMap(), minFaa);
-  const tarPath = argValue(args, "--tar1090") ?? (await downloadTar1090File());
-  const tar = await readTar1090Planes(tarPath, minTar);
-  const sources = [
-    `FAA file, ${faa.rows} rows, ${faa.planes.size} unique Mode S hexes${faa.ambiguous.size ? `, ${faa.ambiguous.size} hexes on more than one row (left alone)` : ""}`,
-    `tar1090-db, ${tar.rows} rows, ${tar.planes.size} with a registration or type`,
-  ];
-  if (minFaa !== undefined || minTar !== undefined) {
-    sources.push("download guards lowered for fixture files");
+  /** The repo files and both downloads, read in full before the database is touched. */
+  async function readInputs() {
+    // Read and check the repo files first: a malformed decision fails before
+    // anything is downloaded.
+    const decisions = loadReviewDecisions(argValue(args, "--decisions") ?? REVIEW_DECISIONS_PATH);
+    const driftCovered = loadDriftCoverage(DRIFT_ACCEPTED_PATH, DRIFT_BASELINE_PATH);
+    const notable = new Set(loadNotableSnapshot().keys());
+
+    // A failed or short download throws here, and the run writes nothing.
+    const faaDir = argValue(args, "--faa-dir") ?? (await downloadFaaRegistry());
+    const faa = await readFaaPlanes(faaDir, loadTypecodeMap(), minFaa);
+    const tarPath = argValue(args, "--tar1090") ?? (await downloadTar1090File());
+    const tar = await readTar1090Planes(tarPath, minTar);
+    const sources = [
+      `FAA file, ${faa.rows} rows, ${faa.planes.size} unique Mode S hexes${faa.ambiguous.size ? `, ${faa.ambiguous.size} hexes on more than one row (left alone)` : ""}`,
+      `tar1090-db, ${tar.rows} rows, ${tar.planes.size} with a registration or type`,
+    ];
+    if (minFaa !== undefined || minTar !== undefined) {
+      sources.push("download guards lowered for fixture files");
+    }
+    return { decisions, driftCovered, notable, faa, tar, sources };
   }
 
   const db = getDb();
@@ -262,6 +339,7 @@ async function main(): Promise<number> {
       limits,
       onProgress,
       pace: args.includes("--no-pace") ? false : undefined,
+      gitSha,
     };
     const today = new Date().toISOString().slice(0, 10);
     if (planOnlyMode) {
@@ -283,10 +361,18 @@ async function main(): Promise<number> {
     }
     return 0;
   } catch (err) {
-    if (!dryRun && !planOnlyMode) {
+    if (realRun) {
       console.error(
         `registry:import: failed. The points transaction was rolled back; writes of the no-points part that had committed are logged under run id ${runId} (re-running the import is safe; \`npm run registry:undo -- --run ${runId}\` takes them back).`,
       );
+      // So the reviewer sees that this run failed. Best effort: the error
+      // thrown below is the run's own, whatever happens here.
+      try {
+        await saveFailedRun(db, runId, err, new Date(), gitSha);
+        onProgress("recorded the failed run for the reviewer");
+      } catch {
+        onProgress("failed run not recorded for the reviewer");
+      }
     }
     throw err;
   } finally {
