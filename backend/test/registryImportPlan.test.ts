@@ -1061,6 +1061,17 @@ describe("rule 5: review decisions", () => {
     ).toThrow(/lowercase/);
     expect(parseReviewDecisions('{"_comment": "empty"}').size).toBe(0);
   });
+
+  it("refuses a by that is nearly the unattended label", () => {
+    const withBy = (by: string) =>
+      parseReviewDecisions(JSON.stringify({ [HMO]: { ...hmoLine, answer: "keep_ours", by } }));
+    for (const by of ["claude-auto ", "Claude-auto", "claude-auto (unattended)", "claudeauto"]) {
+      expect(() => withBy(by)).toThrow(/"by"/);
+    }
+    for (const by of ["claude-auto", "claude", "noah", "test"]) {
+      expect(withBy(by).get(HMO)?.by).toBe(by);
+    }
+  });
 });
 
 describe("the brake", () => {

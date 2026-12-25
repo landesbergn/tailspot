@@ -100,16 +100,21 @@ export interface StoredDecisionOutcome {
   why: string;
   /** applied only: the row was really written (false: skipped, refused run). */
   written: boolean | null;
-  /** applied only: the tier move of the plane's catches, when the re-score saw one. */
-  tierMove: {
-    typecodeFrom: string | null;
-    from: string;
-    typecodeTo: string | null;
-    to: string;
-    catches: number;
-    devices: number;
-    pointsDelta: number;
-  } | null;
+  /**
+   * applied only: every tier move the re-score saw on the plane's catches (one
+   * per stored type and tier the catches came from); empty when none moved.
+   */
+  tierMoves:
+    | {
+        typecodeFrom: string | null;
+        from: string;
+        typecodeTo: string | null;
+        to: string;
+        catches: number;
+        devices: number;
+        pointsDelta: number;
+      }[]
+    | null;
 }
 
 export interface ReviewRunBody {
@@ -120,7 +125,7 @@ export interface ReviewRunBody {
   at: string;
   /** The commit the run's checkout was at (`GITHUB_SHA`), when known. */
   gitSha: string | null;
-  /** failed only: the error's message, cut to 2,000 characters. */
+  /** failed only: what went wrong, without the statement's values (`errorText` in reviewRun.ts), cut to 2,000 characters. */
   error?: string;
   sources?: string[];
   inputs?: { registry: number; faa: number; tar: number; caught: number };

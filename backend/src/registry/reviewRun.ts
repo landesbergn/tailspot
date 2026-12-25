@@ -154,7 +154,10 @@ export function buildReviewRunBody(
   });
 
   const skipped = new Set(result.skipped.map((s) => s.icao24));
-  const tierMoves = new Map((result.rescore?.tierMoves ?? []).map((m) => [m.icao24, m]));
+  const tierMoves = new Map<string, NonNullable<StoredDecisionOutcome["tierMoves"]>>();
+  for (const { icao24, ...move } of result.rescore?.tierMoves ?? []) {
+    tierMoves.set(icao24, [...(tierMoves.get(icao24) ?? []), move]);
+  }
   const outcomes: StoredDecisionOutcome[] = [];
   let quiet = 0;
   for (const d of plan.decisions) {
@@ -164,7 +167,6 @@ export function buildReviewRunBody(
     }
     const hex = d.decision.icao24;
     const applied = d.state === "applied";
-    const move = applied ? tierMoves.get(hex) : undefined;
     outcomes.push({
       icao24: hex,
       answer: d.decision.answer,
@@ -176,17 +178,7 @@ export function buildReviewRunBody(
       state: d.state,
       why: d.why,
       written: applied ? !result.refused && !result.dryRun && !skipped.has(hex) : null,
-      tierMove: move
-        ? {
-            typecodeFrom: move.typecodeFrom,
-            from: move.from,
-            typecodeTo: move.typecodeTo,
-            to: move.to,
-            catches: move.catches,
-            devices: move.devices,
-            pointsDelta: move.pointsDelta,
-          }
-        : null,
+      tierMoves: applied ? (tierMoves.get(hex) ?? []) : null,
     });
   }
 
@@ -224,7 +216,7 @@ export function buildReviewRunBody(
     reviewEffects: {
       total: result.reviewEffectsTotal,
       measured: result.reviewEffectsMeasured,
-      error: result.reviewEffectsError ?? null,
+      error: result.reviewEffectsError ? scrubErrorText(result.reviewEffectsError) : null,
     },
     review,
     decisions: { quiet, outcomes },
@@ -395,6 +387,37 @@ export async function saveReviewRun(db: Database | Tx, body: ReviewRunBody): Pro
   });
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * An error message made safe to store: drizzle's query errors read
+ * "Failed query: <sql>\nparams: <every bound value>", and the re-score binds
+ * device ids and catch ids. Everything from "params:" on is dropped, and any
+ * uuid left is blanked.
+ */
+export function scrubErrorText(message: string): string {
+  const at = message.indexOf("\nparams:");
+  return (at >= 0 ? message.slice(0, at) : message)
+    .replace(UUID, "<id>")
+    .slice(0, FAILED_ERROR_CHARS);
+}
+
+/**
+ * What went wrong, for a stored run. For a failed statement that is the
+ * database's own message and code (from the error's cause) and the statement
+ * without its values.
+ */
+export function errorText(error: unknown): string {
+  if (!(error instanceof Error)) return scrubErrorText(String(error));
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause instanceof Error && cause !== error) {
+    const code = (cause as { code?: unknown }).code;
+    const why = typeof code === "string" ? `${cause.message} (${code})` : cause.message;
+    return scrubErrorText(`${why}: ${error.message}`);
+  }
+  return scrubErrorText(error.message);
+}
+
 /**
  * Record a run that threw, so the reviewer sees that today's run failed and
  * does not take yesterday's list for today's. It never replaces a row the
@@ -407,14 +430,13 @@ export async function saveFailedRun(
   now: Date,
   gitSha: string | null,
 ): Promise<void> {
-  const message = error instanceof Error ? error.message : String(error);
   const body: ReviewRunBody = {
     schema: REVIEW_RUN_SCHEMA,
     runId,
     status: "failed",
     at: now.toISOString(),
     gitSha,
-    error: message.slice(0, FAILED_ERROR_CHARS),
+    error: errorText(error),
   };
   await db.transaction(async (tx) => {
     await tx.insert(registryReviewRuns).values(rowOf(body)).onConflictDoNothing();

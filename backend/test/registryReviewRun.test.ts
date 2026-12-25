@@ -5,7 +5,7 @@
  * keeps the newest 30 rows and the newest applied one.
  */
 
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { RescoreReport } from "../src/catches/rescore.js";
 import type { Database } from "../src/db/client.js";
@@ -16,10 +16,12 @@ import type { ReviewDecision } from "../src/registry/reviewDecisions.js";
 import {
   type ReviewRunContext,
   buildReviewRunBody,
+  errorText,
   loadReviewEvidence,
   reviewRunsTableExists,
   saveFailedRun,
   saveReviewRun,
+  scrubErrorText,
 } from "../src/registry/reviewRun.js";
 import {
   REVIEW_RUN_SCHEMA,
@@ -363,7 +365,7 @@ describe("buildReviewRunBody", () => {
         icao24: "a00001",
         state: "applied",
         written: true,
-        tierMove: moveWithoutHex,
+        tierMoves: [moveWithoutHex],
         answer: "take_theirs",
         by: "noah",
         at: "2026-12-12",
@@ -376,15 +378,15 @@ describe("buildReviewRunBody", () => {
         icao24: "a00002",
         state: "applied",
         written: false,
-        tierMove: null,
+        tierMoves: [],
       }),
-      expect.objectContaining({ icao24: "a00005", state: "stale", written: null, tierMove: null }),
+      expect.objectContaining({ icao24: "a00005", state: "stale", written: null, tierMoves: null }),
       expect.objectContaining({ icao24: "a00006", state: "obsolete", written: null }),
       expect.objectContaining({
         icao24: "a00007",
         state: "held",
         written: null,
-        tierMove: null,
+        tierMoves: null,
         changeDate: "2026-05-01T00:00:00.000Z",
       }),
     ]);
@@ -404,6 +406,32 @@ describe("buildReviewRunBody", () => {
       ctx(),
     );
     expect(body.decisions?.outcomes[0].written).toBe(false);
+  });
+
+  it("keeps every tier move of an applied answer's plane", () => {
+    const move = (typecodeFrom: string | null, from: string, catches: number) => ({
+      icao24: "a00001",
+      typecodeFrom,
+      from,
+      typecodeTo: "P46T",
+      to: "rare",
+      catches,
+      devices: 1,
+      pointsDelta: 5 * catches,
+    });
+    const body = buildReviewRunBody(
+      plan([], [{ decision: decision("a00001"), state: "applied", why: "type corrected" }]),
+      result({
+        rescore: rescore({ tierMoves: [move(null, "unknown", 1), move("PA46", "common", 2)] }),
+        rescoredPlanes: ["a00001"],
+      }),
+      ctx(),
+    );
+    expect(body.decisions?.outcomes[0].tierMoves).toEqual([
+      expect.objectContaining({ from: "unknown", catches: 1 }),
+      expect.objectContaining({ from: "common", catches: 2 }),
+    ]);
+    expect(body.decisions?.outcomes[0].tierMoves?.[0]).not.toHaveProperty("icao24");
   });
 
   it("stores nothing that names a player: no device, catch or location key", () => {
@@ -701,6 +729,38 @@ describe("saving a run", () => {
     await saveFailedRun(db, "run-g", "a string", NOW, null);
     const rows = await stored(db);
     expect((rows.find((r) => r.runId === "run-g")?.body as ReviewRunBody).error).toBe("a string");
+  });
+
+  it("a failed statement is stored without its values", async () => {
+    const device = "7b1f6f0e-52a4-4c1d-9c55-0f1f9a3f8a11";
+    const driver = Object.assign(new Error("canceling statement due to statement timeout"), {
+      code: "57014",
+    });
+    const failed = Object.assign(
+      new Error(
+        `Failed query: select "device_id" from "catches" where "device_id" in ($1, $2)\nparams: ${device},${device}`,
+      ),
+      { cause: driver, query: "select …", params: [device, device] },
+    );
+    const db = await makeTestDb();
+    await saveFailedRun(db, "run-q", failed, NOW, null);
+    const [row] = await db
+      .select()
+      .from(registryReviewRuns)
+      .where(eq(registryReviewRuns.runId, "run-q"));
+    const stored = JSON.stringify(row.body);
+    expect(stored).not.toContain(device);
+    expect(stored).not.toContain("params");
+    expect((row.body as { error: string }).error).toMatch(
+      /^canceling statement due to statement timeout \(57014\): Failed query: select/,
+    );
+  });
+
+  it("blanks an id that is in the message itself", () => {
+    expect(scrubErrorText("no row for 7b1f6f0e-52a4-4c1d-9c55-0f1f9a3f8a11 here")).toBe(
+      "no row for <id> here",
+    );
+    expect(errorText("plain")).toBe("plain");
   });
 
   it("a failure after the run was saved leaves the saved list standing", async () => {
