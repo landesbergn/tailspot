@@ -22,7 +22,8 @@ struct TrophyTabModelTests {
 
     private func inputs(total: Int = 0, wide: Int = 0, airlines: Int = 0) -> TrophyProgressInputs {
         TrophyProgressInputs(
-            totalCatches: total, uniqueAirframes: 0,
+            // No repeat catches: the Logbook counts distinct planes.
+            totalCatches: total, uniqueAirframes: total,
             wideBodyCatches: wide, regionalCatches: 0, heritageCatches: 0,
             rareTierCatches: 0, epicTierCatches: 0, legendaryTierCatches: 0,
             rarePlusUnique: 0, longestSlantKm: 0,
@@ -49,7 +50,9 @@ struct TrophyTabModelTests {
         let c = TrophyTabContent.make(inputs: inputs(total: 5, wide: 10))
         // Track levels never appear in the feats grid.
         #expect(c.feats.allSatisfy { TrophyTracks.track(forAchievementID: $0.id) == nil })
-        #expect(c.tracks.count == TrophyTracks.all.count)
+        // Every track except the ones that stay hidden until started
+        // (Sailplanes, behind the secret Silent Flight).
+        #expect(c.tracks.count == TrophyTracks.all.filter { !$0.hiddenUntilStarted }.count)
         // firstcatch + spotter (logbook) + heavy (heavies) = 3 levels.
         #expect(c.levelsEarned == 3)
         #expect(c.earned == c.levelsEarned + c.featsEarned)

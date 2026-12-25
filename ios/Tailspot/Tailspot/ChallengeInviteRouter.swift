@@ -53,6 +53,8 @@ struct ChallengeInviteRouter: View {
     /// destroys the push its resident hub was about to make. See
     /// `ChallengeInvitePresentation.plan(sheetOpen:)`.
     let sheetOpen: PrimarySheet?
+    /// Tailspot Wrapped opened itself over the camera; it closes first.
+    var covered = false
     /// Close whatever primary sheet is up (`primarySheet = nil`).
     let dismissPrimarySheet: () -> Void
     /// Show the Challenges sheet. The hub inside it is the ONE consumer of
@@ -113,7 +115,7 @@ struct ChallengeInviteRouter: View {
     /// the same one-owner handover the invite code uses.
     private func deliverDetail(_ detailId: String?) async {
         guard detailId != nil else { return }
-        let plan = ChallengeInvitePresentation.plan(sheetOpen: sheetOpen)
+        let plan = ChallengeInvitePresentation.plan(sheetOpen: sheetOpen, covered: covered)
         guard plan != .handInPlace else {
             // The Challenges sheet is already up and its hub is already
             // watching `pendingDetailId`. Dismissing it here would take the
@@ -134,9 +136,9 @@ struct ChallengeInviteRouter: View {
         // Two plans, on purpose: a DESTINATION that is already up needs
         // nothing done to it, while a MESSAGE always needs the sheet gone
         // first because alerts and toasts render under one.
-        let destinationPlan = ChallengeInvitePresentation.plan(sheetOpen: sheetOpen)
+        let destinationPlan = ChallengeInvitePresentation.plan(sheetOpen: sheetOpen, covered: covered)
         let plan = ChallengeInvitePresentation.messagePlan(
-            isPrimarySheetPresented: sheetOpen != nil)
+            isPrimarySheetPresented: sheetOpen != nil || covered)
 
         switch route {
         case .join:

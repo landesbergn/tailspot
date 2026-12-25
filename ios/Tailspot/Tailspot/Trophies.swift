@@ -220,6 +220,8 @@ nonisolated struct TrophyProgressInputs: Sendable {
     // catch rows (`Catch.notableInfo`, NotablePlane.swift). Nothing to do
     // with `Rarity.isNotable` (rare-or-better).
     let notableAirframes: Int       // distinct icao24 carrying the flag
+    // Sailplanes (2026-12): distinct gliders, by `Trophies.isSailplane`.
+    let sailplaneAirframes: Int     // distinct icao24 that are sailplanes
 
     init(
         totalCatches: Int,
@@ -263,7 +265,8 @@ nonisolated struct TrophyProgressInputs: Sendable {
         bestGuessStreak: Int = 0,
         weeklyWins: Int = 0,
         everToppedAllTime: Bool = false,
-        notableAirframes: Int = 0
+        notableAirframes: Int = 0,
+        sailplaneAirframes: Int = 0
     ) {
         self.totalCatches = totalCatches
         self.uniqueAirframes = uniqueAirframes
@@ -307,6 +310,7 @@ nonisolated struct TrophyProgressInputs: Sendable {
         self.weeklyWins = weeklyWins
         self.everToppedAllTime = everToppedAllTime
         self.notableAirframes = notableAirframes
+        self.sailplaneAirframes = sailplaneAirframes
     }
 
     static let zero = TrophyProgressInputs(
@@ -352,7 +356,9 @@ nonisolated enum Trophies {
     /// Bump this whenever a roster change should grant already-qualified
     /// users their new trophies on next launch.
     /// 6: endless generated levels for the volume tracks.
-    static let rosterVersion = 6
+    /// 7: sailplanes (2026-12): the secret Silent Flight and the three
+    /// Sailplanes levels.
+    static let rosterVersion = 7
 
     /// The whole roster: the hand-authored achievements, then the generated
     /// levels of the endless tracks (`TrophyTracks.endlessTops`). A
@@ -383,21 +389,25 @@ nonisolated enum Trophies {
     /// earned; the rest are always visible so the user can chase them.
     static let handRoster: [Achievement] = [
         // ── Catch count ──
+        // A catch is a distinct plane (icao24), the number the Hangar and
+        // the Profile show, so these read `uniqueAirframes`. A plane caught
+        // three times is one catch. (`totalCatches`, the record count, is
+        // still what TrophyUnlockCenter uses to notice a new catch.)
         Achievement(id: "firstcatch", title: "First Catch", summary: "Catch your first plane",
                     tiers: [.init(tier: .gold, at: 1)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "spotter", title: "Plane Spotter", summary: "Reach 5 catches",
                     tiers: [.init(tier: .gold, at: 5)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "catcher", title: "Catcher", summary: "Reach 25 catches",
                     tiers: [.init(tier: .gold, at: 25)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "centurion", title: "Centurion", summary: "Reach 100 catches",
                     tiers: [.init(tier: .gold, at: 100)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
         Achievement(id: "veteran", title: "Sky Veteran", summary: "Reach 500 catches",
                     tiers: [.init(tier: .gold, at: 500)],
-                    progress: { $0.totalCatches }),
+                    progress: { $0.uniqueAirframes }),
 
         // ── Lifetime points (2026-07-10 expansion) ──
         // Progress reads the offline approximation (Σ base points — see
@@ -473,17 +483,6 @@ nonisolated enum Trophies {
         Achievement(id: "regional3", title: "Commuter Legend", summary: "Catch 150 regional jets",
                     tiers: [.init(tier: .gold, at: 150)],
                     progress: { $0.regionalCatches }),
-
-        // ── Unique airframes ──
-        Achievement(id: "world", title: "Collector", summary: "Catalogue 25 unique airframes",
-                    tiers: [.init(tier: .gold, at: 25)],
-                    progress: { $0.uniqueAirframes }),
-        Achievement(id: "world2", title: "World Tour", summary: "Catalogue 100 unique airframes",
-                    tiers: [.init(tier: .gold, at: 100)],
-                    progress: { $0.uniqueAirframes }),
-        Achievement(id: "world3", title: "Globe Trotter", summary: "Catalogue 300 unique airframes",
-                    tiers: [.init(tier: .gold, at: 300)],
-                    progress: { $0.uniqueAirframes }),
 
         // ── Airlines ──
         Achievement(id: "airlines", title: "Frequent Flyer", summary: "Collect 10 airlines",
@@ -570,6 +569,23 @@ nonisolated enum Trophies {
                     tiers: [.init(tier: .gold, at: 1)],
                     progress: { $0.notableAirframes }),
 
+        // ── Sailplanes (2026-12) ──
+        // Distinct gliders. The first one is the secret Silent Flight (in the
+        // secrets block below), so this ladder starts at five, and its track
+        // stays off the Trophies tab until that first catch
+        // (`TrophyTrack.hiddenUntilStarted`): a visible "Sailplanes 0 of 5"
+        // would give the secret away. Hard on purpose: 10 of the first
+        // 41,077 catches were sailplanes.
+        Achievement(id: "soaring", title: "Thermal Hunter", summary: "Catch 5 different sailplanes",
+                    tiers: [.init(tier: .gold, at: 5)],
+                    progress: { $0.sailplaneAirframes }),
+        Achievement(id: "soaring2", title: "Cloud Street", summary: "Catch 15 different sailplanes",
+                    tiers: [.init(tier: .gold, at: 15)],
+                    progress: { $0.sailplaneAirframes }),
+        Achievement(id: "soaring3", title: "Wave Rider", summary: "Catch 30 different sailplanes",
+                    tiers: [.init(tier: .gold, at: 30)],
+                    progress: { $0.sailplaneAirframes }),
+
         // ── Rarity one-shots ──
         Achievement(id: "firstrare", title: "First Rare", summary: "Catch a rare-tier plane",
                     tiers: [.init(tier: .gold, at: 1)],
@@ -641,6 +657,9 @@ nonisolated enum Trophies {
         Achievement(id: "helicopter", title: "Whirlybird", summary: "Catch a helicopter",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.caughtTags.contains("helicopter") ? 1 : 0 }),
+        Achievement(id: "sailplane", title: "Silent Flight", summary: "Catch a sailplane",
+                    tiers: [.init(tier: .gold, at: 1)], secret: true,
+                    progress: { min(1, $0.sailplaneAirframes) }),
         // "Sky High" (renamed from "Mile High", 2026-08-16). The id stays
         // "milehigh": TrophyLedger/recap history is keyed by id, and a new id
         // would re-fire the unlock for existing holders. Threshold is the exact
@@ -779,12 +798,16 @@ nonisolated enum Trophies {
         // offered rounds leave guessCorrect nil and don't participate.
         var guessTimeline: [(Date, Bool)] = []
         var notableAirframes = Set<String>()
+        var sailplaneAirframes = Set<String>()
         let calendar = Calendar(identifier: .gregorian)
 
         for c in catches {
             unique.insert(c.icao24)
             if c.notableInfo != nil {
                 notableAirframes.insert(c.icao24)
+            }
+            if isSailplane(typecode: c.typecode, category: c.category) {
+                sailplaneAirframes.insert(c.icao24)
             }
             let r = c.resolvedRarity
             let t = c.resolvedType
@@ -964,8 +987,21 @@ nonisolated enum Trophies {
             bestGuessStreak: bestGuessStreak(guessTimeline),
             weeklyWins: standing.weeklyWins,
             everToppedAllTime: standing.everToppedAllTime,
-            notableAirframes: notableAirframes.count
+            notableAirframes: notableAirframes.count,
+            sailplaneAirframes: sailplaneAirframes.count
         )
+    }
+
+    /// A sailplane, for Silent Flight and the Sailplanes levels: the
+    /// airframe broadcasts the glider emitter category (B1), or its typecode
+    /// fills a slot of the Sailplanes set. The typecode list is the set's
+    /// own (`CardSets.sailplaneTypecodes`), so the two never disagree; the
+    /// category also counts a glider the registry has no type for.
+    static func isSailplane(typecode: String?, category: String?) -> Bool {
+        if EmitterCategory(rawValue: category) == .glider { return true }
+        guard let tc = typecode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              !tc.isEmpty else { return false }
+        return CardSets.sailplaneTypecodes.contains(tc)
     }
 
     /// Longest run of consecutive `true` verdicts over the answered-round

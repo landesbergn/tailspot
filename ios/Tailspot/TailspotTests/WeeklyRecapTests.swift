@@ -110,7 +110,8 @@ struct WeeklyRecapTests {
             mk("2026-11-06", icao: "cccccc", typecode: "A359"),   // new tail, type already new this week
         ]
         let r = WeeklyRecap.lastWeek(catches: rows, now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        #expect(r.catchCount == 4)
+        // Four catch rows in the week, three planes: bbbbbb twice is one.
+        #expect(r.catchCount == 3)
         #expect(r.newAirframes == 2)
         #expect(r.newTypes == 1)
         #expect(r.subline == "2 new to your Hangar")
