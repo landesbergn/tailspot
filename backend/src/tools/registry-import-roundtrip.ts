@@ -58,7 +58,7 @@ async function main(): Promise<number> {
     const faa = await readFaaPlanes(dir, loadTypecodeMap(), 1);
     const tar = await readTar1090Planes(join(dir, "aircraft.csv"), 1);
     const before = await snapshot(db);
-    const { result } = await runImport(db, {
+    const { plan, result, reviewRunSaved } = await runImport(db, {
       faa: faa.planes,
       faaAmbiguous: faa.ambiguous,
       tar: tar.planes,
@@ -80,6 +80,29 @@ async function main(): Promise<number> {
     }
     const applied = await snapshot(db);
     if (applied === before) return fail("the import changed nothing");
+
+    // The run is stored for the reviewer. The undo below leaves the row: it
+    // is a record of the run, not registry state.
+    if (!reviewRunSaved) return fail("the run was not stored in registry_review_runs");
+    const stored = (await db.execute(sql`
+      select run_id, status, review_lines, jsonb_array_length(body->'review') as body_lines
+      from registry_review_runs`)) as unknown as {
+      run_id: string;
+      status: string;
+      review_lines: number;
+      body_lines: number | null;
+    }[];
+    if (
+      stored.length !== 1 ||
+      stored[0].run_id !== result.runId ||
+      stored[0].status !== "applied" ||
+      stored[0].review_lines !== plan.review.length ||
+      stored[0].body_lines !== plan.review.length
+    ) {
+      return fail(
+        `registry_review_runs should hold this run alone, applied, with ${plan.review.length} review lines; it holds ${stored.length} row(s): ${stored.map((r) => `${r.status}, ${r.review_lines} lines in the column, ${r.body_lines} in the body`).join("; ")}`,
+      );
+    }
 
     const dry = await undoRun(db, result.runId, { dryRun: true });
     if (dry.conflictsTotal > 0 || (await snapshot(db)) !== applied) {

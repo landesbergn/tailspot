@@ -19,6 +19,7 @@ import {
   registry,
   registryChangeLog,
   registryHistory,
+  registryReviewRuns,
   typecodes,
 } from "../src/db/schema.js";
 import { DrizzleCatchStore } from "../src/identity/store.js";
@@ -35,6 +36,7 @@ import {
 import { type FaaPlane, type TarPlane, planImport } from "../src/registry/importPlan.js";
 import { NEEDS_REVIEW_MARKER } from "../src/registry/importReport.js";
 import { parseReviewDecisions } from "../src/registry/reviewDecisions.js";
+import type { ReviewRunBody } from "../src/registry/reviewRunTypes.js";
 import { undoRun } from "../src/registry/undo.js";
 import { seedRegistryImportFixture } from "../src/tools/seed-registry-import-fixture.js";
 import { makeTestDb } from "./helpers/pgliteDb.js";
@@ -490,6 +492,136 @@ describe("registry import against the fixture", () => {
     expect(r.applied).toBe(false);
     expect(r.conflicts.map((c) => c.icao24)).toEqual(["ac733a"]);
     expect(await snapshot(db)).toEqual(before);
+  });
+
+  it("a real run stores the review list, with its evidence, for the reviewer", async () => {
+    const said: string[] = [];
+    const decisions = parseReviewDecisions(
+      JSON.stringify({
+        a0000a: {
+          ours: { registration: "N10TS", typecode: "C172" },
+          theirs: { source: "tar1090", registration: "N10TS", typecode: "PA46" },
+          answer: "keep_ours",
+          reason: "an answer to a line that has since changed",
+          by: "test",
+          at: "2026-12-01",
+        },
+      }),
+    );
+    const { plan, result, reviewRunSaved } = await run({
+      decisions,
+      gitSha: "abc123",
+      sources: ["the fixture"],
+      onProgress: (m) => said.push(m),
+    });
+    expect(reviewRunSaved).toBe(true);
+    expect(said).toContain(`saved the review list (${plan.review.length} lines) for the reviewer`);
+    const rows = await db.select().from(registryReviewRuns);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: result.runId,
+      status: "applied",
+      reviewLines: plan.review.length,
+    });
+    const body = rows[0].body as ReviewRunBody;
+    expect(body).toMatchObject({
+      runId: result.runId,
+      status: "applied",
+      at: NOW.toISOString(),
+      gitSha: "abc123",
+      sources: ["the fixture"],
+      written: result.written,
+      changesAt: result.changesAt?.toISOString(),
+      rescore: { planes: 2 },
+    });
+    expect(body.review?.map((l) => l.icao24)).toEqual(plan.review.map((l) => l.icao24));
+    const cfhmo = body.review?.find((l) => l.icao24 === "c013c3");
+    expect(cfhmo).toMatchObject({
+      rule: "4b",
+      tiers: { ours: "uncommon", theirs: "uncommon" },
+      catches: 2,
+      devices: 2,
+      alreadyAnswered: false,
+      effect: result.reviewEffects.get("c013c3"),
+      effectNote: null,
+      evidence: {
+        firstCaughtAt: "2026-03-01T18:00:00.000Z",
+        lastCaughtAt: "2026-05-24T17:30:00.000Z",
+        callsigns: ["ACA573"],
+      },
+    });
+    expect(cfhmo?.evidence.recent.map((c) => [c.callsign, c.caughtAt, c.typecode])).toEqual([
+      ["ACA573", "2026-05-24T17:30:00.000Z", "B06"],
+      [null, "2026-03-01T18:00:00.000Z", "B06"],
+    ]);
+    expect(body.review?.find((l) => l.icao24 === "400001")).toMatchObject({
+      info: true,
+      effect: null,
+      effectNote: "information line",
+      changedAt: result.changesAt?.toISOString(),
+    });
+    expect(body.review?.find((l) => l.icao24 === "a0000a")?.alreadyAnswered).toBe(true);
+    // No device id reaches the row.
+    expect(JSON.stringify(body)).not.toContain(dev1);
+    // The next run is stored beside it.
+    await run();
+    expect(await db.select().from(registryReviewRuns)).toHaveLength(2);
+  });
+
+  it("a dry run stores nothing", async () => {
+    const said: string[] = [];
+    const dry = await run({ dryRun: true, onProgress: (m) => said.push(m) });
+    expect(dry.reviewRunSaved).toBe(false);
+    expect(said.filter((m) => m.includes("review list"))).toEqual([]);
+    expect(await db.select().from(registryReviewRuns)).toEqual([]);
+    // Nor does a dry run the brake would refuse.
+    await run({ dryRun: true, allowLarge: false, limits: { maxCaught: 1, maxRows: 2000 } });
+    expect(await db.select().from(registryReviewRuns)).toEqual([]);
+  });
+
+  it("a real run the brake refuses is stored as refused", async () => {
+    const limits = { maxCaught: 1, maxRows: 2000 };
+    const refused = await run({ allowLarge: false, limits });
+    expect(refused.result.refused).toBe(true);
+    expect(refused.reviewRunSaved).toBe(true);
+    const rows = await db.select().from(registryReviewRuns);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: refused.result.runId,
+      status: "refused",
+      reviewLines: refused.plan.review.length,
+    });
+    const body = rows[0].body as ReviewRunBody;
+    expect(body.brake).toMatchObject({ tripped: true, limits });
+    expect(body.changesAt).toBeNull();
+    expect(body.review?.find((l) => l.icao24 === "c013c3")).toMatchObject({
+      effect: null,
+      effectNote: "the run was refused",
+    });
+  });
+
+  it("without migration 0018 a real run still applies, and says the list was not saved", async () => {
+    await db.execute(sql`drop table registry_review_runs`);
+    const said: string[] = [];
+    const { result, reviewRunSaved } = await run({ onProgress: (m) => said.push(m) });
+    expect(reviewRunSaved).toBe(false);
+    expect(said).toContain("review list not saved: migration 0018 is not applied");
+    expect(result.refused).toBe(false);
+    expect(result.logLines).toBeGreaterThan(0);
+    expect(await catchOf(db, "ac733a", "2026-11-27T20:00:00Z")).toMatchObject({ typecode: "P46T" });
+  });
+
+  it("a failed save does not fail the run, and the log line carries no error text", async () => {
+    // The table is there but cannot take the row.
+    await db.execute(sql`alter table registry_review_runs drop column body`);
+    const said: string[] = [];
+    const { result, reviewRunSaved } = await run({ onProgress: (m) => said.push(m) });
+    expect(reviewRunSaved).toBe(false);
+    expect(said.filter((m) => m.includes("review list"))).toEqual([
+      "review list not saved: the write failed",
+    ]);
+    expect(result.logLines).toBeGreaterThan(0);
+    expect(await catchOf(db, "ac733a", "2026-11-27T20:00:00Z")).toMatchObject({ typecode: "P46T" });
   });
 });
 

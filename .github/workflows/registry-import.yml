@@ -15,6 +15,12 @@ name: Registry import
 # lines. It opens no issue. The review list is answered in
 # backend/data/registry-review-decisions.json by pull request.
 #
+# Each run also saves one row in registry_review_runs: its counts, the review
+# list with evidence, and for a run that failed the error's message. The API serves the newest row at
+# GET /v1/admin/registry-review behind a bearer token (backend/README.md,
+# "The unattended review"), so the list and the error can be read without a
+# database login and without appearing here.
+#
 # It never fails silently: a failed or truncated download, a missing secret,
 # or the brake (too many caught planes corrected or changed, or too many rows,
 # in one run) fails the run and writes nothing, and GitHub emails the repo
@@ -214,6 +220,6 @@ jobs:
             sed '/^## Points/,$d' "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$code" -ne 0 ]; then
-            echo "::error::The import exited $code. Its error text is kept out of this public log; to see it, run the same import with --plan-only from a trusted machine (backend/README.md, Daily registry import)."
+            echo "::error::The import exited $code. Its error text is kept out of this public log. The error is in the stored run (status failed) behind GET /v1/admin/registry-review, unless the run could not reach the database; to reproduce it, run the same import with --plan-only from a trusted machine (backend/README.md, Daily registry import)."
           fi
           exit "$code"
