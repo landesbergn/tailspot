@@ -2,7 +2,7 @@
 //  RevealStallTests.swift
 //  TailspotTests
 //
-//  Regression guard for the half-faded bonus round (App Store report,
+//  Regression guard for the half-faded bonus round (user report,
 //  2026-12-24): only the first of the four choices was readable, the rest
 //  faded down the list, and taps on the invisible ones did nothing.
 //
@@ -47,7 +47,8 @@ struct RevealStallTests {
     private final class Shown { var fired = false }
 
     /// Hosts the live reveal and blocks the main thread for `stall` seconds
-    /// partway through the chip pop, past the moment the clocks pause.
+    /// partway through the chip pop, past the moment the clocks pause. The
+    /// block is deliberate: it is the condition under test.
     private func host(stall: Double) async throws -> UIWindow {
         var rng = SeededRNG(seed: 7)
         let route = try #require(GuessOptions.routeQuestion(
