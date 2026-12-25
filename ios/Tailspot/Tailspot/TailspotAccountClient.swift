@@ -153,6 +153,12 @@ nonisolated struct UploadCatchRequest: Encodable {
         let lon: Double
         let altitudeMeters: Double
         let positionTimestamp: Double?
+        /// Ground track (degrees true) and vertical rate (m/s, climb
+        /// positive) at the fix. Optional and OMITTED when nil (additive
+        /// 2026-12-12; the server treats absent as unknown). Only the
+        /// route-guess check reads them.
+        var trackDeg: Double? = nil
+        var verticalRateMps: Double? = nil
 
         // Same explicit-null rule as the pose angles: the backend accepts
         // `positionTimestamp` as a number OR null, and the synthesized
@@ -164,10 +170,12 @@ nonisolated struct UploadCatchRequest: Encodable {
             try c.encode(altitudeMeters, forKey: .altitudeMeters)
             if let positionTimestamp { try c.encode(positionTimestamp, forKey: .positionTimestamp) }
             else { try c.encodeNil(forKey: .positionTimestamp) }
+            try c.encodeIfPresent(trackDeg, forKey: .trackDeg)
+            try c.encodeIfPresent(verticalRateMps, forKey: .verticalRateMps)
         }
 
         enum CodingKeys: String, CodingKey {
-            case lat, lon, altitudeMeters, positionTimestamp
+            case lat, lon, altitudeMeters, positionTimestamp, trackDeg, verticalRateMps
         }
     }
 
@@ -179,6 +187,10 @@ nonisolated struct UploadCatchRequest: Encodable {
     struct Guess: Encodable {
         let kind: String
         let value: String
+        /// What the reveal showed the player (additive 2026-12-12). NOT a
+        /// claim: the server ignores it for scoring and only logs when its
+        /// own verdict differs. Omitted when nil.
+        var localCorrect: Bool? = nil
     }
 
     let catchUuid: String
@@ -261,6 +273,12 @@ nonisolated struct UploadCatchResponse: Decodable {
     /// all (a backend that predates the feature). The uploader makes the
     /// row's notable fields match it.
     var notable: NotableVerdict = .unknown
+    /// Distinct airframes in this catch's shutter press AS OF this call
+    /// (scoring v10; `points` already includes the multi-catch bonus for
+    /// it). The first row of a press to arrive reports 1, and the server
+    /// raises it (and its points) when the siblings land. nil on a backend
+    /// that predates the key.
+    var pressSize: Int? = nil
 }
 
 /// One catch record from GET /v1/catches — the server's copy of a catch this
@@ -275,8 +293,8 @@ nonisolated struct RestoredCatchRow: Decodable {
     let icao24: String
     let callsign: String?
     let typecode: String?
-    /// Server-resolved tier at upload time (audit value; display re-derives
-    /// live via `Catch.resolvedRarity`, same as organic catches).
+    /// The server's CURRENT tier for this catch (it re-scores rows after a
+    /// registry correction). Cards follow it: see ServerScore.swift.
     let rarity: String?
     let points: Int
     let firstOfType: Bool
@@ -297,6 +315,9 @@ nonisolated struct RestoredCatchRow: Decodable {
     /// `NotableVerdict`). The Hangar restore applies the object and treats
     /// the rest as "not notable".
     var notable: NotableVerdict = .unknown
+    /// The press size the server scored this catch with, when the server
+    /// sends it (an additive key; nil on servers that predate it).
+    var pressSize: Int? = nil
 }
 
 /// Response from GET /v1/catches.
@@ -647,6 +668,7 @@ nonisolated struct TailspotAccountClient {
         aircraft: UploadCatchRequest.Aircraft? = nil,
         guessKind: String? = nil,
         guessValue: String? = nil,
+        guessLocalCorrect: Bool? = nil,
         notableClaim: Bool = false
     ) async throws -> UploadCatchResponse {
         guard let token = storedToken else { throw AccountError.notRegistered }
@@ -660,7 +682,7 @@ nonisolated struct TailspotAccountClient {
         let guess: UploadCatchRequest.Guess? = {
             guard let kind = guessKind, !kind.isEmpty,
                   let value = guessValue, !value.isEmpty else { return nil }
-            return .init(kind: kind, value: value)
+            return .init(kind: kind, value: value, localCorrect: guessLocalCorrect)
         }()
 
         let payload = UploadCatchRequest(

@@ -260,6 +260,40 @@ struct AircraftNamingTests {
         #expect(AircraftNaming.rarity(forTypecode: "SLG4") == .uncommon)
     }
 
+    /// The ATR 42 fleet is about a fifth of the ATR 72's, and in the US only
+    /// a handful fly passengers; the 72 keeps Common (pinned 2026-12-14).
+    @Test(arguments: ["AT43", "AT44", "AT45", "AT46"])
+    func atr42FamilyIsUncommon(typecode: String) {
+        #expect(AircraftNaming.rarity(forTypecode: typecode) == .uncommon)
+    }
+
+    @Test func atr72StaysCommon() {
+        #expect(AircraftNaming.rarity(forTypecode: "AT76") == .common)
+        #expect(AircraftNaming.rarity(forTypecode: "AT72") == .common)
+    }
+
+    /// The Katana is the DA20; the DA40 is the Diamond Star.
+    @Test func da40IsNotTheKatana() {
+        #expect(AircraftNaming.table["DA40"]?.model == "DA-40 Star")
+    }
+
+    /// DOC 8643 lists no gliders, so the generator adds the registry's
+    /// sailplane codes itself. Before that a glider catch had no tier.
+    @Test func sailplanesHaveARowAndATier() {
+        let asw20 = AircraftNaming.canonical(
+            typecode: "AS20", manufacturer: "SCHLEICHER", model: "ASW-20C")
+        #expect(asw20.displayName == "Schleicher ASW 20")
+        #expect(asw20.type == .ga)
+        #expect(AircraftNaming.rarity(forTypecode: "AS20") == .uncommon)
+        #expect(AircraftNaming.rarity(forTypecode: "AS24") == .rare)
+        // The generic glider bucket has no row: a row would replace the
+        // catch's own make and model with the bucket's name.
+        #expect(AircraftNaming.rarity(forTypecode: "GLID") == nil)
+        let generic = AircraftNaming.canonical(
+            typecode: "GLID", manufacturer: "Glaser-Dirks", model: "DG 300")
+        #expect(generic.displayName == "Glaser-Dirks DG 300")
+    }
+
     // MARK: - Fallback: Boeing customer-code collapse
     // Dirty inputs collapse; clean inputs MUST pass through unchanged
     // (idempotence) — OpenSky has both since Boeing dropped customer

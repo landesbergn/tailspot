@@ -52,9 +52,14 @@ read the source and each one's focused test file.
   arcmin-ranked, capped at `maxCatchTargets` (3). Three invariants: **bright = in
   the press** (never render a non-member full-bright), **membership freezes at
   the shutter** (catch-time vision snaps brackets and feeds gates but never edits
-  the caught set), and **there is no selection** (no zones, pins or dominance;
-  don't add a "pick this plane" affordance without reopening
-  `docs/plans/2026-08-28-feat-frame-is-the-catch.md`). The detector runs at catch
+  the caught set), and **the only selection is tap-to-skip** (no zones, pins or
+  dominance). Since 2026-12-12 a tap inside a lit plane's bracket takes it out
+  of the press and a second tap brings it back; a tapped-in plane can be
+  tapped out the same way (`resolveLabelTap`, `skippedPlanes` in
+  `ContentView`; a skip lasts on frame + 15 s and clears after a catch). A skip
+  only removes a plane the rules chose, so bright still means in the press.
+  Don't add a "catch only this plane" pin or any other picker without
+  reopening `docs/plans/2026-08-28-feat-frame-is-the-catch.md`. The detector runs at catch
   time only; `VisualConfirmationPipeline.updateTarget` is the kept-but-unarmed
   live-tracking upgrade path.
 <!-- TEMPORARY: the frame-is-the-catch A/B ended 2026-11-15 and frame won
@@ -92,6 +97,10 @@ legacy mentions above. -->
   serial queue, never main. **`MotionManager` does not publish**: a 30 Hz
   `@Published` re-ran ContentView's whole body. Anything that must track motion
   live goes inside a `TimelineView`; one-shot reads just read it.
+- **A paused `TimelineView` redraws with its last tick, not the current date.**
+  If the main thread stalled, that tick is stale and an animation driven by
+  `context.date` freezes partway. Once done, draw the finished state from your
+  own flag or date (`revealClockDate`), never from `context.date`.
 - **Never detach the preview layer's session.** `previewLayer.session = nil`
   while a sheet covers the camera makes that sheet's buttons need two taps;
   `PreviewView.setSessionActive` hides the view instead. If a sheet button

@@ -42,7 +42,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Database } from "../db/client.js";
 import { getDb } from "../db/client.js";
-import type { RegistryInsert } from "../db/schema.js";
+import { type RegistryInsert, registry } from "../db/schema.js";
 import { upsertRegistry } from "./registryUpsert.js";
 import { type TypecodeMap, loadTypecodeMap } from "./typecodeMap.js";
 
@@ -128,15 +128,55 @@ export function parseMaster(
   const hexCol = ix["MODE S CODE HEX"];
   const mdlCol = ix["MFR MDL CODE"];
   const nCol = ix["N-NUMBER"];
+  const serialCol = ix["SERIAL NUMBER"];
   for (let i = 1; i < lines.length; i++) {
     if (limit !== undefined && rows.length >= limit) break;
     const line = lines[i];
     if (line.trim() === "") continue;
     const f = splitFaaLine(line);
-    const row = masterRowToRegistry(f, hexCol, mdlCol, nCol, acftRef, typecodeMap);
+    const row = masterRowToRegistry(f, hexCol, mdlCol, nCol, serialCol, acftRef, typecodeMap);
     if (row) rows.push(row);
   }
   return rows;
+}
+
+/**
+ * First Challenger 350 serial number. Bombardier certified the 350 (and the
+ * 3500 after it) as the same model as the 300, "BD-100-1A10", so the FAA files
+ * all three under one model code and the code map can only say CL30. The serial
+ * number is what tells them apart: 20001-20500 are Challenger 300s, 20501 and
+ * up are 350/3500s, which share the designator CL35.
+ */
+const CHALLENGER_350_FIRST_SERIAL = 20501;
+
+/**
+ * Refine a mapped designator with the row's serial number, for the one model
+ * the FAA model code cannot split. Anything else passes through untouched, and
+ * so does a BD-100 whose serial is not a plain number.
+ */
+export function refineTypecodeBySerial(
+  typecode: string | null,
+  modelRaw: string | undefined,
+  serial: string | undefined,
+): string | null {
+  if (typecode !== "CL30" || modelRaw !== "BD-100-1A10") return typecode;
+  const s = (serial ?? "").trim();
+  if (!/^\d+$/.test(s)) return typecode;
+  return Number(s) >= CHALLENGER_350_FIRST_SERIAL ? "CL35" : typecode;
+}
+
+/**
+ * The ICAO designator the ingest stores for one MASTER row: the model-code map
+ * plus the serial-number rule. The registry drift check (`src/registry/`) calls
+ * this too, so it measures exactly what the ingest would write.
+ */
+export function ingestTypecode(
+  code: string,
+  typecodeMap: TypecodeMap | undefined,
+  modelRaw: string | undefined,
+  serial: string | undefined,
+): string | null {
+  return refineTypecodeBySerial((code && typecodeMap?.get(code)) || null, modelRaw, serial);
 }
 
 /** Build one registry row from a split MASTER line, or null to drop it. */
@@ -145,6 +185,7 @@ function masterRowToRegistry(
   hexCol: number,
   mdlCol: number,
   nCol: number,
+  serialCol: number | undefined,
   acftRef: Map<string, AcftRef>,
   typecodeMap?: TypecodeMap,
 ): RegistryInsert | null {
@@ -158,10 +199,15 @@ function masterRowToRegistry(
   const nNumber = nCol !== undefined ? (f[nCol] ?? "").trim() : "";
   const registration = nNumber ? `N${nNumber}` : null;
   // WP 1.4b: attach the ICAO designator if the model code is in the map.
-  const typecode = (code && typecodeMap?.get(code)) || null;
+  // The serial number then splits the one model the code can't (see above).
+  const serial = serialCol !== undefined ? (f[serialCol] ?? "").trim() : "";
+  const typecode = ingestTypecode(code, typecodeMap, ref?.model, serial || undefined);
   return {
     icao24: hex,
     registration,
+    // The manufacturer serial (migration 0015) tells the daily import
+    // (src/registry/importPlan.ts) "same aircraft" from "another aircraft".
+    serial: serial || null,
     manufacturerRaw: ref?.manufacturer || null,
     modelRaw: ref?.model || null,
     typecode,
@@ -194,6 +240,7 @@ export async function importFaa(
   let hexCol = -1;
   let mdlCol = -1;
   let nCol = -1;
+  let serialCol: number | undefined;
   let batch: RegistryInsert[] = [];
   let total = 0;
   const BATCH = 1000;
@@ -204,11 +251,20 @@ export async function importFaa(
       hexCol = ix["MODE S CODE HEX"];
       mdlCol = ix["MFR MDL CODE"];
       nCol = ix["N-NUMBER"];
+      serialCol = ix["SERIAL NUMBER"];
       continue;
     }
     if (line.trim() === "") continue;
     if (opts.limit !== undefined && total + batch.length >= opts.limit) break;
-    const row = masterRowToRegistry(splitFaaLine(line), hexCol, mdlCol, nCol, acftRef, typecodeMap);
+    const row = masterRowToRegistry(
+      splitFaaLine(line),
+      hexCol,
+      mdlCol,
+      nCol,
+      serialCol,
+      acftRef,
+      typecodeMap,
+    );
     if (!row) continue;
     batch.push(row);
     if (batch.length >= BATCH) {
@@ -247,20 +303,42 @@ async function streamAcftRef(path: string): Promise<Map<string, AcftRef>> {
   return map;
 }
 
-/** Script entrypoint:  node dist/ingest/faa.js <extracted-dir> [--limit N] */
+/**
+ * The full overwrite above is for SEEDING an empty registry. On a registry
+ * that already has rows it would blank types other sources filled in (it
+ * writes the FAA's null for every unmapped model code, hundreds of them on
+ * caught planes) and turn every "this registration is now another aircraft"
+ * into a correction of past catches. Day-to-day updates go through
+ * `npm run registry:import`, which writes only what differs, by rule.
+ */
+export async function refuseNonEmptyRegistry(db: Database, force: boolean): Promise<void> {
+  if (force) return;
+  const any = await db.select({ icao24: registry.icao24 }).from(registry).limit(1);
+  if (any.length > 0) {
+    throw new Error(
+      "ingest:faa overwrites every US row and the registry already has rows. Use `npm run registry:import` " +
+        "(the daily import: corrections, changes and a review list; see backend/README.md, Daily registry import). " +
+        "Pass --force only to re-seed on purpose.",
+    );
+  }
+}
+
+/** Script entrypoint:  node dist/ingest/faa.js <extracted-dir> [--limit N] [--force] */
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const dir = args.find((a) => !a.startsWith("--"));
+  const dir = args.find((a) => !a.startsWith("--") && !/^\d+$/.test(a));
   if (!dir) {
     console.error(
-      "usage: ingest:faa <extracted-dir> [--limit N]\n" +
-        "  <extracted-dir> contains MASTER.txt and ACFTREF.txt (unzip ReleasableAircraft.zip first).",
+      "usage: ingest:faa <extracted-dir> [--limit N] [--force]\n" +
+        "  <extracted-dir> contains MASTER.txt and ACFTREF.txt (unzip ReleasableAircraft.zip first).\n" +
+        "  Seeds an EMPTY registry. For an existing one use `npm run registry:import`.",
     );
     process.exit(2);
   }
   const limitIx = args.indexOf("--limit");
   const limit = limitIx >= 0 ? Number(args[limitIx + 1]) : undefined;
   const db = getDb();
+  await refuseNonEmptyRegistry(db, args.includes("--force"));
   const n = await importFaa(db, dir, { limit });
   console.log(`faa: upserted ${n} registry rows from ${dir}`);
 }

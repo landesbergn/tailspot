@@ -21,6 +21,13 @@
 //       reorders the ranking) wins the remaining slots.
 //    5. take `maxCatchTargets`.
 //
+//  Skipped planes (2026-12-12, reopening D7): the user can tap a lit plane
+//  to keep it out of the press, and tap it again to bring it back. A
+//  skipped plane is never a member, whatever its tier, and frees its slot
+//  for the next-ranked plane. This is the one piece of selection the model
+//  has: it only ever REMOVES a plane the rules chose, so "lit = in the
+//  press" still holds. See `resolveLabelTap`.
+//
 //  The chosen set is FROZEN at the shutter press: catch-time vision
 //  (the per-target photo snap) moves brackets and feeds the gates, but
 //  never edits membership — the shown planes are the caught planes.
@@ -51,6 +58,9 @@ nonisolated struct MembershipCandidate: Equatable, Sendable {
     /// bracket (building/tree). Demotes non-asserted planes out of
     /// membership; never flips the press off for planes in open sky.
     let isOccluded: Bool
+    /// The user tapped this plane out of the press. Out of membership
+    /// until they tap it back or the skip expires.
+    var isSkipped: Bool = false
 }
 
 /// The press membership for one frame: the ranked chosen set (≤
@@ -74,7 +84,7 @@ nonisolated func chooseCatchMembers(
 ) -> CatchMembership {
     guard maxCount > 0 else { return .empty }
     let eligible = candidates.filter {
-        $0.isAsserted || ($0.isFullTier && !$0.isOccluded)
+        !$0.isSkipped && ($0.isAsserted || ($0.isFullTier && !$0.isOccluded))
     }
     let ranked = eligible.sorted { a, b in
         if a.isAsserted != b.isAsserted { return a.isAsserted }
@@ -109,6 +119,11 @@ final class PressHold {
     /// When the rules last chose each plane.
     private var lastChosen: [String: Date] = [:]
 
+    /// The steadied press as of the last `steady` call: what the labels
+    /// show lit right now. The tap handler reads it to tell a lit plane
+    /// from one stepped down past the cap.
+    private(set) var current: [String] = []
+
     /// The steadied press for this frame: `raw` (the rules' choice, in rank
     /// order) plus recently chosen planes still `onScreen`, newest first,
     /// up to `maxCount`.
@@ -116,14 +131,18 @@ final class PressHold {
         raw: [String],
         onScreen: Set<String>,
         now: Date,
-        maxCount: Int = maxCatchTargets
+        maxCount: Int = maxCatchTargets,
+        excluding: Set<String> = []
     ) -> [String] {
         for icao in raw { lastChosen[icao] = now }
+        // A skipped plane leaves at once: the hold exists to stop flicker
+        // on a threshold, and a tap is not a threshold.
         lastChosen = lastChosen.filter { icao, at in
             onScreen.contains(icao) && now.timeIntervalSince(at) <= Self.holdSeconds
-                && now >= at
+                && now >= at && !excluding.contains(icao)
         }
         var result = Array(raw.prefix(maxCount))
+        defer { current = result }
         guard result.count < maxCount else { return result }
         let held = lastChosen
             .filter { !raw.contains($0.key) }
@@ -136,7 +155,66 @@ final class PressHold {
     }
 
     /// Forget everything (catch-mode switch, a pin, the AR view covered).
-    func reset() { lastChosen.removeAll() }
+    func reset() { lastChosen.removeAll(); current = [] }
+}
+
+// MARK: - Label taps (skip / restore)
+
+/// What a tap on or near a labeled plane does under frame-is-the-catch.
+nonisolated enum LabelTapOutcome: Equatable, Sendable {
+    /// A faint plane becomes lit and gets a guaranteed slot (unchanged).
+    case promote
+    /// A lit plane leaves the press.
+    case skip
+    /// A skipped plane comes back.
+    case restore
+    /// A plane the user tapped in is tapped out again. `thenSkip` is true
+    /// when the rules would light it anyway (bright tier), so removing the
+    /// assertion alone would look like the tap did nothing.
+    case unassert(thenSkip: Bool)
+    /// Nothing happens; `reason` is for telemetry.
+    case ignored(reason: String)
+
+    /// Telemetry name.
+    var name: String {
+        switch self {
+        case .promote: return "promote"
+        case .skip: return "skip"
+        case .restore: return "restore"
+        case .unassert(let thenSkip): return thenSkip ? "unassert_skip" : "unassert"
+        case .ignored(let reason): return "ignored_\(reason)"
+        }
+    }
+}
+
+/// How close to a label's centre a tap must land to take a lit plane OUT
+/// of the press (screen points, not zoom-scaled: the bracket is drawn at
+/// a fixed size). Roughly the bracket box plus its pill. Promoting a
+/// faint plane and restoring a skipped one keep the wider, zoom-scaled
+/// hit radius: adding back is cheap to undo, and a moving plane is a
+/// small target.
+nonisolated let labelSkipTapRadius: CGFloat = 70
+
+/// The tap rule for a labeled plane (2026-12-12). One gesture flips a
+/// plane in or out of the press:
+///   skipped → restore; faint and not tapped in → promote; then, only for
+///   a tap inside the bracket: tapped in → tapped out, lit → skip.
+/// A plane stepped down past the cap, and a near miss on a lit plane,
+/// stay no-ops. Pure, so the whole table is unit-tested.
+nonisolated func resolveLabelTap(
+    isSkipped: Bool,
+    isAsserted: Bool,
+    isFullTier: Bool,
+    isFaintTier: Bool,
+    isInPress: Bool,
+    insideBracket: Bool
+) -> LabelTapOutcome {
+    if isSkipped { return .restore }
+    if isFaintTier && !isAsserted { return .promote }
+    guard insideBracket else { return .ignored(reason: "near_miss") }
+    if isAsserted { return .unassert(thenSkip: isFullTier) }
+    if isInPress { return .skip }
+    return .ignored(reason: "not_in_press")
 }
 
 // MARK: - Catch-time bracket assignment (D4·2)
@@ -280,7 +358,8 @@ func closestTargetIcao24(
     screenSize: CGSize,
     hfovDeg: Double = 56,
     vfovDeg: Double = 72,
-    lockZoneRadius: CGFloat = 80
+    lockZoneRadius: CGFloat = 80,
+    alsoHitTesting: Set<String> = []
 ) -> String? {
     let anchor = point ?? CGPoint(x: screenSize.width / 2, y: screenSize.height / 2)
     // Build the camera basis once and reuse — keeps hit-test geometry
@@ -292,7 +371,12 @@ func closestTargetIcao24(
     var bestIcao: String? = nil
     var bestDist: CGFloat = .infinity
 
-    for obs in observed where obs.isLikelyVisibleToObserver {
+    // `alsoHitTesting`: planes that draw a label although the filter hides
+    // them (a tapped-in rescue). Without it a tap on such a label would
+    // miss and re-run the empty-sky rescue on the same plane, so it could
+    // never be tapped out again.
+    for obs in observed
+    where obs.isLikelyVisibleToObserver || alsoHitTesting.contains(obs.aircraft.icao24) {
         guard let pos = obs.screenPosition(
             basis: basis,
             in: screenSize,

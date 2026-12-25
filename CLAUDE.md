@@ -84,8 +84,14 @@ xcodebuild test \
 
 Tailspot is live on the App Store. Process and checklists: `CONTRIBUTING.md`.
 
-- `main` is protected and always green: branch, field-test with `bin/deploy`,
-  open a PR, squash-merge on green CI. Merging does not ship.
+- `main` is protected: branch, field-test with `bin/deploy`, open a PR,
+  squash-merge on green CI. Merging does not ship.
+- A PR merges on its own green run; it does not have to be up to date with
+  `main` (Noah turned that rule off 2026-12-12, because four sessions were
+  queueing behind each other's CI). Two green PRs can therefore break `main`
+  together. The full suite runs on every push to `main`: check that run is
+  green before cutting a TestFlight build, and fix a red `main` before
+  anything else merges. Tell Noah when it happens; he is counting.
 - Claude may commit, `bin/deploy`, merge on green CI, and cut TestFlight builds
   with `bin/xcode-cloud-build --watch` (one build per batch; say what went in).
 - Claude never submits to App Review or touches a phased release. That's Noah's,

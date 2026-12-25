@@ -1,0 +1,219 @@
+name: Registry import
+
+# Once a day: download the FAA registry and the
+# community database tar1090-db, compare every row with the production
+# registry, and write only the rows that differ, by the rules in
+# backend/src/registry/importPlan.ts. Corrections re-score past catches in the
+# same transaction; changes start a new dated entry and move no points.
+# Operating it: backend/README.md, "Daily registry import".
+#
+# WHAT IT LEAVES BEHIND
+# Rows in the production registry (each with a line in registry_change_log,
+# so a run can be undone with `npm run registry:undo -- --run <id>`). This
+# repository is public, so the report stays off GitHub: the job summary gets
+# only its count tables, one row of which is the number of open review
+# lines. It opens no issue. The review list is answered in
+# backend/data/registry-review-decisions.json by pull request.
+#
+# It never fails silently: a failed or truncated download, a missing secret,
+# or the brake (too many caught planes corrected or changed, or too many rows,
+# in one run) fails the run and writes nothing, and GitHub emails the repo
+# owner about a failed run.
+#
+# SECRETS (the real run fails with a clear message if either is missing):
+#   REGISTRY_IMPORT_DATABASE_URL  the production database URL as seen through
+#                                 the proxy below (host localhost, port 15432)
+#   FLY_REGISTRY_IMPORT_TOKEN     a token that can `fly proxy` to tailspot-db,
+#                                 for this workflow only. Not FLY_API_TOKEN:
+#                                 that one is web-preview.yml's deploy token
+#                                 for tailspot-www-preview and is read by
+#                                 pull-request runs.
+#
+# A pull request that touches the importer, dated entries, the rescore, the
+# FAA ingest, the decisions file or this workflow runs the importer end to end
+# as a DRY RUN against a throwaway Postgres (migrations applied, a small
+# fixture registry and catches seeded, small fixture source files, no
+# download), with the report in the job summary. It then applies the import
+# to that container, undoes it, and fails unless the database is as it was.
+
+on:
+  # The daily run, enabled 2026-12-20.
+  schedule:
+    # 06:23 UTC daily, after the FAA's overnight republish. Off the hour.
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/registry-import.yml"
+      - "backend/src/registry/**"
+      - "backend/src/catches/rescore.ts"
+      - "backend/src/ingest/faa.ts"
+      - "backend/src/ingest/faaDownload.ts"
+      - "backend/src/tools/seed-registry-import-fixture.ts"
+      - "backend/src/tools/registry-import-roundtrip.ts"
+      - "backend/src/identity/store.ts"
+      - "backend/data/registry-review-decisions.json"
+      - "backend/test/fixtures/registry-import/**"
+      - "backend/drizzle/**"
+      - "backend/package.json"
+
+# Least privilege by default; only the real run asks for more, and it never
+# runs on a pull request.
+permissions:
+  contents: read
+
+concurrency:
+  group: registry-import-${{ github.event_name == 'pull_request' && github.head_ref || 'production' }}
+  # Never cancel a production run half way (its points part is one
+  # transaction and the no-points part is safe to re-run, but a cancelled
+  # job leaves no report).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dry-run:
+    name: Dry run (fixture database)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # The major version production runs (flyio/postgres-flex 17).
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A throwaway container that lives for this job only.
+      DATABASE_URL: postgres://fixture:fixture@localhost:5432/fixture
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Apply the migrations and seed the fixture
+        working-directory: backend
+        run: |
+          npx drizzle-kit migrate
+          npm run build
+          node dist/tools/seed-registry-import-fixture.js
+
+      # Small fixture files, so the download guards are lowered (allowed with
+      # --dry-run only). The fixture has a review list on purpose.
+      - name: Import (dry run)
+        working-directory: backend
+        run: |
+          set -o pipefail
+          node dist/registry/importCli.js --dry-run \
+            --faa-dir test/fixtures/registry-import \
+            --tar1090 test/fixtures/registry-import/aircraft.csv \
+            --min-faa-rows 1 --min-tar1090-rows 1 \
+            --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/import.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          grep -qx "NEEDS_REVIEW" "$RUNNER_TEMP/import.log" || {
+            echo "::error::The fixture has review lines, but the import printed no NEEDS_REVIEW."
+            exit 1
+          }
+
+      # The unit tests run on an in-process database. This applies the import
+      # for real to the throwaway container, undoes it, and compares the
+      # registry, its history and every catch's score with the state before,
+      # so the raw SQL of the import, the re-score and the undo is exercised
+      # through the production driver against a real server.
+      - name: Import, undo, compare
+        working-directory: backend
+        run: node dist/tools/registry-import-roundtrip.js test/fixtures/registry-import
+
+  import:
+    name: Import (production)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check the secrets
+        env:
+          REGISTRY_IMPORT_DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$REGISTRY_IMPORT_DATABASE_URL" ] || missing="$missing REGISTRY_IMPORT_DATABASE_URL"
+          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_REGISTRY_IMPORT_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secret(s):$missing. The registry import needs both; see the SECRETS block at the top of .github/workflows/registry-import.yml. Nothing was run."
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci && npm run build
+
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      # Downloads the FAA registry (about 73 MB) and tar1090-db, both read as
+      # data, then writes through a proxy to the production database. Exit 3
+      # is the brake: nothing written.
+      - name: Import
+        id: import
+        working-directory: backend
+        env:
+          # flyctl reads FLY_API_TOKEN from the environment.
+          FLY_API_TOKEN: ${{ secrets.FLY_REGISTRY_IMPORT_TOKEN }}
+          DATABASE_URL: ${{ secrets.REGISTRY_IMPORT_DATABASE_URL }}
+        run: |
+          set -o pipefail
+          flyctl proxy 15432:5432 -a tailspot-db > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          proxy=$!
+          trap 'kill $proxy 2>/dev/null || true' EXIT
+          open=""
+          for _ in $(seq 1 30); do
+            if ! kill -0 "$proxy" 2>/dev/null; then break; fi
+            if (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null; then open=1; break; fi
+            sleep 1
+          done
+          if [ -z "$open" ]; then
+            if kill -0 "$proxy" 2>/dev/null; then why="is running but port 15432 is still closed after 30 s"; else why="exited"; fi
+            echo "::error::flyctl proxy $why. Nothing was imported. Proxy log:"
+            cat "$RUNNER_TEMP/proxy.log"
+            exit 1
+          fi
+          # This repository is public, and so are this log and the job
+          # summary. The report names planes and catches, so it stays in
+          # files on the runner. Published: the run id, the timed progress
+          # lines and the report's count tables (everything above "Points").
+          code=0
+          node dist/registry/importCli.js --report "$RUNNER_TEMP/report.md" \
+            > "$RUNNER_TEMP/import.log" 2> "$RUNNER_TEMP/import.err" || code=$?
+          grep -E '^RUN_ID=' "$RUNNER_TEMP/import.log" || true
+          grep -E '^(\[ *[0-9.]+ s\] |registry:import: )' "$RUNNER_TEMP/import.err" || true
+          if [ -f "$RUNNER_TEMP/report.md" ]; then
+            sed '/^## Points/,$d' "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::error::The import exited $code. Its error text is kept out of this public log; to see it, run the same import with --plan-only from a trusted machine (backend/README.md, Daily registry import)."
+          fi
+          exit "$code"

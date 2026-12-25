@@ -60,9 +60,11 @@ nonisolated enum ChallengeInvitePresentation {
 
     /// The plan for a DESTINATION (the Challenges sheet): three-way,
     /// because "the destination is already up" is its own answer.
-    static func plan(sheetOpen: PrimarySheet?) -> Plan {
+    /// `covered` is Tailspot Wrapped, which opens itself over the camera and
+    /// is not a primary sheet.
+    static func plan(sheetOpen: PrimarySheet?, covered: Bool = false) -> Plan {
         switch sheetOpen {
-        case .none:       return .presentNow
+        case .none:       return covered ? .dismissThenPresent : .presentNow
         case .challenges: return .handInPlace
         default:          return .dismissThenPresent
         }

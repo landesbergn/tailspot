@@ -88,7 +88,10 @@ user, so merge freely and often.
 - GitHub Actions runs `TailspotTests` on every PR, except one whose every
   changed file is under `web/` or is a top-level Markdown doc: there the
   **Unit tests** check still runs and passes in about a minute, with a notice
-  and job summary saying the iOS suite was skipped (since 2026-11-26). The
+  and job summary saying the iOS suite was skipped (since 2026-11-26). Such a
+  PR needs no macOS runner (since 2026-12-25): a Linux job decides, and the
+  required check is a Linux job that is green only if the suite passed or
+  was skipped by that decision. The
   backstop is a full run on every push to `main`, so a red `main` is the
   signal that a skip hid something. Backend-only PRs still run the full
   suite. History and reasoning: the comment atop `tests.yml`. The
@@ -111,6 +114,11 @@ bad build can be caught while it still costs a message rather than a review
 cycle. It is also the only place the app runs on hardware that isn't Noah's
 iPhone 16, which matters — every device-compatibility assumption in this
 codebase has exactly one data point behind it.
+
+Before cutting a build, check that the latest `tests` run on `main` is green
+(`gh run list --workflow tests.yml --branch main --limit 1`). Since 2026-12-12
+a PR no longer has to be up to date with `main` to merge, so two green PRs can
+break `main` together, and Xcode Cloud does not run the unit tests.
 
 To cut a build: `bin/xcode-cloud-build` from the terminal (`--watch` polls it
 to completion, `--list` shows workflows and recent runs). It needs an App Store
@@ -158,7 +166,8 @@ Because of that, the discipline is entirely front-loaded — the checklist below
    a changelog dump. This is the only channel you have to your users.
 5. **Re-sync the App Privacy label** if the release changes what data leaves the
    device — check it against `PrivacyInfo.xcprivacy`. (Push notifications will
-   trigger this.) Ground truth: `docs/ga/appstore-listing.md`.
+   trigger this.) Ground truth: `docs/ga/appstore-listing.md` (a local file,
+   gitignored since 2026-12-16; it is not in a fresh clone or worktree).
 6. **Update screenshots** if the UI in them changed — see
    `docs/ga/screenshot-plan.md`.
 7. **Submit for review**, selecting the soaked build. Keep the App Review notes
@@ -174,7 +183,7 @@ Because of that, the discipline is entirely front-loaded — the checklist below
 
 Items 1–6 are the recurring, per-release work. The **one-time** App Store
 Connect setup (app info, age rating, pricing, category) is done and recorded in
-`docs/ga/appstore-listing.md`; don't redo it.
+`docs/ga/appstore-listing.md` (local, gitignored); don't redo it.
 
 ### After the release lands
 
@@ -268,7 +277,7 @@ gh api -X DELETE repos/landesbergn/tailspot/branches/main/protection
 # 3. Restore protection
 gh api -X PUT repos/landesbergn/tailspot/branches/main/protection --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "contexts": ["Unit tests"] },
+  "required_status_checks": { "strict": false, "contexts": ["Unit tests"] },
   "enforce_admins": true,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null

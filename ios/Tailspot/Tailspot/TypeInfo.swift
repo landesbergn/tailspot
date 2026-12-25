@@ -122,7 +122,21 @@ nonisolated enum TypeInfoStore {
         // field by field so nothing the family has is lost.
         let family = match.flatMap { info(forEntryId: $0.entry.id) }
         let own = ownTypecode.flatMap { info(forTypecode: $0) }
-        let base = family?.wikipediaTitle != nil ? family : merged(own, over: family)
+        // A grouped model (the ASW 28 in the "ASW 24 / ASW 28" slot) is a
+        // different aircraft from the one the slot's article describes, so
+        // its own record wins whole: nothing is borrowed from the slot, or
+        // the card would show another model's photo and figures.
+        let isGroupedModel = match.map { m in
+            ownTypecode.map { tc in
+                m.entry.groupedTypecodes.contains { $0.caseInsensitiveCompare(tc) == .orderedSame }
+            } ?? false
+        } ?? false
+        let base: TypeInfo?
+        if isGroupedModel, own?.wikipediaTitle != nil {
+            base = own
+        } else {
+            base = family?.wikipediaTitle != nil ? family : merged(own, over: family)
+        }
 
         guard let match else {
             if base == nil {
@@ -181,7 +195,8 @@ nonisolated enum TypeInfoStore {
            rep.caseInsensitiveCompare(tc) == .orderedSame {
             return true
         }
-        return entry.exactTypecodes.contains { $0.caseInsensitiveCompare(tc) == .orderedSame }
+        return (entry.exactTypecodes + entry.groupedTypecodes)
+            .contains { $0.caseInsensitiveCompare(tc) == .orderedSame }
     }
 
     private struct File: Decodable {

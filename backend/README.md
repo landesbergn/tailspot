@@ -175,6 +175,15 @@ Every JSON response over 1 KB is gzipped when the client sends
 `Accept-Encoding: gzip` (URLSession always does). The aircraft list shrinks
 about 5×.
 
+### Registry-stamped feed (`REGISTRY_FEED_TYPES=1`)
+
+The phone shows a caught plane's type from `GET /v1/aircraft`, while the server scores the catch from its `registry` table, and the two can disagree. With the switch on, the registry is the one answer: before a fresh snapshot is cached, each aircraft whose icao24 the registry knows gets the registry's `typecode` and `registration` (`src/registry/feedStamp.ts`). A null or blank registry value never blanks a feed value; where the registry has nothing the feed's value passes through, and the existing enrich sink still saves it into the registry. Old app versions follow with no change, because phones save whatever the feed carries. The wire shape is unchanged. `category` (the emitter category the plane broadcasts) is not derived from the type and is left alone; there is no other type-derived field.
+
+- **Where it runs:** once per genuine upstream fetch, inside the tile cache's single flight, in one batched `select … where icao24 in (…)`. Cache hits and stale serves do no DB work: the stamped snapshot is what is cached. `notable` and `route` are attached afterwards, on every serve, as before. The enrich sink gets the feed's original values (it runs before the stamp, and the stamp works on copies).
+- **Failure behaviour:** a cache miss waits for the stamp, up to the 250 ms cap, because the lookup is awaited inside the single flight; cache hits never wait. A DB error, a missing `DATABASE_URL` or a slow query serves that snapshot unstamped (it stays unstamped until its tile refetches, about 10 s later) and logs one `registry feed stamp skipped` warning per minute. It cannot fail a feed response. A timed-out query cannot be cancelled and keeps its pool connection until the database answers, so at most ONE lookup is in flight at a time: while one is unsettled, further snapshots are served unstamped with no new query. After any timeout or error, lookups also pause for a 30 s cool-down (`cooldownMs`), so a slow database costs at most one parked connection at a time instead of one per tile refetch on the shared 10-connection pool.
+- **Watching it:** each fetch logs `position feed registry stamp` with `seen`, `replaced` (feed had a different type), `filled` (feed had none), `unchanged`, `registrationsStamped`, `skipped` (also true for in-flight and cool-down skips) and `stampMs`. The `position feed fetched` line's `upstreamMs` is the provider's latency only. `replaced` is the disagreement between the feed and the registry.
+- **Order for turning it on:** only after the registry backlog fix is applied in production (the 2026-12-12 audit found 1,457 caught airframes whose registry type differs from tar1090-db, 799 of them 737 MAX airframes typed as 737-800/900). Until then the registry holds known-wrong types, and turning this on would put them on cards. Deploy the code with the switch off, apply the fix, set `REGISTRY_FEED_TYPES=1` (`fly secrets set`, or the env in `fly.toml`) and watch `replaced` in the logs. Turn it off the same way; no data is changed either way.
+
 ### Notable planes (`notable` on `/v1/aircraft` and `/v1/catches`)
 
 Some individual airframes are worth more than their type: a head-of-state
@@ -335,6 +344,18 @@ every app version). Once a notable catch exists, roll forward rather than back:
 the previous server knows nothing of the flag and would drop the bonus the next
 time it re-scores that row. Keep "server before client" for TestFlight builds
 too, or a phone shows a bonus the server never paid.
+
+### `GET /v1/catches` (Hangar restore)
+
+Auth required; returns `{ total, catches: [...] }` for the calling device only,
+oldest first (`limit` ≤ 500, `offset`). Each item: `catchUuid`, `icao24`,
+`callsign`, `typecode`, `rarity`, `points`, `firstOfType`, `guessKind`,
+`guessValue`, `guessCorrect`, `caughtAt` (unix seconds), `observerLat`,
+`observerLon`, `aircraftAltitudeMeters`, `registration` (of the registry entry
+that covered the catch), `manufacturer`, `model`, `notable`, and `pressSize`
+(the stored press size, 1 for a lone catch; the same value the upload reply
+reports, so the app can show the multi-catch bonus inside `points`; added
+2026-12-13, older clients ignore it).
 
 ### `GET /v1/metadata/{icao24}` (WP 1.4)
 
@@ -624,6 +645,7 @@ stub session.
 | `SITE_PROBE_URLS` | tailspot.app home + AASA file | Comma-separated URLs the API probes every 60 s for the website-down alert. `off` disables. |
 | `DATABASE_URL` | — | Postgres connection string. Required for `/v1/metadata` and the ingest jobs; read lazily (the position-only endpoints don't need it). |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
+| `REGISTRY_FEED_TYPES` | — (off) | `1` makes `/v1/aircraft` carry the registry's `typecode` and `registration` instead of the outside feed's, wherever the registry has a non-null value; see "Registry-stamped feed" above. Anything else leaves the feed exactly as fetched. Read once at startup; needs `DATABASE_URL`. |
 | `CHALLENGES_ENABLED` | — (off) | `true` turns the Challenges routes on. Anything else: every challenge route except `GET /v1/challenges/config` answers 404 (the kill switch). Read once at startup. |
 | `CHALLENGES_AVAILABILITY` | `testflight` | `testflight` or `public` — what `/v1/challenges/config` reports so the landing page can say "TestFlight only" during the soak. |
 | `CHALLENGES_MIN_BUILD` | `0` | Minimum client `CFBundleVersion` for Challenges, reported by `/config`; the app shows "update Tailspot" below it. |
@@ -696,8 +718,8 @@ The server binds to `0.0.0.0:8080` by default. Override with `PORT=<n>`.
 
 ## Database & ingestion (WP 1.4)
 
-Postgres via **Drizzle ORM**; schema in `src/db/schema.ts` (two tables:
-`registry`, `typecodes`). Migrations are **generated and committed** — no
+Postgres via **Drizzle ORM**; schema in `src/db/schema.ts` (the metadata
+tables are `registry`, `registry_history` and `typecodes`). Migrations are **generated and committed** — no
 raw-SQL drift.
 
 ```sh
@@ -716,7 +738,7 @@ DATABASE_URL=… npm run ingest:doc8643 -- ../ios/Tailspot/Tailspot/AircraftType
 ```
 
 The **single source of truth** is the repo's `ios/Tailspot/Tailspot/AircraftTypes.json`
-(2,612 entries: typecode → `{ make, model, type, rarity }`), the same table the
+(2,653 entries: typecode → `{ make, model, type, rarity }`), the same table the
 iOS client bundles. We deliberately do **not** copy it into `backend/`; the path
 is an argument so a deploy can mount it.
 
@@ -738,9 +760,14 @@ curl -L -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
   https://registry.faa.gov/database/ReleasableAircraft.zip
 unzip ReleasableAircraft.zip -d faa/           # → faa/MASTER.txt, faa/ACFTREF.txt (~250 MB unzipped)
 # 2. Stream-parse + enrich + upsert:
-DATABASE_URL=… npm run ingest:faa -- ./faa            # full registry
+DATABASE_URL=… npm run ingest:faa -- ./faa            # seeds an EMPTY registry
 DATABASE_URL=… npm run ingest:faa -- ./faa --limit 1000   # smoke test
 ```
+
+`ingest:faa` is a full overwrite, for seeding. It refuses a registry that
+already has rows unless `--force` is passed, and points at
+`npm run registry:import` (below), which writes only what differs, by rule.
+Each row it writes carries the FAA serial number.
 
 The importer **streams** `MASTER.txt` line-by-line (the files are large) joined
 against `ACFTREF.txt` (manufacturer/model), keyed by `MODE S CODE HEX` → lowercase
@@ -753,12 +780,452 @@ names + rarity (`source: "merged"`). A code with no mapping leaves `typecode` nu
 (`source: "faa"`, raw FAA names). The lookup is a flat Map read at runtime — no
 fuzzy matching on the hot path. See **Rebuilding the typecode map** below.
 
+One model cannot be split by its code. Bombardier certified the Challenger 350
+(and 3500) as the same model as the 300, `BD-100-1A10`, so the map says `CL30`
+and the ingest then reads the row's serial number: 20501 and up is `CL35`
+(`refineTypecodeBySerial` in `src/ingest/faa.ts`).
+
+**The map only acts when the ingest runs.** It is not in the Docker image, and
+merging a map change touches nothing in production. A changed map reaches prod
+through the daily import (`npm run registry:import`, "Daily registry import"
+below), which computes every US plane's type with the current map and
+corrects the rows that differ, re-scoring their catches in the same run.
+
 > **Download UA requirement (verified 2026-06-10):** a `GET` with curl's default
 > User-Agent **403s** at the Akamai edge; a browser UA (`Mozilla/5.0 …`) returns
 > HTTP 200 with a valid ZIP. A bare `HEAD` returns 503 (a HEAD-method quirk, not
 > an outage). If a scripted `GET` still 403s, download the zip manually from the
 > FAA registry site and point `ingest:faa` at the extracted directory — the parser
 > doesn't care how the files arrived.
+
+### Dated registry entries: corrections and changes (migration 0015, scoring v15)
+
+`registry` holds the CURRENT entry for each hex (icao24), and every reader
+that only wants "this plane today" (metadata, feed enrichment, the live
+labels) reads it as before. Ended entries live in `registry_history`. A
+catch's type, tier and points come from the entry that covered the moment it
+was caught:
+
+- `DrizzleCatchStore.resolveRarity(icao24, at)` uses the history row whose
+  period holds `at` (`valid_to > at` and `valid_from` null or `<= at`; the
+  smallest `valid_to` if several), else the current row. No `at` = now = the
+  current row. It is one query either way.
+- `scoreCatch` passes the catch's `caughtAt`, so the upload path, the type
+  guess check, the press reconcile, the guess re-credit and the rescore all
+  resolve by the catch's own time. `GET /v1/catches` returns the registration
+  of the entry that covered each catch.
+
+Two write operations, in `src/registry/entries.ts`. Neither re-scores
+anything; the caller does that.
+
+- **Correction**, `correctEntry(db, icao24, fields)`: same aircraft, the data
+  was wrong (N901DM was always a Piper Meridian `P46T`, stored as a piston
+  `PA46`). Edits the current row in place, only the fields given, and writes
+  no history, so every past catch re-types. Follow it with
+  `npm run rescore -- --icao24 <hexes> --refreeze-first-of-type --dry-run`,
+  read the delta (points can go down), then run it without `--dry-run`.
+- **Change**, `changeEntry(db, icao24, newFields, at, endedReason?)`: the hex
+  or registration now belongs to another aircraft (c013c3 / C-FHMO: a Bell
+  206, later an Air Canada A220). Copies the current row into
+  `registry_history` with `valid_to = at`, then overwrites the current row
+  with the new aircraft (omitted fields become null) and `valid_from = at`.
+  `at` can be in the past; catches before it then resolve to the old entry.
+  It refuses `at` at or before the current row's `valid_from`, or before an
+  existing history row's `valid_to`, or later than now
+  (`RegistryEntryError`, codes `overlaps_current`, `overlaps_history`,
+  `in_future`, `no_current_entry`). A change needs no rescore, unless `at` was
+  back-dated: catches between `at` and the moment the change was recorded were
+  scored by the OLD entry and now belong to the new one, so rescore those hexes
+  with `--icao24`.
+
+`upsertRegistry` (the FAA overwrite) and `upsertRegistryFillMissing` never
+blank `serial` and never touch `valid_from`. Neither decides correction vs
+change; the daily import does (next section).
+
+**Rescore flags.** `--icao24 a,b,c` and/or `--icao24-file <path>` (one hex a
+line, `#` comments) re-score every catch of those hexes whatever their
+staleness. `--refreeze-first-of-type` (only with them, for corrections) then
+fixes the frozen first-of-type flags. The pairs in scope are, for every catch
+of the targeted hexes, (device, stored type) and (device, re-derived type),
+whether or not they differ, so a rerun changes nothing. For each pair, over
+all of that device's catches whose re-derived type is that type (any hex), the
+flag belongs on the earliest catch (by `created_at`, then `caught_at`) whose
+`created_at` is not earlier than the earliest flagged catch in the table (the
+bonus started going forward); every other catch of the pair is unflagged; if
+none qualifies, or no catch is flagged anywhere, nobody is. A catch whose type
+became null loses its flag. Every moved flag is re-scored, and the dry run
+lists each move and its points. A catch of another hex whose flag moves is
+written with its re-derived type; the report counts those on their own line
+("out-of-scope type changes"). Run the refreeze in the same pass as the
+correction's rescore: once a plain `--icao24` run has written the new type,
+the OLD type is on no in-scope row and that side's pair can no longer be
+found. The default rescore and `--all` still read flags and never recompute
+them.
+
+**Prod order for 0015.** Snapshot the database first (CLAUDE.md: snapshot
+the DB before migrations). Then apply migration 0015 (it only adds a table and
+two nullable columns, so the running server is unaffected), then deploy the
+v15 server (it reads the new table and columns and fails without them), then
+run `npm run rescore -- --all --dry-run` and confirm Δ 0 and 0 changed: with
+`registry_history` empty the v15 resolution is the v14 one. Then
+`npm run rescore` to restamp versions.
+
+### Daily registry import (`npm run registry:import`)
+
+Once a day (06:23 UTC, workflow `registry-import.yml`) a job downloads the FAA
+registry and tar1090-db, compares every row with `registry`, and writes only
+the rows that differ, by fixed rules. A **correction** (same aircraft, our
+type was wrong) is applied and the plane's past catches are re-scored, up or
+down. A **change** (the hex or registration now belongs to another aircraft)
+ends the old entry and starts a new one, so earlier catches keep the old
+aircraft. Where the job cannot prove which it is, or which source is right,
+for a plane somebody has caught, it writes nothing and puts the line on the
+**review list**.
+
+```sh
+DATABASE_URL=… npm run registry:import -- --plan-only          # read and count only: no transaction, no locks
+DATABASE_URL=… npm run registry:import -- --dry-run            # download both sources, report, write nothing
+DATABASE_URL=… npm run registry:import                         # apply
+DATABASE_URL=… npm run registry:import -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
+DATABASE_URL=… npm run registry:import -- --report report.md   # also write the report to a file
+DATABASE_URL=… npm run registry:import -- --plan-only --review-out review.json   # the whole review list as JSON (the report shows the first 100)
+DATABASE_URL=… npm run registry:import -- --decisions <file>   # another decisions file
+DATABASE_URL=… npm run registry:import -- --allow-large        # past the brake (the first run)
+DATABASE_URL=… npm run registry:import -- --no-pace            # no rests between bulk-write batches (a throwaway database only)
+DATABASE_URL=… npm run registry:undo -- --run <run id> [--dry-run]
+```
+
+Code: `src/registry/importPlan.ts` (the rules, a pure planner),
+`importApply.ts` (the writes), `importInput.ts` (the readers),
+`importReport.ts`, `importCli.ts`, `reviewDecisions.ts`, `undo.ts`.
+Exit codes: 0 when it ran (it prints `NEEDS_REVIEW` on its own line when the
+review list is not empty), 3 when the brake refused, 1 on any error.
+
+**The rules.** Typecodes compare trimmed and uppercased; registrations and
+serials on letters and digits only. "Caught" means the hex is in `catches`. A
+blank source value never overwrites a value we have.
+
+| Rule | When | What it does |
+|---|---|---|
+| 1 | Plane not in the registry | Insert: FAA values if the hex is in the FAA file (tar1090's type when the FAA model code is unmapped), else tar1090's. A tar1090 row with neither registration nor type is skipped. |
+| 2 | We have no type or no registration, a source does | Fill it. |
+| 3a | US (hex in the FAA file), stored serial = FAA serial | Same aircraft. A different type (`ingestTypecode`) is a correction. |
+| 3b | US, stored serial set and different | Change, dated now, with the FAA values. |
+| 3c | US, no stored serial (every row before the first run) | Not caught: store the serial and take the FAA values. Caught, same FAA model names as stored: store the serial; a type difference is our lookup's, correction, unless it exists only because of a serial rule (the model code alone gives our type, the serial gives another, as for the Challenger 300/350): then review. Caught, names differ or none stored: identity unproven. Write no serial and no names (stored, they would let a later run read "same serial", 3a, and re-type the catches without review), only a missing registration and, for a typeless plane, the type. With a type difference it is a review line; without one there is nothing to decide, and the report counts it as "identity unproven". |
+| 3d | US, FAA model code unmapped | Keep our type; rule 2 fills from tar1090 when we have none. |
+| 3e | US civil hex (a00001 to adf7c7) no longer in the FAA file | Leave the row alone. US military hexes follow rule 4. |
+| 3f | US, tar1090's type differs from the FAA type | FAA wins, nothing written. Review only when caught and the model code's disagreement is not in `registry-drift-accepted.json` or `registry-drift-baseline.json`. |
+| 4a | Other plane, tar1090 registration differs from ours (both set) | Change, dated now. Caught: also an information line ("changed on <date>; back-date if you know the real date"). |
+| 4b | Other plane, same registration, different type | Not caught: correction. Caught: review, nothing written. |
+| 5 | A decision in `data/registry-review-decisions.json` | Applied while its signature matches; see below. A new FAA serial (3b) still wins: the change is written and the decision reported stale. |
+
+One write per plane per run at most (a serial stored and a type corrected
+together are one write), so the change log has one line per written row. A
+hex on more than one MASTER.txt row is ambiguous: nothing is planned for it,
+and the report counts it.
+
+**Two parts.** A run writes in two parts, both logged in the change log
+under the same run id:
+
+1. **The no-points part**, first: writes that cannot move anyone's points.
+   Serial, name and registration writes on any plane, and inserts, type
+   fills and type corrections of planes nobody has caught. Short batched
+   transactions (1,000-row inserts, 500-row `UPDATE ... FROM (VALUES ...)`),
+   each with its own change-log lines and no row locks held past its own
+   statement: each UPDATE writes a row only if it still equals what the
+   planner saw, and a type write skips a plane that has been caught since
+   the plan (the next run plans it again, as caught). Idempotent, so a
+   failure half way is safe to re-run.
+2. **The points transaction**: type writes on caught planes, every change
+   and back-date, every review decision, their change-log lines and ONE
+   `rescoreCatches({ icao24s, refreezeFirstOfType: true })`, all or nothing.
+   Only these rows are re-read `FOR UPDATE`; a row that no longer matches
+   the plan is skipped and left for the next run. The re-score covers the
+   caught planes whose type moved in place and the decisions, in the same
+   pass as the writes, so the refreeze still sees each corrected plane's old
+   type. A change is dated at the transaction's start; earlier catches
+   resolve to the ended entry and need no re-score, and catches of a changed
+   hex made at or after that instant (uploaded between plan and apply) are
+   re-scored.
+
+How long the points transaction holds its locks: the import prints it
+("points transaction ended after N s", on stderr with each stage and the
+elapsed time). The first production dry run (2026-12-13) was stopped after 11
+minutes with the transaction still open: the re-score sent one query per
+catch and per plane, and the run went through `fly proxy`, where every query
+pays a network round trip. The re-score now resolves types in memory from
+bulk reads (history, current typecodes, rarities, 1,000 keys a query) and
+writes with `UPDATE ... FROM (VALUES ...)`, 500 rows a statement, so its
+query count depends on the number of chunks and not on the number of
+catches (`test/rescoreBulk.test.ts` fails if that changes). On the first run
+the transaction covers about 900 rows (the caught planes of the 2026-12 audit
+backlog, less the review lines) and the re-score of their catches. The run's
+own changes (rules 3b, 4a) are written 500 rows a statement; a decision's
+change or back-date, which carries its own date, is still written on its own
+(several queries each, and there are few).
+
+`registry:undo` is set-based: it locks the run's registry rows, checks every
+line against the row as it is now, and puts the rows back with one statement
+per kind of line (insert, field write, change, back-date), all joined to the
+change log inside the database, then re-scores the caught planes whose type
+moved. The number of statements is the same for 5 lines as for 334,000
+(`test/registryUndo.test.ts`). It is one transaction, all or nothing, and it
+holds the run's row locks while it is open; it prints how long that was. Row
+locks do not block readers (the feed, scoring a new catch), only other
+writers of those registry rows. On a normal day it is the few caught planes under the brake's 25
+plus any changes, well under a second. The no-points part of the first run
+(about 598,000 rows, mostly the first serial fills and tar1090 inserts) is
+some 1,200 short transactions, each holding its rows only for its own
+statement. The import never changes `upsertRegistryFillMissing`; the live
+feed's fill-missing writes wait at most for one batch, or for the points
+transaction on the rows it locks.
+
+The points effect of each review line ("Points if theirs") is measured after
+the points transaction has ended (committed, or rolled back on a dry run), in
+its own transaction that is always rolled back: one savepoint
+per line (correct that plane, re-score it as a dry run, read the delta, roll
+back), so one line's first-of-type moves are not counted on another. At most
+200 lines are measured; the report says so when the list is longer. A failure
+there is reported and does not affect the run.
+
+**Plan only.** `--plan-only` downloads the sources, reads the registry and
+the caught planes, and prints how many rows each part would write, by
+operation, and how many review lines there are. It opens no transaction and
+takes no locks. Run it first on anything unusual.
+
+**Dry run.** `--dry-run` counts the no-points part without writing it, runs
+the points transaction for real (writes and re-score) and rolls it back, so
+its numbers (rows per kind, the points delta, tier moves, first-of-type
+grants and clears) are the apply's. While that transaction is open it holds
+the same row locks the apply would. The review lines are measured after the
+rollback. For each line the run's own planned type write for that plane is
+replayed inside the line's savepoint first, so "Points if theirs" is against
+what the real run leaves for that plane; the run's corrections to OTHER
+planes are not there, so a line can differ by a first-of-type bonus after the
+real run, and the report says so.
+
+**Brake.** A run that would move points on more than 25 caught planes, or
+write more than 2,000 rows, is refused: exit 3, the reason printed, nothing
+written (`--max-caught`, `--max-rows` set the limits). The caught-plane count
+is every planned write that changes a caught plane's type (fills and inserts
+included, so a bad source release that types hundreds of typeless caught
+planes trips it) plus every change of a caught plane. Review decisions do
+not count (a person answered them). A dry run computes the effect anyway and
+says the real run would be refused. `--allow-large` lets a run through.
+
+**Failed downloads.** Both sources are read in full before the database is
+touched. A failed download, or a file shorter than the row guards
+(`MIN_FAA_ROWS` 200,000, `MIN_TAR1090_ROWS` 400,000), exits 1 and writes
+nothing. `--min-faa-rows` / `--min-tar1090-rows` lower the guards for fixture
+files and are accepted with `--dry-run` only.
+
+**Memory and time.** The registry (about 650,000 rows, seven columns) is read
+in 50,000-row pages; MASTER.txt and tar1090-db are streamed. Planning the
+real files takes a few seconds and about 1 GB of heap. Writes are batched
+(1,000-row inserts, 500-row `UPDATE ... FROM (VALUES ...)`); changes are row
+by row. The points transaction raises its own statement timeout to 600 s.
+
+**Pacing.** The no-points part rests between its batches (`pace.ts`): after
+each batch for three times as long as the batch took (30 s at most), and for
+20 s more whenever Postgres has started a checkpoint because of write volume
+since the last batch (`num_requested` in `pg_stat_checkpointer`). A daily run
+is one or two batches and is not slowed. A first-run-sized one takes
+at least four times as long, and longer while checkpoints are firing. The
+reason: the first production run (334,000 rows in
+146 s, then a full-size undo dry run two minutes later) pushed the 1 GB
+database into back-to-back checkpoints for 17 minutes, and one device sign-up
+hit the app's 5 s statement timeout. No lock was involved, so watch the
+database log (`fly logs -a tailspot-db`, "checkpoints are occurring too
+frequently") and Sentry as well as `pg_locks`. `--no-pace` turns the rests
+off; it is for a throwaway database. The undo is one statement per kind in a
+single transaction and cannot be paced: do not rehearse a full-size undo
+straight after a large import; let the database go quiet first.
+
+**Change log and undo.** Every written row logs one line in
+`registry_change_log` (migration 0016): run id, time, hex, kind (`insert`,
+`fill`, `correction`, `change`, `decision`), the rule, and the row's fields
+before and after (for a change also the old and new `valid_from` and the id of
+the history row it wrote). Both parts of a run log under its run id, which
+the CLI prints first (`RUN_ID=...`), so a run whose points transaction failed
+after some no-points batches committed can be found and undone too.
+`npm run registry:undo -- --run <id>` puts a run back, both parts, in one
+transaction: deletes inserted rows, restores fields, deletes the
+history row a change wrote and makes the old entry current again (with its
+old start), moves a back-dated boundary back. Each line first checks the row
+still looks the way the run left it; if any does not, nothing is undone (undo
+the later run first). `--dry-run` shows the effect. An undo is logged under
+its own run id and a run is undone once.
+
+**Catches come back exactly (migration 0017).** The import's re-score logs
+every catch it writes in `registry_catch_log`: run id, catch id, and the
+catch's type, tier, points, scoring version, press size and first-of-type
+flag before and after. Undo puts `before` back on each catch that still looks
+the way the run left it, flags included. Two kinds of catch cannot be put
+back and are re-scored against the restored registry instead, with their
+flags left alone: a logged catch that changed after the run, and a catch of
+one of the run's planes uploaded after the run. The report counts all three.
+Each run that reaches its re-score also leaves one marker row in the log, so
+a run that wrote no catch is still undone from its (empty) log. A run with no
+marker (the first production run, `517542a9-…`), or any run on a database
+where migration 0017 has not been applied, is undone
+the old way: its planes are re-scored with the first-of-type refreeze, which
+was 385 points off the exact inverse on that run. **Apply migration 0017
+before the next import**: without the table the import refuses at the start,
+before it writes anything. The server never reads the table.
+
+#### Answering the review list
+
+The report's review list has one line per caught plane the import could not settle: the
+registry's registration and type, the other source's, which source, catches
+and devices, the tier if theirs were taken, the points effect of taking theirs
+as a correction (each plane re-scored on its own as a dry run), and the rule.
+
+To list the open lines from your machine (read only; no transaction, no locks):
+
+```sh
+fly proxy 15432:5432 -a tailspot-db        # one terminal; leave it running
+# a second terminal, in backend/; this prints nothing:
+export DATABASE_URL="$(fly ssh console -a tailspot-api -C 'printenv DATABASE_URL' | sed -E 's#@[^/]+/#@localhost:15432/#; s#\?.*$##; s#$#?sslmode=disable#' | tr -d '\r\n')"
+npm run registry:import -- --plan-only --review-out review.json
+```
+
+Each entry in `review.json` has the plane's hex code, `ours`, `theirs`, its
+catches and devices, and a ready-made `decision` to fill in.
+
+Answer a line by adding it to `backend/data/registry-review-decisions.json` in
+a pull request; the report prints each line ready to paste. The next run
+applies it. A line:
+
+```json
+"c013c3": {
+  "ours":   { "registration": "C-FHMO", "typecode": "B06" },
+  "theirs": { "source": "tar1090", "registration": "C-FHMO", "typecode": "BCS3" },
+  "answer": "take_theirs_as_change",
+  "changeDate": "2026-05-01T00:00:00Z",
+  "reason": "Caught flying as ACA573; the mark moved to an Air Canada A220.",
+  "by": "noah",
+  "at": "2026-12-14"
+}
+```
+
+- `keep_ours`: nothing is written and the line stays quiet.
+- `take_theirs`: a correction. The plane's past catches re-score to their type.
+- `take_theirs_as_change` with `changeDate` (an ISO date and time with `Z` or
+  an offset, such as `2026-05-01T00:00:00Z`; a bare date or a local time is
+  refused as ambiguous; not in the future): the old entry ends then and the new one
+  starts; catches before it keep the old aircraft, catches after it re-score.
+  On a 4a information line (the change is already recorded, dated the day the
+  import saw it) it back-dates the recorded change to `changeDate`.
+
+`ours` and `theirs` are the signature. An answer applies only while the named
+source still says `theirs` and the registry still shows `ours` (or already
+shows the answer); for a US plane answered from tar1090, the FAA type must
+still be the one the line was made on. When the signature no longer matches,
+the line comes back (marked "decision went stale") and the report lists the
+decision; one with no disagreement left is marked obsolete and can be deleted.
+
+Evidence to check, by rule:
+
+- **3c, serial rule** (same names, the type differs only by the serial, the
+  Note says so): check the serial against the type's serial range. If the
+  serial is the one we caught, `take_theirs`.
+- **3c** (FAA model differs from what we stored): the FAA file is the authority
+  on what a US aircraft is. Compare the FAA model string with our stored names
+  and type. Same airframe re-filed under a new model code: `take_theirs`. A
+  different airframe now holds the N-number (new serial, different maker):
+  `take_theirs_as_change` with the FAA registration's issue date if known.
+- **3f** (tar1090 disagrees with the FAA type): decide from the FAA model
+  string, as for the drift check. tar1090 wrong: `keep_ours` (and if a whole
+  model code is affected, add it to `registry-drift-accepted.json` instead, so
+  all its planes go quiet). Our map wrong: fix the map (see "Rebuilding the
+  typecode map"), not the decisions file.
+  The exception is a variant the FAA files under an older model's code, where
+  only the serial tells them apart (TBM 900 under TBM 700, Falcon 8X under
+  Falcon 7X, Citation M2 under 525, Learjet 40 and 75 under 45, ATR 42-600
+  under ATR42-500). The map has one type per model code and cannot say that,
+  so until the import has serial rules for them, answer each caught plane
+  `take_theirs` with the serial and its range in `reason`.
+- **4b** (same registration, other type, outside the US): look for a second
+  source (a photo on a spotter site with the registration and date, the
+  operator's fleet list, the flights the catches were on). The registration
+  passed to another aircraft (C-FHMO): `take_theirs_as_change` with the best
+  known date. tar1090 corrected a mistake of ours: `take_theirs`. tar1090 is
+  wrong: `keep_ours`.
+- **4a** (information): the change is applied. If the real date is known and
+  earlier, `take_theirs_as_change` with that `changeDate` back-dates it.
+
+**These go to the owner, not an automated reviewer:** any `take_theirs` or
+`take_theirs_as_change` that moves a caught plane across a tier (the "Tier if
+theirs" column shows an arrow), and any line on a military or notable airframe
+(the Note column says so). Everything else an automated reviewer may answer,
+with the evidence in `reason`.
+
+#### The workflow
+
+`.github/workflows/registry-import.yml`. On a pull request that touches the
+importer, dated entries, the rescore, the FAA ingest, the decisions file,
+the migrations or the workflow, it runs the importer end to end as a dry run
+against a throwaway Postgres service container: migrations applied,
+`src/tools/seed-registry-import-fixture.ts` seeds a small registry and catches,
+the sources are `test/fixtures/registry-import/`, no download. The report goes
+to the job summary.
+
+The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-20)
+and on `workflow_dispatch`. It needs the repository secrets
+`REGISTRY_IMPORT_DATABASE_URL` (the production URL through the proxy, host
+`localhost`, port 15432) and `FLY_REGISTRY_IMPORT_TOKEN` (can `fly proxy` to
+`tailspot-db`; its own secret, because `FLY_API_TOKEN` is the web preview's
+deploy token and pull-request runs read it). Without either it fails with a message naming the
+missing one. If `flyctl proxy` dies or the port is still closed after 30 s
+it fails before the import with the proxy's log.
+
+The repository is public, so the production run keeps the report off GitHub.
+The job log shows the run id and the timed progress lines, and the job
+summary shows the report's count tables (everything above "Points"). No
+artifact is uploaded and no issue is opened (Noah, 2026-12-20: nothing about
+the review list in public issues). The summary's "Review list" row is the
+number of open lines; list them as "Answering the review list" shows. A failed run shows its exit code
+only; run the import with `--plan-only` from your machine to see the error.
+
+#### First production run (runbook)
+
+The first run carries the known backlog: from the 2026-12 audit about 1,100
+caught US planes with a wrong type, and on the sanity run against the
+2026-12-11 FAA file every US row also gets its serial stored for the first
+time (about 320,000 fills that move no points, written in the no-points
+part). It is run by hand.
+
+0. Snapshot the database (`fly postgres` backup or `pg_dump`).
+1. Apply migration 0015, deploy the v15 server, run
+   `npm run rescore -- --all --dry-run` and confirm Δ 0 and 0 changed
+   ("Dated registry entries" above), then `npm run rescore`.
+2. Apply migration 0016 (adds `registry_change_log` only; the running server
+   never reads it). Deploy this code (the server is unaffected; the import is
+   a CLI).
+3. Through `fly proxy 15432:5432 -a tailspot-db`, first
+   `DATABASE_URL=… npm run registry:import -- --plan-only` and read the counts
+   of the points transaction (it takes no locks). Then
+   `DATABASE_URL=… npm run registry:import -- --dry-run --allow-large --report first-run.md`,
+   watching the stage lines: stop it if the points transaction stays open
+   for more than a minute, and check `pg_locks` for waiters (`not granted`)
+   while it runs. The owner reads the report: rows per rule, the points
+   table, first-of-type moves, the review list.
+4. Answer what can be answered in the decisions file (optional before the
+   first run: unanswered lines simply stay on the list).
+5. `DATABASE_URL=… npm run registry:import -- --allow-large --report first-run-applied.md`.
+   Keep the run id it prints (`RUN_ID=...`, the first line). Compare the
+   applied report with the dry run. The no-points part runs first (about
+   1,200 short batches); the points transaction then holds locks on about
+   900 rows for the re-score.
+6. If anything is wrong: `npm run registry:undo -- --run <id> --dry-run`, then
+   without `--dry-run`. If a row was changed after the run, undo refuses,
+   lists the rows and writes nothing. The pre-run dump from step 0 is the
+   last resort. Undo puts the registry back exactly. Catches come back
+   exactly too for a run made with migration 0017 applied ("Change log and
+   undo" above). The first production run predates it: undoing that one
+   re-derives first-of-type flags (385 points off), so for exact catch
+   scores restore the catches table's score columns from the pre-run dump.
+7. Then create the two secrets and enable the schedule (done 2026-12-20).
 
 ### Rebuilding the typecode map (`data/faa-typecode-map.json`)
 
@@ -786,12 +1253,95 @@ python3 tools/build-typecode-map.py \
 3. **DOC 8643 normalized join** — `(make, model)` against `AircraftTypes.json`.
 4. **Overrides** — a small per-code hand table for high-tail misses.
 
+**Variant letters are not prefixes.** A family rule that matches on a prefix
+will swallow a sibling with its own designator. The 737 MAX is filed as
+`737-8` / `737-9` / `737-8200` with no customer code, and the `737-8…` rule
+typed 799 caught MAXes as 737-800/900s until 2026-12. The MAX, the turbo 206
+(`T206H`, `TU206x`), the turbo and retractable 182s, the PA-46 turboprops and
+the `A36TC`/`B36TC` each have a rule ahead of their family's broad one, and
+`test/typecodeMap.test.ts` pins the committed map for all of them. Outside
+databases get these wrong too: tar1090-db types the fixed-gear `172R` as the
+172RG and the normally aspirated `182T` as a turbo, so check a disagreement
+against the FAA model string before believing either side.
+
+Diff the regenerated output against the committed file before replacing it.
+A join can stop matching when a type is renamed in `AircraftTypes.json`: ten
+Hughes 369 codes fell out that way and now have a family rule.
+
 The script **validates** every emitted designator is a key in
 `AircraftTypes.json` and runs ≥20 known-pair spot-checks (fails the build on a
 mismatch), then reports **code-weighted and tail-weighted coverage** (the
 MASTER.txt download is only needed for the tail-weighted number — omit `--master`
 to skip it). `MASTER.txt`/`ACFTREF.txt` are **never committed**; only the
 generated map is.
+
+### Registry lookup drift (`npm run registry:drift`)
+
+The FAA lookup is per model code, so one wrong entry mistypes every plane filed
+under it. This check finds the next mistake of the 737 MAX kind (the 2026-12
+audit's finding, done by hand) without the production database:
+
+```sh
+npm run registry:drift                                   # downloads the FAA registry and tar1090-db
+npm run registry:drift -- --faa-dir <dir> --tar1090 <aircraft.csv[.gz]>   # saved copies
+npm run registry:drift -- --report report.md --limit all # write the report; list every new finding
+```
+
+For every US plane in `MASTER.txt` it computes the type the ingest would store
+(`ingestTypecode` in `src/ingest/faa.ts`: the map plus the serial rule) and
+looks up tar1090-db's type for the same hex
+(`wiedehopf/tar1090-db`, branch `csv`, `aircraft.csv.gz`, semicolon-separated:
+`icao24;registration;typecode;flags;description;…`). Planes are grouped by FAA
+`MFR MDL CODE`. A code **disagrees** when at least 5 of its planes have a
+tar1090 type, tar1090's most common type holds at least 80% of them, and it
+differs from ours. Disagreements are of two kinds:
+
+- **Wrong type**: our map gives a type and tar1090's majority is a different
+  one. These are the mistakes. The report gives, per code: planes, how many
+  tar1090 types, how many planes agree, and the majority type with its share.
+- **Unmapped**: our map gives nothing. The daily import fills a missing type
+  from tar1090 per plane, so these are gaps, not errors. The report counts
+  them and lists the 30 biggest; they never fail anything.
+
+A wrong-type code can be in one of two data files, never both (a test checks):
+
+| File | Meaning | Gets a line when |
+|---|---|---|
+| `data/registry-drift-accepted.json` | **Decided: we are right.** | tar1090 is the wrong one, with the evidence in `reason`. |
+| `data/registry-drift-baseline.json` | **Undecided.** Known, not yet settled. | Neither side can be proven from a source in the repo, with `reason` saying why, plus `planes` and `added`. |
+
+Both files use one rule: a line is quiet only while our type and tar1090's
+majority for that code both still match the line. If either changes, the code
+comes back as a new finding. A fix to the map that makes the two agree makes
+the line stale; the report lists stale lines under "Lines that no longer
+apply", and the fix removes the line.
+
+A **new finding** is a wrong-type disagreement in neither file. The command
+prints `FINDINGS` on its own line when there is one, and `WAITING` on its own
+line when the baseline still has lines (the workflow greps for both; it exits 0
+either way, and non-zero on a failed or truncated download). To settle one,
+decide from the FAA model string and the sources in the repo: DOC 8643
+(`ios/Tailspot/Tailspot/AircraftTypes.json`), the FAA characteristics table
+(`tools/data/faa_aircraft_characteristics.xlsx`, whose designator column and
+two model-name columns are the FAA's own) and the ACFTREF columns (engine type,
+engine count, seats). tar1090's majority alone is not evidence: it reads the R
+in `172R` as retractable gear and the T in `182T` as turbo. Then:
+
+- ours is wrong: fix `tools/build-typecode-map.py` (family rule or override),
+  regenerate the map, add a spot check and a line in `test/typecodeMap.test.ts`;
+- tar1090 is wrong: add a line to the accepted file stating the evidence;
+- neither is provable: add a line to the baseline stating why.
+
+`.github/workflows/registry-drift.yml` runs it every Monday and opens or
+replaces one issue titled "Registry lookup drift" while there is a new finding
+or a baseline line (new findings first, then the ones waiting for a decision),
+and closes it when there are none. On a pull request that touches the map, its
+build script, the two data files, `src/registry/**` or `src/ingest/faa.ts`, it
+runs as a dry run, writes the report to the job summary and fails the job only
+on a new wrong-type finding, so a map change cannot reintroduce a mistake
+quietly. It cannot see a wrong type that tar1090 shares, a code where tar1090
+has no 80% majority, codes with fewer than five typed planes, or anything
+outside the US.
 
 ## Operator tools
 
@@ -997,12 +1547,24 @@ health-check settings. Secrets (Postgres URL, adsb.lol key, etc.) are set via
 `fly secrets set KEY=value` — never committed to the repo. `DATABASE_URL` is the
 Fly managed-Postgres connection string.
 
+**Running the rescore against production.** Do not run it on an API machine
+(`fly ssh console -C "node dist/catches/rescore.js"`): the machines have 256 MB
+and no swap, loading the program costs about 90 MB before it reads a row, and
+on 2026-12-15 a dry run hung the serving machine for ten minutes. Run it from
+a checkout through the database proxy instead: `fly proxy 15432:5432 -a tailspot-db`,
+then `DATABASE_URL=<the machine's URL with the host changed to localhost:15432> npm run rescore -- --dry-run`.
+It is batched (a few dozen queries), so the proxy costs seconds: 2 s for the
+dry run and 7 s for the apply over 37,740 catches.
+
 A deploy that raises `CURRENT_SCORING_VERSION` (`src/catches/points.ts`) is
 not finished until the rescore has run: `npm run rescore -- --dry-run`, read
 the delta, then `npm run rescore`. Version 11 (notable planes) is the
 exception: it applies to new catches only, so it needs migration 0014 and no
-rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
-needs no data reload: deploy, then rescore.
+rescore. Version 14 (Legendary callsigns AF1 and AF2, same file) is the same:
+deploy, then rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
+needs no data reload: deploy, then rescore. Version 15 (dated registry
+entries) needs a DB snapshot, then migration 0015 BEFORE the deploy, then a rescore that must be
+zero-delta (see "Dated registry entries" above).
 
 After provisioning Postgres and setting `DATABASE_URL`, apply migrations and seed
 the metadata tables once (then on each refresh):
@@ -1010,8 +1572,12 @@ the metadata tables once (then on each refresh):
 ```sh
 DATABASE_URL=… npm run db:migrate
 DATABASE_URL=… npm run ingest:doc8643 -- <path-to-AircraftTypes.json>
-DATABASE_URL=… npm run ingest:faa -- <extracted-FAA-dir>
+DATABASE_URL=… npm run ingest:faa -- <extracted-FAA-dir>   # first seed only
 ```
+
+After the first seed the registry is kept current by `npm run registry:import`
+("Daily registry import"); `ingest:faa` refuses a non-empty registry without
+`--force`.
 
 ## Alerting
 

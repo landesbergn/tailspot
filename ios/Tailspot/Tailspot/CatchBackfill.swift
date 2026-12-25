@@ -37,26 +37,29 @@ enum CatchBackfill {
     /// backfill concern and deliberately NOT part of the ADSBSource seam.
     static let routeClient = TailspotBackendClient()
 
-    // MARK: - Per-launch negative cache
+    // MARK: - Negative cache
     //
-    // In-memory only, NO persistence — deliberately the zero-risk version.
     // Rows for airframes the backend has no record of (foreign GA — e.g.
     // Noah's Bali catches) and callsigns whose route lookup keeps answering
-    // null stay `needsMetadata` / `needsRoute` forever, so `backfillAll` used
-    // to re-fire the same doomed network lookups on EVERY Hangar open. Once a
-    // key is attempted THIS launch and comes back a definite miss (not a
-    // transport error — those still retry next open), we record it here and
-    // skip it on later same-launch passes. A relaunch starts empty and
-    // re-attempts everything, so first-pass-of-launch behavior is unchanged.
+    // null (military and GA callsigns) stay `needsMetadata` / `needsRoute`
+    // forever, so without a memory of the miss `backfillAll` re-fires the
+    // same doomed lookups on every Hangar open. A definite miss (not a
+    // transport error, which retries next open) is remembered in
+    // `BackfillNegativeCache`, across launches since 2026-12: a Hangar with
+    // a thousand routeless rows was re-asking for all of them on the first
+    // open of every launch, with the Hangar on screen.
     // MainActor-isolated (default isolation), so no locking is needed.
-    private static var unresolvedIcaos: Set<String> = []
-    private static var unresolvedCallsigns: Set<String> = []
+    private static var negativeCache = BackfillNegativeCache.appDefault()
 
-    /// Test-only reset for the per-launch negative caches — they are process
-    /// static, so tests must clear them to stay independent of each other.
+    /// Test-only reset — the cache is process static, so tests must clear
+    /// it to stay independent of each other.
     static func _resetNegativeCacheForTesting() {
-        unresolvedIcaos.removeAll()
-        unresolvedCallsigns.removeAll()
+        negativeCache = BackfillNegativeCache(defaults: nil)
+    }
+
+    /// Test-only: swap in a cache (a persisted one over a throwaway suite).
+    static func _setNegativeCacheForTesting(_ cache: BackfillNegativeCache) {
+        negativeCache = cache
     }
 
     /// Fill nil airframe fields on `catches` (all sharing one icao24)
@@ -118,6 +121,8 @@ enum CatchBackfill {
         lat: Double? = nil,
         lng: Double? = nil,
         track: Double? = nil,
+        altitudeMeters: Double? = nil,
+        verticalRateMps: Double? = nil,
         timeout: Duration = .milliseconds(1500)
     ) async -> BackendAircraft.Route? {
         guard let cs = Callsign.clean(callsign) else { return nil }
@@ -129,7 +134,10 @@ enum CatchBackfill {
             // server can pick the current leg of a multi-leg filing and reject
             // a stale one — see `TailspotBackendClient.route(forCallsign:)`.
             group.addTask {
-                (try? await client.route(forCallsign: cs, lat: lat, lng: lng, track: track)) ?? nil
+                (try? await client.route(
+                    forCallsign: cs, lat: lat, lng: lng, track: track,
+                    altitudeMeters: altitudeMeters, verticalRateMps: verticalRateMps
+                )) ?? nil
             }
             group.addTask { try? await Task.sleep(for: timeout); return nil }
             // First to finish wins — a fast route (hit OR a definite miss)
@@ -188,18 +196,20 @@ enum CatchBackfill {
     /// clean. Returns true if anything changed.
     static func clearDegenerateRoutes(_ catches: [Catch]) -> Bool {
         var changed = false
-        for c in catches {
-            guard let o = c.originIcao?.trimmedNonEmpty,
-                  let d = c.destIcao?.trimmedNonEmpty, o == d else { continue }
-            c.originIcao = nil
-            c.destIcao = nil
-            c.originIata = nil
-            c.destIata = nil
-            c.originName = nil
-            c.destName = nil
+        for c in catches where isDegenerateRoute(c) {
+            clearRoute(c)
             changed = true
         }
         return changed
+    }
+
+    private static func clearRoute(_ c: Catch) {
+        c.originIcao = nil
+        c.destIcao = nil
+        c.originIata = nil
+        c.destIata = nil
+        c.originName = nil
+        c.destName = nil
     }
 
     /// Repair for IMPLAUSIBLE stored routes (2026-07-19, SFO-arrival field
@@ -219,24 +229,8 @@ enum CatchBackfill {
     /// be judged and is left alone. Returns true if anything changed.
     static func clearImplausibleRoutes(_ catches: [Catch]) -> Bool {
         var changed = false
-        for c in catches {
-            guard let o = c.originIcao?.trimmedNonEmpty?.uppercased(),
-                  let d = c.destIcao?.trimmedNonEmpty?.uppercased(),
-                  let origin = GuessOptions.airportsByIcao[o],
-                  let dest = GuessOptions.airportsByIcao[d] else { continue }
-            let slackKm = c.slantDistanceMeters / 1000
-            guard !isPlausiblyOnCorridor(
-                lat: c.observerLat, lon: c.observerLon,
-                fromLat: origin.lat, fromLon: origin.lon,
-                toLat: dest.lat, toLon: dest.lon,
-                extraToleranceKm: slackKm
-            ) else { continue }
-            c.originIcao = nil
-            c.destIcao = nil
-            c.originIata = nil
-            c.destIata = nil
-            c.originName = nil
-            c.destName = nil
+        for c in catches where isImplausibleRoute(c) {
+            clearRoute(c)
             changed = true
         }
         return changed
@@ -303,75 +297,103 @@ enum CatchBackfill {
         return changed
     }
 
+    /// What the lookups of one `backfillAll` pass found, held until the
+    /// single write at the end.
+    private struct MetadataFinding {
+        let icao24: String
+        let rows: [Catch]
+        let metadata: AircraftMetadata?
+        let transportError: Bool
+    }
+
+    private struct RouteFinding {
+        let row: Catch
+        let key: String
+        let route: BackendAircraft.Route?
+    }
+
     /// Collection-wide pass: for every catch missing airframe facts,
     /// fetch metadata ONCE per distinct icao24 and fill. Bounded,
-    /// idempotent, swallows errors. Saves once at the end. Runs in the
-    /// background off a Hangar `.task`; never blocks UI.
+    /// idempotent, swallows errors. Runs off a Hangar `.task`.
+    ///
+    /// Two phases since 2026-12. LOOK UP: every network call, reading the
+    /// rows but writing nothing. APPLY: one synchronous stretch that writes
+    /// every fill and repair and saves once. Each write to a catch makes the
+    /// Hangar pages re-derive (and SwiftData re-run every `@Query`), so the
+    /// old write-per-lookup did that once per resolved plane while the user
+    /// scrolled. `applyWhen` is awaited between the phases; the Hangar
+    /// passes "no list is scrolling". It must return when the task is
+    /// cancelled (the Hangar closing), so what was found is still written.
     static func backfillAll(
         _ catches: [Catch],
         in context: ModelContext,
-        source: ADSBSource = CatchBackfill.client
+        source: ADSBSource = CatchBackfill.client,
+        now: Date = Date(),
+        applyWhen: () async -> Void = {}
     ) async {
-        var changedAny = false
-        // Offline operator backfill: resolve the airline from the callsign's
-        // ICAO prefix for any catch missing an operator (the feed often supplies
-        // none). No network; covers ALL catches — not just those that also need
-        // typecode/registration, which is the only thing `needsMetadata` gates.
-        for c in catches where c.operatorName == nil {
-            if let airline = Airlines.name(forCallsign: c.callsign) {
-                c.operatorName = airline
-                changedAny = true
+        // Rows in a context when the pass starts; one that has left it by
+        // the time we write was deleted mid-pass and must not be touched.
+        let attached = Set(catches.filter { $0.modelContext != nil }.map(ObjectIdentifier.init))
+        func isGone(_ c: Catch) -> Bool {
+            c.isDeleted || (attached.contains(ObjectIdentifier(c)) && c.modelContext == nil)
+        }
+
+        // ---- Scan (no writes, no network) ----
+        // One pass over the whole Hangar, in slices with a yield between
+        // them: at 10k catches the route-repair check alone is thousands of
+        // great-circle computations, and this runs with the Hangar on screen.
+        var operatorFills: [(row: Catch, airline: String)] = []
+        var needing: [Catch] = []
+        var routeRepairs: [Catch] = []
+        var routeCandidates: [Catch] = []
+        for (index, c) in catches.enumerated() {
+            if index > 0, index.isMultiple(of: scanSlice) {
+                await Task.yield()
+                if Task.isCancelled { break }
+            }
+            if isGone(c) { continue }
+            // Offline operator backfill: resolve the airline from the
+            // callsign's ICAO prefix for any catch missing an operator (the
+            // feed often supplies none). Covers ALL catches — not just those
+            // that also need typecode/registration.
+            if c.operatorName == nil, let airline = Airlines.name(forCallsign: c.callsign) {
+                operatorFills.append((c, airline))
+            }
+            if needsMetadata(c) { needing.append(c) }
+            // The two route repairs (degenerate, implausible) clear a stored
+            // route back into the fill pool. They are writes, so they happen
+            // in the apply phase; the row is looked up now as if cleared.
+            let repair = isDegenerateRoute(c) || isImplausibleRoute(c)
+            if repair { routeRepairs.append(c) }
+            if needsRoute(c) || (repair && Callsign.clean(c.callsign) != nil) {
+                routeCandidates.append(c)
             }
         }
+
+        // ---- Look up (no writes) ----
+
         // Group by icao24 so we fetch once per airframe, not per row.
-        let needing = catches.filter(needsMetadata)
         let byIcao = Dictionary(grouping: needing) { $0.icao24 }
+        var metadataFindings: [MetadataFinding] = []
         for (icao, rows) in byIcao {
+            if Task.isCancelled { break }
             let trimmed = icao.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
-            // Per-launch negative cache: skip an icao24 already attempted this
-            // launch that came back a definite miss (foreign-GA airframes the
-            // backend has no record of — e.g. Noah's Bali catches — stay
-            // needsMetadata forever, so without this every Hangar open re-fetches
-            // them). Cleared on relaunch.
-            if unresolvedIcaos.contains(trimmed) { continue }
-            var transportError = false
+            // Negative cache: skip an icao24 that recently came back a
+            // definite miss (foreign-GA airframes the backend has no record
+            // of stay needsMetadata forever).
+            let fresh = rows.contains { BackfillNegativeCache.isFresh(caughtAt: $0.caughtAt, now: now) }
+            if negativeCache.isSuppressed(.metadata, key: trimmed, fresh: fresh, now: now) { continue }
             do {
-                if let meta = try await source.aircraftMetadata(icao24: trimmed) {
-                    if applyMetadata(meta, to: rows) { changedAny = true }
-                }
+                let meta = try await source.aircraftMetadata(icao24: trimmed)
+                metadataFindings.append(MetadataFinding(icao24: trimmed, rows: rows, metadata: meta, transportError: false))
             } catch {
                 // Transient (502/offline): a real attempt but NOT a definite
-                // miss — leave it out of the cache so a later open retries.
-                transportError = true
+                // miss — it stays out of the cache so a later open retries.
+                // Kept as a finding because the FAA fallback still applies.
+                metadataFindings.append(MetadataFinding(icao24: trimmed, rows: rows, metadata: nil, transportError: true))
             }
-            // FAA fallback: if OpenSky gave nothing (typecode + model still
-            // nil after the metadata attempt), try the bundled FAA snapshot.
-            let needsFAA = rows.contains { $0.typecode == nil && $0.model == nil }
-            if needsFAA {
-                if applyFAAFallback(to: rows, icao24: trimmed) { changedAny = true }
-            }
-            // Record a definite miss so later same-launch passes skip it. A
-            // full resolve drops out of `needsMetadata` on its own (never
-            // cached); a partial fill that still needs data IS cached — we've
-            // already asked the backend everything it knows this launch.
-            if !transportError && rows.contains(where: needsMetadata) {
-                unresolvedIcaos.insert(trimmed)
-            }
-            if Task.isCancelled { break }
         }
-
-        // Degenerate-route repair (2026-07-05): "KLGA → KLGA" rows from the
-        // old first→last collapse of out-and-back filings get cleared, which
-        // drops them back into the fill pool below (where the fixed lookup
-        // now answers null). No network; must run BEFORE needsRoute filters.
-        if clearDegenerateRoutes(catches) { changedAny = true }
-
-        // Implausible-route repair (2026-07-19): a stored route whose corridor
-        // the catch was nowhere near (the stale-filing / first→last-collapse
-        // bugs) gets cleared, dropping the row into the fill pool below where
-        // the position-aware lookup re-answers correctly or honestly nil.
-        if clearImplausibleRoutes(catches) { changedAny = true }
 
         // Route backfill (2026-07-04): fill origin → destination onto catches
         // that predate route capture — and, since 2026-07-05, IATA display
@@ -385,17 +407,19 @@ enum CatchBackfill {
         // lookup (a 502/offline just means a later Hangar open retries); a
         // null route is a real answer we stop on for this pass.
         var routeCache: [String: BackendAircraft.Route?] = [:]
-        for c in catches.filter(needsRoute) {
+        var routeFindings: [RouteFinding] = []
+        for c in routeCandidates {
             if Task.isCancelled { break }
             let callsign = (Callsign.clean(c.callsign) ?? "").uppercased()
             guard !callsign.isEmpty else { continue }
             // ~0.1° bucket (≈11 km) — catches from one spotting session share
             // a lookup; a different day's catch elsewhere gets its own. The
-            // SAME key feeds the per-launch negative cache: answers are
-            // position-aware now, so a definite miss for one spot must not
-            // silence a different spot's lookup for the same callsign.
+            // SAME key feeds the negative cache: answers are position-aware,
+            // so a definite miss for one spot must not silence a different
+            // spot's lookup for the same callsign.
             let key = "\(callsign)|\(Int(c.observerLat * 10))|\(Int(c.observerLon * 10))"
-            if unresolvedCallsigns.contains(key) { continue }
+            let fresh = BackfillNegativeCache.isFresh(caughtAt: c.caughtAt, now: now)
+            if negativeCache.isSuppressed(.route, key: key, fresh: fresh, now: now) { continue }
             let route: BackendAircraft.Route?
             if let cached = routeCache[key] {
                 route = cached
@@ -406,16 +430,90 @@ enum CatchBackfill {
                 routeCache[key] = fetched
                 route = fetched
             }
-            if let route, applyRoute(route, to: [c]) { changedAny = true }
-            // A definite answer (a null route, or one this row couldn't use)
-            // that leaves the row still needing a route won't resolve again
-            // this launch — negative-cache the callsign+spot so later Hangar
-            // opens skip the doomed re-fetch. A successful fill drops out of
-            // `needsRoute` on its own and is never cached.
-            if needsRoute(c) { unresolvedCallsigns.insert(key) }
+            routeFindings.append(RouteFinding(row: c, key: key, route: route))
         }
 
+        // ---- Wait for a quiet moment, then apply everything at once ----
+
+        await applyWhen()
+
+        // From here to the save there is no suspension point: every write
+        // lands in one main-actor turn, so the pages re-derive once.
+        var changedAny = false
+        for fill in operatorFills where !isGone(fill.row) && fill.row.operatorName == nil {
+            fill.row.operatorName = fill.airline
+            changedAny = true
+        }
+        for finding in metadataFindings {
+            let rows = finding.rows.filter { !isGone($0) }
+            guard !rows.isEmpty else { continue }
+            if let meta = finding.metadata, applyMetadata(meta, to: rows) { changedAny = true }
+            // FAA fallback: if OpenSky gave nothing (typecode + model still
+            // nil after the metadata attempt), try the bundled FAA snapshot.
+            let needsFAA = rows.contains { $0.typecode == nil && $0.model == nil }
+            if needsFAA {
+                if applyFAAFallback(to: rows, icao24: finding.icao24) { changedAny = true }
+            }
+            // Record a definite miss so later passes skip it. A full resolve
+            // drops out of `needsMetadata` on its own (never cached); a
+            // partial fill that still needs data IS cached — we've already
+            // asked the backend everything it knows.
+            if !finding.transportError && rows.contains(where: needsMetadata) {
+                negativeCache.recordMiss(.metadata, key: finding.icao24, now: now)
+            }
+        }
+
+        // Degenerate-route repair (2026-07-05): "KLGA → KLGA" rows from the
+        // old first→last collapse of out-and-back filings get cleared, which
+        // drops them back into the fill pool (where the fixed lookup now
+        // answers null). Implausible-route repair (2026-07-19): a stored
+        // route whose corridor the catch was nowhere near (the stale-filing /
+        // first→last-collapse bugs) gets cleared the same way, and the
+        // position-aware lookup re-answers correctly or honestly nil.
+        // Re-checked here (the scan ran before the lookups), and BEFORE the
+        // route fills below.
+        let repairs = routeRepairs.filter { !isGone($0) }
+        if clearDegenerateRoutes(repairs) { changedAny = true }
+        if clearImplausibleRoutes(repairs) { changedAny = true }
+
+        for finding in routeFindings where !isGone(finding.row) {
+            if let route = finding.route, applyRoute(route, to: [finding.row]) { changedAny = true }
+            // A definite answer (a null route, or one this row couldn't use)
+            // that leaves the row still needing a route won't resolve soon —
+            // negative-cache the callsign+spot so later Hangar opens skip
+            // the doomed re-fetch. A successful fill drops out of
+            // `needsRoute` on its own and is never cached.
+            if needsRoute(finding.row) { negativeCache.recordMiss(.route, key: finding.key, now: now) }
+        }
+
+        negativeCache.persist(now: now)
         if changedAny { try? context.save() }
+    }
+
+    /// Rows scanned per main-actor turn in `backfillAll`'s first pass.
+    static let scanSlice = 500
+
+    /// The read-only halves of `clearDegenerateRoutes` and
+    /// `clearImplausibleRoutes`, so the scan can find the rows the apply
+    /// phase will clear (and fetch their replacement route) without writing.
+    static func isDegenerateRoute(_ c: Catch) -> Bool {
+        guard let o = c.originIcao?.trimmedNonEmpty,
+              let d = c.destIcao?.trimmedNonEmpty else { return false }
+        return o == d
+    }
+
+    static func isImplausibleRoute(_ c: Catch) -> Bool {
+        guard let o = c.originIcao?.trimmedNonEmpty?.uppercased(),
+              let d = c.destIcao?.trimmedNonEmpty?.uppercased(),
+              let origin = GuessOptions.airportsByIcao[o],
+              let dest = GuessOptions.airportsByIcao[d] else { return false }
+        let slackKm = c.slantDistanceMeters / 1000
+        return !isPlausiblyOnCorridor(
+            lat: c.observerLat, lon: c.observerLon,
+            fromLat: origin.lat, fromLon: origin.lon,
+            toLat: dest.lat, toLon: dest.lon,
+            extraToleranceKm: slackKm
+        )
     }
 
     /// The press size of every multi-catch among `catches`, keyed by the
@@ -512,7 +610,7 @@ enum CatchBackfill {
     }
 }
 
-private extension String {
+fileprivate extension String {
     var trimmedNonEmpty: String? {
         let t = trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t

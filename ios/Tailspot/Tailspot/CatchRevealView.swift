@@ -52,8 +52,8 @@ private func easeOut(_ x: Double) -> Double { let u = revClamp(x); return 1 - (1
 /// clock `t` over `duration`, `chipsStart` drives the chip pop `gt` over
 /// `chipPopDuration`, `bonusStart` drives the route-bonus count-up `bt` over
 /// `bonusCountUpDuration`. Returns nil when no clock has started. `pad`
-/// pushes the deadline a hair past every clamp so the TimelineView's final
-/// (pausing) tick lands squarely on the settled frame, never a frame short.
+/// pushes the deadline a hair past every clamp, so the settled frame (drawn
+/// through `revealClockDate`) is never a frame short.
 /// Pure — unit-tested without a view tree.
 nonisolated func revealSettleDeadline(
     start: Date?, chipsStart: Date?, bonusStart: Date?,
@@ -65,6 +65,17 @@ nonisolated func revealSettleDeadline(
         chipsStart.map { $0.addingTimeInterval(chipPopDuration + pad) },
         bonusStart.map { $0.addingTimeInterval(bonusCountUpDuration + pad) },
     ].compactMap { $0 }.max()
+}
+
+/// The date the reveal's clocks read. Normally the TimelineView's tick, but
+/// a TimelineView that pauses redraws with its LAST tick, not the current
+/// date. If the main thread stalled mid-animation that tick is stale, and
+/// the card froze there: a bonus round with one readable choice and the rest
+/// faded out and untappable (user report, 2026-12-24). So once the clocks
+/// have settled, never read earlier than the instant they settled at. A
+/// clock started later is past that instant and still runs from zero.
+nonisolated func revealClockDate(tick: Date, settledThrough: Date?) -> Date {
+    settledThrough.map { max(tick, $0) } ?? tick
 }
 
 /// VoiceOver copy for the in-card bonus round (a11y pass, 2026-10-22).
@@ -851,6 +862,20 @@ struct CatchRevealView: View {
     /// What the card actually renders: the loader's evolving snapshot when
     /// attached, else the immutable presentation value.
     private var livePlane: CardPlane { loader?.plane ?? plane }
+
+    /// `livePlane` for the share sheet. The place is reverse-geocoded after
+    /// the catch is saved, so it usually lands on the row a moment after
+    /// the reveal's snapshot was built; the photo share image prints it.
+    private var sharePlane: CardPlane {
+        var p = livePlane
+        // No loader (a duplicate, the multi-catch run, the settled flow):
+        // the saved row for this airframe has it.
+        if p.placeName == nil {
+            p.placeName = loader?.row?.placeName ?? backRow?.placeName
+                ?? p.icao24.flatMap { newestCatch(icao24: $0) }?.placeName
+        }
+        return p
+    }
     /// The bonus-round question, whether threaded at presentation (`guess`)
     /// or delivered late by the pipeline (`loader`).
     private var liveGuess: GuessRoundQuestion? { guess ?? loader?.guess }
@@ -917,6 +942,8 @@ struct CatchRevealView: View {
     /// it back to false so the count-up / chip pop / bonus count-up still
     /// animate. (Mirrors TrophyRecapView's settled gate.)
     @State private var animationSettled = false
+    /// When the clocks last settled; see `revealClockDate`.
+    @State private var settledThrough: Date?
     /// The pending "pause the clocks" task, re-armed on every clock restart.
     /// Cancelling the prior one first is load-bearing: a later clock must not
     /// be frozen mid-animation by an earlier clock's settle task firing.
@@ -1074,13 +1101,15 @@ struct CatchRevealView: View {
                     .ignoresSafeArea()
 
                 // Paused once all three clocks settle (see `animationSettled`);
-                // any clock restarting un-pauses it. On the pausing transition
-                // the view re-evaluates once more with the current date — and
-                // since t/bt/gt all clamp, that final tick is the settled frame.
+                // any clock restarting un-pauses it. The pausing transition
+                // redraws with a possibly stale tick, so the clocks read
+                // `revealClockDate`, and since t/bt/gt all clamp, that redraw
+                // is the settled frame.
                 TimelineView(.animation(paused: animationSettled)) { context in
-                    let t = start.map { revClamp(context.date.timeIntervalSince($0) / duration) } ?? 0
-                    let bt = bonusStart.map { revClamp(context.date.timeIntervalSince($0) / bonusCountUpDuration) } ?? 0
-                    let gt = chipsStart.map { revClamp(context.date.timeIntervalSince($0) / chipPopDuration) }
+                    let now = revealClockDate(tick: context.date, settledThrough: settledThrough)
+                    let t = start.map { revClamp(now.timeIntervalSince($0) / duration) } ?? 0
+                    let bt = bonusStart.map { revClamp(now.timeIntervalSince($0) / bonusCountUpDuration) } ?? 0
+                    let gt = chipsStart.map { revClamp(now.timeIntervalSince($0) / chipPopDuration) }
                         ?? (chipsPhase == .shown ? 1 : 0)
                     layout(t: t, bt: bt, gt: gt, width: width, height: geo.size.height)
                 }
@@ -1150,7 +1179,7 @@ struct CatchRevealView: View {
             // from inside this full-screen cover, so it slides up over the
             // reveal and dismissing it lands back on the settled card.
             .sheet(isPresented: $showShareSheet) {
-                CatchShareSheet(plane: livePlane,
+                CatchShareSheet(plane: sharePlane,
                                 shareText: shareText,
                                 shareMessage: CatchShare.shareMessage(shareText: shareText),
                                 hasCatchPhoto: hasCatchPhoto,
@@ -1604,6 +1633,7 @@ struct CatchRevealView: View {
             let delay = deadline.timeIntervalSinceNow
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled else { return }
+            settledThrough = max(deadline, Date())
             animationSettled = true
         }
     }

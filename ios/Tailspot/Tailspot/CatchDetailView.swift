@@ -277,35 +277,13 @@ struct CatchDetailView: View {
     /// (`Catch.displayOrigin`/`displayDest`). Photo slot: catch JPEG →
     /// Planespotters thumbnail (once loaded) → the card's placeholder.
     private var detailPlane: CardPlane {
-        let canonical = AircraftNaming.canonical(
-            typecode: shown.typecode,
-            manufacturer: shown.manufacturer,
-            model: shown.model
-        )
-        let photoURL = hasCatchPhoto
-            ? shown.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) }
-            : planespottersPhoto?.thumbnailLargeURL
-        return CardPlane(
-            callsign: Callsign.cardIdentifier(callsign: shown.callsign,
-                                              registration: shown.registration),
-            model: canonical.displayName ?? shown.model,
-            carrier: Airlines.operatorLabel(operatorName: shown.operatorName,
-                                            callsign: shown.callsign),
-            rarity: rarity,
-            type: type,
-            altText: CardPlane.altText(fromMeters: shown.altitudeMeters),
-            speedText: CardPlane.speedText(fromMps: shown.velocityMps),
-            distText: CardPlane.distText(fromMeters: shown.slantDistanceMeters),
-            photoURL: photoURL,
+        CardPlane.settled(
+            shown,
+            photoURL: hasCatchPhoto
+                ? shown.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) }
+                : planespottersPhoto?.thumbnailLargeURL,
             photoFocus: hasCatchPhoto ? shown.photoFocus : nil,
-            originIcao: shown.displayOrigin,
-            destIcao: shown.displayDest,
-            originName: shown.originName,
-            destName: shown.destName,
-            isFirstOfType: wasFirstOfType,
-            pressSize: shown.pressSize ?? 1,
-            notable: shown.notableInfo,
-            icao24: shown.icao24
+            rarity: rarity, type: type, isFirstOfType: wasFirstOfType
         )
     }
 
@@ -336,7 +314,9 @@ struct CatchDetailView: View {
     /// Historical first-of-type: no catch of this typecode predates the
     /// shown catch. Mirrors the +50% the backend awarded at catch time
     /// (re-derived, like `resolvedRarity` — no stored flag needed).
+    /// The server's flag wins once it has answered (ServerScore.swift).
     private var wasFirstOfType: Bool {
+        if shown.hasServerScore, let server = shown.serverFirstOfType { return server }
         guard let tc = shown.typecode else { return false }
         return !allCatches.contains { $0.typecode == tc && $0.caughtAt < shown.caughtAt }
     }

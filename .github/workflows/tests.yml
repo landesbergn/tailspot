@@ -38,15 +38,28 @@ concurrency:
 #      trigger above). If a skip ever hid a break, main goes red on the next
 #      merge and GitHub emails whoever merged.
 # The required check keeps its name ("Unit tests") and always reports.
+#
+# Three jobs since 2026-12-25. Until then the decision was a step inside the
+# macOS job, so a docs-only PR had to win a macOS runner just to run a few
+# seconds of shell, and in the December 2026 runner shortage those PRs sat
+# through 15-minute queue timeouts (PR #532: five in a row).
+#   scope  Linux. Decides whether the iOS suite is needed and runs the
+#          aircraft catalog tests.
+#   ios    macOS. The simulator suite. Runs only when scope says so.
+#   test   Linux. The required check, "Unit tests". It runs whatever happened
+#          to the other two (`if: always()`) and is green in exactly two
+#          cases: the suite ran and passed, or scope chose the skip and the
+#          suite job was skipped. Anything else is red: a failed, cancelled
+#          or timed-out job, or a scope job that never gave an answer.
+#          `always()` matters: GitHub counts a SKIPPED required check as
+#          passed, so this job must never be skipped itself.
 jobs:
-  test:
-    name: Unit tests
-    # macos-26 explicitly, NOT macos-latest: the -latest alias serves a mixed
-    # pool (macos-15-arm64 vs macos-26-arm64 within one day, seen 2026-07-11
-    # and again 2026-07-12), and only the macos-26 image carries the Xcode
-    # pinned below — on a macos-15 runner the pin fails the job before any
-    # test runs. Image and Xcode must be bumped together.
-    runs-on: macos-26
+  scope:
+    name: Scope and catalog tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ios: ${{ steps.scope.outputs.ios }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,10 +109,23 @@ jobs:
 
       # Seconds, and stdlib-only: checks that tools/generate-aircraft-types.py
       # and the bundled AircraftTypes.json agree (tiers, types, override
-      # targets). Lives in this every-PR job, not the path-gated backend job,
-      # so a catalog edit can never skip it.
+      # targets). Lives in this every-PR job, not the path-gated backend job
+      # or the iOS job, so a catalog edit can never skip it.
       - name: Aircraft catalog tests (Python)
         run: python3 -m unittest discover -s tools -p 'test_aircraft_tiers.py' -v
+
+  ios:
+    name: iOS suite
+    needs: scope
+    if: needs.scope.outputs.ios == 'true'
+    # macos-26 explicitly, NOT macos-latest: the -latest alias serves a mixed
+    # pool (macos-15-arm64 vs macos-26-arm64 within one day, seen 2026-07-11
+    # and again 2026-07-12), and only the macos-26 image carries the Xcode
+    # pinned below — on a macos-15 runner the pin fails the job before any
+    # test runs. Image and Xcode must be bumped together.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
 
       # PINNED, not latest-stable: even within one image, 'latest-stable'
       # resolved to different Xcodes on different runs — and the older
@@ -108,7 +134,6 @@ jobs:
       # upgrades. If the runner image lacks this version the job fails
       # loudly here (better than silent drift) — bump or wait for the image.
       - name: Select Xcode (pinned to local dev version)
-        if: steps.scope.outputs.ios == 'true'
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.6'
@@ -116,23 +141,69 @@ jobs:
       # Cold simulator boot on a fresh runner was the single biggest cost in
       # this job: ~4 min of dead time between "build finished" and "Testing
       # started". Kick the boot off in the background NOW so it overlaps the
-      # ~2.5 min of package resolution + compilation below. Runs after the
-      # Xcode pin so the boot uses the same CoreSimulator runtime xcodebuild
-      # will test against. nohup + redirect so the step returns immediately
-      # instead of waiting out the boot; `|| true` because a boot race with
-      # xcodebuild is harmless (booting an already-booting device is a no-op
-      # error).
+      # package resolution + compilation below. Runs after the Xcode pin so
+      # the boot uses the same CoreSimulator runtime xcodebuild will test
+      # against.
+      #
+      # The trailing `&` is what makes it a background job. Until 2026-12-12
+      # it was missing, so this step waited out the boot (~1 min) and a
+      # "Show toolchain" step after it waited another ~2.5 min on a busy
+      # CoreSimulator, all before the build started. nohup + redirect so the
+      # boot outlives the step; a boot race with xcodebuild is harmless
+      # (booting an already-booting device is a no-op error).
       - name: Pre-boot simulator (overlaps boot with build)
-        if: steps.scope.outputs.ios == 'true'
-        run: nohup xcrun simctl boot 'iPhone 17' >/dev/null 2>&1 || true
+        run: nohup xcrun simctl boot 'iPhone 17' >/dev/null 2>&1 &
 
-      # Prints the toolchain + the simulators this runner image actually
-      # has, so if 'iPhone 17' is absent the log tells us what to switch to.
-      - name: Show toolchain
-        if: steps.scope.outputs.ios == 'true'
+      # Build caches, so a run does not compile everything from scratch
+      # (2026-12-13: compiling the app, the tests and the PostHog packages
+      # was ~5.7 min of every run on a 3-core runner).
+      #   cas/  Xcode's compilation cache: compiler outputs stored by a hash
+      #         of their inputs, so a hit can only be the output the same
+      #         compile would have produced. A changed file misses and is
+      #         compiled as usual.
+      #   spm/  the cloned Swift packages.
+      # The cache only hits when the paths match the run that filled it,
+      # which holds on hosted runners (fixed workspace and DerivedData path).
+      # The key carries the Xcode version: bump it with the pin above.
+      #
+      # Who writes: runs on main (see "Save build caches" below). PRs only
+      # read, so a PR cannot put anything into the cache other runs use. The
+      # one exception is a run that found no cache at all, which saves one
+      # for its own branch; that only happens before main has saved its
+      # first, or after a key bump.
+      - name: Restore build caches
+        id: buildcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/ci-build-cache/cas
+            ~/ci-build-cache/spm
+          key: ios-build-xcode26.6-${{ github.sha }}
+          restore-keys: |
+            ios-build-xcode26.6-
+
+      # A restore that fails part-way (a download timeout, seen 2026-12-13)
+      # reports no matched key. Whatever it left on disk is not a cache to
+      # trust, so clear it and let this run compile cold.
+      - name: Clear a half-restored cache
+        if: steps.buildcache.outputs.cache-matched-key == ''
+        run: rm -rf "$HOME/ci-build-cache"
+
+      # The compilation cache only grows: every changed file adds outputs
+      # and nothing removes old ones, and a bigger cache takes longer to
+      # restore: 0.9 GB took 1.2 to 1.8 min (2026-12-13), against about
+      # 3.8 min of compiling saved. So when a run on main restores more than
+      # 1.5 GB, it starts over, compiles cold once, and saves a small cache.
+      # PR runs never do this, so a PR never pays the cold build.
+      - name: Start the compilation cache over when it is too big
+        if: github.event_name == 'push'
         run: |
-          xcodebuild -version
-          xcrun simctl list devices available | grep -i iphone || true
+          kb=$(du -sk "$HOME/ci-build-cache/cas" 2>/dev/null | cut -f1)
+          echo "Compilation cache: ${kb:-0} KB"
+          if [ "${kb:-0}" -gt 1572864 ]; then
+            echo "::notice title=Compilation cache reset::Over 1.5 GB, so this run compiles cold and saves a fresh cache."
+            rm -rf "$HOME/ci-build-cache/cas"
+          fi
 
       # -parallel-testing-enabled NO: by default xcodebuild boots a fresh
       # *clone* of the simulator for testing, which ignores the device we
@@ -147,7 +218,6 @@ jobs:
       # clone boot on a fresh runner, so the flag stays. It does mean every
       # fixed sleep in a test is wall time here.
       - name: Run TailspotTests
-        if: steps.scope.outputs.ios == 'true'
         run: |
           set -o pipefail
           xcodebuild test \
@@ -156,4 +226,63 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -only-testing:TailspotTests \
             -parallel-testing-enabled NO \
+            -clonedSourcePackagesDirPath "$HOME/ci-build-cache/spm" \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$HOME/ci-build-cache/cas" \
             CODE_SIGNING_ALLOWED=NO
+
+      # See "Restore build caches" for who may write. Only after a green
+      # run, so a cache is never saved from a build that did not finish.
+      - name: Save build caches
+        if: >-
+          success() &&
+          (github.event_name == 'push' || steps.buildcache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/ci-build-cache/cas
+            ~/ci-build-cache/spm
+          key: ios-build-xcode26.6-${{ github.sha }}
+
+      # Only when the job failed or was cancelled (a hung xcodebuild that
+      # hits the timeout ends as cancelled): the toolchain and the simulators this
+      # runner image actually has, so if 'iPhone 17' is absent the log says
+      # what to switch to. It used to run before the build on every run,
+      # where the simulator listing alone cost ~1.5 min.
+      - name: Show toolchain (on failure)
+        if: failure() || cancelled()
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i iphone || true
+
+  # The required check. See the comment at the top of the file.
+  test:
+    name: Unit tests
+    needs: [scope, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the result
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          IOS_NEEDED: ${{ needs.scope.outputs.ios }}
+          IOS_RESULT: ${{ needs.ios.result }}
+        run: |
+          echo "Scope job: $SCOPE_RESULT. iOS suite needed: ${IOS_NEEDED:-no answer}. iOS suite job: $IOS_RESULT."
+          if [ "$SCOPE_RESULT" != success ]; then
+            echo "::error title=Scope job $SCOPE_RESULT::The scope and catalog job did not succeed, so nothing vouches for this change."
+            exit 1
+          fi
+          case "$IOS_NEEDED:$IOS_RESULT" in
+            true:success)
+              echo "The iOS suite ran and passed."
+              ;;
+            false:skipped)
+              echo "::notice title=iOS suite skipped::Every changed file is under web/ or a top-level Markdown doc, so this check passed without the simulator tests. The full suite runs again when this merges to main."
+              ;;
+            *)
+              echo "::error title=iOS suite $IOS_RESULT::Green needs the suite to run and pass, or the scope job to choose the skip. Got: needed '${IOS_NEEDED:-no answer}', suite job '$IOS_RESULT'. A suite job cancelled after 15 minutes with no steps never got a macOS runner: re-run the failed jobs."
+              exit 1
+              ;;
+          esac

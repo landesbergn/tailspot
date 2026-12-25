@@ -99,4 +99,19 @@ struct AirlinesTests {
         // Airline-format but unmapped → Operator unknown.
         #expect(Airlines.operatorLabel(operatorName: nil, callsign: "ZZZ9999") == "Operator unknown")
     }
+
+    /// JSX's ATR 42 broadcast "XE1196" (its IATA code) and its card said
+    /// "Private". Only curated two-letter codes resolve: the same shape is a
+    /// registration in many countries.
+    @Test func curatedIATACallsignResolves() {
+        #expect(Airlines.name(forCallsign: "XE1196") == "JSX")
+        #expect(Airlines.operatorLabel(operatorName: nil, callsign: "xe12 ") == "JSX")
+        #expect(Airlines.name(forCallsign: "JSX1196") == "JSX")
+        // Not a flight number after the code, or a code nobody curated.
+        #expect(Airlines.name(forCallsign: "XE") == nil)
+        #expect(Airlines.name(forCallsign: "XE12A") == nil)
+        #expect(Airlines.name(forCallsign: "XE12345") == nil)
+        #expect(Airlines.operatorLabel(operatorName: nil, callsign: "HL7634") == "Private")
+        #expect(Airlines.operatorLabel(operatorName: nil, callsign: "YV1234") == "Private")
+    }
 }

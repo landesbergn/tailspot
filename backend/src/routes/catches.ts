@@ -6,7 +6,10 @@
  *              rarity, points, firstOfType, guessKind, guessValue,
  *              guessCorrect, caughtAt, observerLat, observerLon,
  *              aircraftAltitudeMeters, registration, manufacturer, model,
- *              notable }…] }
+ *              notable, pressSize }…] }
+ *     `pressSize` (additive, 2026-12-13) is the stored press size, as the
+ *     upload reply reports it, so a restored card can show the multi-catch
+ *     bonus that `points` already includes.
  *       401 bad/absent token
  *     Returns ONLY the authenticated device's catches, oldest first. `total`
  *     is the device's full count so the client can page (limit ≤ 500) and
@@ -43,7 +46,8 @@
  * The app sends `notableClaim: true` for a catch it showed as notable (the
  * star came from GET /v1/aircraft). The claim is only a request: the server
  * pays the +50% bonus and freezes `notable_kind`/`notable_name` on the row
- * when its OWN directory (src/notable/) lists the airframe. No claim, no
+ * when its OWN directory (src/notable/) lists the airframe, or the catch's
+ * callsign is notable in itself (AF1, AF2: notable/callsigns.ts). No claim, no
  * bonus, so app versions before 1.2.7 and every catch already stored are
  * untouched. `notable` on the POST response and on each GET item is what the
  * row stores: `{ kind, label, name? }` or an explicit `null`, always present
@@ -89,8 +93,9 @@ import { resolveDevice } from "../identity/auth.js";
 import { ipKey } from "../identity/clientIp.js";
 import type { RateLimiter } from "../identity/rateLimiter.js";
 import type { CatchStore, IdentityStore } from "../identity/store.js";
+import { notableFor } from "../notable/callsigns.js";
 import type { NotableLookup } from "../notable/mapping.js";
-import type { RouteResolver } from "../providers/adsblolRoutes.js";
+import type { RouteResolver, TrackedPlane } from "../providers/adsblolRoutes.js";
 
 export interface CatchesRouteOptions {
   identityStore: IdentityStore;
@@ -490,6 +495,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
 
     // Parse the aircraft block only when present. Null → all aircraft fields null.
     let aircraft: AircraftPosition | null = null;
+    let routePlane: TrackedPlane | undefined;
     if (aircraftRaw !== null) {
       const a = aircraftRaw as Record<string, unknown>;
       const acLat = num(a.lat, 90);
@@ -508,6 +514,19 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
         altitudeMeters: acAlt,
         positionTimestamp: aircraftPositionTimestamp,
       };
+      // Optional, additive (2026-12-12): the plane's ground track and vertical
+      // rate at the catch. Read only by the route-guess check below, never
+      // stored, and lenient on purpose: an app that sends neither (every
+      // build before this) or sends junk simply verifies without them.
+      const t = numOrNull(a.trackDeg);
+      const v = numOrNull(a.verticalRateMps);
+      routePlane = {
+        latitude: acLat,
+        longitude: acLon,
+        trackDeg: typeof t === "number" && t >= 0 && t <= 360 ? t : null,
+        altitudeMeters: acAlt,
+        verticalRateMps: typeof v === "number" && Math.abs(v) <= 150 ? v : null,
+      };
     }
 
     // ── Optional guess block: the guess VALUE, never a verdict ──────────────
@@ -516,7 +535,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // once here — both the verification compares and the stored audit copy use
     // the normalized form.
     const guessRaw = body.guess;
-    let guess: { kind: GuessKind; value: string } | null = null;
+    let guess: { kind: GuessKind; value: string; localCorrect?: boolean } | null = null;
     if (guessRaw !== undefined && guessRaw !== null) {
       if (typeof guessRaw !== "object") {
         return reject("guess must be an object");
@@ -529,7 +548,13 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       if (value === "" || value.length > GUESS_VALUE_MAX_LENGTH) {
         return reject("guess.value must be a short non-empty string");
       }
-      guess = { kind: g.kind, value };
+      // `localCorrect` (additive 2026-12-12) is the app's own verdict, sent
+      // ONLY so a disagreement can be logged. It never scores anything.
+      guess = {
+        kind: g.kind,
+        value,
+        ...(typeof g.localCorrect === "boolean" ? { localCorrect: g.localCorrect } : {}),
+      };
     }
 
     // ── Optional notable claim ──────────────────────────────────────────────
@@ -539,7 +564,12 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     if (body.notableClaim !== undefined && typeof body.notableClaim !== "boolean") {
       return reject("notableClaim must be a boolean");
     }
-    const notable = body.notableClaim === true ? (opts.notable?.lookup(icao24) ?? null) : null;
+    // Confirmed by airframe (the directory) or by the catch's own callsign
+    // (Air Force One and Two, notable/callsigns.ts).
+    const notable =
+      body.notableClaim === true && opts.notable
+        ? (notableFor(opts.notable, icao24, callsign) ?? null)
+        : null;
 
     // ── Server-side scoring (typecode → rarity → points, regime-stamped) ────
     // First-of-type is server-authoritative (un-spoofable): resolve the typecode,
@@ -549,7 +579,14 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // re-score job calls), which adds the +50%-of-base bonus. (The deliberate
     // double-resolve — once here, once inside `scoreCatch` — keeps the scorer the
     // single owner of the rarity→points mapping; the lookups are small + indexed.)
-    const { typecode: resolvedTypecode } = await catchStore.resolveRarity(icao24);
+    // The catch's own moment picks the guess-bonus era (the 2026-08-13 route
+    // re-balance is going-forward only) and the registry entry the airframe
+    // resolves through (scoring v15: a hex that later moved to another
+    // aircraft is typed as the one that covered the catch) — never the
+    // scoring moment, so a delayed offline upload of an old catch scores as
+    // it would have at the time.
+    const caughtAtDate = new Date(storedCaughtAt(caughtAt, nowSeconds()) * 1000);
+    const { typecode: resolvedTypecode } = await catchStore.resolveRarity(icao24, caughtAtDate);
     const firstOfType = await catchStore.isFirstOfType(device.id, resolvedTypecode);
 
     // ── Verify the guess against SERVER truth (never the client's) ──────────
@@ -558,43 +595,78 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
     // what the catch will be scored as. "route": resolve the callsign through
     // the standing-data RouteResolver; correct iff the value matches EITHER
     // endpoint (absorbs the asked-endpoint ambiguity — see the plan's §A4).
+    // The resolve carries the plane's recorded position (and track, when the
+    // app sent one) — the same inputs that produced the route the app quizzed
+    // on. Without them a multi-leg filing resolved to nothing here and every
+    // such guess scored wrong after the app had shown it as right.
     // Any verification gap — no resolver wired, no callsign, no route on file,
     // resolver failure — scores the guess incorrect and NEVER blocks the catch.
     let guessCorrect = false;
+    // Emitted after the insert, and only for a fresh one: a replayed upload
+    // re-verifies against today's filing but scores nothing, and would
+    // inflate the mismatch count.
+    let routeGuessLine: { line: Record<string, unknown>; mismatch: boolean } | undefined;
     if (guess?.kind === "type") {
       guessCorrect = resolvedTypecode !== null && guess.value === resolvedTypecode.toUpperCase();
     } else if (guess?.kind === "route") {
+      // What the server could see, for the verdict log below.
+      let outcome = "unverifiable";
       // Same shape gate as GET /v1/routes: the resolver caches every callsign
       // it sees (negative results included), so junk must never reach it.
       if (routeResolver && callsign !== null && ROUTE_CALLSIGN_RE.test(callsign)) {
         try {
-          const route = await routeResolver.resolve(callsign.toUpperCase());
+          const cs = callsign.toUpperCase();
+          const single = async () => {
+            const route = await routeResolver.resolve(cs, routePlane);
+            return route ? [route] : [];
+          };
+          const routes = routeResolver.candidates
+            ? await routeResolver.candidates(cs, routePlane)
+            : await single();
           // Either-endpoint match; the endpoints are optional on the wire type
           // and guess.value is non-empty, so a missing endpoint never matches.
-          guessCorrect =
-            route !== null &&
-            (guess.value === route.originIcao?.toUpperCase() ||
-              guess.value === route.destIcao?.toUpperCase());
+          const value = guess.value;
+          guessCorrect = routes.some(
+            (route) =>
+              value === route.originIcao?.toUpperCase() || value === route.destIcao?.toUpperCase(),
+          );
+          outcome = routes.length === 0 ? "no_route" : guessCorrect ? "match" : "no_match";
         } catch (err) {
           // Resolver transport failure: the bonus is forfeit (we can't verify,
           // and we never trust the client), but the catch goes through. Logged
           // for telemetry — a spike here means honest guesses are being eaten.
+          outcome = "resolver_error";
           request.log.warn({ err, callsign, icao24 }, "route-guess verification failed");
         }
-      } else {
-        request.log.info({ callsign, icao24 }, "route guess unverifiable (no resolver/callsign)");
       }
+      // One line per route guess, so the local-versus-server disagreement
+      // rate can be counted from the logs (the July game-layer plan promised
+      // this and it was never built). `mismatch` is null for apps that do not
+      // send their own verdict. Warn when the app showed a bonus the server
+      // is not paying: that is the case a player notices.
+      const mismatch =
+        guess.localCorrect === undefined ? null : guess.localCorrect !== guessCorrect;
+      const line = {
+        callsign,
+        icao24,
+        deviceId: device.id,
+        guessValue: guess.value,
+        serverCorrect: guessCorrect,
+        localCorrect: guess.localCorrect ?? null,
+        mismatch,
+        outcome,
+        hadPosition: routePlane !== undefined,
+        hadTrack: routePlane?.trackDeg != null,
+      };
+      routeGuessLine = { line, mismatch: mismatch === true };
     }
 
-    // The catch's own moment picks the guess-bonus era (the 2026-08-13 route
-    // re-balance is going-forward only) — never the scoring moment, so a
-    // delayed offline upload of an old catch still earns its era's fraction.
-    const caughtAtDate = new Date(storedCaughtAt(caughtAt, nowSeconds()) * 1000);
     const { typecode, rarity, points, scoringVersion } = await catchStore.scoreCatch(icao24, {
       firstOfType,
       guess: guess ? { kind: guess.kind, correct: guessCorrect } : undefined,
       caughtAt: caughtAtDate,
       notable: notable !== null,
+      callsign,
     });
 
     // ── Instrumented anti-cheat (stored, never enforced) ────────────────────
@@ -641,6 +713,14 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
       validation,
       notable,
     });
+
+    if (routeGuessLine && !duplicate) {
+      if (routeGuessLine.mismatch) {
+        request.log.warn(routeGuessLine.line, "route guess verdict mismatch");
+      } else {
+        request.log.info(routeGuessLine.line, "route guess verdict");
+      }
+    }
 
     // Post-upload side effects, scheduled AFTER the reply. A replay (the same
     // catchUuid twice) changes nothing about the standings, so only a fresh

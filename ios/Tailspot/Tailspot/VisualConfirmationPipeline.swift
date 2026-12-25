@@ -100,7 +100,10 @@ final class VisualConfirmationPipeline: ObservableObject {
     /// compass error at 1× on the 4032-px-wide sensor's preview stream).
     nonisolated static let cropSidePixels: CGFloat = 640
 
-    private let detector: AirplaneDetector?
+    /// Where the detector comes from. Called only off the main thread (the
+    /// warm-up task and the detection queue), because the first call loads
+    /// the model and that can take seconds.
+    nonisolated private let detectorSource: @Sendable () -> AirplaneDetector?
     private let detectionQueue = DispatchQueue(label: "tailspot.visualconfirm",
                                                qos: .userInitiated)
     /// Camera-queue-readable snapshot of the main-actor state the frame
@@ -141,15 +144,21 @@ final class VisualConfirmationPipeline: ObservableObject {
     // @MainActor isolation and can't be touched from that Sendable closure.
     nonisolated private let frameSaver = CropFrameSaver()
 
-    init(detector: AirplaneDetector? = AirplaneDetector()) {
-        self.detector = detector
+    /// `ContentView` builds this while the camera screen is being created,
+    /// so nothing here may load the model on the calling thread. Through
+    /// 1.3.1 it did, and iOS killed a launch that took too long there.
+    /// `warmUp` starts the load in the background instead, so the model is
+    /// normally ready long before the first catch.
+    init(detector: @escaping @Sendable () -> AirplaneDetector? = { AirplaneDetector.shared },
+         warmUp: Bool = true) {
+        self.detectorSource = detector
         let initial = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool
             ?? Self.defaultEnabled
         self.enabledSnapshot = OSAllocatedUnfairLock(initialState: initial)
+        if warmUp {
+            Task.detached(priority: .userInitiated) { _ = detector() }
+        }
     }
-
-    /// Whether the feature can run at all (model present in the bundle).
-    var isAvailable: Bool { detector != nil }
 
     /// Snapshot of the most recent frame's sky features (v1 authenticity
     /// gate). nil before the first frame arrives.
@@ -220,8 +229,7 @@ final class VisualConfirmationPipeline: ObservableObject {
             localGridSnapshot.withLock { $0 = grid }
         }
         guard enabledSnapshot.withLock({ $0 }),
-              let target = targetSnapshot.withLock({ $0 }),
-              let detector
+              let target = targetSnapshot.withLock({ $0 })
         else { return }
         // Busy-skip: at most one detection in flight.
         let wasBusy = busy.withLock { b -> Bool in
@@ -238,7 +246,10 @@ final class VisualConfirmationPipeline: ObservableObject {
         nonisolated(unsafe) let frame = pixelBuffer
         detectionQueue.async { [weak self] in
             defer { self?.busy.withLock { $0 = false } }
-            guard let self else { return }
+            // Resolved here, on the detection queue: if the model is still
+            // loading this waits for it, and `busy` drops the frames that
+            // arrive meanwhile.
+            guard let self, let detector = self.detectorSource() else { return }
 
             let bufferSize = CGSize(width: CVPixelBufferGetWidth(frame),
                                     height: CVPixelBufferGetHeight(frame))

@@ -18,6 +18,9 @@
     "rescore": "npm run build && node dist/catches/rescore.js",
     "notable:snapshot": "npm run build && node dist/notable/snapshot.js",
     "notable:refresh": "npm run build && node dist/notable/refresh.js",
+    "registry:drift": "npm run build && node dist/registry/driftCli.js",
+    "registry:import": "npm run build && node dist/registry/importCli.js",
+    "registry:undo": "npm run build && node dist/registry/undo.js",
     "device:disable": "npm run build && node dist/tools/disable-device.js",
     "streak:forgive": "npm run build && node dist/tools/forgive-streak-day.js"
   },

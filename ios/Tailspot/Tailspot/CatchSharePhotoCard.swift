@@ -4,9 +4,14 @@
 //
 //  The "photo" share image (2026-11-29): the user's own catch photo
 //  full-bleed on an Instagram canvas, cropped and zoomed so the plane
-//  sits mid-frame, with a dark glass tag at the bottom naming the type,
-//  "OPERATOR · RARITY" in the tier colour, and ALT / SPD / DIST. It is the
-//  in-app version of the hand-made "Caught at Fleet Week" Instagram slides.
+//  sits mid-frame. It is the in-app version of the hand-made "Caught at
+//  Fleet Week" Instagram slides.
+//
+//  Three separate pieces (2026-12-15, Noah's pick from the design canvas,
+//  layout N): the catch (a dark glass tag at the bottom: type, "OPERATOR ·
+//  TAIL", ALT / SPD / DIST), the place (a pill centred at the top) and the
+//  score (a round seal in the tier colour on the tag's corner: tier name
+//  over the points). The tier left the tag's second line for the seal.
 //
 //  Two sizes (2026-11-30): 4:5 for the grid and 9:16 for a story. A 4:5
 //  image posted to a story gets letterboxed or zoomed by Instagram, so the
@@ -41,12 +46,16 @@ import SwiftUI
 nonisolated enum CatchSharePhotoLayout {
     /// Where the plane lands on the canvas (normalized): centred
     /// horizontally and in the open sky between the top edge and the tag,
-    /// like the Fleet Week slides. 0.40 rather than the slides' ~0.46:
-    /// replaying the crop over 252 real catch photos, 0.44 left the lower
-    /// half of the bracket under the tag on 1 in 5 catches; 0.40 shows
-    /// the whole bracket on 98% (the rest are planes within ~10% of a
-    /// side edge or in the bottom quarter, which no crop can clear).
-    static let target = CGPoint(x: 0.5, y: 0.40)
+    /// like the Fleet Week slides. 0.37 rather than the slides' ~0.46.
+    /// Replaying the crop over 252 real catch photos: 0.44 left the lower
+    /// half of the bracket under the tag on 1 in 5 catches and 0.40 showed
+    /// the whole bracket on 98%. The score seal (2026-12-15) then rose
+    /// above the tag's corner and covered the bracket's bottom-right
+    /// corner on 1 in 10 at 0.40; at 0.37 one of the 252 touches it and
+    /// the whole bracket still shows on 98% (the rest are planes within
+    /// ~10% of a side edge or in the bottom quarter, which no crop can
+    /// clear).
+    static let target = CGPoint(x: 0.5, y: 0.37)
 
     /// The tag's top edge, as a fraction of canvas height, never sits
     /// higher than this for a one-line type name (it renders at 0.631).
@@ -84,6 +93,28 @@ nonisolated enum CatchSharePhotoLayout {
 
     static func tagClearance(for format: ShareFormat) -> CGFloat {
         format == .story ? storyTagClearance : tagClearance
+    }
+
+    /// How far the score seal may rise above `tagClearance`, as a fraction
+    /// of canvas WIDTH (the card is laid out in width units). The seal
+    /// hangs from the type name's last line, so a two-line name grows the
+    /// tag up around it instead of lifting it further. It renders 8.1
+    /// units above a one-line tag; pinned by CatchSharePhotoTests.
+    static let sealRise: CGFloat = 0.09
+
+    /// Top edge of the place pill, as a fraction of canvas height. On a
+    /// story it sits under the account row Instagram draws over the top
+    /// 250 px of 1920.
+    static let placeTop: CGFloat = 0.053
+    static let storyPlaceTop: CGFloat = 0.14
+
+    static func placeTop(for format: ShareFormat) -> CGFloat {
+        (format == .story ? storyPlaceTop : placeTop) * format.canvas.height
+    }
+
+    /// Bottom edge of the place pill (it is 6.7 units tall).
+    static func placeBottom(for format: ShareFormat) -> CGFloat {
+        placeTop(for: format) + 6.7 * format.canvas.width / 100
     }
 
     static func bottomInset(for format: ShareFormat) -> CGFloat {
@@ -140,17 +171,38 @@ nonisolated enum CatchSharePhotoText {
         return (m.isEmpty ? "Unknown aircraft" : m).uppercased()
     }
 
-    /// "SOUTHWEST AIRLINES · COMMON"; just the tier when the operator is
-    /// unknown.
-    static func subtitle(carrier: String?, rarity: Rarity) -> String {
-        guard let op = operatorName(carrier) else { return rarity.label }
-        return "\(op) · \(rarity.label)"
+    /// "SOUTHWEST AIRLINES · N8675A"; whichever half is known when the
+    /// other isn't, nil when neither is (the line is then left out).
+    static func subtitle(carrier: String?, registration: String?) -> String? {
+        let parts = [operatorName(carrier), tail(registration)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// The operator half in caps, nil when unknown. Drawn apart from the
-    /// tier so a long name truncates and the tier always shows.
+    /// tail so a long name truncates and the tail always shows.
     static func operatorName(_ carrier: String?) -> String? {
-        let c = carrier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        caps(carrier)
+    }
+
+    /// The tail number in caps, nil when the catch has none.
+    static func tail(_ registration: String?) -> String? {
+        caps(registration)
+    }
+
+    /// The place pill's words ("SAN FRANCISCO, CA"), nil when the catch
+    /// has no place yet (the pill is then left out).
+    static func place(_ placeName: String?) -> String? {
+        caps(placeName)
+    }
+
+    /// The seal's number: "+500". No "PTS": the plus sign and the tier
+    /// name above it say what it is.
+    static func score(points: Int) -> String {
+        "+\(points)"
+    }
+
+    private static func caps(_ s: String?) -> String? {
+        let c = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return c.isEmpty ? nil : c.uppercased()
     }
 }
@@ -195,6 +247,12 @@ struct CatchSharePhotoCard: View {
             .padding(.bottom, CatchSharePhotoLayout.bottomInset(for: format))
         }
         .frame(width: canvas.width, height: canvas.height)
+        .overlay(alignment: .top) {
+            if let place = CatchSharePhotoText.place(plane.placeName) {
+                placePill(place)
+                    .padding(.top, CatchSharePhotoLayout.placeTop(for: format))
+            }
+        }
         .clipped()
         .coordinateSpace(.named(Self.space))
         .background(Brand.Color.bgPrimary)
@@ -221,24 +279,45 @@ struct CatchSharePhotoCard: View {
             .blur(radius: blur, opaque: blur > 0)
     }
 
+    /// Seal diameter and how far its right edge sits in from the tag's.
+    private static let sealSize: CGFloat = 19.4 * cqw
+    private static let sealInset: CGFloat = 3.3 * cqw
+    private static let tagPadH: CGFloat = 5 * cqw
+
     private func tag(_ layout: FocusFill.Layout) -> some View {
         let u = Self.cqw
         let shape = RoundedRectangle(cornerRadius: 4.4 * u, style: .continuous)
         return VStack(alignment: .leading, spacing: 1.6 * u) {
-            Text(CatchSharePhotoText.title(model: plane.model))
-                .font(.system(size: 6.2 * u, weight: .bold, design: .monospaced))
-                .tracking(0.04 * 6.2 * u)
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .minimumScaleFactor(0.6)
-            subtitle
-                .font(.system(size: 3.3 * u, weight: .regular, design: .monospaced))
-                .tracking(0.12 * 3.3 * u)
-                .foregroundStyle(plane.rarity.textTint)
-                .lineLimit(1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(CatchSharePhotoText.subtitle(carrier: plane.carrier,
-                                                                 rarity: plane.rarity))
+            // The seal takes a quarter of the name's width. A mid-length
+            // name ("BOEING 737 MAX 8") drops a size to stay on one line
+            // before it wraps, since a second line lifts the tag toward
+            // the bracket.
+            ViewThatFits(in: .horizontal) {
+                title(size: 6.2 * u).lineLimit(1)
+                title(size: 5.0 * u).lineLimit(1)
+                title(size: 6.2 * u).lineLimit(2).minimumScaleFactor(0.6)
+            }
+                // Room for the seal beside the name.
+                .padding(.trailing, Self.sealSize + Self.sealInset - Self.tagPadH + 0.8 * u)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The seal hangs from the name's LAST line: a one-line name
+                // leaves it riding the tag's top edge; a two-line name
+                // grows the tag up around it, so it never climbs further
+                // toward the bracket (`CatchSharePhotoLayout.sealRise`).
+                .overlay(alignment: .bottomTrailing) {
+                    seal.offset(x: Self.tagPadH - Self.sealInset, y: -0.5 * u)
+                }
+            if CatchSharePhotoText.subtitle(carrier: plane.carrier,
+                                            registration: plane.registration) != nil {
+                subtitle
+                    .font(.system(size: 3.3 * u, weight: .regular, design: .monospaced))
+                    .tracking(0.12 * 3.3 * u)
+                    .foregroundStyle(Self.statLabel)
+                    .lineLimit(1)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(CatchSharePhotoText.subtitle(
+                        carrier: plane.carrier, registration: plane.registration) ?? "")
+            }
             Rectangle().fill(Self.rule).frame(height: 0.3 * u)
                 .padding(.top, 1.6 * u)
             HStack(alignment: .top, spacing: 6 * u) {
@@ -249,7 +328,7 @@ struct CatchSharePhotoCard: View {
             .padding(.top, 1.4 * u)
         }
         .padding(.vertical, 4.4 * u)
-        .padding(.horizontal, 5 * u)
+        .padding(.horizontal, Self.tagPadH)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             GeometryReader { geo in
@@ -260,21 +339,81 @@ struct CatchSharePhotoCard: View {
                            alignment: .topLeading)
             }
             .clipShape(shape)
+            // The border is part of the background so the seal, which
+            // overlaps the tag's edge, draws over it.
+            .overlay(shape.strokeBorder(Brand.Color.cyan.opacity(0.35), lineWidth: 0.35 * u))
         }
-        .overlay(shape.strokeBorder(Brand.Color.cyan.opacity(0.35), lineWidth: 0.35 * u))
         .accessibilityElement(children: .combine)
     }
 
-    /// "OPERATOR · RARITY": the operator truncates, the tier never does.
+    private func title(size: CGFloat) -> some View {
+        Text(CatchSharePhotoText.title(model: plane.model))
+            .font(.system(size: size, weight: .bold, design: .monospaced))
+            .tracking(0.04 * size)
+            .foregroundStyle(.white)
+    }
+
+    /// "OPERATOR · TAIL": the operator truncates, the tail never does.
     private var subtitle: some View {
-        HStack(spacing: 0) {
-            if let op = CatchSharePhotoText.operatorName(plane.carrier) {
-                Text(op).truncationMode(.tail)
-                Text(" · \(plane.rarity.label)").fixedSize()
-            } else {
-                Text(plane.rarity.label).fixedSize()
+        let op = CatchSharePhotoText.operatorName(plane.carrier)
+        let tail = CatchSharePhotoText.tail(plane.registration)
+        return HStack(spacing: 0) {
+            if let op { Text(op).truncationMode(.tail) }
+            if op != nil, tail != nil { Text(" · ").fixedSize() }
+            if let tail {
+                Text(tail).fontWeight(.bold).foregroundStyle(.white).fixedSize()
             }
         }
+    }
+
+    /// The score: tier name over the points, on a disc in the tier colour
+    /// with a dark ring, like a stamp.
+    private var seal: some View {
+        let u = Self.cqw
+        let points = CatchSharePhotoText.score(points: plane.ledger().total)
+        return ZStack {
+            Circle().fill(plane.rarity.tint)
+            Circle().strokeBorder(Self.tagInk, lineWidth: 0.67 * u).padding(0.35 * u)
+            VStack(spacing: 0.3 * u) {
+                Text(plane.rarity.label)
+                    .font(.system(size: 2.35 * u, weight: .bold, design: .monospaced))
+                    .tracking(0.13 * u)
+                Text(points)
+                    .font(.system(size: 5.3 * u, weight: .bold, design: .monospaced))
+            }
+            .foregroundStyle(Self.tagInk)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            // Inside the ring, at the height of the tier line's chord.
+            .frame(width: Self.sealSize - 4 * u)
+        }
+        .frame(width: Self.sealSize, height: Self.sealSize)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(plane.rarity.label), \(points) points")
+    }
+
+    /// Where the catch was made, centred at the top over the scrim. A long
+    /// name is cut with an ellipsis; the pill never reaches the margins.
+    private func placePill(_ place: String) -> some View {
+        let u = Self.cqw
+        return HStack(spacing: 1.2 * u) {
+            MapPinShape()
+                .fill(Brand.Color.cyan, style: FillStyle(eoFill: true))
+                .frame(width: 2.1 * u, height: 2.8 * u)
+            Text(place)
+                .font(.system(size: 2.7 * u, weight: .bold, design: .monospaced))
+                .tracking(0.3 * u)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .padding(.horizontal, 2.4 * u)
+        .frame(height: 6.7 * u)
+        .background(Capsule().fill(Self.tagInk.opacity(0.82)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.3 * u))
+        .frame(maxWidth: canvas.width - 16 * u)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(place)
     }
 
     private func stat(_ label: String, _ raw: String?) -> some View {
@@ -314,6 +453,25 @@ struct CatchSharePhotoCard: View {
                 .accessibilityLabel(CatchShare.footerText)
         }
         .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+    }
+}
+
+/// A map pin: a round head with a hole, tapering to a point. Drawn rather
+/// than taken from SF Symbols so it renders the same under ImageRenderer
+/// at any size. Fill with `eoFill` for the hole.
+private struct MapPinShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let r = rect.width / 2
+        let c = CGPoint(x: rect.midX, y: rect.minY + r)
+        var p = Path()
+        // Over the top from lower-left to lower-right, then down to the tip.
+        p.addArc(center: c, radius: r, startAngle: .degrees(150), endAngle: .degrees(30),
+                 clockwise: false)
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.closeSubpath()
+        p.addEllipse(in: CGRect(x: c.x - r * 0.36, y: c.y - r * 0.36,
+                                width: r * 0.72, height: r * 0.72))
+        return p
     }
 }
 

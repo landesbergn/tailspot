@@ -59,6 +59,8 @@ struct TailspotApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        LaunchTiming.appInitBegan()
+        defer { LaunchTiming.appInitEnded() }
         Log.ui.notice("Tailspot launched")
         // The Tailspot backend is the only ADS-B source (OpenSky + the mock
         // source were removed in the 2026-06-21 cutover), so there's no
@@ -197,6 +199,14 @@ struct TailspotApp: App {
                     Task(priority: .background) {
                         await GuessRecreditSweep().runIfNeeded(container: container)
                     }
+                    // Cards follow the server: re-read its answer for every
+                    // uploaded catch, at most once a day and once after an
+                    // update (ServerScore.swift). After the upload above so
+                    // fresh catches are on the list. Its own Task: never
+                    // holds up the steps below, and stops quietly on errors.
+                    Task(priority: .utility) {
+                        await ServerScoreReconcileManager().runIfDue(container: container)
+                    }
                     // Retry any Hangar deletes that didn't reach the server —
                     // in its own Task, so a slow network can't hold up the
                     // reminder re-plan and challenge refresh below.
@@ -204,24 +214,34 @@ struct TailspotApp: App {
                     // Streak reminder re-plan on every foreground: repairs
                     // whatever the last run couldn't know (a day rolled over,
                     // permission changed in iOS Settings, a force-kill raced
-                    // the post-catch sync). Cheap — one Hangar fetch + a pure
-                    // decision — and idempotent like the two steps above.
+                    // the post-catch sync). The Hangar is read ONCE, on a
+                    // background context (HangarBackgroundWork), and shared
+                    // by the re-plan and the forgiven-day check below; this
+                    // used to be three full main-thread fetches per foreground.
                     // One-time: earlier "Not now" decliners become eligible
                     // for the single re-offer (a no-op after the first run).
                     await StreakReminderCenter.shared.migrateDeclinersIfNeeded()
-                    await StreakReminderCenter.shared.sync(context: ctx)
-                    // Then the forgiven-day fetch and a second re-plan that
-                    // sees its result.
+                    let now = Date()
+                    let facts = await HangarBackgroundWork.reminderFacts(
+                        in: container,
+                        weekStartKey: WeeklyRecapReminder.target(now: now, timeZone: .current)?.weekStart)
+                    await StreakReminderCenter.shared.sync(facts: facts, now: now)
+                    // Then the forgiven-day fetch, and a second re-plan only
+                    // when that fetch changed the covered days (otherwise it
+                    // would decide exactly what the first one just did).
                     // Its own Task: the fetch is a network call and must
                     // hold up neither the re-plan above nor the challenge
                     // refresh below.
                     Task {
-                        let rows = (try? ctx.fetch(FetchDescriptor<Catch>())) ?? []
-                        let days = Streaks.realDaySet(catches: rows)
-                        if let line = await StreakCoverCenter.foreground(catchDays: days) {
+                        let coveredBefore = StreakCoverStore.stateToken()
+                        if let line = await StreakCoverCenter.foreground(catchDays: facts.realDays) {
                             StreakReminderCenter.shared.toastRelay?.streakLine = line
                         }
-                        await StreakReminderCenter.shared.sync(context: ctx)
+                        if StreakCoverStore.stateToken() != coveredBefore {
+                            // Fresh facts: a catch may have landed while the
+                            // network call was out.
+                            await StreakReminderCenter.shared.sync(context: ctx)
+                        }
                     }
                     // Challenges: config first (kill switch, min build),
                     // then my open + finished challenges, which also

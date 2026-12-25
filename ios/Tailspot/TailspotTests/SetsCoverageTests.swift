@@ -61,7 +61,7 @@ struct SetsCoverageTests {
         ("E75S", "Embraer", "175"), ("BE20", "Beechcraft", "200 Super King Air"),
         ("E295", "Embraer", "E195-E2"), ("B350", "Beechcraft", "350 Super King Air"),
         ("TBM7", "Socata", "TBM-700A"), ("B712", "Boeing", "717-200"),
-        ("DA40", "Diamond", "DA-40 Katana"), ("C750", "Cessna", "750 Citation 10"),
+        ("DA40", "Diamond", "DA-40 Star"), ("C750", "Cessna", "750 Citation 10"),
         ("C150", "Cessna", "150"), ("AA5", "Grumman American", "AA-5 Tiger"),
         ("P28R", "Piper", "PA-28R-201 Arrow"), ("B429", "Bell", "429 GlobalRanger"),
         ("F2TH", "Dassault", "Falcon 2000"), ("C17", "Boeing", "C-17 Globemaster 3"),
@@ -316,6 +316,11 @@ struct SetsCoverageTests {
         ("GLF2", "Gulfstream", "II"),
         // Public catalog coverage addition validated 2026-11-24.
         ("SH33", "Short", "330"),
+        // Public catalog coverage addition validated 2026-12-13.
+        ("D328", "Dornier", "328"),
+        // Public catalog coverage additions validated 2026-12-14.
+        ("DA50", "Diamond", "DA-50"),
+        ("TAIL", "Wittman", "W-8 Tailwind"),
     ]
 
     private func mk(_ row: (String, String, String)) -> Catch {
@@ -357,7 +362,7 @@ struct SetsCoverageTests {
             (("AEST", "Aerostar", "600"), "fam-piper", "fpa60"),
             (("PA31", "Piper", "PA-31-300 Navajo"), "fam-piper", "fpa31"),
             (("CJ6", "Hongdu", "BT-6"), "fam-vintage", "fv-cj6"),
-            (("GLID", "Glaser-Dirks", "DG 300"), "fam-sport-classics", "fsc-glider"),
+            (("GLID", "Glaser-Dirks", "DG 300"), "fam-sailplanes", "fsc-glider"),
             (("P180", "Piaggio", "P-180 Avanti"), "fam-avanti", "fav-p180"),
             (("A119", "Agusta", "A-119 Koala"), "fam-heli", "fh-a119"),
             (("MX2", "Mx Aircraft", "MX-2"), "fam-sport-classics", "fsc-mx2"),
@@ -396,6 +401,7 @@ struct SetsCoverageTests {
             (("T34T", "Beechcraft", "T-34C Turbo Mentor"), "fam-beech", "fbt34"),
             (("COZY", "Aerocad", "AeroCanard"), "fam-sport-classics", "fsc-cozy"),
             (("J328", "Fairchild Dornier", "328JET"), "fam-dornier-328", "fd328-jet"),
+            (("D328", "Dornier", "328"), "fam-dornier-328", "fd328-turboprop"),
             (("RV6", "Aiep", "Air Beetle"), "fam-sport-classics", "fsc-air-beetle"),
             (("SONX", "Sonex", "Sonex"), "fam-sport-classics", "fsc-sonex"),
             (("SREY", "Progressive Aerodyne", "SeaRey"), "fam-sport-classics", "fsc-searey"),
@@ -484,6 +490,8 @@ struct SetsCoverageTests {
             (("SLH4", "Sling Aircraft", "4 High Wing"), "fam-sport-classics", "fsc-sling-high-wing"),
             (("GLF2", "Gulfstream", "II"), "fam-gulfstream", "fg-ii"),
             (("SH33", "Short", "330"), "fam-commuter-props", "fcp-short330"),
+            (("DA50", "Diamond", "DA-50"), "fam-diamond", "fda50"),
+            (("TAIL", "Wittman", "W-8 Tailwind"), "fam-sport-classics", "fsc-tailwind"),
         ]
 
         for (row, setID, entryID) in assignments {
@@ -493,6 +501,53 @@ struct SetsCoverageTests {
             #expect(CardSets.matches(key: key, entry: entry),
                     "\(row.0) must fill \(setID)/\(entryID)")
         }
+    }
+
+    @Test func presidentialAirframesFillTheVC25SlotWhateverTheirModelSays() {
+        func caught(_ hex: String, model: String?, typecode: String?) -> Catch {
+            Catch(icao24: hex, callsign: nil, model: model, manufacturer: "Boeing",
+                  caughtAt: Date(), observerLat: 0, observerLon: 0,
+                  slantDistanceMeters: 0, typecode: typecode)
+        }
+        let military = CardSets.all.first { $0.id == "mil" }!
+        let slot = military.entries.first { $0.id == "m-vc25" }!
+        // The VC-25B Bridge: a 747-8 by typecode and model text.
+        let bridge = caught("af83f3", model: "747-8", typecode: "B748")
+        #expect(CardSets.matches(catch: bridge, entry: slot))
+        #expect(CardSets.matches(catch: caught(" ADFDF8 ", model: nil, typecode: "B742"), entry: slot))
+        // Any other 747-8 does not.
+        let cargo = caught("a00001", model: "747-8", typecode: "B748")
+        #expect(!CardSets.matches(catch: cargo, entry: slot))
+        // De-duplication must not fold the presidential catch into an
+        // earlier ordinary 747-8 with the same type and model strings.
+        let keys = CardSets.distinctMatchKeys(for: [cargo, bridge])
+        #expect(keys.contains { CardSets.matches(key: $0, entry: slot) })
+    }
+
+    @Test func dornier328VariantsStaySeparated() {
+        let family = CardSets.families.first { $0.id == "fam-dornier-328" }!
+        let turbopropEntry = family.entries.first { $0.id == "fd328-turboprop" }!
+        let jetEntry = family.entries.first { $0.id == "fd328-jet" }!
+        let turboprop = CardSets.matchKey(for: mk(("D328", "Dornier", "328")))
+        let jet = CardSets.matchKey(for: mk(("J328", "Fairchild Dornier", "328JET")))
+
+        #expect(CardSets.matches(key: turboprop, entry: turbopropEntry))
+        #expect(!CardSets.matches(key: turboprop, entry: jetEntry))
+        #expect(CardSets.matches(key: jet, entry: jetEntry))
+        #expect(!CardSets.matches(key: jet, entry: turbopropEntry))
+    }
+
+    @Test func da50AndTailwindLookAlikesStaySeparated() {
+        let diamond = CardSets.families.first { $0.id == "fam-diamond" }!
+        let da50Entry = diamond.entries.first { $0.id == "fda50" }!
+        let classics = CardSets.families.first { $0.id == "fam-sport-classics" }!
+        let tailwindEntry = classics.entries.first { $0.id == "fsc-tailwind" }!
+
+        let davisDA5 = CardSets.matchKey(for: mk(("DA5", "Davis", "DA-5")))
+        let wittmanButtercup = CardSets.matchKey(for: mk(("W5BC", "Wittman", "W-5 Buttercup")))
+
+        #expect(!CardSets.matches(key: davisDA5, entry: da50Entry))
+        #expect(!CardSets.matches(key: wittmanButtercup, entry: tailwindEntry))
     }
 
     @Test func untypedPublicAliasesFillTheirEstablishedFamilySlots() {
@@ -894,7 +949,7 @@ struct SetsCoverageTests {
         #expect(!CardSets.matches(key: CardSets.matchKey(for: blackHawk), entry: zodiacEntry),
                 "An H60 Black Hawk must not fill the CH60 Zodiac slot")
         let dimonaEntry = sportSet.entries.first { $0.id == "fsc-dimona" }!
-        let diamondDA40 = mk(("DA40", "Diamond", "DA-40 Katana"))
+        let diamondDA40 = mk(("DA40", "Diamond", "DA-40 Star"))
         #expect(!CardSets.matches(key: CardSets.matchKey(for: diamondDA40), entry: dimonaEntry),
                 "A Diamond DA40 must not fill the HK36 Dimona slot")
         let faetaEntry = sportSet.entries.first { $0.id == "fsc-faeta" }!

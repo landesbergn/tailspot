@@ -215,6 +215,39 @@ final class Catch {
     var notableKind: String?
     var notableLabel: String?
     var notableName: String?
+    /// The SERVER'S answer for this catch (cards follow the server,
+    /// 2026-12-13; ServerScore.swift). The server's registry is the one
+    /// answer for a plane's type, and the points a card shows must add up
+    /// to what the leaderboard counts. Written by `applyServerScore` from
+    /// the upload reply, the daily `ServerScoreReconcile` pass over
+    /// `GET /v1/catches`, and a Hangar restore. `serverSyncedAt == nil`
+    /// means no reply has landed yet (offline catch, upload pending), and
+    /// every reader falls back to the phone's own values.
+    ///   - `serverTypecode` / `serverRarity`: the server's resolved type and
+    ///     tier (either can be nil: an airframe the server can't resolve
+    ///     scores as unknown → common).
+    ///   - `serverPoints`: the server's total for the catch, every bonus in.
+    ///   - `serverFirstOfType` / `serverGuessCorrect` / `serverPressSize`:
+    ///     the flags those points were scored with (press size is nil when
+    ///     the source didn't carry it).
+    ///   - `serverSyncedAt`: when the server values were last written (the
+    ///     first reply, or the last time one of them changed).
+    /// Optional + nil-default for lightweight migration.
+    var serverTypecode: String?
+    var serverRarity: String?
+    var serverPoints: Int?
+    var serverFirstOfType: Bool?
+    var serverGuessCorrect: Bool?
+    var serverPressSize: Int?
+    var serverSyncedAt: Date?
+    /// What the phone recorded for the airframe before the server's type
+    /// replaced it (audit only; nothing displays these). Written once, the
+    /// first time `applyServerScore` changes `typecode`; "" stands for "the
+    /// phone had none". Optional + nil-default for lightweight migration.
+    var phoneTypecode: String?
+    var phoneModel: String?
+    var phoneManufacturer: String?
+    var phoneAircraftType: String?
 
     init(
         icao24: String,
@@ -370,9 +403,10 @@ final class Catch {
     ///
     /// SINGLE-SOURCE RULE: rarity has exactly ONE source — the per-typecode
     /// `rarity` in AircraftTypes.json (`AircraftNaming.rarity(forTypecode:)`).
-    /// The one exception is by airframe: the few hexes in
-    /// `AircraftNaming.legendaryAirframes` (Air Force One) are Legendary
-    /// whatever their type, matching what the server scores.
+    /// The exceptions are by airframe and by callsign: the few hexes in
+    /// `AircraftNaming.legendaryAirframes` (Air Force One) and a catch whose
+    /// callsign is in `AircraftNaming.legendaryCallsigns` (AF1, AF2) are
+    /// Legendary whatever their type, matching what the server scores.
     /// The string classifier no longer supplies a rarity here: its curated
     /// ladder diverged from the activity table, so the no-typecode path is a
     /// flat `.common` rather than a second tier ladder. (The classifier still
@@ -384,8 +418,20 @@ final class Catch {
     /// re-tiering corrects prior catches on read (spec 2026-06-08) —
     /// the deliberate exception to the frozen-moment rule. The stored
     /// `rarity` string is kept only as an as-caught audit value.
+    ///
+    /// SERVER FIRST (2026-12-13): once the server has answered for this
+    /// catch (`serverSyncedAt`), its tier wins outright, so the card, the
+    /// Hangar, trophies and the leaderboard all agree. A nil or unknown
+    /// server tier is what the server scored as "unknown" (10 points), so
+    /// it reads as `.common`. The live table lookup below is the fallback
+    /// only until the first reply lands.
     var resolvedRarity: Rarity {
-        if let r = AircraftNaming.rarity(forTypecode: typecode, icao24: icao24) { return r }
+        if serverSyncedAt != nil {
+            return serverRarity.flatMap { Rarity(rawValue: $0.lowercased()) } ?? .common
+        }
+        if let r = AircraftNaming.rarity(forTypecode: typecode, icao24: icao24, callsign: callsign) {
+            return r
+        }
         return .common
     }
 

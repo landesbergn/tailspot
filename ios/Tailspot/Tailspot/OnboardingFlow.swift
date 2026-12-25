@@ -48,7 +48,12 @@ struct RootView: View {
     /// Existing-user migration. When the Hangar already has catches,
     /// the user predates onboarding — flip them through automatically
     /// so they aren't walled out of the AR view by a new launch screen.
-    @Query private var existingCatches: [Catch]
+    /// A COUNT, not an `@Query`: this view only needs "any at all?", and a
+    /// query here loaded every catch row at launch a second time (the
+    /// camera screen holds the real one).
+    private var hasExistingCatches: Bool {
+        ((try? modelContext.fetchCount(FetchDescriptor<Catch>())) ?? 0) > 0
+    }
     @State private var didMigrate = false
 
     /// UI-test hook: launch the app straight into the Hangar (skipping
@@ -72,17 +77,15 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if uiTestHangar {
-                HangarView()
-            } else if demoCatchReveal {
-                demoReveal
-            } else if completed {
-                ContentView()
+            #if DEBUG
+            if YearWrappedSample.isRequested {
+                YearWrappedSample.Host()
             } else {
-                OnboardingFlow {
-                    completed = true
-                }
+                launchScreen
             }
+            #else
+            launchScreen
+            #endif
         }
         .task {
             guard !didMigrate else { return }
@@ -91,7 +94,18 @@ struct RootView: View {
                 // Seed one catch so the Hangar shows its segmented Sets browser
                 // (the empty state hides it). icao24 only — the Sets list shows
                 // every family regardless of catch contents.
-                if existingCatches.isEmpty {
+                #if DEBUG
+                // With `-tailspotWrappedPlanes N`: a whole sample year, to see
+                // Wrapped's banner over a real Hangar.
+                if !hasExistingCatches, YearWrappedSample.hasPlanesArgument {
+                    for row in YearWrappedSample.rows(planes: YearWrappedSample.requestedPlanes) {
+                        modelContext.insert(row)
+                    }
+                    try? modelContext.save()
+                    return
+                }
+                #endif
+                if !hasExistingCatches {
                     modelContext.insert(Catch(
                         icao24: "uitest",
                         callsign: "UAL1",
@@ -106,7 +120,23 @@ struct RootView: View {
                 }
                 return
             }
-            if !completed, !existingCatches.isEmpty {
+            if !completed, hasExistingCatches {
+                completed = true
+            }
+            if !completed { LaunchTiming.onboardingShown() }
+        }
+    }
+
+    @ViewBuilder
+    private var launchScreen: some View {
+        if uiTestHangar {
+            HangarView()
+        } else if demoCatchReveal {
+            demoReveal
+        } else if completed {
+            ContentView()
+        } else {
+            OnboardingFlow {
                 completed = true
             }
         }

@@ -61,6 +61,12 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     /// "seconds since 2001" so the value is readable next to every other
     /// timestamp in the system (and matches what the wire wants).
     var aircraftPositionTimestamp: Date? = nil
+    /// The plane's ground track (degrees true) and vertical rate (m/s, climb
+    /// positive) at that fix (added 2026-12-12). Uploaded with the position
+    /// so the server's route-guess check sees which way the plane was going;
+    /// additive optionals like the block above.
+    var aircraftTrackDeg: Double? = nil
+    var aircraftVerticalRateMps: Double? = nil
 
     // ── Photo bracket snap (added 2026-12-10) ──
     // What the still search did for this catch, so a field photo can be
@@ -69,7 +75,8 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     // like the block above; debugging only, never uploaded.
     /// "snapped" / "fallback" / "offframe", as in `catch_photo_snap`.
     var snapOutcome: String? = nil
-    /// "detector" / "speck": the stage that found a point. The bracket is
+    /// "detector" / "speck" / "contrail" / "speck_zoom": the stage that
+    /// found a point. The bracket is
     /// on it unless `snapLostConflict` is true.
     var snapStage: String? = nil
     /// The prediction the search started from, normalized 0…1 in the
@@ -83,6 +90,13 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
     var speckReason: String? = nil
     /// Blobs dropped per gate when the speck stage ran (non-zero only).
     var speckRejects: [String: Int]? = nil
+    /// `ContrailFinder.Abstain` raw value when the contrail stage ran
+    /// and gave no answer (added 2026-12-12).
+    var contrailReason: String? = nil
+    /// `SkySpeckFinder.Abstain` raw value when the speck stage's zoom
+    /// reach ran and gave no answer (added 2026-12-12). `speckReason`
+    /// is always the standard search's.
+    var speckZoomReason: String? = nil
 
     /// The snap fields, gathered on the catch path and merged in when the
     /// blob is built.
@@ -93,6 +107,8 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         var lostConflict: Bool
         var speckReason: String?
         var speckRejects: [String: Int]?
+        var contrailReason: String? = nil
+        var speckZoomReason: String? = nil
     }
 
     mutating func apply(_ snap: SnapRecord) {
@@ -108,6 +124,8 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         snapLostConflict = snap.lostConflict ? true : nil
         speckReason = snap.speckReason
         speckRejects = (snap.speckRejects?.isEmpty ?? true) ? nil : snap.speckRejects
+        contrailReason = snap.contrailReason
+        speckZoomReason = snap.speckZoomReason
     }
 
     nonisolated struct Alternative: Codable, Equatable, Sendable {

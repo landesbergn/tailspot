@@ -114,9 +114,11 @@ nonisolated enum Rarity: String, CaseIterable, Equatable, Sendable {
 /// class the points ladder escaped).
 ///
 /// The AMOUNTS are display-side estimates of what the server awards: the
-/// server is authoritative (it verifies the guess and computes points);
-/// these fractions exist so the reveal ledger can show the bonus
-/// optimistically from local truth (plan D9).
+/// server is authoritative (it verifies the guess and computes points).
+/// The reveal at catch time shows them optimistically from local truth
+/// (plan D9); once the server has answered for a catch, its card shows the
+/// server's total with these lines fitted to it (`PointsLedger`,
+/// ServerScore.swift).
 nonisolated enum ScoringBonuses {
     /// First-ever catch of a typecode: +50% of base.
     static let firstOfType = 0.5

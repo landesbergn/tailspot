@@ -31,7 +31,7 @@ export const UNKNOWN_RARITY_POINTS = 10;
  * re-score can find rows scored under an older regime and re-derive them.
  *
  * BUMP THIS when the scoring LOGIC changes — the `POINTS` ladder below, the
- * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe list, or the
+ * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe or callsign lists, or the
  * icao24→typecode→rarity resolution chain (`DrizzleCatchStore.resolveRarity`). After bumping, run `npm run rescore`
  * (see catches/rescore.ts) to bring every older-regime catch up to the new one.
  *
@@ -99,8 +99,30 @@ export const UNKNOWN_RARITY_POINTS = 10;
  *       (the planes that fly as Air Force One) score as Legendary by hex,
  *       whatever their typecode's tier (catches/legendaryAirframes.ts). No
  *       data reload; deploy, then rescore so past catches float up.
+ *  14 — Legendary callsigns (2026-12-12, Noah's call): a catch whose own
+ *       callsign is AF1 or AF2 scores as Legendary whatever plane flew it
+ *       (Air Force Two is a callsign, not an airframe). Reads the callsign
+ *       frozen on the row. No data reload; deploy, then rescore.
+ *  15 — dated registry entries (2026-12-13, Noah's call): a catch resolves
+ *       through the registry ENTRY that covered its own `caughtAt`
+ *       (`registry_history`, migration 0015; src/registry/entries.ts), so a
+ *       hex that moved to another aircraft never re-types the catches made
+ *       before the move, while a correction of the same aircraft still does.
+ *       With `registry_history` empty the resolution is the old one, so the
+ *       v14→v15 rescore is a PROVABLE ZERO-DELTA (only restamps versions).
+ *       Apply migration 0015 BEFORE deploying this server, then run
+ *       `npm run rescore -- --all --dry-run` and confirm Δ 0 before applying.
+ *  16 — ATR 42 family (2026-12-14, Noah's call): AT43, AT44, AT45 and AT46
+ *       common → uncommon; the ATR 72 stays common. Reload `typecodes`
+ *       (`ingest:doc8643`) BEFORE deploying, then rescore.
+ *  17 — Sailplanes (2026-12-21, Noah's call): 40 glider typecodes the
+ *       registry uses but DOC 8643 does not list (AS20, AS24, VENT, DISC …)
+ *       get a `typecodes` row and the GA presence tier. Until now they had no
+ *       row, so every glider catch scored as an unknown type (10). Additive:
+ *       no existing row changes. Reload `typecodes` (`ingest:doc8643`) BEFORE
+ *       deploying, then rescore.
  */
-export const CURRENT_SCORING_VERSION = 13;
+export const CURRENT_SCORING_VERSION = 17;
 
 /** Type guard for a known rarity tier string. */
 function isRarity(value: string | null | undefined): value is Rarity {

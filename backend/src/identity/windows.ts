@@ -1,12 +1,29 @@
 /**
- * Leaderboard window math (dynamic leaderboards PR1).
+ * Leaderboard window math.
  *
- * All boundaries are CALENDAR boundaries in **UTC** — a locked design call
- * (Noah, 2026-07-09): weeks start Monday 00:00 UTC, months start on the 1st
- * 00:00 UTC. UTC has no DST, so a "week" is always exactly 7×24h and the
- * arithmetic below can be plain day math with no timezone library. Every
- * function is pure (Date in → Date out, inputs never mutated) so the whole
- * module is trivially unit-testable.
+ * Weeks and months are CALENDAR periods that turn over at midnight US Eastern
+ * time (`America/New_York`, so the boundary follows daylight saving): a week
+ * starts Monday 00:00 Eastern, a month on the 1st 00:00 Eastern (Noah,
+ * 2026-12-14). Two weeks a year are therefore 167 or 169 hours long.
+ *
+ * Until that date the boundaries were midnight UTC (Noah, 2026-07-09), and
+ * every champion decided before the change was decided on those. So each
+ * period has ONE fixed start that depends on which period it is:
+ *
+ *   - the week of Monday 2026-12-14 and every earlier week start 00:00 UTC;
+ *   - December 2026 and every earlier month start 00:00 UTC;
+ *   - everything later starts 00:00 Eastern.
+ *
+ * A period ends where the next one starts, so the last UTC-started week and
+ * month each run five hours long (to 05:00 UTC) and no catch falls between
+ * two periods or into both.
+ *
+ * A period's KEY is its start's calendar date, "YYYY-MM-DD" (the Monday, the
+ * 1st): what `weekly_champions.week_start` and `monthly_champions.month_start`
+ * store and what goes on the wire. Midnight Eastern is 04:00 or 05:00 UTC on
+ * that same date, so `periodKey` reads the key off either kind of start.
+ *
+ * Every function is pure (Date in → Date out, inputs never mutated).
  */
 
 /** The leaderboard windows the API accepts. */
@@ -20,54 +37,123 @@ export function parseWindow(v: unknown): LeaderboardWindow {
   return v === "week" || v === "month" ? v : "all";
 }
 
-/** Milliseconds in one UTC day (no DST in UTC, so this is exact). */
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** The timezone whose midnight turns a week or a month over. */
+export const BOUNDARY_TIME_ZONE = "America/New_York";
 
-/** `d` shifted by `days` whole UTC days (negative allowed). Pure. */
-export function addDaysUtc(d: Date, days: number): Date {
-  return new Date(d.getTime() + days * DAY_MS);
-}
+/** The last week (its Monday) that starts at 00:00 UTC rather than Eastern. */
+const LAST_UTC_WEEK_MS = Date.UTC(2026, 11, 14);
+
+/** The last month (its 1st) that starts at 00:00 UTC rather than Eastern. */
+const LAST_UTC_MONTH_MS = Date.UTC(2026, 11, 1);
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+const easternClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: BOUNDARY_TIME_ZONE,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+});
 
 /**
- * The Monday 00:00:00.000 UTC that starts the calendar week containing `d`.
- * JS `getUTCDay()` numbers Sunday 0 … Saturday 6; `(day + 6) % 7` re-bases
- * that to Monday 0 … Sunday 6, i.e. "days since Monday".
+ * The instant of 00:00 Eastern on the calendar date that `dayMs` (a midnight
+ * UTC) names. Eastern is UTC−4 in summer and UTC−5 in winter, and the clock
+ * only ever changes at 02:00, so midnight always exists exactly once: it is
+ * whichever of 04:00 and 05:00 UTC reads as hour 0 of that date in New York.
  */
-export function weekStartUtc(d: Date): Date {
+function easternMidnightMs(dayMs: number): number {
+  const day = new Date(dayMs);
+  for (const offsetHours of [4, 5]) {
+    const candidate = dayMs + offsetHours * HOUR_MS;
+    const parts = easternClock.formatToParts(new Date(candidate));
+    const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    if (
+      part("hour") === 0 &&
+      part("day") === day.getUTCDate() &&
+      part("month") === day.getUTCMonth() + 1 &&
+      part("year") === day.getUTCFullYear()
+    ) {
+      return candidate;
+    }
+  }
+  throw new Error(`no Eastern midnight found for ${day.toISOString()}`);
+}
+
+/** When the week keyed by Monday `mondayMs` (a midnight UTC) starts. */
+function weekBoundaryMs(mondayMs: number): number {
+  return mondayMs <= LAST_UTC_WEEK_MS ? mondayMs : easternMidnightMs(mondayMs);
+}
+
+/** When the month keyed by `firstMs` (midnight UTC on a 1st) starts. */
+function monthBoundaryMs(firstMs: number): number {
+  return firstMs <= LAST_UTC_MONTH_MS ? firstMs : easternMidnightMs(firstMs);
+}
+
+/** Midnight UTC of the Monday keying the week that contains `d`. */
+function weekMondayMs(d: Date): number {
+  // JS `getUTCDay()` numbers Sunday 0 … Saturday 6; `(day + 6) % 7` re-bases
+  // that to "days since Monday".
   const daysSinceMonday = (d.getUTCDay() + 6) % 7;
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - daysSinceMonday));
+  const monday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - daysSinceMonday);
+  // A week never starts before its Monday's 00:00 UTC, so the UTC date's
+  // Monday is this week or, in the first hours of an Eastern-started week's
+  // Monday, the one after it.
+  return weekBoundaryMs(monday) <= d.getTime() ? monday : monday - 7 * DAY_MS;
 }
 
-/** The NEXT Monday 00:00 UTC after `d` — the week window's `resetsAt`. */
-export function nextWeekStartUtc(d: Date): Date {
-  return addDaysUtc(weekStartUtc(d), 7);
+/** Midnight UTC of the 1st keying the month that contains `d`. */
+function monthFirstMs(d: Date): number {
+  const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  return monthBoundaryMs(first) <= d.getTime()
+    ? first
+    : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1);
 }
 
-/** The 1st 00:00:00.000 UTC of the calendar month containing `d`. */
-export function monthStartUtc(d: Date): Date {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+/** The first of the month `months` after the one `firstMs` names (negative allowed). */
+function shiftMonthMs(firstMs: number, months: number): number {
+  const first = new Date(firstMs);
+  // `Date.UTC` normalizes month 12 / −1 into the neighbouring year.
+  return Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + months, 1);
+}
+
+/** The start of the week containing `d`. */
+export function weekStart(d: Date): Date {
+  return new Date(weekBoundaryMs(weekMondayMs(d)));
+}
+
+/** The start of the week after the one containing `d` — the week window's `resetsAt`. */
+export function nextWeekStart(d: Date): Date {
+  return new Date(weekBoundaryMs(weekMondayMs(d) + 7 * DAY_MS));
+}
+
+/** The start of the week before the one containing `d` — the last closed week. */
+export function previousWeekStart(d: Date): Date {
+  return new Date(weekBoundaryMs(weekMondayMs(d) - 7 * DAY_MS));
+}
+
+/** The start of the month containing `d`. */
+export function monthStart(d: Date): Date {
+  return new Date(monthBoundaryMs(monthFirstMs(d)));
+}
+
+/** The start of the month after the one containing `d` — the month window's `resetsAt`. */
+export function nextMonthStart(d: Date): Date {
+  return new Date(monthBoundaryMs(shiftMonthMs(monthFirstMs(d), 1)));
+}
+
+/** The start of the month before the one containing `d` — the last closed month. */
+export function previousMonthStart(d: Date): Date {
+  return new Date(monthBoundaryMs(shiftMonthMs(monthFirstMs(d), -1)));
 }
 
 /**
- * The 1st 00:00 UTC of the FOLLOWING month — the month window's `resetsAt`.
- * `Date.UTC` normalizes month 12 into January of the next year, so the year
- * wrap needs no special case.
+ * The key ("YYYY-MM-DD") of the period that starts at `start`: the wire/DB
+ * format for `weekly_champions.week_start` and `monthly_champions.month_start`.
+ * Pass a period START (what the functions above return), not any instant.
  */
-export function nextMonthStartUtc(d: Date): Date {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
-}
-
-/** The 1st 00:00 UTC of the month immediately before the one containing `d`. */
-export function previousMonthStartUtc(d: Date): Date {
-  const start = monthStartUtc(d);
-  return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
-}
-
-/**
- * `d` as a UTC calendar-date string ("YYYY-MM-DD") — the wire/DB format for
- * `weekly_champions.week_start`. Callers pass midnight-UTC Dates (the week
- * math above only produces those), so the time-of-day truncation is lossless.
- */
-export function utcDateString(d: Date): string {
-  return d.toISOString().slice(0, 10);
+export function periodKey(start: Date): string {
+  return start.toISOString().slice(0, 10);
 }

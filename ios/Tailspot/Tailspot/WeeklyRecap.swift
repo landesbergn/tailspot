@@ -11,7 +11,7 @@
 //  Everything except the rank is computed on the device from the Hangar.
 //  Last week's final rank comes from the leaderboard (`me.lastWeekRank`,
 //  see WeeklyRecapRank below) and is shown only when the server's closed
-//  UTC week starts on the recap's local Monday.
+//  week starts on the recap's local Monday.
 //
 //  Week math reuses the streak engine's frozen day keys (Streaks.swift), so
 //  a catch lands in the same day here as it does for the streak, even after
@@ -141,7 +141,9 @@ struct WeeklyRecap {
             weekStartKey: startKey,
             dayKeys: dayKeys,
             dayCounts: counts,
-            catchCount: inWeek.count,
+            // Distinct planes: a plane caught three times in the week is
+            // one catch, like every catch count in the app.
+            catchCount: Set(inWeek.map { $0.icao24.lowercased() }).count,
             newAirframes: newAirframes,
             newTypes: newTypes,
             points: points,
@@ -165,20 +167,11 @@ struct WeeklyRecap {
         return t
     }
 
-    /// Same derivation as the Hangar's TailCard: base for the live tier,
-    /// plus first-of-type and a recorded CORRECT guess.
+    /// Same derivation as the Hangar's TailCard: the server's total once it
+    /// has answered, else the phone's own (base for the tier, plus
+    /// first-of-type and a recorded CORRECT guess; ServerScore.swift).
     static func displayPoints(_ c: Catch, isFirstOfType: Bool) -> Int {
-        let guessKind: GuessKind? = (c.guessCorrect == true)
-            ? c.guessKind.flatMap(GuessKind.init(rawValue:))
-            : nil
-        return ScoringBonuses.displayPoints(
-            base: c.resolvedRarity.basePoints,
-            isFirstOfType: isFirstOfType,
-            guessKind: guessKind,
-            caughtAt: c.caughtAt,
-            pressSize: c.pressSize ?? 1,
-            isNotablePlane: c.notableInfo != nil
-        ).total
+        c.pointsLedger(localFirstOfType: isFirstOfType).total
     }
 
     /// Ordering for the standout catch, compared lexicographically.
@@ -305,10 +298,12 @@ enum WeeklyRecapTelemetry {
 
 /// The recap's WEEKLY RANK: this device's final rank in the last closed
 /// week, from `GET /v1/leaderboard?window=week` (`me.lastWeekRank`, server
-/// 2026-11-09). The board's weeks are Monday 00:00 UTC; the recap's are the
-/// local Monday. The rank is used only when the server's last closed week
-/// starts on the same date as the recap's week — east of UTC, early Monday,
-/// the board's week hasn't closed yet and the rank would be the week before.
+/// 2026-11-09). The board's weeks start Monday 00:00 US Eastern (00:00 UTC
+/// until 2026-12-21); the recap's are the local Monday. The rank is used only
+/// when the server's last closed week starts on the same date as the recap's
+/// week — east of the board's zone, early Monday, the board's week hasn't
+/// closed yet and the rank would be the week before. `resetsAt` is 04:00 or
+/// 05:00 UTC on a Monday, so its UTC date is still that Monday.
 enum WeeklyRecapRank {
     static let cacheKey = "tailspot.weeklyRecap.rank"
 

@@ -180,6 +180,17 @@ struct ContentView: View {
     /// `assertedGraceSeconds` off-frame or the moment it leaves the
     /// data — pruned at 1 Hz in the ambient poll task, never in `body`.
     @State private var assertedPlanes: [String: Date] = [:]
+    /// Frame mode: planes the user tapped OUT of the press (2026-12-12,
+    /// reopening D7) → the last instant each was on frame. A skipped plane
+    /// is never a press member and draws the grey SKIPPED label; tapping
+    /// it again restores it. Same lifetime as an assertion (on frame +
+    /// `assertedGraceSeconds`), and every skip clears once a catch
+    /// finishes. A plane is never both asserted and skipped.
+    @State private var skippedPlanes: [String: Date] = [:]
+    /// Set at the press; the 1 Hz prune clears `skippedPlanes` once the
+    /// capture is no longer in flight (so the label doesn't relight while
+    /// the shutter is still working).
+    @State private var clearSkipsAfterCatch = false
     /// LEGACY catch mode only: the tap-pinned plane. Overrides the
     /// center-driven closest-target heuristic; tap-elsewhere clears,
     /// tap-same-plane toggles off, the plane leaving visibility clears
@@ -258,6 +269,9 @@ struct ContentView: View {
     /// `performCatch(mode:)` via `presentReveal`; cleared by the user
     /// via the reveal's dismiss buttons.
     @State private var pendingReveal: PendingReveal?
+    /// Tailspot Wrapped is open over the camera (YearWrappedOpener).
+    @State private var wrappedCovering = false
+    @State private var launchWrapped: YearWrappedOpener.Opened?
     /// Carries the multi-catch reveal payload when the user
     /// captures N≥2 planes from a single frame. Non-nil → full-screen
     /// `MultiCatchReveal` sheet is presented.
@@ -346,6 +360,11 @@ struct ContentView: View {
     /// view when it changes; it latches true the first time the Hangar is
     /// non-empty and never clears, so the pill is gone for good.
     @AppStorage(SteeringPill.retiredKey) private var steeringRetired = false
+    /// The Hangar button's badge: distinct planes (icao24), the same
+    /// number the Hangar's pill and Catches list show. A plane caught
+    /// twice is one catch. Set in the `.task(id: catches.count)` below,
+    /// not in the body (a pass over every catch per render).
+    @State private var hangarPlaneCount = 0
     #if DEBUG
     /// Wrench override: show the steering pill as if this device had zero
     /// catches and had never retired it. DEBUG-only; read through
@@ -580,7 +599,8 @@ struct ContentView: View {
                                         style: style,
                                         legacyPinToggle: catchMode == .legacy
                                             ? { accessibilityTogglePin(icao: icao) }
-                                            : nil))
+                                            : nil,
+                                        frameToggle: { accessibilityToggleSkip(obs) }))
                                     .accessibilitySortPriority(-obs.slantDistanceMeters)
                                 }
                             }
@@ -699,6 +719,7 @@ struct ContentView: View {
                         // default — say so on screen, always.
                         catchModeBadge
                         #endif
+                        wrappedBanner
                     }
                     // Keep the loud compass banner off the screen edges
                     // without narrowing the notice/toast region below it.
@@ -780,6 +801,7 @@ struct ContentView: View {
         // deduped). Drives the catch-flow celebration; the reveal cover
         // shows first, then this overlay once it dismisses.
         .task(id: catches.count) {
+            hangarPlaneCount = Set(catches.map(\.icao24)).count
             // First catch: retire the steering pill for good, and close the
             // shown -> caught funnel if it showed this session.
             if !catches.isEmpty && !steeringRetired {
@@ -789,7 +811,9 @@ struct ContentView: View {
                 }
                 steeringRetired = true
             }
-            unlockCenter.enqueueNewUnlocks(from: catches)
+            // The first diff of a big Hangar computes off the main thread
+            // (see `enqueueLaunchUnlocks`); every later one is synchronous.
+            await unlockCenter.enqueueLaunchUnlocks(from: catches, container: modelContext.container)
             // Upgrade/restore date backfill, off the first frame (1.2.0
             // shipped it synchronously here and hung big Hangars at launch).
             await unlockCenter.finishAchievementDates()
@@ -810,13 +834,23 @@ struct ContentView: View {
         // allowlist, so on every other install this returns immediately
         // without touching the network. Delete once it has run.
         .task {
+            LaunchTiming.cameraAppeared(catchCount: catches.count)
+            await missedCatchRepair.runIfNeeded(context: modelContext)
             // Press sizes for multi-catches made before the field existed
             // (and for restored rows, which arrive without one), so their
             // points include the multi-catch bonus the server now pays.
-            // Cheap and idempotent. Rides this task rather than its own
-            // modifier: `body` is at the type-check budget.
-            CatchBackfill.backfillPressSizes(catches, in: modelContext)
-            await missedCatchRepair.runIfNeeded(context: modelContext)
+            // Idempotent. Rides this task rather than its own modifier:
+            // `body` is at the type-check budget.
+            // The scan runs on a background context and hands back only
+            // the rows to fix (none, on almost every launch); it used to
+            // walk every catch on the main thread at launch. Nothing waits
+            // on it, so it starts a few seconds in, clear of the camera
+            // start and the launch trophy diff's own background read.
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            HangarBackgroundWork.apply(
+                await HangarBackgroundWork.pressSizeFixes(in: modelContext.container),
+                in: modelContext)
         }
         // When any primary sheet closes, re-diff the trophies. Hangar: a
         // country backfill done inside CatchDetailView can cross Mr.
@@ -1020,7 +1054,8 @@ struct ContentView: View {
                 onGuessShown: (reveal.guess == nil && reveal.loader == nil) ? nil : {
                     guessShownAt = Date()
                     if !reveal.isSimulated {
-                        CatchTelemetry.fireGuessRoundShown(kind: .route)
+                        CatchTelemetry.fireGuessRoundShown(
+                            kind: .route, route: guessRouteContext(for: reveal))
                     }
                 },
                 onGuessResolved: (reveal.guess == nil && reveal.loader == nil) ? nil : { answeredValue, correct in
@@ -1037,7 +1072,8 @@ struct ContentView: View {
                         if !reveal.isSimulated {
                             try? modelContext.save()
                             CatchTelemetry.fireGuessRoundAnswered(
-                                kind: .route, correct: correct, elapsedMs: elapsedMs)
+                                kind: .route, correct: correct, elapsedMs: elapsedMs,
+                                route: guessRouteContext(for: reveal))
                         }
                     } else if !reveal.isSimulated {
                         CatchTelemetry.fireGuessRoundSkipped(kind: .route, elapsedMs: elapsedMs)
@@ -1187,7 +1223,11 @@ struct ContentView: View {
     /// data entirely (or turns up grounded) → dropped immediately. Runs
     /// from the 1 Hz ambient poll task, never inside `body`.
     private func pruneAssertedPlanes(now: Date = Date()) {
-        guard !assertedPlanes.isEmpty else { return }
+        if clearSkipsAfterCatch, !captureInFlight {
+            clearSkipsAfterCatch = false
+            if !skippedPlanes.isEmpty { skippedPlanes = [:] }
+        }
+        guard !assertedPlanes.isEmpty || !skippedPlanes.isEmpty else { return }
         let observedByIcao = Dictionary(
             adsb.observed.map { ($0.aircraft.icao24, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -1201,23 +1241,30 @@ struct ContentView: View {
             cameraElevationDeg: motion.cameraElevationDeg,
             rollDeg: roll
         )
-        var next = assertedPlanes
-        for (icao, lastOnFrame) in assertedPlanes {
-            guard let obs = observedByIcao[icao], !obs.grounded else {
-                next.removeValue(forKey: icao)
-                continue
+        // One lifetime rule for both tap stores (tapped in, tapped out).
+        func pruned(_ planes: [String: Date]) -> [String: Date] {
+            var next = planes
+            for (icao, lastOnFrame) in planes {
+                guard let obs = observedByIcao[icao], !obs.grounded else {
+                    next.removeValue(forKey: icao)
+                    continue
+                }
+                let onFrame = arScreenSize != .zero && obs.screenPosition(
+                    basis: basis, in: arScreenSize,
+                    hfovDeg: Self.baseHfovDeg / zoom, vfovDeg: Self.baseVfovDeg / zoom
+                ) != nil
+                if onFrame {
+                    next[icao] = now
+                } else if now.timeIntervalSince(lastOnFrame) > Self.assertedGraceSeconds {
+                    next.removeValue(forKey: icao)
+                }
             }
-            let onFrame = arScreenSize != .zero && obs.screenPosition(
-                basis: basis, in: arScreenSize,
-                hfovDeg: Self.baseHfovDeg / zoom, vfovDeg: Self.baseVfovDeg / zoom
-            ) != nil
-            if onFrame {
-                next[icao] = now
-            } else if now.timeIntervalSince(lastOnFrame) > Self.assertedGraceSeconds {
-                next.removeValue(forKey: icao)
-            }
+            return next
         }
-        if next != assertedPlanes { assertedPlanes = next }
+        let nextAsserted = pruned(assertedPlanes)
+        if nextAsserted != assertedPlanes { assertedPlanes = nextAsserted }
+        let nextSkipped = pruned(skippedPlanes)
+        if nextSkipped != skippedPlanes { skippedPlanes = nextSkipped }
     }
 
     // MARK: - Per-frame selection (catch-mode funnel)
@@ -1243,9 +1290,12 @@ struct ContentView: View {
         let labelPositions: [String: CGPoint]
         /// Legacy mode: the engine's current target (pin / sticky).
         let pinned: String?
+        /// Frame mode: planes the user tapped out of the press.
+        var skipped: Set<String> = []
 
         func style(for icao: String) -> PlaneLabel.Style {
             if icao == pinned { return .pinned }
+            if skipped.contains(icao) { return .skipped }
             if bright.contains(icao) { return .chosen }
             if quiet.contains(icao) { return .quiet }
             return .faint
@@ -1303,21 +1353,25 @@ struct ContentView: View {
                         arcmin: obs.apparentSizeArcminutes,
                         isFullTier: obs.visibilityTier == .full,
                         isAsserted: asserted,
-                        isOccluded: occluded
+                        isOccluded: occluded,
+                        isSkipped: skippedPlanes[icao] != nil
                     )
                 }
             )
             // Steadied so a plane on a threshold can't flip ×2 to a single
             // catch between the look and the tap. The labels follow the
             // steadied set, so bright still means "in the press".
+            let skipped = Set(skippedPlanes.keys)
             let chosen = pressHold.steady(
-                raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now)
+                raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now,
+                excluding: skipped)
             return FrameSelection(
                 mode: Self.captureMode(for: chosen),
                 bright: Set(chosen),
                 quiet: Set(membership.overflow).subtracting(chosen),
                 labelPositions: onScreenPositions,
-                pinned: nil
+                pinned: nil,
+                skipped: skipped
             )
 
         case .legacy:
@@ -1647,6 +1701,7 @@ struct ContentView: View {
     private var cameraOccluded: Bool {
         primarySheetVisible
             || showCompassSheet
+            || wrappedCovering
     }
 
     /// A sheet's content tree is mounted before its presentation starts, so
@@ -1809,6 +1864,12 @@ struct ContentView: View {
                 streakRelay.streakLine = nil
             }
         }
+    }
+
+    /// Tailspot Wrapped from the camera. Level with the account button, and
+    /// under the compass warning when there is one.
+    private var wrappedBanner: some View {
+        YearWrappedBanner(clear: nothingOnTop, catchCount: catches.count, opened: $launchWrapped)
     }
 
     /// Show `kind` as the single top toast for ~`duration` s. The timestamp
@@ -1984,7 +2045,8 @@ struct ContentView: View {
         ZStack {
             ChallengeInviteRouter(
                 sheetOpen: primarySheet,
-                dismissPrimarySheet: { primarySheet = nil },
+                covered: launchWrapped != nil,
+                dismissPrimarySheet: { primarySheet = nil; launchWrapped = nil },
                 presentChallenges: { primarySheet = .challenges },
                 showUnavailableToast: { presentTopToast(.challengesUnavailable) }
             )
@@ -1992,10 +2054,22 @@ struct ContentView: View {
             // zero-size slot so ContentView.body pays nothing for it.
             WeeklyRecapRouter(
                 sheetOpen: primarySheet,
-                dismissPrimarySheet: { primarySheet = nil },
+                covered: launchWrapped != nil,
+                dismissPrimarySheet: { primarySheet = nil; launchWrapped = nil },
                 presentRecap: { primarySheet = .weeklyRecap }
             )
+            // Tailspot Wrapped, by itself, once a season.
+            YearWrappedOpener(clear: nothingOnTop, covering: $wrappedCovering, opened: $launchWrapped)
         }
+    }
+
+    /// Nothing is over the sky, or about to be: a catch in progress ends in
+    /// a reveal, and two full-screen covers can't be up at once.
+    private var nothingOnTop: Bool {
+        !captureInFlight && pendingReveal == nil && pendingMultiReveal == nil && primarySheet == nil && !showCompassSheet
+            && !restoreManager.isPresenting && !unlockCenter.hasPending
+            && streakAsk == nil && pendingStreakAsk == nil
+            && !WeeklyRecapRelay.shared.pendingOpen && challenges?.pendingInviteCode == nil
     }
 
     // MARK: - Hangar restore overlay
@@ -2327,7 +2401,9 @@ struct ContentView: View {
             aircraftLat: observed.map { r5($0.aircraft.latitude) },
             aircraftLon: observed.map { r5($0.aircraft.longitude) },
             aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
-            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp
+            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp,
+            aircraftTrackDeg: observed?.aircraft.trackDeg.map(r1),
+            aircraftVerticalRateMps: observed?.aircraft.verticalRateMps.map(r1)
         )
         if let snap { diag.apply(snap) }
         return diag.jsonString()
@@ -2341,6 +2417,14 @@ struct ContentView: View {
         let icaos = mode.icaos
         guard !icaos.isEmpty else { return }
         guard !captureInFlight else { return }
+
+        // Skips are spent by the press: report how many were on screen,
+        // then let the 1 Hz tick clear them once the capture is done.
+        if !skippedPlanes.isEmpty {
+            let onScreenSkips = skippedPlanes.keys.filter { positions[$0] != nil }.count
+            CatchTelemetry.firePressWithSkips(skipped: onScreenSkips, caught: icaos.count)
+            clearSkipsAfterCatch = true
+        }
 
         // Acknowledge the tap in THIS frame with an impact haptic. Keep the
         // viewfinder free of bright shutter overlays for night spotting;
@@ -2667,9 +2751,15 @@ struct ContentView: View {
                 let lat = obs.aircraft.latitude
                 let lng = obs.aircraft.longitude
                 let track = obs.aircraft.trackDeg
+                // Altitude + vertical rate (2026-12-12): near an airport they
+                // tell the server an arrival from a departure, which decides
+                // whether the route is safe to quiz on.
+                let altitude = obs.aircraft.onGround ? nil : obs.aircraft.altitudeMeters
+                let verticalRate = obs.aircraft.verticalRateMps
                 return Task {
                     await CatchBackfill.resolveCatchTimeRoute(
-                        callsign: callsign, lat: lat, lng: lng, track: track
+                        callsign: callsign, lat: lat, lng: lng, track: track,
+                        altitudeMeters: altitude, verticalRateMps: verticalRate
                     )
                 }
             }()
@@ -2686,6 +2776,7 @@ struct ContentView: View {
             }
             let now = Date()
             var snapMs: Int? = nil
+            var snapPasses: Int? = nil
             var composeMs: Int? = nil
 
             // Bracket snap (D4·2 — catch-time-only assignment, 2026-08-28):
@@ -2726,38 +2817,45 @@ struct ContentView: View {
             // moves the bracket; only the detector counts as L4 evidence.
             // The legacy rule snaps single catches only, as shipped: a
             // multi-catch there is a zone cluster, and per-target searches
-            // (each up to ~19 CoreML passes, sequential) would slow the
+            // (each up to ~11 CoreML passes, sequential) would slow the
             // reveal for every flag-off user.
             let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
-                let predictions: [(icao: String, predicted: CGPoint)] = icaos.compactMap { icao in
+                let predictions: [(icao: String, predicted: CGPoint, altitude: Double?)] = icaos.compactMap { icao in
                     let predicted = pressScreenPosition(
                         for: icao, in: pressObserved, screenSize: screenSize,
                         headingDeg: pressHeading, cameraElevationDeg: pressElevationDeg,
                         rollDeg: pressRollDeg, zoom: pressZoom
                     ) ?? positions[icao]
-                    return predicted.map { (icao, $0) }
+                    let altitude = pressObserved
+                        .first { $0.aircraft.icao24 == icao }?.aircraft.altitudeMeters
+                    return predicted.map { (icao, $0, altitude) }
                 }
-                // Detached: each search is up to ~19 CoreML passes (fine
-                // ring + coarse ring + refine) plus a 12 MP resample; never
-                // on the MainActor. Sequential inside the one task — CoreML
-                // serializes on the ANE anyway.
+                // Detached: each search is up to ~11 CoreML passes (fine
+                // ring + coarse crop + refine), after one decode and at
+                // most one resample of the still shared by every target;
+                // never on the MainActor. Sequential inside the one task —
+                // CoreML serializes on the ANE anyway.
                 let snapStart = Date()
                 let outcomes = await Task.detached(priority: .userInitiated) {
                     () -> [(icao: String, predicted: CGPoint, snap: CatchPhotoSnapper.Snap)] in
-                    predictions.map { p in
-                        (p.icao, p.predicted, CatchPhotoSnapper.snapOutcome(
-                            jpegData: data,
-                            predictedScreen: p.predicted,
-                            screenSize: screenSize
-                        ))
-                    }
+                    let snaps = CatchPhotoSnapper.snapOutcomes(
+                        jpegData: data,
+                        targets: predictions.map {
+                            .init(predictedScreen: $0.predicted, altitudeMeters: $0.altitude)
+                        },
+                        screenSize: screenSize,
+                        zoom: pressZoom
+                    )
+                    return zip(predictions, snaps).map { ($0.icao, $0.predicted, $1) }
                 }.value
                 snapMs = Int(Date().timeIntervalSince(snapStart) * 1000)
+                snapPasses = outcomes.reduce(0) { $0 + $1.snap.detectorPasses }
                 let resolved = resolveSnapConflicts(outcomes.map {
                     TargetSnap(icao24: $0.icao, predicted: $0.predicted,
                                snapped: $0.snap.screenPoint,
-                               fromDetector: $0.snap.source != .speck)
+                               fromDetector: $0.snap.source == nil
+                                   || $0.snap.source == .detector)
                 })
                 for snap in resolved {
                     let outcome: String
@@ -2780,13 +2878,17 @@ struct ContentView: View {
                     let searched = outcomes.first { $0.icao == snap.icao24 }?.snap
                     let source = snap.snapped == nil ? nil : searched?.source
                     let speckReason = searched?.speckAbstain?.rawValue
+                    let contrailReason = searched?.contrailAbstain?.rawValue
+                    let speckZoomReason = searched?.speckZoomAbstain?.rawValue
                     snapRecords[snap.icao24] = CatchCaptureDiagnostics.SnapRecord(
                         outcome: outcome,
                         stage: searched?.source?.rawValue,
                         predicted: searched?.predictedNormalized,
                         lostConflict: searched?.screenPoint != nil && snap.snapped == nil,
                         speckReason: speckReason,
-                        speckRejects: searched?.speckRejections?.nonZero
+                        speckRejects: searched?.speckRejections?.nonZero,
+                        contrailReason: contrailReason,
+                        speckZoomReason: speckZoomReason
                     )
                     let correction = snap.snapped.map {
                         Int(hypot($0.x - snap.predicted.x, $0.y - snap.predicted.y).rounded())
@@ -2799,6 +2901,9 @@ struct ContentView: View {
                     ]
                     if let source { snapProps["source"] = .string(source.rawValue) }
                     if let speckReason { snapProps["speck_reason"] = .string(speckReason) }
+                    if let contrailReason { snapProps["contrail_reason"] = .string(contrailReason) }
+                    if let speckZoomReason { snapProps["speck_zoom_reason"] = .string(speckZoomReason) }
+                    snapProps["zoom"] = .double(Double(pressZoom))
                     Analytics.capture("catch_photo_snap", snapProps)
                     #if DEBUG
                     // Aim eval (Debug builds only): where geometry put this
@@ -3273,13 +3378,28 @@ struct ContentView: View {
             // question builds, the reveal is presented immediately WITH the
             // question threaded in (no separate cover); otherwise, plain reveal.
             let firstFresh = newCatches.first
+            // The server's check of the route the row just froze (feed route
+            // if the feed had one, else the catch-time lookup). A route it
+            // marked low confidence is still shown on the card, but is not
+            // used as a quiz answer key: the filing may be stale or reversed.
+            let routeCheck = GuessRoundPlanner.routeCheck(
+                feed: firstFresh.flatMap { visibleByIcao[$0.icao24]?.aircraft },
+                resolved: resolvedRoute
+            )
             let guessInputs = GuessRoundPlanner.inputs(
                 freshCount: newCatches.count,
                 duplicateCount: duplicates.count,
                 suspectReason: firstFresh?.suspectReason,
                 originIcao: firstFresh?.originIcao,
-                destIcao: firstFresh?.destIcao
+                destIcao: firstFresh?.destIcao,
+                routeCheck: routeCheck
             )
+            if guessInputs.isFreshSingle, guessInputs.suppressedForConfidence, let row = firstFresh {
+                CatchTelemetry.fireGuessRoundSuppressed(route: .init(
+                    check: routeCheck, callsign: row.callsign,
+                    originIcao: row.originIcao, destIcao: row.destIcao
+                ))
+            }
             var guessPayload: (question: GuessRoundQuestion, row: Catch)?
             if guessInputs.isFreshSingle, let row = firstFresh {
                 let kind = guessScheduler.decideForRecordedCatch(
@@ -3288,7 +3408,7 @@ struct ContentView: View {
                     isSuspect: guessInputs.isSuspect,
                     routeAvailable: guessInputs.routeAvailable
                 )
-                if kind != nil, let question = buildGuessQuestion(row: row) {
+                if kind != nil, let question = buildGuessQuestion(row: row, routeCheck: routeCheck) {
                     guessPayload = (question, row)
                 }
             }
@@ -3368,6 +3488,7 @@ struct ContentView: View {
                 mode: revealMode,
                 shutterMs: shutterMs,
                 snapMs: snapMs,
+                snapPasses: snapPasses,
                 composeMs: composeMs,
                 presentMs: presentMs,
                 totalMs: Int(Date().timeIntervalSince(tapAt) * 1000),
@@ -3391,7 +3512,7 @@ struct ContentView: View {
     /// Build the route guess question off a fresh catch row, or nil when no
     /// honest option set can be rendered (e.g. the airport distractor pool is
     /// too thin for the correct answer's region). Production RNG.
-    private func buildGuessQuestion(row: Catch) -> GuessRoundQuestion? {
+    private func buildGuessQuestion(row: Catch, routeCheck: RouteCheck? = nil) -> GuessRoundQuestion? {
         var rng = SystemRandomNumberGenerator()
         return GuessOptions.routeQuestion(
             originIcao: row.originIcao,
@@ -3399,7 +3520,18 @@ struct ContentView: View {
             observerLat: row.observerLat,
             observerLon: row.observerLon,
             using: &rng
-        ).map { GuessRoundQuestion(route: $0) }
+        ).map { GuessRoundQuestion(route: $0, routeCheck: routeCheck) }
+    }
+
+    /// The route context for a reveal's guess telemetry: where the route came
+    /// from, what the server made of it, and which endpoint was asked. The
+    /// shell path's question and row arrive via the loader, so read those
+    /// first. Outside `body` (type-check budget).
+    private func guessRouteContext(for reveal: PendingReveal) -> CatchTelemetry.GuessRouteContext {
+        let row = reveal.loader?.row ?? reveal.row
+        return .init(question: reveal.loader?.guess ?? reveal.guess,
+                     callsign: row?.callsign,
+                     originIcao: row?.originIcao, destIcao: row?.destIcao)
     }
 
     /// One ~1 Hz tick of the ambient-label suppression debounce: read the
@@ -3758,25 +3890,18 @@ struct ContentView: View {
             ?? row.displayDest
         // First-of-type: no *other* Hangar row shares this typecode. Display
         // only — the reveal ledger mirrors what the backend awards.
-        let isFirstOfType = firstOfType ?? row.typecode.map { tc in
+        // Server first (ServerScore.swift): at the reveal the reply hasn't
+        // landed, so these are the phone's own values; a re-render after
+        // the reply follows the server.
+        let isFirstOfType = row.firstOfTypeShown(local: firstOfType ?? row.typecode.map { tc in
             !catches.contains { $0 !== row && $0.typecode == tc }
-        } ?? false
+        } ?? false)
         // Guess bonus (game-layer PR3; route-only per Noah 2026-07-09): a
         // "25% ROUTE BONUS +N" line only for a CORRECT call (wrong/skipped/
-        // no-round → nil kind → no line). The amount derives live off the
-        // current base like firstOfType, so it re-tiers on read. Server
-        // re-verifies at upload and is authoritative.
-        let guessKind: GuessKind? = (row.guessCorrect == true)
-            ? row.guessKind.flatMap(GuessKind.init(rawValue:))
-            : nil
-        let guessBonusPoints = guessKind.map {
-            // The row's own caughtAt picks the fraction era (the 2026-08-13
-            // route re-balance is going-forward only) — a pre-cutover catch
-            // re-tiers at its legacy +10%, mirroring the server's award.
-            ScoringBonuses.guessBonus(
-                base: row.resolvedRarity.basePoints, kind: $0, caughtAt: row.caughtAt
-            )
-        } ?? 0
+        // no-round → nil kind → no line). The amount derives off the row's
+        // tier and its own caughtAt (the fraction era), like firstOfType.
+        let guessKind = row.creditedGuessKind
+        let guessBonusPoints = row.creditedGuessBonus
         return CardPlane(
             callsign: Callsign.cardIdentifier(callsign: row.callsign, registration: row.registration),
             model: canonical.displayName ?? row.model,
@@ -3799,11 +3924,16 @@ struct ContentView: View {
             isFirstOfType: isFirstOfType,
             guessKind: guessKind,
             guessBonusPoints: guessBonusPoints,
-            pressSize: row.pressSize ?? 1,
+            pressSize: row.scoredPressSize,
             // The row's own flag only, never the live feed: a catch that
             // was not recorded (or not paid) as notable shows no plate.
             notable: row.notableInfo,
-            icao24: row.icao24
+            icao24: row.icao24,
+            serverPoints: row.syncedServerPoints,
+            caughtAt: row.caughtAt,
+            multiCatchConfirmed: row.multiCatchConfirmed,
+            registration: row.registration,
+            placeName: row.placeName
         )
     }
 
@@ -3843,8 +3973,11 @@ struct ContentView: View {
         // Same derivations as `Catch.resolvedRarity` / `resolvedType`:
         // typecode is authoritative; no typecode → conservative `.common`
         // plus the string classifier for the type bucket. The one exception
-        // is by airframe (`AircraftNaming.legendaryAirframes`, Air Force One).
-        let rarity = AircraftNaming.rarity(forTypecode: typecode, icao24: aircraft.icao24) ?? .common
+        // is by airframe or callsign (`AircraftNaming.legendaryAirframes` and
+        // `legendaryCallsigns`: Air Force One and Two).
+        let rarity = AircraftNaming.rarity(
+            forTypecode: typecode, icao24: aircraft.icao24, callsign: aircraft.callsign
+        ) ?? .common
         let type = AircraftNaming.aircraftType(forTypecode: typecode)
             ?? AircraftClassifier.classify(
                 manufacturer: metadata?.manufacturerName,
@@ -3875,7 +4008,8 @@ struct ContentView: View {
             isFirstOfType: isFirstOfType,
             pressSize: pressSize,
             notable: aircraft.notable,
-            icao24: aircraft.icao24
+            icao24: aircraft.icao24,
+            registration: aircraft.registration ?? metadata?.registration
         )
     }
 
@@ -4089,8 +4223,8 @@ struct ContentView: View {
                 )
                 .frame(width: 26, height: 26)
                 .frame(width: 56, height: 56)
-                if !catches.isEmpty {
-                    Text("\(catches.count)")
+                if hangarPlaneCount > 0 {
+                    Text("\(hangarPlaneCount)")
                         .font(Brand.Font.mono(size: 10, weight: .bold))
                         .foregroundStyle(Brand.Color.bgPrimary)
                         .padding(.horizontal, 5)
@@ -4102,7 +4236,7 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            "Open hangar (\(CountCopy.phrase(catches.count, singular: "catch", plural: "catches")))"
+            "Open hangar (\(CountCopy.phrase(hangarPlaneCount, singular: "catch", plural: "catches")))"
         )
     }
 
@@ -4449,6 +4583,7 @@ struct ContentView: View {
                 }
                 #if DEBUG
                 debugSection("STREAK") { streakDebugRow }
+                debugSection("CARDS VS LEADERBOARD") { CardPointsSyncRow() }
                 #endif
                 debugSection("SWITCHES") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -4996,10 +5131,55 @@ struct ContentView: View {
         _ icao: String, at now: Date, tapPoint: CGPoint?, reason: String
     ) {
         assertedPlanes[icao] = now
+        skippedPlanes.removeValue(forKey: icao)
         recorder.recordTapPin(icao24: icao, at: now, tapPoint: tapPoint)
         Analytics.capture("tap_reveal", [
             "icao24": .string(icao), "reason": .string(reason),
         ])
+    }
+
+    /// VoiceOver's version of the tap: activation always counts as inside
+    /// the bracket.
+    private func accessibilityToggleSkip(_ obs: ObservedAircraft) {
+        applyLabelTap(obs.aircraft.icao24, obs: obs, insideBracket: true,
+                      at: Date(), tapPoint: nil)
+    }
+
+    /// A tap on or near a labeled plane in frame mode: one gesture flips a
+    /// plane in or out of the press (`resolveLabelTap` has the table).
+    /// Every outcome, including the no-ops, sends `plane_label_tap`, so the
+    /// rate of skips and of ignored taps on lit planes is readable.
+    private func applyLabelTap(
+        _ icao: String, obs: ObservedAircraft?, insideBracket: Bool,
+        at now: Date, tapPoint: CGPoint?
+    ) {
+        let pressBefore = pressHold.current
+        let outcome = resolveLabelTap(
+            isSkipped: skippedPlanes[icao] != nil,
+            isAsserted: assertedPlanes[icao] != nil,
+            isFullTier: obs?.visibilityTier == .full,
+            isFaintTier: obs?.visibilityTier == .faint,
+            isInPress: pressBefore.contains(icao),
+            insideBracket: insideBracket
+        )
+        switch outcome {
+        case .promote:
+            assertPlane(icao, at: now, tapPoint: tapPoint, reason: "faint")
+        case .restore:
+            skippedPlanes.removeValue(forKey: icao)
+        case .skip:
+            skippedPlanes[icao] = now
+        case .unassert(let thenSkip):
+            assertedPlanes.removeValue(forKey: icao)
+            if thenSkip { skippedPlanes[icao] = now }
+        case .ignored:
+            break
+        }
+        // Not written to the replay recording: the offline analyzer's
+        // simulated membership does not know about skips (it would still
+        // count a skipped plane as chosen on those ticks).
+        CatchTelemetry.fireLabelTap(
+            outcome: outcome, icao24: icao, pressSizeBefore: pressBefore.count)
     }
 
     /// The empty-sky tap's rescue, for whichever catch mode is live: the
@@ -5084,6 +5264,7 @@ struct ContentView: View {
         lockOn.unpin()
         visualConfirm.updateTarget(nil)
         assertedPlanes = [:]
+        skippedPlanes = [:]
         pressHold.reset()
         Log.ui.notice("Catch mode → \(mode.label, privacy: .public)")
     }
@@ -5159,8 +5340,10 @@ struct ContentView: View {
         // catch target — it asserts a plane the app isn't showing right.
         //   1. Tap on/near a labeled plane (≤100 px, zoom-scaled): a
         //      FAINT-tier plane promotes to bright ("I can see it"); a
-        //      bright plane is a deliberate no-op (D7 — catching is the
-        //      capture button's job).
+        //      tap inside a LIT plane's bracket skips it, and a tap on a
+        //      skipped plane restores it (2026-12-12, replacing D7's
+        //      no-op; `resolveLabelTap` has the full table). A near miss
+        //      on a lit plane is still a no-op.
         //   2. Otherwise diagnose the empty tap: `filtered` / `off-frame`
         //      planes are asserted into the frame (the rescue classes),
         //      grounded / beyond-eyeshot classes get their honest toasts,
@@ -5175,6 +5358,9 @@ struct ContentView: View {
         //      below (reveal → pin + force-lock; toasts; ripple).
         let cap = min(screenSize.width, screenSize.height) / 2
         let hitRadius = min(100 * zoom, cap)
+        // Frame mode: a tapped-in plane draws a label even while the filter
+        // hides it, so it must be hit-testable to be tapped out again.
+        let tappedIn: Set<String> = catchMode == .frame ? Set(assertedPlanes.keys) : []
         if let icao = closestTargetIcao24(
             in: visible,
             at: point,
@@ -5184,15 +5370,28 @@ struct ContentView: View {
             screenSize: screenSize,
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg,
-            lockZoneRadius: hitRadius
+            lockZoneRadius: hitRadius,
+            alsoHitTesting: tappedIn
         ) {
             switch catchMode {
             case .frame:
                 fireFirstLabelTap(via: "direct")
-                let obs = visible.first { $0.aircraft.icao24 == icao }
-                if let obs, obs.visibilityTier == .faint, assertedPlanes[icao] == nil {
-                    assertPlane(icao, at: now, tapPoint: point, reason: "faint")
-                }
+                // Is the tap inside this plane's own bracket? Taking a
+                // plane OUT needs that; a near miss stays a no-op.
+                let insideBracket = closestTargetIcao24(
+                    in: visible,
+                    at: point,
+                    phoneHeadingDeg: phoneHeadingDeg,
+                    cameraElevationDeg: cameraElevationDeg,
+                    rollDeg: rollDeg,
+                    screenSize: screenSize,
+                    hfovDeg: hfovDeg,
+                    vfovDeg: vfovDeg,
+                    lockZoneRadius: labelSkipTapRadius,
+                    alsoHitTesting: tappedIn
+                ) == icao
+                applyLabelTap(icao, obs: visible.first { $0.aircraft.icao24 == icao },
+                              insideBracket: insideBracket, at: now, tapPoint: point)
             case .legacy:
                 if icao == pinnedIcao {
                     legacyUnpin(at: now)
@@ -5787,8 +5986,9 @@ func shouldTapReveal(reason: String) -> Bool {
 ///   1. Typecode → `AircraftNaming.rarity(forTypecode:)` from the
 ///      activity-based AircraftTypes.json table. This matches the
 ///      post-catch tier so the HUD and the Hangar agree, except for the
-///      few airframes in `AircraftNaming.legendaryAirframes` (Air Force
-///      One). Those keep their type's tier here ON PURPOSE: the label
+///      few airframes in `AircraftNaming.legendaryAirframes` and the
+///      callsigns in `legendaryCallsigns` (Air Force One and Two). Those
+///      keep their type's tier here ON PURPOSE: the label
 ///      must not give the plane away before the catch. Don't "fix" it.
 ///   2. No typecode → a single conservative default (`.common`).
 ///
@@ -5841,7 +6041,9 @@ struct PlaneLabel: View {
     ///   `pinned` — LEGACY catch mode only: the tap-pinned plane, at the
     ///              shipped weight (larger than `chosen`: 140 pt box,
     ///              3.5 pt strokes) with the expanded points label.
-    enum Style: Equatable { case chosen, quiet, faint, pinned }
+    ///   `skipped` — the user tapped this plane out of the press: grey
+    ///              brackets, struck callsign, SKIPPED. Tap to restore.
+    enum Style: Equatable { case chosen, quiet, faint, pinned, skipped }
 
     let aircraft: ObservedAircraft
     let position: CGPoint
@@ -5879,14 +6081,28 @@ struct PlaneLabel: View {
         let dimFactor: Double =
             style == .faint || (style == .pinned && aircraft.visibilityTier == .faint) ? 0.35 : 1.0
 
+        let isSkipped = style == .skipped
+        // Skipped reads as "off", not as "faint": neutral grey instead of
+        // cyan, so it can't be mistaken for a plane the app left out.
+        let skippedInk = Brand.Color.textPrimary.opacity(0.8)
+
         VStack(spacing: 2) {
             LockBrackets(
                 boxSize: bracketBoxSize,
-                color: Brand.Color.cyan,
+                color: isSkipped ? Brand.Color.textPrimary : Brand.Color.cyan,
                 opacity: bracketOpacity * dimFactor,
                 lineWidth: bracketLineWidth
             )
             HStack(spacing: 4) {
+                if isSkipped {
+                    Text(callsign)
+                        .font(Brand.Font.mono(size: 9, weight: .bold))
+                        .strikethrough(true, color: skippedInk)
+                        .foregroundStyle(skippedInk)
+                    Text("· SKIPPED")
+                        .font(Brand.Font.mono(size: 8, weight: .semibold))
+                        .foregroundStyle(skippedInk)
+                } else {
                 if aircraft.aircraft.notable != nil {
                     Image(systemName: "star.fill")
                         .font(.system(size: isChosen ? 9 : 8, weight: .bold))
@@ -5903,6 +6119,7 @@ struct PlaneLabel: View {
                     Text("· \(rarity.label)")
                         .font(Brand.Font.mono(size: 8, weight: .semibold))
                         .foregroundStyle(rarity.tint)
+                }
                 }
             }
             // Opacity BEFORE the background so only the text fades; the
@@ -5928,6 +6145,7 @@ struct PlaneLabel: View {
 private struct PlaneLabelAccessibility: ViewModifier {
     let style: PlaneLabel.Style
     let legacyPinToggle: (() -> Void)?
+    var frameToggle: (() -> Void)? = nil
 
     func body(content: Content) -> some View {
         if let legacyPinToggle {
@@ -5937,6 +6155,15 @@ private struct PlaneLabelAccessibility: ViewModifier {
                 .accessibilityHint(isPinned ? "Unpins this plane."
                                             : "Pins this plane for capture.")
                 .accessibilityAction { legacyPinToggle() }
+        } else if let frameToggle, style == .chosen || style == .skipped {
+            // Frame mode: a lit plane can be skipped and a skipped one
+            // restored, the same flip a tap makes.
+            content
+                .accessibilityValue(style == .chosen ? "In capture." : "Skipped.")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(style == .chosen ? "Leaves this plane out of the capture."
+                                                    : "Puts this plane back in the capture.")
+                .accessibilityAction { frameToggle() }
         } else {
             content
                 .accessibilityValue(style == .chosen ? "In capture." : "")

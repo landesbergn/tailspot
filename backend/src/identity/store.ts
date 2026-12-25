@@ -24,7 +24,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
-import { isLegendaryAirframe } from "../catches/legendaryAirframes.js";
+import { isLegendaryAirframe, isLegendaryCallsign } from "../catches/legendaryAirframes.js";
 import {
   CURRENT_SCORING_VERSION,
   type GuessKind,
@@ -48,13 +48,15 @@ import {
   weeklyChampions,
 } from "../db/schema.js";
 import { type Notable, isNotableKind, makeNotable } from "../notable/mapping.js";
+import { entryAt } from "../registry/entries.js";
 import {
-  addDaysUtc,
-  monthStartUtc,
-  nextMonthStartUtc,
-  previousMonthStartUtc,
-  utcDateString,
-  weekStartUtc,
+  monthStart,
+  nextMonthStart,
+  nextWeekStart,
+  periodKey,
+  previousMonthStart,
+  previousWeekStart,
+  weekStart,
 } from "./windows.js";
 
 // ── Identity (devices + handles) ─────────────────────────────────────────────
@@ -418,7 +420,9 @@ export interface RestorableCatch {
   observerLon: number;
   /** Null for nearly every row — the iOS uploader sends `aircraft: null`. */
   aircraftAltitudeMeters: number | null;
-  /** Joined from `registry` by icao24 (null for unregistered airframes). */
+  /** The registration of the registry entry that covered the catch's
+   *  `caughtAt` (a `registry_history` row, else the current `registry` row);
+   *  null for unregistered airframes. */
   registration: string | null;
   /** Joined from `typecodes` by the row's typecode (clean DOC 8643 names). */
   manufacturer: string | null;
@@ -426,6 +430,11 @@ export interface RestorableCatch {
   /** What the row stores about notability; null for an ordinary catch and
    *  for every catch made before notable planes shipped. */
   notable: Notable | null;
+  /** The stored `press_size` (distinct airframes in this catch's shutter
+   *  press; 1 = a lone catch), the same value the upload reply reports, so
+   *  the app can show the multi-catch bonus `points` already includes.
+   *  Additive: older clients ignore it. */
+  pressSize: number;
 }
 
 /**
@@ -475,7 +484,7 @@ export interface MyStanding {
  * One champion of a closed week, as the leaderboard response serves it.
  * `handle` is null for an anonymous champion (a handle-less device CAN win —
  * it occupies a real rank; the client renders "anonymous spotter").
- * `weekStart` is the won week's Monday as "YYYY-MM-DD" (UTC calendar date).
+ * `weekStart` is the won week's Monday as "YYYY-MM-DD".
  */
 export interface ChampionEntry {
   handle: string | null;
@@ -495,8 +504,15 @@ export interface CatchStore {
    * Resolve typecode + rarity for an icao24 from the metadata tables. Returns
    * { typecode:null, rarity:null } when unknown — the catch is still accepted
    * and scored at the common floor.
+   *
+   * `at` (scoring v15) is the catch's own moment: the registry ENTRY that
+   * covered it is used (an ended entry in `registry_history` whose period
+   * holds `at`, else the current `registry` row; see src/registry/entries.ts).
+   * Omitted = now = the current row. Pass a catch's `caughtAt` whenever the
+   * answer is "the type of THIS catch", so a hex that later moved to another
+   * aircraft never re-types the catches made before the move.
    */
-  resolveRarity(icao24: string): Promise<RarityResolution>;
+  resolveRarity(icao24: string, at?: Date): Promise<RarityResolution>;
   /**
    * The single canonical scorer: resolve an icao24's airframe and award points
    * under the CURRENT scoring regime. Both the catch-upload path AND the
@@ -516,8 +532,10 @@ export interface CatchStore {
    *
    * `caughtAt` is the catch's own moment (wire `caughtAt` on upload, the
    * stored column on re-score) — it picks the guess-bonus ERA (the 2026-08-13
-   * route re-balance applies going forward only). Omitting it means "now",
-   * which is only right for a catch being made right now.
+   * route re-balance applies going forward only) and, since scoring v15, the
+   * registry entry the airframe resolves through (`resolveRarity(icao24,
+   * caughtAt)`). Omitting it means "now", which is only right for a catch
+   * being made right now.
    *
    * `pressSize` is the row's stored `press_size` (how many distinct airframes
    * the device caught in the same shutter press); 2 or more adds
@@ -529,6 +547,12 @@ export interface CatchStore {
    * everything else reads the frozen `notable_kind` off the row. The scorer
    * never asks the directory, so past catches and later list changes cannot
    * move anyone's points.
+   *
+   * `callsign` is the catch's own callsign (wire value on upload, the stored
+   * column everywhere else). A Legendary callsign (`isLegendaryCallsign`, Air
+   * Force One and Two; scoring v14) makes the catch Legendary whatever the
+   * airframe's tier; the typecode is untouched. Omitted or null means no
+   * callsign rule applies.
    */
   scoreCatch(
     icao24: string,
@@ -538,6 +562,7 @@ export interface CatchStore {
       caughtAt?: Date;
       pressSize?: number;
       notable?: boolean;
+      callsign?: string | null;
     },
   ): Promise<ScoredCatch>;
   /**
@@ -602,7 +627,7 @@ export interface CatchStore {
    */
   myStanding(deviceId: string, since?: Date, until?: Date): Promise<MyStanding | null>;
   /**
-   * DECIDE-ON-READ: make sure every closed week (Monday-00:00-UTC boundaries)
+   * DECIDE-ON-READ: make sure every closed week (boundaries: `windows.ts`)
    * since the earliest catch has its champion(s) frozen in `weekly_champions`.
    * Called on every `window=week` request; the fast path (most recent closed
    * week already decided) is a single point-read. When it does decide, ties
@@ -641,40 +666,102 @@ export interface CatchStore {
   countCatches(): Promise<number>;
 }
 
+/** Options of the canonical scorer (`CatchStore.scoreCatch`). */
+export interface ScoreOptions {
+  firstOfType?: boolean;
+  guess?: GuessVerdict;
+  caughtAt?: Date;
+  pressSize?: number;
+  notable?: boolean;
+  callsign?: string | null;
+}
+
+/**
+ * The last step of `resolveRarity`, over values already read: the entry's
+ * typecode and that typecode's DOC 8643 rarity (null when the typecode is not
+ * in `typecodes`). Shared with the re-score's bulk resolver so both end the
+ * same way.
+ */
+export function finishResolution(
+  icao24: string,
+  typecode: string | null,
+  typeRarity: string | null,
+): RarityResolution {
+  // A few individual airframes are Legendary whatever their type (Air Force
+  // One is an Epic 747-8 by typecode), and even when the registry has no
+  // typecode for them.
+  if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
+  if (!typecode) return { typecode: null, rarity: null };
+  return { typecode, rarity: typeRarity };
+}
+
+/**
+ * The canonical scorer's arithmetic, over a resolution already made. Pure.
+ * `scoreCatch` is `resolveRarity` then this; the re-score resolves in bulk and
+ * calls this directly.
+ */
+export function scoreResolved(resolved: RarityResolution, opts: ScoreOptions = {}): ScoredCatch {
+  const typecode = resolved.typecode;
+  // Air Force Two is a callsign, not an airframe: the catch's own callsign
+  // can lift it to Legendary whatever the plane's tier.
+  const rarity = isLegendaryCallsign(opts.callsign) ? "legendary" : resolved.rarity;
+  const firstOfType = opts.firstOfType ?? false;
+  const guessCorrect = opts.guess?.correct ?? false;
+  const pressSize = Math.max(1, opts.pressSize ?? 1);
+  const base = pointsForRarity(rarity);
+  const notable = opts.notable ?? false;
+  const points =
+    base +
+    (firstOfType ? firstOfTypeBonus(base) : 0) +
+    (opts.guess?.correct ? guessBonus(base, opts.guess.kind, opts.caughtAt ?? new Date()) : 0) +
+    multiCatchBonus(base, pressSize) +
+    (notable ? notableBonus(base) : 0);
+  return {
+    typecode,
+    rarity,
+    points,
+    scoringVersion: CURRENT_SCORING_VERSION,
+    firstOfType,
+    pressSize,
+    guessCorrect,
+    notable,
+  };
+}
+
 export class DrizzleCatchStore implements CatchStore {
   constructor(private readonly db: Database) {}
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      this.db.select({ n: sql<number>`count(*)::int` }).from(catches),
+      // A catch is one plane in one Hangar: a device that caught the same
+      // airframe three times has one catch. Every catch count the API
+      // serves follows this rule (leaderboard, champions, challenges).
+      this.db
+        .select({
+          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}))::int`,
+        })
+        .from(catches),
     );
     return Number(rows[0]?.n ?? 0);
   }
 
-  async resolveRarity(icao24: string): Promise<RarityResolution> {
-    // Same chain as the metadata store: registry → typecode → DOC 8643 rarity.
-    const regRows = await withDbRetry(() =>
+  async resolveRarity(icao24: string, at?: Date): Promise<RarityResolution> {
+    // Same chain as the metadata store: registry entry → typecode → DOC 8643
+    // rarity, in ONE round trip. The entry is the one that covered `at`
+    // (scoring v15): an ended entry in `registry_history` whose period holds
+    // `at`, else the current `registry` row. Without `at` it is the current
+    // row. Almost every hex has no history, so the history branch of the
+    // union is an index probe that finds nothing.
+    const entry = entryAt(this.db, icao24, at);
+    const rows = await withDbRetry(() =>
       this.db
-        .select({ typecode: registry.typecode })
-        .from(registry)
-        .where(eq(registry.icao24, icao24))
+        .select({ typecode: entry.typecode, rarity: typecodes.rarity })
+        .from(entry)
+        .leftJoin(typecodes, eq(typecodes.typecode, entry.typecode))
+        .orderBy(entry.prio, entry.validTo)
         .limit(1),
     );
-    const typecode = regRows[0]?.typecode ?? null;
-    // A few individual airframes are Legendary whatever their type (Air Force
-    // One is an Epic 747-8 by typecode), and even when the registry has no
-    // typecode for them.
-    if (isLegendaryAirframe(icao24)) return { typecode, rarity: "legendary" };
-    if (!typecode) return { typecode: null, rarity: null };
-
-    const tcRows = await withDbRetry(() =>
-      this.db
-        .select({ rarity: typecodes.rarity })
-        .from(typecodes)
-        .where(eq(typecodes.typecode, typecode))
-        .limit(1),
-    );
-    return { typecode, rarity: tcRows[0]?.rarity ?? null };
+    return finishResolution(icao24, rows[0]?.typecode ?? null, rows[0]?.rarity ?? null);
   }
 
   async scoreCatch(
@@ -685,30 +772,10 @@ export class DrizzleCatchStore implements CatchStore {
       caughtAt?: Date;
       pressSize?: number;
       notable?: boolean;
+      callsign?: string | null;
     } = {},
   ): Promise<ScoredCatch> {
-    const { typecode, rarity } = await this.resolveRarity(icao24);
-    const firstOfType = opts.firstOfType ?? false;
-    const guessCorrect = opts.guess?.correct ?? false;
-    const pressSize = Math.max(1, opts.pressSize ?? 1);
-    const base = pointsForRarity(rarity);
-    const notable = opts.notable ?? false;
-    const points =
-      base +
-      (firstOfType ? firstOfTypeBonus(base) : 0) +
-      (opts.guess?.correct ? guessBonus(base, opts.guess.kind, opts.caughtAt ?? new Date()) : 0) +
-      multiCatchBonus(base, pressSize) +
-      (notable ? notableBonus(base) : 0);
-    return {
-      typecode,
-      rarity,
-      points,
-      scoringVersion: CURRENT_SCORING_VERSION,
-      firstOfType,
-      pressSize,
-      guessCorrect,
-      notable,
-    };
+    return scoreResolved(await this.resolveRarity(icao24, opts.caughtAt), opts);
   }
 
   async isFirstOfType(deviceId: string, typecode: string | null): Promise<boolean> {
@@ -861,6 +928,7 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           id: catches.id,
           icao24: catches.icao24,
+          callsign: catches.callsign,
           points: catches.points,
           pressSize: catches.pressSize,
           firstOfType: catches.firstOfType,
@@ -888,6 +956,7 @@ export class DrizzleCatchStore implements CatchStore {
         caughtAt,
         pressSize: size,
         notable: row.notableKind !== null,
+        callsign: row.callsign,
       });
       const written = await withDbRetry(() =>
         this.db
@@ -920,6 +989,7 @@ export class DrizzleCatchStore implements CatchStore {
             .select({
               id: catches.id,
               icao24: catches.icao24,
+              callsign: catches.callsign,
               points: catches.points,
               pressSize: catches.pressSize,
               firstOfType: catches.firstOfType,
@@ -966,6 +1036,7 @@ export class DrizzleCatchStore implements CatchStore {
           .select({
             id: catches.id,
             icao24: catches.icao24,
+            callsign: catches.callsign,
             points: catches.points,
             firstOfType: catches.firstOfType,
             pressSize: catches.pressSize,
@@ -1004,7 +1075,7 @@ export class DrizzleCatchStore implements CatchStore {
     // reused, so the phone's frozen verdict is trusted. That trust is a
     // one-time backfill, bounded by the cutover: only catches inserted before
     // the fixed client shipped can take this path.
-    const { typecode: resolvedTypecode } = await this.resolveRarity(row.icao24);
+    const { typecode: resolvedTypecode } = await this.resolveRarity(row.icao24, row.caughtAt);
     const correct =
       guess.kind === "type"
         ? resolvedTypecode !== null && guess.value === resolvedTypecode.toUpperCase()
@@ -1019,6 +1090,7 @@ export class DrizzleCatchStore implements CatchStore {
       caughtAt: row.caughtAt,
       pressSize: row.pressSize,
       notable: row.notableKind !== null,
+      callsign: row.callsign,
     });
 
     // Conditional on `guess_kind IS NULL`: two concurrent calls can both get
@@ -1083,6 +1155,9 @@ export class DrizzleCatchStore implements CatchStore {
     );
     const total = Number(totalRows[0]?.n ?? 0);
 
+    // A history row that covered the catch's own moment (src/registry/entries.ts).
+    const coversCatch = sql`h.icao24 = ${catches.icao24} and h.valid_to > ${catches.caughtAt} and (h.valid_from is null or h.valid_from <= ${catches.caughtAt})`;
+
     // Page query with the two airframe joins. LEFT joins: a foreign airframe
     // has no registry row, and an unresolved catch has a null typecode — both
     // must still restore (the client's own backfill can heal names later).
@@ -1105,7 +1180,16 @@ export class DrizzleCatchStore implements CatchStore {
           observerLat: catches.observerLat,
           observerLon: catches.observerLon,
           aircraftAltitudeMeters: catches.aircraftAltitudeMeters,
+          pressSize: catches.pressSize,
           registration: registry.registration,
+          // The registration of the entry that covered the catch (scoring
+          // v15): a hex that later moved to another aircraft restores with
+          // the tail it had when it was caught. Correlated subqueries on the
+          // (icao24, valid_to) index; nearly always empty.
+          pastEntry: sql<boolean>`exists (select 1 from registry_history h where ${coversCatch})`,
+          pastRegistration: sql<
+            string | null
+          >`(select h.registration from registry_history h where ${coversCatch} order by h.valid_to limit 1)`,
           manufacturer: typecodes.manufacturer,
           model: typecodes.model,
           notableKind: catches.notableKind,
@@ -1138,10 +1222,11 @@ export class DrizzleCatchStore implements CatchStore {
         observerLat: r.observerLat,
         observerLon: r.observerLon,
         aircraftAltitudeMeters: r.aircraftAltitudeMeters,
-        registration: r.registration,
+        registration: r.pastEntry ? r.pastRegistration : r.registration,
         manufacturer: r.manufacturer,
         model: r.model,
         notable: storedNotable(r.notableKind, r.notableName),
+        pressSize: r.pressSize,
       })),
     };
   }
@@ -1163,7 +1248,10 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          catches: sql<number>`count(${catches.id})`.as("catches"),
+          // Distinct planes in the window, not catch rows: a plane caught
+          // twice is one catch (see `countCatches`). Points still sum
+          // every row.
+          catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total
           // counts qualifying devices, not catch rows or just this page.
           totalCatchers: sql<number>`count(*) over ()`,
@@ -1287,8 +1375,8 @@ export class DrizzleCatchStore implements CatchStore {
 
   async ensureWeeksDecided(now: Date): Promise<number> {
     // The most recent CLOSED week is the one before the week containing `now`.
-    const lastClosed = addDaysUtc(weekStartUtc(now), -7);
-    const lastClosedIso = utcDateString(lastClosed);
+    const lastClosed = previousWeekStart(now);
+    const lastClosedIso = periodKey(lastClosed);
 
     // FAST PATH (the every-request cost): the last closed week already has
     // champion rows → the backfill invariant ("deciding always decides every
@@ -1320,13 +1408,13 @@ export class DrizzleCatchStore implements CatchStore {
 
     let decidedCount = 0;
     for (
-      let ws = weekStartUtc(clampToFloor(new Date(earliest)));
+      let ws = weekStart(clampToFloor(new Date(earliest)));
       ws.getTime() <= lastClosed.getTime();
-      ws = addDaysUtc(ws, 7)
+      ws = nextWeekStart(ws)
     ) {
-      const iso = utcDateString(ws);
+      const iso = periodKey(ws);
       if (decided.has(iso)) continue;
-      const we = addDaysUtc(ws, 7);
+      const we = nextWeekStart(ws);
 
       // A zero-catch week has NO champion (the one champion-less case — there
       // is otherwise no winner floor). Checked explicitly so `decidedCount`
@@ -1360,7 +1448,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into weekly_champions (week_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(*)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${wsIso}::timestamptz and caught_at < ${weIso}::timestamptz
         group by device_id
@@ -1414,8 +1502,8 @@ export class DrizzleCatchStore implements CatchStore {
   }
 
   async ensureMonthsDecided(now: Date): Promise<number> {
-    const lastClosed = previousMonthStartUtc(now);
-    const lastClosedIso = utcDateString(lastClosed);
+    const lastClosed = previousMonthStart(now);
+    const lastClosedIso = periodKey(lastClosed);
 
     const already = await withDbRetry(() =>
       this.db
@@ -1439,13 +1527,13 @@ export class DrizzleCatchStore implements CatchStore {
 
     let decidedCount = 0;
     for (
-      let ms = monthStartUtc(clampToFloor(new Date(earliest)));
+      let ms = monthStart(clampToFloor(new Date(earliest)));
       ms.getTime() <= lastClosed.getTime();
-      ms = nextMonthStartUtc(ms)
+      ms = nextMonthStart(ms)
     ) {
-      const iso = utcDateString(ms);
+      const iso = periodKey(ms);
       if (decided.has(iso)) continue;
-      const me = nextMonthStartUtc(ms);
+      const me = nextMonthStart(ms);
 
       const anyCatch = await withDbRetry(() =>
         this.db
@@ -1461,7 +1549,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into monthly_champions (month_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(*)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${msIso}::timestamptz and caught_at < ${meIso}::timestamptz
         group by device_id

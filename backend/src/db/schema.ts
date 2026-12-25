@@ -59,7 +59,121 @@ export const registry = pgTable("registry", {
   source: text("source").notNull().default("faa"),
   /** Last upsert time — lets a refresh job reason about staleness. */
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  /**
+   * Manufacturer serial number (migration 0015). Nothing fills it yet: the
+   * registry importer will, from the FAA file (null for other sources). Lets an importer tell "same airframe, new
+   * data" (a correction) from "this hex now belongs to another airframe" (a
+   * change): the serial stays with the airframe, the hex and the
+   * registration do not.
+   */
+  serial: text("serial"),
+  /**
+   * When THIS entry started covering the hex (migration 0015). Null = unknown,
+   * i.e. since before we tracked dates (every row that predates 0015). Set by
+   * `changeEntry` (src/registry/entries.ts) when the hex moves to a new
+   * aircraft; the entry it replaced moves to `registry_history`.
+   */
+  validFrom: timestamp("valid_from", { withTimezone: true }),
 });
+
+/**
+ * Ended registry entries (migration 0015). `registry` keeps the CURRENT entry
+ * for each hex (so every reader that only wants "this plane today" is
+ * unchanged); when a hex or registration moves to a different aircraft,
+ * `changeEntry` copies the old entry here with `valid_to` = the moment of the
+ * change. A catch is scored by the entry that covered its own `caught_at`
+ * (`DrizzleCatchStore.resolveRarity(icao24, at)`), so a change never re-types
+ * catches made before it. A CORRECTION (we had the same airframe's type
+ * wrong) edits `registry` in place and writes nothing here, so it does
+ * re-type past catches.
+ *
+ * Periods never overlap for one hex: `changeEntry` refuses a `valid_to`
+ * earlier than an existing one. `valid_from` null = the entry started before
+ * we tracked dates.
+ */
+export const registryHistory = pgTable(
+  "registry_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    icao24: text("icao24").notNull(),
+    registration: text("registration"),
+    serial: text("serial"),
+    manufacturerRaw: text("manufacturer_raw"),
+    modelRaw: text("model_raw"),
+    typecode: text("typecode"),
+    source: text("source").notNull(),
+    /** Start of the entry's period; null = since before we tracked dates. */
+    validFrom: timestamp("valid_from", { withTimezone: true }),
+    /** End of the period (exclusive): a catch at or after this is not covered. */
+    validTo: timestamp("valid_to", { withTimezone: true }).notNull(),
+    /** Why the entry ended, e.g. "reregistered" or "manual". Plain text. */
+    endedReason: text("ended_reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    byIcao: index("registry_history_icao_idx").on(t.icao24, t.validTo),
+  }),
+);
+
+/**
+ * Audit trail of the daily registry import (migration 0016,
+ * `src/registry/import*.ts`). Every registry row the importer writes logs one
+ * line here, in the same transaction as the write: which run, which plane,
+ * what kind of write, the rule that made it, and the row's fields before and
+ * after. `npm run registry:undo -- --run <id>` reads these lines to put a run
+ * back. Append-only; nothing in the request path reads or writes it.
+ */
+export const registryChangeLog = pgTable(
+  "registry_change_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** One id per importer (or undo) run; groups the run's lines. */
+    runId: text("run_id").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().default(sql`now()`),
+    icao24: text("icao24").notNull(),
+    /** "insert" | "fill" | "correction" | "change" | "decision". */
+    kind: text("kind").notNull(),
+    /** The rule that made the write, e.g. "3a", "4b", "decision:take_theirs". */
+    rule: text("rule").notNull(),
+    /** The row's fields before the write (null for an insert). */
+    before: jsonb("before"),
+    /** The row's fields after the write. */
+    after: jsonb("after").notNull(),
+  },
+  (t) => ({
+    byRun: index("registry_change_log_run_idx").on(t.runId),
+    byIcao: index("registry_change_log_icao_idx").on(t.icao24, t.at),
+  }),
+);
+
+/**
+ * What an import run's re-score did to each catch it wrote: the catch's
+ * projection before and after. `registry:undo` puts `before` back, so an
+ * undone run leaves every catch exactly as it found it (re-deriving instead
+ * moved first-of-type flags that had been frozen differently at upload).
+ * Both objects hold typecode, rarity, points, scoringVersion, pressSize and
+ * firstOfType. No foreign key: a catch deleted since is simply skipped.
+ *
+ * Every run that reaches its re-score also writes one marker row
+ * (`REGISTRY_CATCH_LOG_MARKER` as the catch id, empty objects), so undo can
+ * tell a run that wrote no catch from a run made before this table existed.
+ */
+export const REGISTRY_CATCH_LOG_MARKER = "00000000-0000-0000-0000-000000000000";
+
+export const registryCatchLog = pgTable(
+  "registry_catch_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The import run (`registry_change_log.run_id`). */
+    runId: text("run_id").notNull(),
+    catchId: uuid("catch_id").notNull(),
+    before: jsonb("before").notNull(),
+    after: jsonb("after").notNull(),
+  },
+  (t) => ({
+    byRun: index("registry_catch_log_run_idx").on(t.runId),
+  }),
+);
 
 /**
  * ICAO DOC 8643 type designators (loaded from `AircraftTypes.json`).
@@ -79,6 +193,8 @@ export const typecodes = pgTable("typecodes", {
 });
 
 export type RegistryInsert = typeof registry.$inferInsert;
+export type RegistryHistoryRow = typeof registryHistory.$inferSelect;
+export type RegistryChangeLogRow = typeof registryChangeLog.$inferSelect;
 export type TypecodeInsert = typeof typecodes.$inferInsert;
 
 /**
@@ -347,8 +463,9 @@ export const catches = pgTable(
 /**
  * Weekly champions (dynamic leaderboards PR1, migration 0007).
  *
- * One row per (closed week, champion device). Weeks are CALENDAR weeks on
- * Monday 00:00 **UTC** boundaries; `week_start` is that Monday's date. Rows are
+ * One row per (closed week, champion device). Weeks are CALENDAR weeks that
+ * start Monday 00:00 US Eastern (00:00 UTC up to the week of 2026-12-14, see
+ * `identity/windows.ts`); `week_start` is that Monday's date. Rows are
  * written by the DECIDE-ON-READ path (`CatchStore.ensureWeeksDecided`): the
  * first `window=week` leaderboard request after a week closes computes that
  * week's top in-window points and freezes the champion(s) here. Design calls
@@ -372,7 +489,7 @@ export const catches = pgTable(
 export const weeklyChampions = pgTable(
   "weekly_champions",
   {
-    /** The Monday (UTC) the won week STARTED on. */
+    /** The Monday the won week STARTED on. */
     weekStart: date("week_start").notNull(),
     deviceId: uuid("device_id")
       .notNull()
@@ -394,14 +511,15 @@ export const weeklyChampions = pgTable(
  * Monthly champions.
  *
  * Mirrors `weekly_champions`, using calendar-month boundaries (the first day
- * of the month at 00:00 UTC). The first leaderboard read after a month closes
+ * of the month at 00:00 US Eastern; 00:00 UTC up to December 2026). The first
+ * leaderboard read after a month closes
  * freezes every points-tied winner, so later rescoring cannot rewrite a crown
  * somebody has already seen.
  */
 export const monthlyChampions = pgTable(
   "monthly_champions",
   {
-    /** The first day (UTC) of the won month. */
+    /** The first day of the won month. */
     monthStart: date("month_start").notNull(),
     deviceId: uuid("device_id")
       .notNull()

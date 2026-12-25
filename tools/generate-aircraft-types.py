@@ -102,6 +102,10 @@ FAA_XLSX = Path(__file__).resolve().parent / "data/faa_aircraft_characteristics.
 #                                     `catches` (115 devices, 11,165 airframes)
 # Refresh them deliberately (re-run the two COUNT queries) — a refresh re-tiers
 # GA types, so it is a scoring-version bump like any other tier change.
+# The rows for the SAILPLANES codes (below) are newer: taken 2026-12-21, after
+# the registry import re-typed the gliders, and counting US-registered planes
+# only (icao24 in the a00000 block), since the registry now also holds planes
+# registered elsewhere. No other row was touched.
 US_FLEET_CSV = Path(__file__).resolve().parent / "data/us-fleet-by-typecode.csv"
 CAUGHT_CSV = Path(__file__).resolve().parent / "data/caught-airframes-by-typecode.csv"
 
@@ -250,6 +254,11 @@ OVERRIDES = {
     "DH8A": ("De Havilland Canada", "DHC-8-100 Dash 8"),
     "DH8B": ("De Havilland Canada", "DHC-8-200 Dash 8"),
     "DH8C": ("De Havilland Canada", "DHC-8-300 Dash 8"),
+
+    # ----- Diamond DA40 -----
+    # The shortest-name rule picks "DA-40 Katana", but the Katana is the
+    # DA20 (DV20). The DA40 is the Diamond Star.
+    "DA40": ("Diamond", "DA-40 Star"),
 
     # ----- ATR 72-600 -----
     # "ATR P-72" (8 chars) beats "ATR-72-600" (10 chars).
@@ -973,6 +982,11 @@ RARITY_OVERRIDES = {
     # GA Common floor by one, but the US fleet is ~350, Uncommon by fleet
     # size. Noah's call 2026-12-05.
     "SLG4": "uncommon",
+    # ATR 42 family: about 200 in service worldwide against roughly 1,000
+    # ATR 72s, and in the US only JSX's handful of 42-600s carry passengers.
+    # The ATR 72 keeps the scheduled-regional Common default. Noah's call
+    # 2026-12-14.
+    "AT43": "uncommon", "AT44": "uncommon", "AT45": "uncommon", "AT46": "uncommon",
     # ── legendary — icons / extinct / sole-example / no civil signal ──
     # (grounded in 2025-26 fleet data — see docs/archive/plans/2026-06-29-002 plan §R1)
     "B2":   "legendary",  # B-2 Spirit (no ADS-B — aspirational)
@@ -1430,6 +1444,88 @@ def ga_presence_tier(tc):
     return fleet_tier or "common"
 
 
+# Sailplanes. DOC 8643 lists no gliders (ICAO files them all under the generic
+# GLID), so none of them reached the table and every glider catch scored as
+# an unknown type: no tier, 10 points, "Common" on the card. The registry
+# types them with tar1090-db's own designators, listed here with a display
+# name. Each gets type "ga" and the GA presence tier, the same rule as any
+# other light aircraft (scoring v17, 2026-12-21, Noah's call).
+#
+# Only codes with at least one US-registered plane are listed: with no US
+# fleet and no catch the rule says Common, which is what a missing row
+# already scores. The generic buckets GLID and GLIM are left out on purpose:
+# a row would replace a catch's own make and model ("Glaser-Dirks DG 300")
+# with the bucket's name.
+#
+# The tier follows how the registry files a plane, so a model filed thinly
+# under its own code comes out Epic (one Ventus 3E under VNTE, against 173
+# Ventus under VENT). Noah was asked and keeps them Epic (2026-12-21).
+#
+# A name covers everything the registry files under the code. AS29 holds the
+# ASW 27 and the ASG 29 (certified as the ASW 27-18), and DG1T holds 23
+# DG-800Bs beside the DG-1000s, so its name says both. The DG models are
+# written "DG 500", not "DG-500": the Sets match by substring, and "g-500" is
+# a Gulfstream token.
+SAILPLANES = {
+    "A32P": ("Schleicher", "ASG 32 Mi"),
+    "A33E": ("Schleicher", "AS 33 Me"),
+    "A33P": ("Schleicher", "AS 33 Es"),
+    "A34E": ("Schleicher", "AS 34 Me"),
+    "ARCE": ("Schempp-Hirth", "Arcus"),
+    "ARCP": ("Schempp-Hirth", "Arcus M"),
+    "AS20": ("Schleicher", "ASW 20"),
+    "AS21": ("Schleicher", "ASK 21"),
+    "AS22": ("Schleicher", "ASW 22"),
+    "AS24": ("Schleicher", "ASW 24"),
+    "AS25": ("Schleicher", "ASH 25"),
+    "AS26": ("Schleicher", "ASH 26"),
+    "AS28": ("Schleicher", "ASW 28"),
+    "AS29": ("Schleicher", "ASW 27"),
+    "AS30": ("Schleicher", "ASH 30"),
+    "AS31": ("Schleicher", "ASH 31"),
+    "DG1T": ("DG Flugzeugbau", "DG 1000 / DG 800B"),
+    "DG40": ("Glaser-Dirks", "DG 400"),
+    "DG50": ("Glaser-Dirks", "DG 500"),
+    "DG60": ("Glaser-Dirks", "DG 600"),
+    "DG80": ("DG Flugzeugbau", "DG 800"),
+    "DISC": ("Schempp-Hirth", "Discus"),
+    "DUOD": ("Schempp-Hirth", "Duo Discus"),
+    "EB29": ("Binder", "EB29"),
+    "G103": ("Grob", "G 103 Twin Astir"),
+    "JANU": ("Schempp-Hirth", "Janus"),
+    "JS1J": ("Jonker", "JS1"),
+    "JS3E": ("Jonker", "JS3 RES"),
+    "JS3J": ("Jonker", "JS3"),
+    "LK17": ("Sportine Aviacija", "LAK-17"),
+    "LK7E": ("Sportine Aviacija", "LAK-17 FES"),
+    "LS10": ("DG Flugzeugbau", "LS10"),
+    "LS8": ("Rolladen-Schneider", "LS8"),
+    "NIMB": ("Schempp-Hirth", "Nimbus"),
+    "S12S": ("Stemme", "S12"),
+    "SF27": ("Scheibe", "SF 27"),
+    "SOLI": ("Rutan", "Solitaire"),
+    "TFK2": ("AMS-Flight", "Carat A"),
+    "VENT": ("Schempp-Hirth", "Ventus"),
+    "VNTE": ("Schempp-Hirth", "Ventus 3E"),
+}
+
+
+def sailplane_rows(doc_codes=()):
+    """
+    The table rows for SAILPLANES. `doc_codes` are the designators DOC 8643
+    produced: a sailplane code that ICAO has since assigned to something is a
+    collision someone has to settle by hand, so it stops the run.
+    """
+    clash = sorted(set(SAILPLANES) & set(doc_codes))
+    if clash:
+        raise SystemExit(f"SAILPLANES codes now in DOC 8643: {', '.join(clash)}")
+    return {
+        tc: {"make": make, "model": model, "type": "ga",
+             "rarity": aircraft_rarity(tc, {}, "ga")}
+        for tc, (make, model) in SAILPLANES.items()
+    }
+
+
 def aircraft_rarity(tc, info, type_str):
     """
     Activity-tier ("sky presence") for a typecode — roughly how likely you
@@ -1586,6 +1682,7 @@ def main():
             rows = json.load(resp)
 
     out = reduce_rows(rows)
+    out.update(sailplane_rows(out))
 
     # Load FAA data
     faa_data = load_faa_xlsx()

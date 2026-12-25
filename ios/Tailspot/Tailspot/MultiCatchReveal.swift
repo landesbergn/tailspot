@@ -333,7 +333,11 @@ struct MultiCatchReveal: View {
         VStack(spacing: 0) {
             Spacer(minLength: 12)
             TimelineView(.animation(paused: summaryAnimationDone || settledSummary)) { ctx in
-                let t = settledSummary ? 1 : summaryStart.map { revClamp(ctx.date.timeIntervalSince($0) / 1.4) } ?? 0
+                // Done reads as finished, not as `ctx.date`: a paused
+                // TimelineView redraws with its last tick, which is stale
+                // after a main-thread stall (see `revealClockDate`).
+                let t = settledSummary || summaryAnimationDone
+                    ? 1 : summaryStart.map { revClamp(ctx.date.timeIntervalSince($0) / 1.4) } ?? 0
                 summaryCard(t: t, scale: scale)
                     .frame(width: width)
             }

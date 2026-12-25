@@ -95,6 +95,41 @@ struct CardPlane: Equatable {
     /// fallback for a callsign-less catch ("Caught A1B2C3 · Cessna 172"),
     /// so every share path names the plane the way the Hangar detail does.
     let icao24: String?
+    /// The server's total for this catch, once it has answered
+    /// (`Catch.syncedServerPoints`). When set, the ledger's TOTAL is this
+    /// number and the breakdown lines are fitted to it (`PointsLedger`);
+    /// nil (the reveal at catch time, an offline catch) keeps the phone's
+    /// own sum.
+    let serverPoints: Int?
+    /// When the catch happened, for the guess line's era. nil = now (the
+    /// reveal).
+    let caughtAt: Date?
+    /// False when `pressSize` is only the phone's count and the server's
+    /// answer hasn't confirmed the press (`Catch.multiCatchConfirmed`): the
+    /// ledger fit then drops the multi-catch line first.
+    let multiCatchConfirmed: Bool
+    /// The tail number on its own, when the catch has one. `callsign` shows
+    /// it only for a flight with no callsign; the photo share image prints
+    /// it next to the operator either way.
+    let registration: String?
+    /// Where the catch was made ("Berkeley, CA"; `Catch.placeName`). nil
+    /// until the reverse geocode has answered, and for the reveal shell.
+    /// `var` so the reveal can add a place that landed after its snapshot
+    /// was built (`CatchRevealView.sharePlane`).
+    var placeName: String?
+
+    /// The card's points breakdown. `isFirstOfType` overrides the plane's
+    /// own flag (SettledCatchCard takes it as a separate input).
+    func ledger(isFirstOfType: Bool? = nil) -> PointsLedger {
+        PointsLedger.make(
+            base: rarity.basePoints,
+            firstOfType: isFirstOfType ?? self.isFirstOfType,
+            guess: guessKind.map { ($0, guessBonusPoints) },
+            pressSize: pressSize,
+            notable: notable != nil,
+            serverTotal: serverPoints,
+            multiCatchConfirmed: multiCatchConfirmed)
+    }
 
     init(
         callsign: String?,
@@ -116,7 +151,12 @@ struct CardPlane: Equatable {
         guessBonusPoints: Int = 0,
         pressSize: Int = 1,
         notable: NotablePlane? = nil,
-        icao24: String? = nil
+        icao24: String? = nil,
+        serverPoints: Int? = nil,
+        caughtAt: Date? = nil,
+        multiCatchConfirmed: Bool = true,
+        registration: String? = nil,
+        placeName: String? = nil
     ) {
         self.callsign = callsign
         self.model = model
@@ -138,6 +178,11 @@ struct CardPlane: Equatable {
         self.pressSize = pressSize
         self.notable = notable
         self.icao24 = icao24
+        self.serverPoints = serverPoints
+        self.caughtAt = caughtAt
+        self.multiCatchConfirmed = multiCatchConfirmed
+        self.registration = registration
+        self.placeName = placeName
     }
 }
 
@@ -514,7 +559,57 @@ extension CardPlane {
             speedText: Self.speedText(fromMps: c.velocityMps),
             distText: Self.distText(fromMeters: c.slantDistanceMeters),
             photoURL: c.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) },
-            icao24: c.icao24
+            // No Hangar here to say first-of-type; the server's flag when
+            // it has answered, else none (the old behavior).
+            isFirstOfType: c.firstOfTypeShown(local: false),
+            guessKind: c.creditedGuessKind,
+            guessBonusPoints: c.creditedGuessBonus,
+            pressSize: c.scoredPressSize,
+            notable: c.notableInfo,
+            icao24: c.icao24,
+            serverPoints: c.syncedServerPoints,
+            caughtAt: c.caughtAt,
+            multiCatchConfirmed: c.multiCatchConfirmed
+        )
+    }
+}
+
+extension CardPlane {
+    /// The full card for a saved catch: route, place, server score. Used by
+    /// the Hangar's detail screen and by Tailspot Wrapped. Route display
+    /// codes prefer IATA (`Catch.displayOrigin`/`displayDest`).
+    static func settled(_ c: Catch, photoURL: URL?, photoFocus: CGPoint?,
+                        rarity: Rarity, type: AircraftType, isFirstOfType: Bool) -> CardPlane {
+        let canonical = AircraftNaming.canonical(
+            typecode: c.typecode, manufacturer: c.manufacturer, model: c.model)
+        return CardPlane(
+            callsign: Callsign.cardIdentifier(callsign: c.callsign, registration: c.registration),
+            model: canonical.displayName ?? c.model,
+            carrier: Airlines.operatorLabel(operatorName: c.operatorName, callsign: c.callsign),
+            rarity: rarity,
+            type: type,
+            altText: altText(fromMeters: c.altitudeMeters),
+            speedText: speedText(fromMps: c.velocityMps),
+            distText: distText(fromMeters: c.slantDistanceMeters),
+            photoURL: photoURL,
+            photoFocus: photoFocus,
+            originIcao: c.displayOrigin,
+            destIcao: c.displayDest,
+            originName: c.originName,
+            destName: c.destName,
+            isFirstOfType: isFirstOfType,
+            // The points come from the server once it has answered
+            // (ServerScore.swift): its guess verdict, press size and total.
+            guessKind: c.creditedGuessKind,
+            guessBonusPoints: c.creditedGuessBonus,
+            pressSize: c.scoredPressSize,
+            notable: c.notableInfo,
+            icao24: c.icao24,
+            serverPoints: c.syncedServerPoints,
+            caughtAt: c.caughtAt,
+            multiCatchConfirmed: c.multiCatchConfirmed,
+            registration: c.registration,
+            placeName: c.placeName
         )
     }
 }

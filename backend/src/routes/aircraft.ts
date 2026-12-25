@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { ipKey } from "../identity/clientIp.js";
 import type { RateLimiter } from "../identity/rateLimiter.js";
+import { notableFor } from "../notable/callsigns.js";
 import type { NotableLookup } from "../notable/mapping.js";
 import type { RouteEnricher } from "../providers/adsblolRoutes.js";
 import { validateBbox } from "../providers/geo.js";
@@ -81,6 +82,12 @@ export interface AircraftRouteOptions {
   ipLimiter?: RateLimiter;
   /** Upstream request cap (see providers/upstreamBudget.ts). Omitted → none. */
   throttle?: TileCacheThrottle;
+  /**
+   * Registry stamp (registry/feedStamp.ts): rewrites each fresh snapshot's
+   * typecode/registration from the registry before it is cached, once per
+   * upstream fetch. Omitted → the feed is served as fetched.
+   */
+  stampSnapshot?: (snapshot: ProviderSnapshot) => Promise<ProviderSnapshot>;
 }
 
 /** Parse a query value to a finite number, or undefined if absent/non-numeric. */
@@ -95,11 +102,13 @@ function parseCoord(v: unknown): number | undefined {
 
 /**
  * Set `notable` on each notable aircraft, in place (the same objects live in
- * the tile cache, like the route enricher's).
+ * the tile cache, like the route enricher's). A plane is notable by airframe
+ * (the directory) or by the callsign it is flying under right now (Air Force
+ * One and Two, notable/callsigns.ts).
  */
 export function attachNotable(aircraft: NormalizedAircraft[], directory: NotableLookup): void {
   for (const ac of aircraft) {
-    const notable = directory.lookup(ac.icao24);
+    const notable = notableFor(directory, ac.icao24, ac.callsign);
     if (notable) ac.notable = notable;
   }
 }
@@ -118,6 +127,7 @@ export function registerAircraftRoute(app: FastifyInstance, opts: AircraftRouteO
     opts.onFreshSnapshot,
     opts.onUpstreamFetch,
     opts.throttle,
+    opts.stampSnapshot,
   );
 
   app.get("/v1/aircraft", async (request, reply) => {

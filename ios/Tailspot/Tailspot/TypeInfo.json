@@ -1390,6 +1390,19 @@
       "wikidataId": "Q7451362",
       "wikipediaTitle": "Fairchild Dornier 328JET"
     },
+    "fd328-turboprop": {
+      "entryId": "fd328-turboprop",
+      "firstFlightYear": 1991,
+      "numberBuilt": 217,
+      "photo": {
+        "artist": "Marek Ślusarczyk (Tupungato) Photo gallery",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg/960px-01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg",
+        "license": "CC BY 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:01_United_States_Air_Force,_Dornier_Do-328-110,_Larnaca,_Cyprus.jpg"
+      },
+      "wikidataId": "Q937949",
+      "wikipediaTitle": "Dornier 328"
+    },
     "fda20": {
       "entryId": "fda20",
       "firstFlightYear": 1991,
@@ -1425,6 +1438,17 @@
       },
       "wikidataId": "Q370418",
       "wikipediaTitle": "Diamond DA42 Twin Star"
+    },
+    "fda50": {
+      "entryId": "fda50",
+      "photo": {
+        "artist": "Jackmar1 at English Wikipedia",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Diamond_DA50_Oshkosh_2007.jpg/960px-Diamond_DA50_Oshkosh_2007.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Diamond_DA50_Oshkosh_2007.jpg"
+      },
+      "wikidataId": "Q1208669",
+      "wikipediaTitle": "Diamond DA50"
     },
     "fda62": {
       "entryId": "fda62",
@@ -3536,6 +3560,17 @@
       "wikidataId": "Q5191903",
       "wikipediaTitle": "CubCrafters CC11-100 Sport Cub S2"
     },
+    "fsc-tailwind": {
+      "entryId": "fsc-tailwind",
+      "photo": {
+        "artist": "Mike Burdett from CROMER, UK",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/G-BMHL_%2844871471001%29.jpg/960px-G-BMHL_%2844871471001%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:G-BMHL_(44871471001).jpg"
+      },
+      "wikidataId": "Q8028608",
+      "wikipediaTitle": "Wittman Tailwind"
+    },
     "fsc-tampico": {
       "entryId": "fsc-tampico",
       "firstFlightYear": 1980,
@@ -3630,6 +3665,182 @@
       },
       "wikidataId": "Q1093133",
       "wikipediaTitle": "Cirrus Vision SF50"
+    },
+    "fsp-as33": {
+      "entryId": "fsp-as33",
+      "firstFlightYear": 2014,
+      "photo": {
+        "artist": "Der Urheber möchte nicht genannt werden",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/ASG32Mi_Eigenstart.jpg/960px-ASG32Mi_Eigenstart.jpg",
+        "license": "CC BY-SA 3.0 de",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:ASG32Mi_Eigenstart.jpg"
+      },
+      "wikidataId": "Q15844385",
+      "wikipediaTitle": "Schleicher ASG 32"
+    },
+    "fsp-ash": {
+      "entryId": "fsp-ash",
+      "firstFlightYear": 2009,
+      "numberBuilt": 100,
+      "photo": {
+        "artist": "Manfred Münch",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/ASH_31_Mi_Flug_003_20090421.JPG/960px-ASH_31_Mi_Flug_003_20090421.JPG",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:ASH_31_Mi_Flug_003_20090421.JPG"
+      },
+      "wikidataId": "Q1702221",
+      "wikipediaTitle": "Schleicher ASH 31"
+    },
+    "fsp-ask21": {
+      "entryId": "fsp-ask21",
+      "firstFlightYear": 1979,
+      "lengthMeters": 8.35,
+      "numberBuilt": 1000,
+      "photo": {
+        "artist": "Stahlkocher",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/SCHLEICHER_ASK_21_vr.jpg/960px-SCHLEICHER_ASK_21_vr.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:SCHLEICHER_ASK_21_vr.jpg"
+      },
+      "wikidataId": "Q613581",
+      "wikipediaTitle": "Schleicher ASK 21",
+      "wingspanMeters": 17.0
+    },
+    "fsp-asw20": {
+      "entryId": "fsp-asw20",
+      "firstFlightYear": 1977,
+      "lengthMeters": 6.82,
+      "numberBuilt": 905,
+      "photo": {
+        "artist": "TSRL",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/ASW20-HDL.jpg/960px-ASW20-HDL.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:ASW20-HDL.jpg"
+      },
+      "wikidataId": "Q622931",
+      "wikipediaTitle": "Schleicher ASW 20",
+      "wingspanMeters": 15.0
+    },
+    "fsp-asw24": {
+      "entryId": "fsp-asw24",
+      "firstFlightYear": 1986,
+      "numberBuilt": 311,
+      "photo": {
+        "artist": "Karel Beneš, http://karelbenes.cz/",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/ASW-24%2C_OK-7724%2C_SM.jpg/960px-ASW-24%2C_OK-7724%2C_SM.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:ASW-24,_OK-7724,_SM.jpg"
+      },
+      "wikidataId": "Q2238726",
+      "wikipediaTitle": "Schleicher ASW 24",
+      "wingspanMeters": 15.0
+    },
+    "fsp-asw27": {
+      "entryId": "fsp-asw27",
+      "firstFlightYear": 1995,
+      "numberBuilt": 237,
+      "photo": {
+        "artist": "Jmcc150",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Schleicher_ASW27b.jpg/960px-Schleicher_ASW27b.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Schleicher_ASW27b.jpg"
+      },
+      "wikidataId": "Q680871",
+      "wikipediaTitle": "Schleicher ASW 27",
+      "wingspanMeters": 15.0
+    },
+    "fsp-dg": {
+      "entryId": "fsp-dg",
+      "wikidataId": "Q449793",
+      "wikipediaTitle": "DG Flugzeugbau"
+    },
+    "fsp-discus": {
+      "entryId": "fsp-discus",
+      "photo": {
+        "artist": "Orca",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/9/94/Discus_800.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Discus_800.jpg"
+      },
+      "wikidataId": "Q1416538",
+      "wikipediaTitle": "Schempp-Hirth Discus",
+      "wingspanMeters": 15.0
+    },
+    "fsp-duo": {
+      "entryId": "fsp-duo",
+      "firstFlightYear": 1993,
+      "lengthMeters": 8.73,
+      "numberBuilt": 600,
+      "photo": {
+        "artist": "Dhaluza at English Wikipedia",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Schempp-Hirth_DuoDiscus.jpg/960px-Schempp-Hirth_DuoDiscus.jpg",
+        "license": "CC BY-SA 2.5",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Schempp-Hirth_DuoDiscus.jpg"
+      },
+      "wikidataId": "Q1341050",
+      "wikipediaTitle": "Schempp-Hirth Duo Discus",
+      "wingspanMeters": 20.0
+    },
+    "fsp-g103": {
+      "entryId": "fsp-g103",
+      "firstFlightYear": 1976,
+      "numberBuilt": 291,
+      "photo": {
+        "artist": "Jelle Vandebeeck from Heverlee, Belgium",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Grob_G_103_Twin_Astir.jpg/960px-Grob_G_103_Twin_Astir.jpg",
+        "license": "CC BY 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Grob_G_103_Twin_Astir.jpg"
+      },
+      "wikidataId": "Q474735",
+      "wikipediaTitle": "Grob G103 Twin Astir"
+    },
+    "fsp-jonker": {
+      "entryId": "fsp-jonker",
+      "firstFlightYear": 2016,
+      "lengthMeters": 6.86,
+      "numberBuilt": 105,
+      "photo": {
+        "artist": "Mike Burdett from CROMER, UK",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Jonker_JS-3_Rapture_D-KDAB_%2840729214583%29.jpg/960px-Jonker_JS-3_Rapture_D-KDAB_%2840729214583%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Jonker_JS-3_Rapture_D-KDAB_(40729214583).jpg"
+      },
+      "wikidataId": "Q30750433",
+      "wikipediaTitle": "Jonker JS-3 Rapture",
+      "wingspanMeters": 18.0
+    },
+    "fsp-ls": {
+      "entryId": "fsp-ls",
+      "firstFlightYear": 1994,
+      "lengthMeters": 6.72,
+      "numberBuilt": 491,
+      "photo": {
+        "artist": "Carsten Runge (Carstenrun at German Wikipedia)",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/7/7a/LS8a.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:LS8a.jpg"
+      },
+      "wikidataId": "Q2163993",
+      "wikipediaTitle": "Rolladen-Schneider LS8",
+      "wingspanMeters": 18.0
+    },
+    "fsp-nimbus": {
+      "entryId": "fsp-nimbus",
+      "photo": {
+        "artist": "Joost J. Bakker from IJmuiden",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/OY-XMT_Schempp-Hirth_HS-5_Nimbus_II.jpg/960px-OY-XMT_Schempp-Hirth_HS-5_Nimbus_II.jpg",
+        "license": "CC BY 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:OY-XMT_Schempp-Hirth_HS-5_Nimbus_II.jpg"
+      },
+      "wikidataId": "Q3475325",
+      "wikipediaTitle": "Schempp-Hirth Nimbus-2",
+      "wingspanMeters": 20.3
+    },
+    "fsp-ventus": {
+      "entryId": "fsp-ventus",
+      "firstFlightYear": 1980,
+      "wikidataId": "Q2713118",
+      "wikipediaTitle": "Schempp-Hirth Ventus"
     },
     "fsr20": {
       "entryId": "fsr20",
@@ -4067,6 +4278,28 @@
       "wikipediaTitle": "Airbus A318",
       "wingspanMeters": 34.1
     },
+    "A33E": {
+      "entryId": "",
+      "photo": {
+        "artist": "Planeboy572",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/AS_33es_takeoff_CCSC.jpg/960px-AS_33es_takeoff_CCSC.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:AS_33es_takeoff_CCSC.jpg"
+      },
+      "wikidataId": "Q86684533",
+      "wikipediaTitle": "Schleicher AS 33"
+    },
+    "A33P": {
+      "entryId": "",
+      "photo": {
+        "artist": "Planeboy572",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/AS_33es_takeoff_CCSC.jpg/960px-AS_33es_takeoff_CCSC.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:AS_33es_takeoff_CCSC.jpg"
+      },
+      "wikidataId": "Q86684533",
+      "wikipediaTitle": "Schleicher AS 33"
+    },
     "A345": {
       "entryId": "",
       "photo": {
@@ -4077,6 +4310,18 @@
       },
       "wikidataId": "Q6481",
       "wikipediaTitle": "Airbus A340"
+    },
+    "A34E": {
+      "entryId": "",
+      "firstFlightYear": 2020,
+      "photo": {
+        "artist": "Antennamax",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/AS_34_ME_18m.jpg/960px-AS_34_ME_18m.jpg",
+        "license": "CC0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:AS_34_ME_18m.jpg"
+      },
+      "wikidataId": "Q98743708",
+      "wikipediaTitle": "Schleicher AS 34Me"
     },
     "A4": {
       "entryId": "",
@@ -4690,6 +4935,28 @@
       "wikidataId": "Q2825655",
       "wikipediaTitle": "Aeronca 50 Chief"
     },
+    "ARCE": {
+      "entryId": "",
+      "photo": {
+        "artist": "Tobias Kemmerer",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Arcus_T.jpg/960px-Arcus_T.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Arcus_T.jpg"
+      },
+      "wikidataId": "Q2233207",
+      "wikipediaTitle": "Schempp-Hirth Arcus"
+    },
+    "ARCP": {
+      "entryId": "",
+      "photo": {
+        "artist": "Tobias Kemmerer",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Arcus_T.jpg/960px-Arcus_T.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Arcus_T.jpg"
+      },
+      "wikidataId": "Q2233207",
+      "wikipediaTitle": "Schempp-Hirth Arcus"
+    },
     "ARVA": {
       "entryId": "",
       "photo": {
@@ -4700,6 +4967,74 @@
       },
       "wikidataId": "Q373807",
       "wikipediaTitle": "IAI Arava"
+    },
+    "AS22": {
+      "entryId": "",
+      "firstFlightYear": 1981,
+      "numberBuilt": 87,
+      "photo": {
+        "artist": "Asw22pilot",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Asw22marlet.jpg/960px-Asw22marlet.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Asw22marlet.jpg"
+      },
+      "wikidataId": "Q2238720",
+      "wikipediaTitle": "Schleicher ASW 22",
+      "wingspanMeters": 26.58
+    },
+    "AS25": {
+      "entryId": "",
+      "firstFlightYear": 1986,
+      "numberBuilt": 269,
+      "photo": {
+        "artist": "de:Benutzer:Carstenrun",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Ash-25.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Ash-25.jpg"
+      },
+      "wikidataId": "Q967435",
+      "wikipediaTitle": "Schleicher ASH 25",
+      "wingspanMeters": 25.6
+    },
+    "AS26": {
+      "entryId": "",
+      "firstFlightYear": 1993,
+      "numberBuilt": 257,
+      "photo": {
+        "artist": "Balcer~commonswiki",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Schleicher_ASH_26E_sailplane_2.jpg/960px-Schleicher_ASH_26E_sailplane_2.jpg",
+        "license": "CC BY 2.5",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Schleicher_ASH_26E_sailplane_2.jpg"
+      },
+      "wikidataId": "Q607719",
+      "wikipediaTitle": "Schleicher ASH 26",
+      "wingspanMeters": 18.0
+    },
+    "AS28": {
+      "entryId": "",
+      "firstFlightYear": 2000,
+      "numberBuilt": 144,
+      "photo": {
+        "artist": "ASW28",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Asw28-18.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Asw28-18.jpg"
+      },
+      "wikidataId": "Q445098",
+      "wikipediaTitle": "Schleicher ASW 28"
+    },
+    "AS30": {
+      "entryId": "",
+      "firstFlightYear": 2011,
+      "numberBuilt": 5,
+      "photo": {
+        "artist": "Manfred Münch",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Schleicher_ASH_30_Mi_20110407_130336.JPG/960px-Schleicher_ASH_30_Mi_20110407_130336.JPG",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Schleicher_ASH_30_Mi_20110407_130336.JPG"
+      },
+      "wikidataId": "Q1564276",
+      "wikipediaTitle": "Schleicher ASH 30"
     },
     "ASTO": {
       "entryId": "",
@@ -6763,19 +7098,6 @@
       "wikidataId": "Q1261194",
       "wikipediaTitle": "Druine Turbulent"
     },
-    "D328": {
-      "entryId": "",
-      "firstFlightYear": 1991,
-      "numberBuilt": 217,
-      "photo": {
-        "artist": "Marek Ślusarczyk (Tupungato) Photo gallery",
-        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg/960px-01_United_States_Air_Force%2C_Dornier_Do-328-110%2C_Larnaca%2C_Cyprus.jpg",
-        "license": "CC BY 3.0",
-        "pageURL": "https://commons.wikimedia.org/wiki/File:01_United_States_Air_Force,_Dornier_Do-328-110,_Larnaca,_Cyprus.jpg"
-      },
-      "wikidataId": "Q937949",
-      "wikipediaTitle": "Dornier 328"
-    },
     "D39": {
       "entryId": "",
       "firstFlightYear": 1979,
@@ -6864,6 +7186,60 @@
       "wikidataId": "Q3453591",
       "wikipediaTitle": "Rutan Defiant",
       "wingspanMeters": 9.57
+    },
+    "DG40": {
+      "entryId": "",
+      "firstFlightYear": 1981,
+      "numberBuilt": 290,
+      "photo": {
+        "artist": "Jelle Vandebeeck from Leuven, Belgium",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Dg-400_from_Zwolle%2C_Holland_%28985521774%29.jpg/960px-Dg-400_from_Zwolle%2C_Holland_%28985521774%29.jpg",
+        "license": "CC BY 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Dg-400_from_Zwolle,_Holland_(985521774).jpg"
+      },
+      "wikidataId": "Q1153378",
+      "wikipediaTitle": "Glaser-Dirks DG-400"
+    },
+    "DG50": {
+      "entryId": "",
+      "firstFlightYear": 1987,
+      "numberBuilt": 261,
+      "photo": {
+        "artist": "bibi95",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/DG500_F-CHJD_3.jpg/960px-DG500_F-CHJD_3.jpg",
+        "license": "CC BY 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:DG500_F-CHJD_3.jpg"
+      },
+      "wikidataId": "Q1153385",
+      "wikipediaTitle": "Glaser-Dirks DG-500",
+      "wingspanMeters": 22.0
+    },
+    "DG60": {
+      "entryId": "",
+      "firstFlightYear": 1987,
+      "numberBuilt": 114,
+      "photo": {
+        "artist": "BravoFox1913",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/5/54/DG-600.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:DG-600.jpg"
+      },
+      "wikidataId": "Q990451",
+      "wikipediaTitle": "Glaser-Dirks DG-600",
+      "wingspanMeters": 15.0
+    },
+    "DG80": {
+      "entryId": "",
+      "firstFlightYear": 1991,
+      "numberBuilt": 416,
+      "photo": {
+        "artist": "Carsten Runge at German Wikipedia",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/d/d8/DG_Flugzeugbau_DG-808B.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:DG_Flugzeugbau_DG-808B.jpg"
+      },
+      "wikidataId": "Q1153389",
+      "wikipediaTitle": "DG Flugzeugbau DG-800"
     },
     "DH3T": {
       "entryId": "",
@@ -7241,6 +7617,13 @@
       },
       "wikidataId": "Q1078391",
       "wikipediaTitle": "Aviat Eagle"
+    },
+    "EB29": {
+      "entryId": "",
+      "firstFlightYear": 2009,
+      "numberBuilt": 29,
+      "wikidataId": "Q863617",
+      "wikipediaTitle": "Binder EB29"
     },
     "ECHO": {
       "entryId": "",
@@ -8747,6 +9130,18 @@
       "wikidataId": "Q28864337",
       "wikipediaTitle": "Jabiru J160"
     },
+    "JANU": {
+      "entryId": "",
+      "firstFlightYear": 1974,
+      "photo": {
+        "artist": "MaxLem",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/0/0b/JanusC.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:JanusC.jpg"
+      },
+      "wikidataId": "Q2233237",
+      "wikipediaTitle": "Schempp-Hirth Janus"
+    },
     "JD2": {
       "entryId": "",
       "photo": {
@@ -8788,6 +9183,29 @@
       },
       "wikidataId": "Q1554192",
       "wikipediaTitle": "Guizhou JL-9"
+    },
+    "JS1J": {
+      "entryId": "",
+      "firstFlightYear": 2006,
+      "photo": {
+        "artist": "Kawior",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/7/73/Szybowiec_JS1_w_RPA_%28cropped%29.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Szybowiec_JS1_w_RPA_(cropped).jpg"
+      },
+      "wikidataId": "Q1703436",
+      "wikipediaTitle": "Jonker JS-1 Revelation"
+    },
+    "JS3J": {
+      "entryId": "",
+      "photo": {
+        "artist": "Mike Burdett from CROMER, UK",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Jonker_JS-3_Rapture_D-KDAB_%2840729214583%29.jpg/960px-Jonker_JS-3_Rapture_D-KDAB_%2840729214583%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Jonker_JS-3_Rapture_D-KDAB_(40729214583).jpg"
+      },
+      "wikidataId": "Q30750433",
+      "wikipediaTitle": "Jonker JS-3 Rapture"
     },
     "JS41": {
       "entryId": "",
@@ -9273,6 +9691,28 @@
       "wikidataId": "Q7684432",
       "wikipediaTitle": "Tapanee Levitation 2"
     },
+    "LK17": {
+      "entryId": "",
+      "photo": {
+        "artist": "Kawior",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Szybowiec_Lak_17.jpg/960px-Szybowiec_Lak_17.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Szybowiec_Lak_17.jpg"
+      },
+      "wikidataId": "Q2312589",
+      "wikipediaTitle": "LAK-17"
+    },
+    "LK7E": {
+      "entryId": "",
+      "photo": {
+        "artist": "Kawior",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Szybowiec_Lak_17.jpg/960px-Szybowiec_Lak_17.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Szybowiec_Lak_17.jpg"
+      },
+      "wikidataId": "Q2312589",
+      "wikipediaTitle": "LAK-17"
+    },
     "LM5X": {
       "entryId": "",
       "wikidataId": "Q6546043",
@@ -9310,6 +9750,15 @@
       },
       "wikidataId": "Q17145922",
       "wikipediaTitle": "Loving WR-1 Love"
+    },
+    "LS10": {
+      "entryId": "",
+      "firstFlightYear": 2003,
+      "lengthMeters": 6.72,
+      "numberBuilt": 19,
+      "wikidataId": "Q2163977",
+      "wikipediaTitle": "DG Flugzeugbau LS10",
+      "wingspanMeters": 18.0
     },
     "LSTR": {
       "entryId": "",
@@ -11451,6 +11900,19 @@
       "wikidataId": "Q7617471",
       "wikipediaTitle": "Stinson 108"
     },
+    "S12S": {
+      "entryId": "",
+      "firstFlightYear": 2015,
+      "numberBuilt": 30,
+      "photo": {
+        "artist": "Pruefer",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/Stemme_S12_AERO_2016.JPG/960px-Stemme_S12_AERO_2016.JPG",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Stemme_S12_AERO_2016.JPG"
+      },
+      "wikidataId": "Q19843052",
+      "wikipediaTitle": "Stemme S12"
+    },
     "S200": {
       "entryId": "",
       "firstFlightYear": 1952,
@@ -11943,6 +12405,20 @@
       "wikidataId": "Q7431082",
       "wikipediaTitle": "Scheibe SF-24 Motorspatz"
     },
+    "SF27": {
+      "entryId": "",
+      "firstFlightYear": 1964,
+      "numberBuilt": 120,
+      "photo": {
+        "artist": "Borderglider",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/5/55/Scheibe_SF27_Glider_LR.jpg",
+        "license": "CC BY 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Scheibe_SF27_Glider_LR.jpg"
+      },
+      "wikidataId": "Q1438762",
+      "wikipediaTitle": "Scheibe SF-27",
+      "wingspanMeters": 15.0
+    },
     "SF28": {
       "entryId": "",
       "photo": {
@@ -12130,6 +12606,17 @@
       },
       "wikidataId": "Q7563677",
       "wikipediaTitle": "Sorrell Hiperbipe"
+    },
+    "SOLI": {
+      "entryId": "",
+      "photo": {
+        "artist": "Lestocq",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Rutan_77_Solitaire_N142SD.jpg/960px-Rutan_77_Solitaire_N142SD.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Rutan_77_Solitaire_N142SD.jpg"
+      },
+      "wikidataId": "Q3453593",
+      "wikipediaTitle": "Rutan Solitaire"
     },
     "SP33": {
       "entryId": "",
@@ -12810,17 +13297,6 @@
       "wikidataId": "Q1143268",
       "wikipediaTitle": "Fuji T-7"
     },
-    "TAIL": {
-      "entryId": "",
-      "photo": {
-        "artist": "Mike Burdett from CROMER, UK",
-        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/G-BMHL_%2844871471001%29.jpg/960px-G-BMHL_%2844871471001%29.jpg",
-        "license": "CC BY-SA 2.0",
-        "pageURL": "https://commons.wikimedia.org/wiki/File:G-BMHL_(44871471001).jpg"
-      },
-      "wikidataId": "Q8028608",
-      "wikipediaTitle": "Wittman Tailwind"
-    },
     "TARR": {
       "entryId": "",
       "firstFlightYear": 2010,
@@ -12900,6 +13376,19 @@
       },
       "wikidataId": "Q126737176",
       "wikipediaTitle": "Taylorcraft F22"
+    },
+    "TFK2": {
+      "entryId": "",
+      "firstFlightYear": 1997,
+      "photo": {
+        "artist": "User:Sailplane",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Carat_motorglider_on_ground.jpg/960px-Carat_motorglider_on_ground.jpg",
+        "license": "CC BY 2.5",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Carat_motorglider_on_ground.jpg"
+      },
+      "wikidataId": "Q4652726",
+      "wikipediaTitle": "AMS-Flight Carat",
+      "wingspanMeters": 15.0
     },
     "TIAD": {
       "entryId": "",
@@ -13427,6 +13916,17 @@
       },
       "wikidataId": "Q284767",
       "wikipediaTitle": "De Havilland Venom"
+    },
+    "VNTE": {
+      "entryId": "",
+      "photo": {
+        "artist": "Jmcc150",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Schempp-Hirth_Ventus_3_glider.jpg/960px-Schempp-Hirth_Ventus_3_glider.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Schempp-Hirth_Ventus_3_glider.jpg"
+      },
+      "wikidataId": "Q27901564",
+      "wikipediaTitle": "Schempp-Hirth Ventus-3"
     },
     "VP2": {
       "entryId": "",
