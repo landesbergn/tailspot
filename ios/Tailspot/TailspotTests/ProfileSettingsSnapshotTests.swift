@@ -268,7 +268,7 @@ extension StandardDefaultsSnapshotSuites {
             #expect(true)
         }
 
-        /// Empty-Hangar "Go outside." hero + a model-detail empty state — the
+        /// Empty-Hangar "No catches yet" hero + a model-detail empty state — the
         /// two empty-state heads converted to Brand.Font.display (D3).
         @Test func renderEmptyStates() async throws {
             let config = ModelConfiguration(isStoredInMemoryOnly: true)

@@ -65,6 +65,15 @@ nonisolated enum ChallengeTiming {
         return "STARTS IN \(magnitudeCopy(interval))"
     }
 
+    /// The detail header's plain sentence for a live challenge: "Ends in
+    /// 22h 19m". Same bucketing as `timeRemainingCopy`, in the sentence
+    /// case the system face wants.
+    static func endsInLine(until: Date, now: Date) -> String {
+        let interval = until.timeIntervalSince(now)
+        guard interval > 0 else { return "Ended" }
+        return "Ends in \(magnitudeCopy(interval).lowercased())"
+    }
+
     private static func magnitudeCopy(_ interval: TimeInterval) -> String {
         let totalMinutes = Int(interval / 60) // floor — never round up into a lie
         if totalMinutes < 60 {

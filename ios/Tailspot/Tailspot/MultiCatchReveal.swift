@@ -20,7 +20,7 @@
 //  A stories-style progress strip at the top says where you are in the
 //  run. Each fresh plane's page plays one rung of the ascending chime
 //  ladder (`RevealAudio`), so the run climbs as it goes; duplicates play
-//  the single reveal's ALREADY CAUGHT state and stay silent. "Skip to
+//  the single reveal's ALREADY IN HANGAR state and stay silent. "Skip to
 //  total" jumps straight to the summary from any plane.
 //
 //  MULTI-CATCH BONUS (scoring v10, 2026-11-13): each FRESH plane of a press
@@ -38,7 +38,7 @@ import SwiftUI
 
 struct MultiCatchReveal: View {
     /// Pairing of a card payload with a duplicate flag. Duplicates play the
-    /// single reveal's ALREADY CAUGHT state and earn nothing.
+    /// single reveal's ALREADY IN HANGAR state and earn nothing.
     ///
     /// `loader` is set on the early-shell path (2026-11-13): the run presents
     /// at the tap with each fresh plane's tap-time shell, and the catch
@@ -404,7 +404,7 @@ struct MultiCatchReveal: View {
                     ledgerRow("NOTABLE PLANE", "+\(tally.notablePoints)", RP.gold, 1, scale: scale)
                 }
                 if tally.duplicateCount > 0 {
-                    ledgerRow("ALREADY CAUGHT", "×\(tally.duplicateCount)",
+                    ledgerRow("ALREADY IN HANGAR", "×\(tally.duplicateCount)",
                               Brand.Color.duplicateRose, 1, scale: scale)
                 }
                 Rectangle().fill(RP.rule).frame(height: 1)
@@ -419,7 +419,7 @@ struct MultiCatchReveal: View {
     }
 
     /// One plane of the run: its catch photo, name, callsign and tier, and
-    /// what it earned (or ALREADY CAUGHT).
+    /// what it earned (or ALREADY IN HANGAR).
     private func summaryRow(_ e: Entry, scale: CGFloat) -> some View {
         let p = e.plane
         let earned = Self.earned(e, in: entries)
@@ -453,14 +453,17 @@ struct MultiCatchReveal: View {
             }
             Spacer(minLength: 8 * scale)
             if e.isDuplicate {
-                // Short, so it never truncates beside a long model name; the
-                // ledger below spells out ALREADY CAUGHT.
-                Text("IN HANGAR")
+                // The same phrase as the ledger below and the single
+                // reveal. On two lines, so it is no wider than "IN HANGAR"
+                // was and a long model name beside it keeps its room.
+                Text("ALREADY\nIN HANGAR")
                     .font(.system(size: 9 * scale, weight: .bold, design: .monospaced))
                     .tracking(1)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
                     .fixedSize()
                     .foregroundColor(Brand.Color.duplicateRose)
+                    .accessibilityLabel("Already in hangar")
             } else {
                 Text("+\(earned)")
                     .font(.system(size: 16 * scale, weight: .bold, design: .monospaced))

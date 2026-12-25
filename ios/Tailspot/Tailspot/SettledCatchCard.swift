@@ -19,14 +19,22 @@
 //     before that, the phone's own derivation. FIRST OF TYPE is the fact
 //     passed in (the server's flag when it has one).
 //
+//  Same as the reveal: TOTAL (and the rule above it) shows only when the
+//  ledger has two or more lines to add up. One line is drawn at TOTAL's
+//  size under its own label ("COMMON +10") with no TOTAL (2026-12-25).
+//
 
 import SwiftUI
 
 /// One `PointsLedger` line in the reveal's ledger vocabulary: the tier name
 /// for the base, gold for the collection bonuses, muted for a guess (the
 /// reveal's own colors and labels).
+///
+/// `sole` is for a ledger with only this line: it is drawn as the big
+/// bottom line (TOTAL's size, ink label, points in the tier accent) under
+/// its own label, and the caller leaves TOTAL out.
 func pointsLedgerRow(_ line: PointsLedger.Line, rarity: Rarity, caughtAt: Date?,
-                     accent: Color, scale: CGFloat) -> some View {
+                     accent: Color, scale: CGFloat, sole: Bool = false) -> some View {
     let label: String
     let color: Color
     switch line.kind {
@@ -38,7 +46,7 @@ func pointsLedgerRow(_ line: PointsLedger.Line, rarity: Rarity, caughtAt: Date?,
         label = ScoringBonuses.guessLabel(kind: kind, caughtAt: caughtAt ?? Date())
         color = RP.muted
     }
-    return ledgerRow(label, "+\(line.points)", color, 1, scale: scale)
+    return ledgerRow(label, "+\(line.points)", sole ? accent : color, 1, scale: scale, big: sole)
 }
 
 struct SettledCatchCard: View {
@@ -194,12 +202,22 @@ struct SettledCatchCard: View {
                 VStack(spacing: 8 * scale) {
                     Rectangle().fill(RP.rule).frame(height: 1).padding(.top, 4 * scale)
                     let fitted = ledger
-                    ForEach(Array(fitted.lines.enumerated()), id: \.offset) { _, line in
-                        pointsLedgerRow(line, rarity: plane.rarity, caughtAt: plane.caughtAt,
-                                        accent: accent, scale: scale)
+                    // One line that is the whole total: nothing to add up,
+                    // so it is the big line and there is no TOTAL. (A lone
+                    // line that does not equal the server's total keeps
+                    // TOTAL, so the card never hides the real figure.)
+                    if fitted.lines.count == 1, let only = fitted.lines.first,
+                       only.points == fitted.total {
+                        pointsLedgerRow(only, rarity: plane.rarity, caughtAt: plane.caughtAt,
+                                        accent: accent, scale: scale, sole: true)
+                    } else {
+                        ForEach(Array(fitted.lines.enumerated()), id: \.offset) { _, line in
+                            pointsLedgerRow(line, rarity: plane.rarity, caughtAt: plane.caughtAt,
+                                            accent: accent, scale: scale)
+                        }
+                        Rectangle().fill(RP.rule).frame(height: 1)
+                        ledgerRow("TOTAL", "+\(fitted.total)", accent, 1, scale: scale, big: true)
                     }
-                    Rectangle().fill(RP.rule).frame(height: 1)
-                    ledgerRow("TOTAL", "+\(fitted.total)", accent, 1, scale: scale, big: true)
                 }
             }
             .padding(.horizontal, hPad)

@@ -15,7 +15,8 @@
 //  bonuses the server awarded (mock round 2026-08-24) — over a tiny
 //  "base +bonus" micro-ledger in the same tint (the reveal ledger
 //  compressed to one line; bonus-less rows keep the quiet PTS caption),
-//  in place of the chevron. First-of-type rows cap the model line with a
+//  with the chevron kept beside it so the row still reads as tappable
+//  (2026-12 UI audit; the score used to replace it). First-of-type rows cap the model line with a
 //  gold sparkle — the collection milestone sits on the thing it's about.
 //  The Sets view leaves `showPoints` off and renders the compact two-line
 //  card (no model — every row in a set shares it — and no points). Three
@@ -269,6 +270,12 @@ struct TailCard: View {
             }
         }
 
+        // Decorative: the card is one VoiceOver element with its own label
+        // (set at the bottom of `body`), so the chevron is never read.
+        let chevron = Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Brand.Color.textTertiary.opacity(0.6))
+
         let score = Group {
             if showPoints {
                 // Trailing score readout — the FULL display total over a
@@ -276,36 +283,37 @@ struct TailCard: View {
                 // color family per row; the "+" alone separates earned-
                 // from-base — C+ mock round, 2026-08-24). Bonus-less rows
                 // keep the quiet PTS caption, so plain catches stay plain.
-                // Vertically centered in place of the chevron (the row is
-                // still a tappable NavigationLink; the itemized ledger
-                // lives one tap away in CatchDetailView). String() keeps
-                // the total ungrouped.
-                VStack(alignment: .trailing, spacing: -1) {
-                    Text(String(points.total))
-                        .font(Brand.Font.mono(size: pointsFontSize, weight: .bold))
-                        .foregroundStyle(row.rarity.tint)
-                        .monospacedDigit()
-                    if points.bonus > 0 {
-                        // 10 pt text, so it takes the small-text shade
-                        // (`textTint`: epic's frame violet is under 4.5:1
-                        // on this card). The 20 pt total above is large
-                        // text and keeps the frame `tint`.
-                        Text("\(base ?? 0) +\(points.bonus)")
-                            .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
-                            .foregroundStyle(row.rarity.textTint)
+                // Vertically centered, with the chevron beside it: the row
+                // is a tappable NavigationLink (the itemized ledger lives
+                // one tap away in CatchDetailView) and the score alone gave
+                // no sign of that. String() keeps the total ungrouped.
+                HStack(spacing: 8) {
+                    VStack(alignment: .trailing, spacing: -1) {
+                        Text(String(points.total))
+                            .font(Brand.Font.mono(size: pointsFontSize, weight: .bold))
+                            .foregroundStyle(row.rarity.tint)
                             .monospacedDigit()
-                    } else {
-                        Text("PTS")
-                            .font(.system(size: ptsCaptionSize, weight: .heavy))
-                            .tracking(1.5)
-                            .foregroundStyle(Brand.Color.textTertiary)
+                        if points.bonus > 0 {
+                            // 10 pt text, so it takes the small-text shade
+                            // (`textTint`: epic's frame violet is under 4.5:1
+                            // on this card). The 20 pt total above is large
+                            // text and keeps the frame `tint`.
+                            Text("\(base ?? 0) +\(points.bonus)")
+                                .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
+                                .foregroundStyle(row.rarity.textTint)
+                                .monospacedDigit()
+                        } else {
+                            Text("PTS")
+                                .font(.system(size: ptsCaptionSize, weight: .heavy))
+                                .tracking(1.5)
+                                .foregroundStyle(Brand.Color.textTertiary)
+                        }
                     }
+                    .fixedSize()
+                    chevron
                 }
-                .fixedSize()
             } else {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Brand.Color.textTertiary.opacity(0.6))
+                chevron
             }
         }
 

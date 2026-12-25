@@ -238,45 +238,52 @@ struct MapScreen: View {
 
     // MARK: - Summary panel
 
+    /// One card at the bottom: "9 catches" over "12 sightings over 412
+    /// days" (2026-12 UI audit; it used to read "12 sightings", a bare
+    /// "412 days" and a separate "9 UNIQUE" readout). A catch is a distinct
+    /// plane everywhere a count shows (PR #529), so the headline counts
+    /// planes; the pins are one per catch record, and those are the
+    /// "sightings". A filter that matches nothing gets one plain line, not
+    /// a row of zeroes.
     private func summaryPanel(_ visible: [Catch]) -> some View {
-        let total = visible.count
-        let unique = Set(visible.map(\.icao24)).count
-        let span = dateSpanText(for: visible)
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(CountCopy.phrase(total, singular: "sighting"))
+        VStack(alignment: .leading, spacing: 2) {
+            if visible.isEmpty {
+                Text(catches.isEmpty ? "No catches yet" : "No catches match this filter")
+                    .font(Brand.Font.body)
+                    .foregroundStyle(Brand.Color.textSecondary)
+            } else {
+                let planes = Set(visible.map(\.icao24)).count
+                Text(CountCopy.phrase(planes, singular: "catch", plural: "catches"))
                     .font(Brand.Font.cardTitle)
                     .foregroundStyle(Brand.Color.textPrimary)
-                if let span {
-                    Text(span)
-                        .font(Brand.Font.caption)
-                        .foregroundStyle(Brand.Color.textSecondary)
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(unique)")
-                    .font(Brand.Font.mono(size: 18, weight: .heavy, relativeTo: .title3))
-                    .foregroundStyle(Brand.Color.cyan)
-                    .monospacedDigit()
-                Text("UNIQUE")
-                    .font(Brand.Font.eyebrow)
-                    .tracking(Brand.Font.eyebrowTracking)
-                    .foregroundStyle(Brand.Color.textTertiary)
+                Text(Self.summaryDetail(sightings: visible.count, planes: planes,
+                                        span: dateSpanText(for: visible)))
+                    .font(Brand.Font.caption)
+                    .foregroundStyle(Brand.Color.textSecondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(.thinMaterial, in: .rect(cornerRadius: Brand.Radius.card))
         .accessibilityElement(children: .combine)
     }
 
-    private func dateSpanText(for visible: [Catch]) -> String? {
+    /// "12 sightings over 412 days" / "12 sightings today"; when every plane
+    /// was seen once the sighting count would repeat the headline, so the
+    /// line is just the span ("Over 412 days" / "Today").
+    static func summaryDetail(sightings: Int, planes: Int, span: String) -> String {
+        guard sightings != planes else { return span.prefix(1).uppercased() + span.dropFirst() }
+        return CountCopy.phrase(sightings, singular: "sighting") + " " + span
+    }
+
+    /// "over 412 days", or "today" when every catch shown is from one day.
+    private func dateSpanText(for visible: [Catch]) -> String {
         guard let oldest = visible.map(\.caughtAt).min(),
               let newest = visible.map(\.caughtAt).max()
-        else { return nil }
+        else { return "today" }
         let days = Calendar.current.dateComponents([.day], from: oldest, to: newest).day ?? 0
         if days <= 0 { return "today" }
-        return "\(days + 1) days"
+        return "over \(CountCopy.phrase(days + 1, singular: "day"))"
     }
 
     // MARK: - Camera fit

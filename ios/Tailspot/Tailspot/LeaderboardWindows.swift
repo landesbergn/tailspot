@@ -4,9 +4,10 @@
 //
 //  Pure display helpers for the windowed leaderboard (dynamic-leaderboards
 //  PR2): the reset countdown, the champion-banner copy, and the standing
-//  line under the switcher ("You're 18th this week" / "10 points behind
-//  @randy98 · resets in 2d 9h", every window). Kept out of the view so the string/date math is unit-testable with injected
-//  locale/timezone/now — the views call these with the device defaults.
+//  line under the switcher ("18th, 1,240 points" over "10 points behind
+//  @randy98" and "Resets in 2d 9h", every window). Kept out of the view so
+//  the string/date math is unit-testable with injected locale/timezone/now —
+//  the views call these with the device defaults.
 //
 //  Wire types (`LeaderboardWindow`, `LeaderboardChampion`, `resetsAt`) live
 //  in TailspotAccountClient.swift; this file is presentation only.
@@ -16,8 +17,9 @@ import Foundation
 
 // MARK: - Reset countdown
 
-/// The reset countdown, folded into the standing line's subtitle
-/// ("10 points behind @randy98 · resets in 2d 9h"). All output is computed
+/// The reset countdown, the last line of the standing line's subtitle
+/// ("Resets in 2d 9h" under "10 points behind @randy98"; the subtitle
+/// capitalises it). All output is computed
 /// in the CALLER'S timezone/locale (defaults: the device) — the backend
 /// sends instants (midnight US Eastern) but the user never sees a zone name. No live ticking: the
 /// text is recomputed per render, which is plenty for a days/hours readout.
@@ -202,8 +204,8 @@ nonisolated struct RaceGap: Equatable, Sendable {
         } else {
             // Handle-less devices never get a row (the backend lists only
             // handled devices in `entries`), so a points goal would be a
-            // promise points alone can't keep. The existing "claim a
-            // handle" hint is their whole story.
+            // promise points alone can't keep. The view's "Claim a
+            // handle" button is their whole story.
             guard myHandle != nil else { return nil }
             // Stranded: the server doesn't hold this handle, so no number
             // of points earns a row. (A stranded handle never matches a row
@@ -288,10 +290,13 @@ nonisolated struct RaceGap: Equatable, Sendable {
 
 /// The standing line under the WEEK / MONTH / ALL TIME switcher (Noah's
 /// option "D · One sentence", 2026-10-23; the score joined the heading in
-/// option "A · Points in the heading", 2026-10-26), centred:
+/// option "A · Points in the heading", 2026-10-26; the 2026-12 UI audit
+/// spelled out "points" and put the subtitle's two facts on two lines
+/// instead of a dot join), centred:
 ///
-///       You're 18th with 1,240 pts
-///   10 points behind @randy98 · resets in 2d 9h
+///         18th, 1,240 points
+///     10 points behind @randy98
+///          Resets in 2d 9h
 ///
 /// It replaced the YOUR STANDING card (rank, handle, points, YOU pill and a
 /// goal line), which read as busy. The heading holds my rank and points;
@@ -325,8 +330,8 @@ nonisolated struct StandingLine: Equatable, Sendable {
     /// `me.points`, which can run out of step with the rows (see
     /// `RaceGap.compute`).
     let points: Int
-    /// My handle, nil for a handle-less device (claim-a-handle hint, no
-    /// goal).
+    /// My handle, nil for a handle-less device (no goal; the view puts its
+    /// "Claim a handle" button under the heading).
     let handle: String?
     let goal: GoalLine?
     /// "this week" / "this month" / "all time"; nil on the pre-windows
@@ -336,7 +341,8 @@ nonisolated struct StandingLine: Equatable, Sendable {
     /// The line for this window's response, or nil when there's no `me`
     /// (not registered, or a disabled device) and the device has a handle —
     /// the view then shows the reset alone. A handle-less device with no
-    /// `me` still gets the claim-a-handle line.
+    /// `me` still gets the line, so the view's "Claim a handle" button has
+    /// its heading.
     ///
     /// The goal is left out on the pre-windows backend (its board is
     /// all-time even when filed under `.week`), for a handle-less device,
@@ -347,8 +353,9 @@ nonisolated struct StandingLine: Equatable, Sendable {
                         handleConfirmed: Bool) -> StandingLine? {
         let windowMatches = response.window == window.rawValue
         guard response.me != nil else {
-            // Unregistered and handle-less: the claim-a-handle hint is the
-            // one way onto the board, so it still shows. Unregistered with
+            // Unregistered and handle-less: claiming a handle is the one
+            // way onto the board, so the line (and the view's "Claim a
+            // handle" button under it) still shows. Unregistered with
             // a handle → nil (the view shows the reset alone).
             guard myHandle == nil else { return nil }
             return StandingLine(rank: 0, points: 0, handle: nil, goal: nil,
@@ -398,15 +405,16 @@ nonisolated struct StandingLine: Equatable, Sendable {
     /// "1,240", drawn in Brand cyan inside the heading.
     var pointsNumber: String { points.formatted(.number) }
 
-    /// "pts" / "pt", after the number.
-    var pointsUnit: String { points == 1 ? "pt" : "pts" }
+    /// "points" / "point", after the number.
+    var pointsUnit: String { points == 1 ? "point" : "points" }
 
-    /// "You're 18th with 1,240 pts" / "You're 11th" (pre-windows backend)
-    /// / "You're not on the board yet". The view styles the same pieces.
+    /// "18th, 1,240 points" / "You're 11th" (pre-windows backend, where
+    /// the bare ordinal would be all there is) / "You're not on the board
+    /// yet". The view styles the same pieces.
     var heading: String {
         guard let ordinal else { return "You're not on the board yet" }
         return showsPoints
-            ? "You're \(ordinal) with \(pointsNumber) \(pointsUnit)"
+            ? "\(ordinal), \(pointsNumber) \(pointsUnit)"
             : "You're \(ordinal)"
     }
 
@@ -418,7 +426,8 @@ nonisolated struct StandingLine: Equatable, Sendable {
         return "You're \(ordinal) \(windowPhrase) with \(RaceGap.pointsText(points))"
     }
 
-    /// The goal (or the claim-a-handle hint), without the reset.
+    /// The goal, without the reset. Nil for a handle-less device: its call
+    /// to action is the view's "Claim a handle" button, not a sentence.
     var detail: String? {
         switch goal {
         case .gap(let gap)?:
@@ -428,27 +437,20 @@ nonisolated struct StandingLine: Equatable, Sendable {
                 ? "Tied with @\(handle), ahead on the tiebreak"
                 : "\(RaceGap.pointsText(lead)) ahead of @\(handle)"
         case nil:
-            return handle == nil ? Self.claimHint : nil
+            return nil
         }
     }
 
-    static let claimHint = "Claim a handle in Profile → Settings to join"
-
-    /// The second line: detail and reset joined by " · ", first letter
-    /// capitalised ("Resets in 2d 9h" when the reset stands alone). Nil when
-    /// both are missing. Static so the view can show the reset with no
-    /// standing at all (unregistered device).
-    ///
-    /// The reset phrase and the "·" before it use no-break spaces, so a
-    /// narrow screen wraps between the two halves ("… @flydelta ·" /
-    /// "resets in 2d 14h") instead of orphaning "2d 14h" on its own line.
-    static func subtitle(detail: String?, reset: String?) -> String? {
-        let nbsp = "\u{00A0}"
-        let keptReset = reset.map { $0.replacingOccurrences(of: " ", with: nbsp) }
-        let parts = [detail, keptReset].compactMap { $0 }.filter { !$0.isEmpty }
-        guard !parts.isEmpty else { return nil }
-        let joined = parts.joined(separator: "\(nbsp)· ")
-        return joined.prefix(1).uppercased() + joined.dropFirst()
+    /// The lines under the heading: the detail, then the reset, each on its
+    /// own line with its first letter capitalised ("10 points behind
+    /// @randy98" / "Resets in 2d 9h"). Empty when both are missing. Static
+    /// so the view can show the reset with no standing at all (unregistered
+    /// device).
+    static func subtitleLines(detail: String?, reset: String?) -> [String] {
+        [detail, reset]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
     }
 
     /// VoiceOver for the whole line: "You're 18th this week with 1,240
@@ -460,9 +462,7 @@ nonisolated struct StandingLine: Equatable, Sendable {
         if let line {
             sentences.append(line.spokenHeading)
             if let detail = line.detail {
-                sentences.append(detail
-                    .replacingOccurrences(of: "@", with: "")
-                    .replacingOccurrences(of: " → ", with: ", "))
+                sentences.append(detail.replacingOccurrences(of: "@", with: ""))
             }
         }
         if let spokenReset { sentences.append(spokenReset) }

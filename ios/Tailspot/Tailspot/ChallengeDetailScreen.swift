@@ -4,11 +4,11 @@
 //
 //  One pushed screen for a challenge in every state (spec §4.4–4.6): an
 //  upcoming one (share the link; cancel if it's yours, leave if not), a
-//  live one (countdown, standings, share, leave), and a finished one (the
-//  results — a winner moment the first time, a quiet board after). The
-//  header changes with the state; the standings card is the same view
-//  throughout, with each row expandable into that spotter's rarity
-//  breakdown and catch log.
+//  live one (countdown, standings, a quiet invite row, leave), and a
+//  finished one (the results — a winner moment the first time, a quiet
+//  board after). The header is one plain line that changes with the state;
+//  the standings card is the same view throughout, with each row
+//  expandable into that spotter's rarity breakdown and catch log.
 //
 //  Explain-as-we-go: `.confirmationDialog` is the iOS action sheet — the
 //  right control for a destructive, reversible-only-by-rejoining action
@@ -22,7 +22,6 @@ import UIKit
 struct ChallengeDetailScreen: View {
     @Environment(ChallengesModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     let id: String
@@ -70,8 +69,12 @@ struct ChallengeDetailScreen: View {
                     if let s = summary {
                         header(s)
                         if status == .finished, let d = detail { results(d) }
-                        if status == .upcoming || status == .live { shareCard(s) }
+                        // Before the start the invite is the point of the
+                        // screen, so it leads. Once it's live the standings
+                        // lead and the invite drops to one row at the foot.
+                        if status == .upcoming { shareCard(s) }
                         if let d = detail { standings(d) } else if let e = model.detailErrors[id] { errorCard(e) } else { loading }
+                        if status == .live { ChallengeShareControls(challenge: s, now: model.now, style: .footerRow) }
                         if let actionError {
                             Label(ChallengeCopy.message(for: actionError), systemImage: "exclamationmark.circle.fill")
                                 .font(Brand.Font.caption)
@@ -250,32 +253,24 @@ struct ChallengeDetailScreen: View {
 
     // MARK: Header
 
+    /// One plain line for the state, and under it the facts that line
+    /// doesn't carry. Place, points and catches are not here: the user's
+    /// own standings row has all three.
     private func header(_ s: ChallengeSummary) -> some View {
-        let me = detail?.me ?? s.myResult
-        let tie = detail.map(ChallengeCopy.isTie) ?? false
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(headerTag, systemImage: headerGlyph)
-                    .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
-                    .tracking(1.1)
-                    .foregroundStyle(headerTint)
-                Spacer()
-                if status == .live {
-                    ChallengeCountdown(endsAt: s.endsAt, now: model.now)
-                } else if status == .upcoming {
-                    Text(ChallengeTiming.startsInCopy(startsAt: s.startsAt, now: model.now()))
-                        .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
-                        .tracking(1.1)
-                        .foregroundStyle(Brand.Color.textSecondary)
-                }
+        // The name is already the navigation title, so the card doesn't
+        // repeat it.
+        VStack(alignment: .leading, spacing: 6) {
+            if status == .live {
+                ChallengeCountdown(endsAt: s.endsAt, now: model.now)
+            } else {
+                Text(stateLine(s))
+                    .font(Brand.Font.cardTitle)
+                    .foregroundStyle(Brand.Color.textPrimary)
             }
-            // The name is already the navigation title, so the card
-            // doesn't repeat it.
-            Text(subtitle(s))
-                .font(Brand.Font.caption)
-                .foregroundStyle(Brand.Color.textSecondary)
-            if status == .live || (status == .finished && !s.isNoContest), let me {
-                trio(me: me, tie: tie)
+            if let subtitle = subtitle(s) {
+                Text(subtitle)
+                    .font(Brand.Font.caption)
+                    .foregroundStyle(Brand.Color.textSecondary)
             }
         }
         .padding(18)
@@ -286,88 +281,37 @@ struct ChallengeDetailScreen: View {
             RoundedRectangle(cornerRadius: Brand.Radius.card)
                 .strokeBorder(headerTint.opacity(status == .live ? 0.22 : 0.0), lineWidth: 1)
         }
+        .accessibilityElement(children: .combine)
     }
 
-    private var headerTag: String {
+    /// The header's line in every state but live, which ticks in
+    /// `ChallengeCountdown` ("Ends in 22h 19m").
+    private func stateLine(_ s: ChallengeSummary) -> String {
+        let now = model.now()
         switch status {
-        case .upcoming: return "ON DECK"
-        case .live: return "IN FLIGHT"
-        case .finished: return noContestText?.uppercased() ?? "FINISHED"
-        case .cancelled: return "CANCELLED"
-        case .unknown: return "CHALLENGE"
-        }
-    }
-
-    private var headerGlyph: String {
-        switch status {
-        case .upcoming: return "clock"
-        case .live: return "airplane"
-        case .finished: return "flag.checkered"
-        case .cancelled: return "xmark"
-        case .unknown: return "flag"
+        case .upcoming:
+            let line = ChallengeCopy.startsLine(startsAt: s.startsAt, now: now)
+            return line.prefix(1).uppercased() + line.dropFirst()
+        case .live: return ChallengeTiming.endsInLine(until: s.endsAt, now: now)
+        case .finished: return ChallengeCopy.endedLine(endsAt: s.endsAt, now: now)
+        case .cancelled: return "Cancelled by @\(s.creatorHandle) before it started"
+        case .unknown: return "Challenge"
         }
     }
 
     private var headerTint: Color {
-        switch status {
-        case .live: return Brand.Color.cyan
-        case .finished: return (summary?.isNoContest ?? false) ? Brand.Color.textTertiary : Brand.Color.podiumGold
-        default: return Brand.Color.textSecondary
-        }
+        status == .live ? Brand.Color.cyan : Brand.Color.textSecondary
     }
 
-    private func subtitle(_ s: ChallengeSummary) -> String {
+    /// What the state line leaves out, or nil when it said everything.
+    private func subtitle(_ s: ChallengeSummary) -> String? {
         let who = ChallengeCopy.spotters(s.participantCount)
         switch status {
-        case .upcoming: return "\(who) · \(ChallengeCopy.startsLine(startsAt: s.startsAt, now: model.now())) · \(ChallengeCopy.durationLabel(s.durationPreset))"
+        case .upcoming: return "\(who) · \(ChallengeCopy.durationLabel(s.durationPreset))"
         case .live: return "\(who) · \(ChallengeCopy.endsLine(endsAt: s.endsAt, now: model.now()))"
-        case .finished: return "\(who) · ended \(ChallengeCopy.relativeMoment(s.endsAt, now: model.now()))"
-        case .cancelled: return "cancelled by @\(s.creatorHandle) before it started"
-        case .unknown: return who
+        case .finished, .unknown: return who
+        case .cancelled: return nil
         }
-    }
-
-    @ViewBuilder
-    private func trio(me: ChallengeMyResult, tie: Bool) -> some View {
-        let cells: [(String, String, Color)] = [
-            (ChallengeTiming.placementLabel(placement: me.placement, isTie: tie), "PLACE", ChallengeStyle.placementTint(me.placement)),
-            (me.points.formatted(.number), "POINTS", Brand.Color.cyan),
-            ("\(me.catches)", "CATCHES", Brand.Color.textPrimary),
-        ]
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(cells, id: \.1) { cell in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        metricValue(cell.0, color: cell.2); metricLabel(cell.1)
-                    }
-                }
-            }
-        } else {
-            HStack(spacing: 0) {
-                ForEach(cells, id: \.1) { cell in
-                    VStack(spacing: 2) { metricValue(cell.0, color: cell.2); metricLabel(cell.1) }
-                        .frame(maxWidth: .infinity)
-                }
-            }
-        }
-    }
-
-    private func metricValue(_ value: String, color: Color) -> some View {
-        // monoTight pulls the digit after a "," in so "1,120" doesn't read
-        // as "1, 120" in B612 Mono (its comma takes a full character cell).
-        Text(Brand.monoTight(value, size: 23))
-            .font(Brand.Font.mono(size: 23, weight: .bold, relativeTo: .title3))
-            .foregroundStyle(color)
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-    }
-
-    private func metricLabel(_ label: String) -> some View {
-        Text(label)
-            .font(Brand.Font.mono(size: 8, weight: .semibold, relativeTo: .caption2))
-            .tracking(1.1)
-            .foregroundStyle(Brand.Color.textTertiary)
     }
 
     // MARK: Results
@@ -480,7 +424,7 @@ struct ChallengeDetailScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("@\(row.handle)")
-                                .font(Brand.Font.mono(size: 14, weight: isMe ? .bold : .regular, relativeTo: .subheadline))
+                                .font(Brand.Font.mono(size: 14, relativeTo: .subheadline))
                                 .foregroundStyle(Brand.Color.textPrimary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
@@ -499,7 +443,7 @@ struct ChallengeDetailScreen: View {
                     Spacer()
                     Text(Brand.monoTight(row.points, size: 14))
                         .font(Brand.Font.mono(size: 14, weight: .bold, relativeTo: .subheadline))
-                        .foregroundStyle(isMe ? Brand.Color.cyan : Brand.Color.textPrimary)
+                        .foregroundStyle(Brand.Color.textPrimary)
                         .monospacedDigit()
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
@@ -522,6 +466,7 @@ struct ChallengeDetailScreen: View {
                 expandedRow(row, in: d)
             }
         }
+        // My row has two cues and no more: this tint and the YOU pill.
         .background(isMe ? Brand.Color.cyan.opacity(0.07) : .clear)
     }
 
@@ -544,7 +489,7 @@ struct ChallengeDetailScreen: View {
             .accessibilityHidden(true)
             HStack(spacing: 6) {
                 Text("@\(row.handle)")
-                    .font(Brand.Font.mono(size: 14, weight: isMe ? .bold : .regular, relativeTo: .subheadline))
+                    .font(Brand.Font.mono(size: 14, relativeTo: .subheadline))
                     .foregroundStyle(Brand.Color.textPrimary)
                     .lineLimit(1)
                 if isMe {
@@ -754,11 +699,16 @@ struct ChallengeDetailScreen: View {
 
 // MARK: - Share controls
 
-/// The code in large mono and one Share link button (system share sheet).
-/// Used inline on the detail's INVITE MORE section.
+/// The invite code (tap to copy) and one Share invite button (system share
+/// sheet). An upcoming challenge shows it as the INVITE MORE card; a live
+/// one shows it as a single quiet row under the standings.
 struct ChallengeShareControls: View {
+    enum Style { case card, footerRow }
+
     let challenge: ChallengeSummary
     let now: () -> Date
+    var style: Style = .card
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showActivity = false
     /// Flips for two seconds after the code is tapped; drives the label and
     /// the haptic.
@@ -775,21 +725,77 @@ struct ChallengeShareControls: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            // Tap the code to copy it (Noah, 2026-09-27) — for pasting into
-            // a chat by hand, or reading it off one phone into another.
-            Button {
-                guard let code = challenge.code else { return }
-                UIPasteboard.general.string = code
-                codeCopied = true
-                Analytics.capture("challenge_invite_shared", [
-                    "challenge_id": .string(challenge.id), "method": .string("copy_code"),
-                ])
-                Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    codeCopied = false
+        Group {
+            switch style {
+            case .card:
+                VStack(spacing: 14) {
+                    codeButton
+                    if url != nil { shareButton }
                 }
-            } label: {
+                .frame(maxWidth: .infinity)
+                .padding(18)
+                .glassEffect(ChallengeStyle.glass, in: .rect(cornerRadius: Brand.Radius.card))
+            case .footerRow:
+                // At accessibility sizes the code and the button don't fit
+                // side by side, so they stack.
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 10) {
+                            codeButton
+                            if url != nil { shareButton }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        HStack(spacing: 12) {
+                            codeButton
+                            Spacer(minLength: 8)
+                            if url != nil { shareButton }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Brand.Color.bgElevated.opacity(0.75), in: .rect(cornerRadius: Brand.Radius.card))
+            }
+        }
+        .sheet(isPresented: $showActivity) {
+            if let url {
+                // `ActivityShareSheet` reports the real outcome, so
+                // `challenge_invite_shared` fires only when the link was
+                // actually sent, and `method` names the app it went to.
+                // The URL goes in as an item source carrying a rendered
+                // challenge card, so the Messages preview shows this
+                // challenge instead of the App Store listing the link
+                // redirects to. See ChallengeInviteCard.swift.
+                ActivityShareSheet(items: [
+                    shareMessage, ChallengeInviteItemSource(url: url, challenge: challenge),
+                ]) { method in
+                    guard let method else { return }
+                    Analytics.capture("challenge_invite_shared", [
+                        "challenge_id": .string(challenge.id), "method": .string(method),
+                    ])
+                }
+            }
+        }
+    }
+
+    // Tap the code to copy it (Noah, 2026-09-27) — for pasting into a chat
+    // by hand, or reading it off one phone into another.
+    private var codeButton: some View {
+        Button {
+            guard let code = challenge.code else { return }
+            UIPasteboard.general.string = code
+            codeCopied = true
+            Analytics.capture("challenge_invite_shared", [
+                "challenge_id": .string(challenge.id), "method": .string("copy_code"),
+            ])
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                codeCopied = false
+            }
+        } label: {
+            switch style {
+            case .card:
                 VStack(spacing: 4) {
                     Label(codeCopied ? "COPIED" : "CODE",
                           systemImage: codeCopied ? "checkmark" : "doc.on.doc")
@@ -803,49 +809,59 @@ struct ChallengeShareControls: View {
                 }
                 .padding(.horizontal, 12)
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(challenge.code == nil)
-            .sensoryFeedback(.success, trigger: codeCopied) { _, new in new }
-            .accessibilityLabel("Invite code \((challenge.code ?? "").map(String.init).joined(separator: " "))")
-            .accessibilityHint(codeCopied ? "Copied" : "Copies the code")
-            if let url {
-                // `ActivityShareSheet` reports the real outcome, so
-                // `challenge_invite_shared` fires only when the link was
-                // actually sent, and `method` names the app it went to.
-                // (Copy link was dropped 2026-09-26: the share sheet has
-                // its own Copy action.)
-                Button {
-                    showActivity = true
-                } label: {
-                    Label("Invite now", systemImage: "square.and.arrow.up")
-                        .font(Brand.Font.button)
-                        .foregroundStyle(Brand.Color.bgPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 46)
-                        .background(Brand.Color.cyan, in: .rect(cornerRadius: Brand.Radius.row))
-                        .contentShape(Rectangle())
+            case .footerRow:
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(codeCopied ? "Copied" : "Invite code")
+                        .font(Brand.Font.caption)
+                        .foregroundStyle(codeCopied ? Brand.Color.cyan : Brand.Color.textSecondary)
+                    Text(challenge.code ?? "—")
+                        .font(Brand.Font.mono(size: 15, weight: .bold, relativeTo: .subheadline))
+                        .tracking(1.5)
+                        .foregroundStyle(Brand.Color.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showActivity) {
-                    // The URL goes in as an item source carrying a rendered
-                    // challenge card, so the Messages preview shows this
-                    // challenge instead of the App Store listing the link
-                    // redirects to. See ChallengeInviteCard.swift.
-                    ActivityShareSheet(items: [
-                        shareMessage, ChallengeInviteItemSource(url: url, challenge: challenge),
-                    ]) { method in
-                        guard let method else { return }
-                        Analytics.capture("challenge_invite_shared", [
-                            "challenge_id": .string(challenge.id), "method": .string(method),
-                        ])
-                    }
-                }
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(18)
-        .glassEffect(ChallengeStyle.glass, in: .rect(cornerRadius: Brand.Radius.card))
+        .buttonStyle(.plain)
+        .disabled(challenge.code == nil)
+        .sensoryFeedback(.success, trigger: codeCopied) { _, new in new }
+        .accessibilityLabel("Invite code \((challenge.code ?? "").map(String.init).joined(separator: " "))")
+        .accessibilityHint(codeCopied ? "Copied" : "Copies the code")
+    }
+
+    // (Copy link was dropped 2026-09-26: the share sheet has its own Copy
+    // action.) Filled on the upcoming card, where inviting is the main
+    // thing to do; outlined on the live row, where the standings lead.
+    private var shareButton: some View {
+        Button {
+            showActivity = true
+        } label: {
+            switch style {
+            case .card:
+                Label("Share invite", systemImage: "square.and.arrow.up")
+                    .font(Brand.Font.button)
+                    .foregroundStyle(Brand.Color.bgPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 46)
+                    .background(Brand.Color.cyan, in: .rect(cornerRadius: Brand.Radius.row))
+                    .contentShape(Rectangle())
+            case .footerRow:
+                Label("Share invite", systemImage: "square.and.arrow.up")
+                    .font(Brand.Font.button)
+                    .foregroundStyle(Brand.Color.cyan)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Brand.Radius.row)
+                            .strokeBorder(Brand.Color.cyan.opacity(0.6), lineWidth: 1)
+                    }
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

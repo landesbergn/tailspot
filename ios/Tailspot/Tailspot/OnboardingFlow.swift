@@ -199,6 +199,9 @@ struct OnboardingFlow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 80)
                 }
+                // Pinned over the scroll area's top-left; the content's
+                // 80 pt top padding is the room it sits in.
+                .overlay(alignment: .topLeading) { backButton }
                 footer
             }
             .padding(.horizontal, 28)
@@ -246,6 +249,7 @@ struct OnboardingFlow: View {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 80)
+                    .overlay(alignment: .topLeading) { backButton }
                 Spacer(minLength: 0)
                 footer
             }
@@ -291,7 +295,6 @@ struct OnboardingFlow: View {
     private var welcomeStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             lockup
-            stepLabel("STEP 1 / 3")
             Text("Spot every plane overhead.")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
@@ -382,17 +385,14 @@ struct OnboardingFlow: View {
 
     private var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 18) {
-            stepLabel("STEP 2 / 3 · PERMISSIONS")
-            Text("Three things we need to read the sky.")
+            Text("Two permissions to read the sky.")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
             VStack(spacing: 10) {
                 permissionRow(glyph: "location.fill",  title: "Location, while in use",
-                              body: "Match your viewing angle against live flight positions. Not retained as history.")
+                              body: "Finds the flights near you. Not kept as history.")
                 permissionRow(glyph: "camera.fill",    title: "Camera",
-                              body: "Used for AR overlay only. Tailspot never records or transmits the camera feed.")
-                permissionRow(glyph: "gyroscope",      title: "Motion & orientation",
-                              body: "Read which way you're aiming so the labels match the plane in view.")
+                              body: "Shows the sky so you can aim. The camera feed is never recorded or sent.")
             }
             .padding(.top, 4)
         }
@@ -429,7 +429,6 @@ struct OnboardingFlow: View {
 
     private var handleStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            stepLabel("FINAL STEP · PUBLIC HANDLE")
             Text("Pick a handle.")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
@@ -564,21 +563,34 @@ struct OnboardingFlow: View {
         VStack(spacing: 14) {
             progressBar
             primaryButton
-            if step > 0 {
-                // textSecondary (not tertiary) — a primary navigation
-                // affordance shouldn't sit at the lowest contrast tier;
-                // the 44 pt frame gives it a full-height hit target.
-                Button {
-                    withAnimation { step -= 1 }
-                } label: {
+        }
+    }
+
+    /// Back one step, pinned top-left of the step (the exit rule: back is
+    /// a chevron top-left). It lives up here, not under the primary
+    /// button, so the footer is the same height on every step and the
+    /// button doesn't move. The welcome step has none.
+    @ViewBuilder
+    private var backButton: some View {
+        if step > 0 {
+            Button {
+                withAnimation { step -= 1 }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
                     Text("Back")
-                        .font(Brand.Font.caption)
-                        .foregroundStyle(Brand.Color.textSecondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+                        .font(Brand.Font.body)
                 }
-                .buttonStyle(.plain)
+                // textSecondary (not tertiary): readable outdoors.
+                .foregroundStyle(Brand.Color.textSecondary)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+            .padding(.top, 8)
         }
     }
 
@@ -745,7 +757,7 @@ struct OnboardingFlow: View {
     /// Fire camera + location prompts when the user advances out of the
     /// permissions step. iOS surfaces them modally and queues automatically,
     /// so the user dismisses both before the next step appears. CMMotion
-    /// doesn't gate on permission so there's no prompt for the motion row.
+    /// doesn't gate on permission, so it has no prompt and no row.
     private func requestSystemPermissions() {
         guard !permissionsRequested else { return }
         permissionsRequested = true
@@ -770,13 +782,6 @@ struct OnboardingFlow: View {
                 .tracking(3)
                 .foregroundStyle(Brand.Color.textPrimary)
         }
-    }
-
-    private func stepLabel(_ text: String) -> some View {
-        Text(text)
-            .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-            .tracking(1.4)
-            .foregroundStyle(Brand.Color.cyan)
     }
 }
 
