@@ -88,7 +88,10 @@ user, so merge freely and often.
 - GitHub Actions runs `TailspotTests` on every PR, except one whose every
   changed file is under `web/` or is a top-level Markdown doc: there the
   **Unit tests** check still runs and passes in about a minute, with a notice
-  and job summary saying the iOS suite was skipped (since 2026-11-26). The
+  and job summary saying the iOS suite was skipped (since 2026-11-26). Such a
+  PR needs no macOS runner (since 2026-12-25): a Linux job decides, and the
+  required check is a Linux job that is green only if the suite passed or
+  was skipped by that decision. The
   backstop is a full run on every push to `main`, so a red `main` is the
   signal that a skip hid something. Backend-only PRs still run the full
   suite. History and reasoning: the comment atop `tests.yml`. The
