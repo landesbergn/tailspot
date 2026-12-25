@@ -131,8 +131,10 @@ legacy mentions above. -->
   reveal).
 - **Wrench (debug) panel speaks plain language.** It's Noah's field tool. Each
   flag is a real `Toggle` via `debugFlagRow`: a title named by effect ("Building/tree
-  check", "Plane-in-photo check", "Tripod recording") plus one "On: … Off: …"
-  sentence, one look for every row, no hint text. Never show internal names
+  check", "Plane-in-photo check", "Tripod recording") plus one short
+  sentence saying what On does (about ten words; Noah, 2026-12-25: the
+  "On: … Off: …" paragraphs were "way too dense"), one look for every row,
+  no hint text. Never show internal names
   (L2/L4, enforce/shadow, membership, rearm) on screen; telemetry keeps them.
   GPS/ADS-B readouts stay one line each. The panel is ONE scrolling card
   (`debugPanel`) that ends above the capture button: new controls go inside it

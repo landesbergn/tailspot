@@ -9,6 +9,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.
 - What is left: the GPS / ADS-B / sensor readouts, the replay recording row, "Fake a catch", and four switches ("Building/tree check", "Plane-in-photo check", "Act like a first-timer", "Tripod recording").
+- Switch descriptions cut from an "On: … Off: …" paragraph to one short sentence each (Noah: "way too dense").
 - A removed switch could have been left on with no way to turn it off, so a Debug build clears those stored settings once on its next launch (`RetiredDebugSwitches`) and takes the test star off any catch made with "Every plane is notable". The settings themselves still work from a launch argument for Simulator runs.
 - [PR #468](https://github.com/landesbergn/tailspot/pull/468) (aim eval) merged 2026-12-25 as b68044e and is on Noah's iPhone. Still no recorded sample or tripod session.
 

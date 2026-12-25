@@ -4631,7 +4631,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 2) {
             debugFlagRow(
                 title: "Tripod recording",
-                detail: "On: the phone stays awake and, every 3 seconds, logs every plane the camera can see and where the app thinks each plane is. Keep the phone still on a tripod, plugged in. Off: nothing extra is recorded.",
+                detail: "Logs every plane the camera sees, every 3 seconds. Keep the phone still and plugged in.",
                 isOn: Binding(
                     get: { tripod.isRunning },
                     set: { on in
@@ -4695,7 +4695,7 @@ struct ContentView: View {
     private var steeringDebugRow: some View {
         debugFlagRow(
             title: "Act like a first-timer",
-            detail: "On: the camera treats this phone as if it had never caught a plane, so the \"turn left / behind you\" pill shows. Off: normal behavior, where the pill only shows for someone with no catches yet.",
+            detail: "Shows the \"turn left / behind you\" pill as if you had no catches.",
             isOn: $steeringDebugForce
         )
     }
@@ -4708,7 +4708,7 @@ struct ContentView: View {
     private var localGateRow: some View {
         debugFlagRow(
             title: "Building/tree check",
-            detail: "On: when the camera says a bracket sits on a building or tree, the catch is quietly marked suspect, and with the new catch rule the plane also drops out of the press. Off: the check only logs.",
+            detail: "Marks a catch suspect when its bracket lands on a building or tree.",
             isOn: Binding(
                 get: { visualConfirm.localGateEnforcing },
                 set: { visualConfirm.localGateEnforcing = $0 }
@@ -4723,7 +4723,7 @@ struct ContentView: View {
     private var detectorGateRow: some View {
         debugFlagRow(
             title: "Plane-in-photo check",
-            detail: "On: a single catch whose photo shows no detectable plane is quietly marked suspect. Off: the check only logs.",
+            detail: "Marks a catch suspect when no plane shows in the photo.",
             isOn: Binding(
                 get: { visualConfirm.detectorGateEnforcing },
                 set: { visualConfirm.detectorGateEnforcing = $0 }
@@ -4734,7 +4734,7 @@ struct ContentView: View {
     /// One feature-flag row for the wrench panel (Noah, 2026-09-05: plain
     /// language, consistent on/off, "think of them like feature flags").
     /// A real switch — same look for every flag — with the title and a
-    /// one-sentence "On: … Off: …" description under it.
+    /// short sentence under it saying what On does.
     private func debugFlagRow(
         title: String,
         detail: String,
