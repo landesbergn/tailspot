@@ -283,79 +283,9 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// A miniature of the actual AR experience — the real `LockBrackets`
-    /// + callsign pill (mirroring `PlaneLabel`'s ambient styling) over a
-    /// dusk-sky viewport, with a second dimmed label for depth. Replaced
-    /// the collection-card mock (2026-07-20 feedback): the card is the
-    /// reward, but THIS is the app experience the welcome step promises.
     private var arViewportHint: some View {
-        ZStack {
-            // Dusk sky: deep navy up top settling toward the horizon, with
-            // a faint warm band low — evening light, not a black void.
-            LinearGradient(
-                stops: [
-                    .init(color: Color(red: 0.04, green: 0.07, blue: 0.15), location: 0),
-                    .init(color: Color(red: 0.09, green: 0.13, blue: 0.24), location: 0.62),
-                    .init(color: Color(red: 0.23, green: 0.19, blue: 0.25), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-
-            // The spotted plane: silhouette inside the REAL HUD brackets,
-            // callsign pill beneath — the ambient (unpinned) label look.
-            VStack(spacing: 2) {
-                ZStack {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 30, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .rotationEffect(.degrees(-18))
-                    LockBrackets(boxSize: 84, color: Brand.Color.cyan,
-                                 opacity: 0.9, lineWidth: 2)
-                }
-                HStack(spacing: 4) {
-                    Text("UAL248")
-                        .font(Brand.Font.mono(size: 9, weight: .bold))
-                        .foregroundStyle(Brand.Color.cyan)
-                    Text("· \(Rarity.rare.label)")
-                        .font(Brand.Font.mono(size: 8, weight: .semibold))
-                        .foregroundStyle(Rarity.rare.tint)
-                }
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(Brand.Color.bgPrimary.opacity(0.55),
-                            in: .rect(cornerRadius: 4))
-            }
-            .offset(x: -38, y: -16)
-
-            // A second, farther plane — dimmed the way the HUD dims
-            // non-primary labels — so the sky reads as live, not staged.
-            VStack(spacing: 2) {
-                ZStack {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .rotationEffect(.degrees(8))
-                    LockBrackets(boxSize: 40, color: Brand.Color.cyan,
-                                 opacity: 0.45, lineWidth: 1.5)
-                }
-                Text("SKW3412")
-                    .font(Brand.Font.mono(size: 7, weight: .bold))
-                    .foregroundStyle(Brand.Color.cyan.opacity(0.6))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1.5)
-                    .background(Brand.Color.bgPrimary.opacity(0.45),
-                                in: .rect(cornerRadius: 3))
-            }
-            .offset(x: 96, y: 52)
-        }
-        .frame(height: 250)
-        .clipShape(.rect(cornerRadius: Brand.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Brand.Radius.card)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .padding(.top, 18)
-        .accessibilityHidden(true)   // decorative; the copy above says it all
+        WelcomeCatchPicture()
+            .padding(.top, 18)
     }
 
     // MARK: - Step 2: Permissions
@@ -773,3 +703,89 @@ private extension RootView {
     var demoReveal: some View { EmptyView() }
 }
 #endif
+
+// MARK: - Welcome picture
+
+/// The picture on the welcome step: two of Noah's own catches, as the app
+/// composed them (the cyan brackets are baked into the photo), each with
+/// the label the camera showed. They cross-fade slowly; with Reduce Motion
+/// on the first one stays. Replaced a drawn sky with two plane symbols
+/// (2026-12-26): nothing in that one came from the app.
+struct WelcomeCatchPicture: View {
+    struct Shot: Equatable {
+        let image: String
+        let callsign: String
+        let rarity: Rarity
+        /// Where the label sits, as a fraction of the photo: centred
+        /// under the baked-in brackets.
+        let label: UnitPoint
+    }
+
+    static let shots: [Shot] = [
+        Shot(image: "WelcomeCatchA220", callsign: "ACA568", rarity: .uncommon,
+             label: UnitPoint(x: 0.5, y: 0.82)),
+        Shot(image: "WelcomeCatchBD700", callsign: "WWI21", rarity: .rare,
+             label: UnitPoint(x: 0.5, y: 0.93)),
+    ]
+    /// How long each catch stays up before the next fades in.
+    static let hold: Duration = .seconds(4)
+
+    @State private var index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(startAt index: Int = 0) {
+        _index = State(initialValue: index)
+    }
+
+    var body: some View {
+        let shot = Self.shots[index]
+        // The photos are 831 x 524; the card keeps that shape so the whole
+        // frame shows and the brackets are never cropped.
+        Color.clear
+            .aspectRatio(831.0 / 524.0, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    ZStack {
+                        Image(shot.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        HStack(spacing: 4) {
+                            Text(shot.callsign)
+                                .font(Brand.Font.mono(size: 9, weight: .bold))
+                                .foregroundStyle(Brand.Color.cyan)
+                            Text("· \(shot.rarity.label)")
+                                .font(Brand.Font.mono(size: 8, weight: .semibold))
+                                .foregroundStyle(shot.rarity.tint)
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Brand.Color.bgPrimary.opacity(0.72),
+                                    in: .rect(cornerRadius: 4))
+                        .position(x: geo.size.width * shot.label.x,
+                                  y: geo.size.height * shot.label.y)
+                    }
+                    // One identity per catch, so photo and label fade
+                    // together as a pair.
+                    .id(index)
+                    .transition(.opacity)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Brand.Radius.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: Brand.Radius.card)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            )
+            .accessibilityHidden(true)   // decorative; the copy above says it all
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.hold)
+                    if Task.isCancelled { return }
+                    withAnimation(.easeInOut(duration: 0.8)) {
+                        index = (index + 1) % Self.shots.count
+                    }
+                }
+            }
+    }
+}

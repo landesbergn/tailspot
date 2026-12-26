@@ -45,6 +45,22 @@ struct OnboardingSnapshotTests {
         write(view, "onboarding_step2_handle_se")
     }
 
+    /// Each welcome catch on its own, so both photos and both label
+    /// positions can be checked (the step itself only renders the first).
+    @Test func renderWelcomeCatchPictures() {
+        for shot in WelcomeCatchPicture.shots {
+            #expect(UIImage(named: shot.image) != nil, "\(shot.image) is missing from the asset catalog")
+        }
+        #expect(WelcomeCatchPicture.shots.count == 2)
+        for (i, shot) in WelcomeCatchPicture.shots.enumerated() {
+            let view = WelcomeCatchPicture(startAt: i)
+                .frame(width: 337)
+                .padding(20)
+                .background(Brand.Color.bgPrimary)
+            write(view, "onboarding_welcome_picture_\(shot.callsign)")
+        }
+    }
+
     @Test func renderPermissionRecoveryVariants() {
         let variants: [(String, Bool, Bool)] = [
             ("camera", true, false),
