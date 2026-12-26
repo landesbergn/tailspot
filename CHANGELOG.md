@@ -18,6 +18,11 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **Settings reminders.** Each of the three switches has a line saying what it sends, in place of the section footer. With notifications turned off in iOS the switches stay on screen, greyed out and drawn off, under a notice: "Notifications are off" and a filled "Open iOS Settings" button (it was a quiet "Open Settings" row under dimmed switches). Noah's call, after he turned down a version that hid the switches. The stored choices are untouched and come back when notifications are allowed.
 - Tested: the full unit suite on the iOS 26.5 simulator passes except `RevealStallTests.chipsFinishPoppingAfterAStall`, which times out in a full local run ("the bonus round never popped") on unmodified `main` as well, passes when run alone, and is green in CI on `main`. Not yet checked on a phone; every changed screen needs a look there.
 
+## 2026-12-26 — The registry import tries twice to install flyctl
+
+- The daily run of 2026-12-26 failed before the import started: the flyctl install step asks `api.fly.io` for the latest version, got an error with an empty body, and failed in under a second with no message. Nothing was written. A re-run of the same job succeeded.
+- The workflow now waits 30 seconds and installs flyctl a second time when the first attempt fails, with a warning on the run. Two failures still fail the job.
+
 ## 2026-12-25 — Wrench panel trimmed
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.
