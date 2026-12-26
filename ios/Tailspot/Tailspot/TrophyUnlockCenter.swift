@@ -587,14 +587,6 @@ final class TrophyUnlockCenter: ObservableObject {
         nearMissIsSample = near != nil
         pendingNearMiss = near
     }
-
-    /// Airlines II at 28 of 30, for the wrench panel.
-    func debugShowSampleNearMiss() {
-        guard let track = TrophyTracks.all.first(where: { $0.id == "airlines" }),
-              let ach = roster.first(where: { $0.id == "airlines2" }) else { return }
-        debugSetNearMiss(TrophyNearMiss(track: track, level: 2, progress: 28,
-                                        goal: ach.threshold, achievement: ach))
-    }
     #endif
 
     /// Dismiss the one-time recap. One-time-ness lives in the seeded flag +

@@ -207,17 +207,6 @@ final class ReviewPrompter {
         (present ?? request)()
     }
 
-    #if DEBUG
-    /// Clear the once-per-version stamp so the ask can be exercised
-    /// repeatedly on-device (dev builds always display the sheet; the
-    /// stamp would otherwise burn on the first eligible reveal). Wired
-    /// into the debug overlay — never ship a reset path.
-    func debugClearStamp() {
-        defaults.removeObject(forKey: Self.lastVersionKey)
-        defaults.removeObject(forKey: Self.lastRequestedAtKey)
-    }
-    #endif
-
     /// The real ask: the system rating sheet over the foreground scene.
     /// Display is the OS's call — it may quietly decline (its 3-per-365
     /// budget, or the user disabled in-app rating requests system-wide).

@@ -71,7 +71,8 @@ legacy mentions above. -->
   `LockOnEngine.swift` and its zone/dominance helpers). The flag has targeted
   everyone since 2026-11-15, but the code default is still `.legacy`: that is
   what a user gets when the flag is off or hasn't loaded. Resolution is one funnel,
-  `CatchMode.effective`: a Debug-only wrench override (`tailspot.debug.catchMode`;
+  `CatchMode.effective`: a Debug-only stored override (`tailspot.debug.catchMode`,
+  set by launch argument since its wrench switch was removed 2026-12-25;
   Release never reads it) beats the PostHog value; flag off / not loaded /
   keyless analytics → `.legacy`. `CatchModeFlag` applies the PostHog value only at
   session boundaries (cold launch and each return from the background, not
@@ -130,13 +131,17 @@ legacy mentions above. -->
   reveal).
 - **Wrench (debug) panel speaks plain language.** It's Noah's field tool. Each
   flag is a real `Toggle` via `debugFlagRow`: a title named by effect ("Building/tree
-  check", "Plane-in-photo check", "New catch rule") plus one "On: … Off: …"
-  sentence, one look for every row, no hint text. Never show internal names
+  check", "Plane-in-photo check", "Tripod recording") plus one short
+  sentence saying what On does (about ten words; Noah, 2026-12-25: the
+  "On: … Off: …" paragraphs were "way too dense"), one look for every row,
+  no hint text. Never show internal names
   (L2/L4, enforce/shadow, membership, rearm) on screen; telemetry keeps them.
   GPS/ADS-B readouts stay one line each. The panel is ONE scrolling card
   (`debugPanel`) that ends above the capture button: new controls go inside it
   under a section title (buttons via `debugAction` in a `debugActionGrid`),
-  never floating beside it. `-tailspotShowDebugPanel` opens it at launch for
+  never floating beside it. Keep it short: a control that is no longer
+  used for testing comes out, and its stored setting is cleared
+  (`RetiredDebugSwitches`) so no phone stays stuck on it. `-tailspotShowDebugPanel` opens it at launch for
   Simulator screenshots.
 - **Logging through `Log.swift`, never `print(...)`.** `os.Logger` instances by
   category (`adsb`, `location`, `motion`, `ui`, `analytics`, `metrics`);
