@@ -5,6 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-26 — The registry import tries twice to install flyctl
+
+- The daily run of 2026-12-26 failed before the import started: the flyctl install step asks `api.fly.io` for the latest version, got an error with an empty body, and failed in under a second with no message. Nothing was written. A re-run of the same job succeeded.
+- The workflow now waits 30 seconds and installs flyctl a second time when the first attempt fails, with a warning on the run. Two failures still fail the job.
+
 ## 2026-12-25 — Wrench panel trimmed
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.

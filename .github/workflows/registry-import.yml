@@ -178,7 +178,24 @@ jobs:
         working-directory: backend
         run: npm ci && npm run build
 
-      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+      # The action asks api.fly.io which flyctl is latest. A brief error there
+      # fails it in under a second with no message (2026-12-26), so the first
+      # attempt may fail and a second runs after a pause. If the second fails
+      # too, the job fails.
+      - name: Install flyctl
+        id: flyctl
+        continue-on-error: true
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      - name: Wait before the second flyctl attempt
+        if: steps.flyctl.outcome == 'failure'
+        run: |
+          echo "::warning::Installing flyctl failed on the first attempt; trying again in 30 seconds."
+          sleep 30
+
+      - name: Install flyctl (second attempt)
+        if: steps.flyctl.outcome == 'failure'
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
 
       # Downloads the FAA registry (about 73 MB) and tar1090-db, both read as
       # data, then writes through a proxy to the production database. Exit 3
