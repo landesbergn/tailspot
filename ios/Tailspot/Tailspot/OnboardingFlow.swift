@@ -362,7 +362,7 @@ struct OnboardingFlow: View {
 
     private var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Two permissions to read the sky.")
+            Text("Two permissions to scan the sky")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
             // One card, two rows: the rows are one list, so they share a
