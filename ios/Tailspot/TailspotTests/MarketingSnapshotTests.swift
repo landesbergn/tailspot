@@ -389,7 +389,7 @@ struct MarketingSnapshotTests {
                 Circle().fill(Brand.Color.bgPrimary.opacity(0.7)).frame(width: 72, height: 72)
                 Circle().strokeBorder(Brand.Color.cyan, lineWidth: 2.5).frame(width: 72, height: 72)
                 Circle().fill(Brand.Color.cyan.opacity(0.15)).frame(width: 60, height: 60)
-                Text("CAPTURE")
+                Text("CATCH")
                     .font(Brand.Font.mono(size: 10, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(Brand.Color.cyan)

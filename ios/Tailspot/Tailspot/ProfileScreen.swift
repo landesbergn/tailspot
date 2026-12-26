@@ -139,7 +139,9 @@ struct ProfileScreen: View {
                         if let best = Self.bestCatch(top: derived.bestCatch) {
                             bestCatchCard(best)
                         }
-                        quickLinks
+                        if hasQuickLinks {
+                            quickLinks
+                        }
                         sectionLinks
                     }
                 }
@@ -626,24 +628,22 @@ struct ProfileScreen: View {
                 spacing: 14
             ) {
                 statCell(value: stats.uniqueAirframes, label: "Catches")
-                statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }
             .padding(.horizontal, 10)
         } else {
             HStack(spacing: 0) {
                 statCell(value: stats.uniqueAirframes, label: "Catches")
-                statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }
         }
     }
 
-    private func statCell(value: Int, label: String, valueColor: Color = Brand.Color.textPrimary) -> some View {
+    private func statCell(value: Int, label: String) -> some View {
         VStack(spacing: 3) {
             Text("\(value)")
                 .font(Brand.Font.mono(size: 20, weight: .bold, relativeTo: .title3))
-                .foregroundStyle(valueColor)
+                .foregroundStyle(Brand.Color.textPrimary)
                 .monospacedDigit()
             Text(label.uppercased())
                 .font(Brand.Font.eyebrow)
@@ -872,13 +872,17 @@ struct ProfileScreen: View {
     /// this build; before that (feature not deployed, kill switch on,
     /// build too old, config unreachable) Map stands alone rather than a
     /// tile opening onto an error.
+    ///
+    /// The Map tile shows only once there is a catch to put on it.
     private var quickLinks: some View {
         // `fixedSize(vertical:)` + `maxHeight: .infinity` on each tile makes
         // both as tall as the taller one, so Map doesn't sit short next to
         // a Challenges tile with a subtitle.
         HStack(spacing: 10) {
-            quickLink(label: "Map", glyph: "map") { MapScreen() }
-            if let challenges, challenges.verdict == .available {
+            if showsMapTile {
+                quickLink(label: "Map", glyph: "map") { MapScreen() }
+            }
+            if let challenges, showsChallengesTile {
                 quickLink(label: "Challenges", glyph: "flag.checkered",
                           indicator: ChallengeEntryIndicator(active: challenges.activeCount,
                                                              hubSeen: challenges.hubSeen)) {
@@ -888,6 +892,12 @@ struct ProfileScreen: View {
         }
         .fixedSize(horizontal: false, vertical: true)
     }
+
+    private var showsMapTile: Bool { !catches.isEmpty }
+    private var showsChallengesTile: Bool { challenges?.verdict == .available }
+    /// False when the row would be empty; the caller then skips it, so the
+    /// stack's spacing doesn't leave a double gap where it was.
+    private var hasQuickLinks: Bool { showsMapTile || showsChallengesTile }
 
     /// Optional: nil in the snapshot harness and previews (nothing injects
     /// it there), so the tile renders its cold-state copy instead of crashing.
@@ -992,14 +1002,12 @@ struct ProfileScreen: View {
 struct ProfileStats {
     let totalCatches: Int
     let uniqueAirframes: Int
-    let rarePlusUnique: Int
     let longestSlantKm: Double
     let totalPoints: Int
     let countsByRarity: [Rarity: Int]
 
     init(catches: [Catch]) {
         var unique = Set<String>()
-        var rarePlusUnique = Set<String>()
         var longest: Double = 0
         var total = 0
         var counts: [Rarity: Int] = [:]
@@ -1008,15 +1016,11 @@ struct ProfileStats {
             let r = c.resolvedRarity
             counts[r, default: 0] += 1
             total += r.basePoints
-            if r.ordinal >= Rarity.rare.ordinal {
-                rarePlusUnique.insert(c.icao24)
-            }
             let km = c.slantDistanceMeters / 1000
             if km > longest { longest = km }
         }
         self.totalCatches = catches.count
         self.uniqueAirframes = unique.count
-        self.rarePlusUnique = rarePlusUnique.count
         self.longestSlantKm = longest
         self.totalPoints = total
         self.countsByRarity = counts

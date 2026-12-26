@@ -601,7 +601,7 @@ struct ContentView: View {
                             // positions with no warning undercuts
                             // "is the catch real?". The pill's
                             // error variant wins its text switch,
-                            // so this never shows "NO AIRCRAFT"
+                            // so this never shows "NO PLANES"
                             // over visible planes. Otherwise, for a
                             // zero-catch user with planes in range
                             // but none on screen, the same pill
@@ -622,7 +622,7 @@ struct ContentView: View {
                             // Empty-tap ripple. Shown when a tap lands
                             // on truly empty sky (no plane within the
                             // widened 250 px search). Brief cyan ring
-                            // + NO AIRCRAFT HERE text at the tap point;
+                            // + NO PLANES HERE text at the tap point;
                             // auto-clears after 1 s.
                             if let (point, since) = emptyRipple {
                                 EmptyTapRippleView(at: point, since: since)
@@ -1746,7 +1746,7 @@ struct ContentView: View {
     /// even if SwiftData state churns underneath.
     ///
     /// `isDuplicate` is set by `performCatch(mode:)` when the icao24
-    /// was already in the user's Hangar → the "ALREADY CAUGHT" stamp +
+    /// was already in the user's Hangar → the "ALREADY IN HANGAR" ledger line +
     /// quieter chrome.
     ///
     /// `guess`/`row`/`isSimulated` carry the in-card BONUS ROUND (game-layer
@@ -1782,7 +1782,7 @@ struct ContentView: View {
 
     /// Snapshot of a multi-catch run for `MultiCatchReveal`. Entries
     /// preserve both fresh + duplicate icaos so the reveal can render
-    /// the ALREADY CAUGHT stamp inline (T11). The dedupe + dedup-
+    /// the ALREADY IN HANGAR stamp inline (T11). The dedupe + dedup-
     /// counted points math live in the view itself.
     struct PendingMultiReveal: Identifiable, Equatable {
         let id = UUID()
@@ -3542,7 +3542,7 @@ struct ContentView: View {
     /// - Multi (≥2 combined fresh + dup) → `MultiCatchReveal` via
     ///   `pendingMultiReveal`. Fresh and dup entries are interleaved
     ///   in the same order they were captured; the reveal renders
-    ///   ALREADY CAUGHT stamps inline on dups and only credits fresh
+    ///   ALREADY IN HANGAR stamps inline on dups and only credits fresh
     ///   tails toward the count + points (T11).
     ///
     /// Duplicate-only case (single dup): synthesizes a `CardPlane`
@@ -4014,7 +4014,7 @@ struct ContentView: View {
                 ZStack {
                     // Disabled is styled on its own rather than dimming the
                     // whole button to 40%: a thin grey ring and a grey but
-                    // legible CAPTURE. Cyan is kept for when a press would
+                    // legible CATCH. Cyan is kept for when a press would
                     // actually catch something.
                     Circle()
                         .fill(Brand.Color.bgPrimary.opacity(0.7))
@@ -4035,7 +4035,7 @@ struct ContentView: View {
                             .controlSize(.small)
                             .tint(Brand.Color.cyan)
                     } else {
-                        Text("CAPTURE")
+                        Text("CATCH")
                             .font(Brand.Font.mono(size: 10, weight: .bold))
                             .tracking(0.6)
                             .foregroundStyle(isEnabled ? Brand.Color.cyan : Brand.Color.textTertiary)
@@ -4065,9 +4065,15 @@ struct ContentView: View {
 
     private func captureA11y(mode: CaptureMode) -> String {
         switch mode {
-        case .disabled:         return "Capture (no aircraft in view)"
-        case .single(let icao): return "Capture \(icao)"
-        case .multi(let icaos): return "Capture \(icaos.count) aircraft"
+        case .disabled:         return "Catch (no planes in view)"
+        case .single(let icao):
+            // Spoken by callsign, then registration: the ICAO hex means
+            // nothing read aloud.
+            let plane = adsb.observed.first { $0.aircraft.icao24 == icao }?.aircraft
+            let name = [plane?.callsign, plane?.registration]
+                .compactMap { $0 }.first { !$0.isEmpty }
+            return "Catch \(name ?? "plane")"
+        case .multi(let icaos): return "Catch \(icaos.count) planes"
         }
     }
 
@@ -4306,7 +4312,7 @@ struct ContentView: View {
     /// pills up top.
     ///
     /// `rawCount` is the count of bbox-level aircraft (pre-visibility
-    /// filter). When > 0 we can tell the user "no aircraft in view ·
+    /// filter). When > 0 we can tell the user "no planes in view ·
     /// N nearby" so they understand traffic IS there, just below
     /// the horizon or past 30 km.
     private func emptySkyOverlay(rawCount: Int) -> some View {
@@ -4325,9 +4331,9 @@ struct ContentView: View {
             // "N NEARBY" count or an error that may clear in seconds.
             if adsb.isReconnecting { return "RECONNECTING…" }
             if rawCount > 0 {
-                return "NO AIRCRAFT IN VIEW · \(rawCount) NEARBY"
+                return "NO PLANES IN VIEW · \(rawCount) NEARBY"
             }
-            return "NO AIRCRAFT NEARBY"
+            return "NO PLANES NEARBY"
         }()
         // Errors (transport, backend down) → amber caution; the neutral
         // scanning / empty states use the textSecondary tint.
@@ -5204,7 +5210,7 @@ struct ContentView: View {
             return
         }
 
-        // Truly nothing reachable under the tap — brief NO AIRCRAFT HERE
+        // Truly nothing reachable under the tap — brief NO PLANES HERE
         // ripple at the tap point.
         showEmptyTapRipple(at: point)
     }
@@ -5328,7 +5334,7 @@ struct ContentView: View {
         return best.map { ($0.obs, reason) }
     }
 
-    /// Trigger a brief NO AIRCRAFT HERE ripple at the given tap
+    /// Trigger a brief NO PLANES HERE ripple at the given tap
     /// location. Auto-clears after 1.0 s.
     private func showEmptyTapRipple(at point: CGPoint) {
         let now = Date()
@@ -5857,7 +5863,7 @@ struct PlaneLabel: View {
 /// modes so the label's modifier chain stays the same length either
 /// way (ContentView.body is at the type-check budget).
 ///   - frame mode (`legacyPinToggle == nil`): D7 — activation carries no
-///     behavior; a chosen plane says "In capture." in its value.
+///     behavior; a chosen plane says "In the catch." in its value.
 ///   - legacy mode: the label is a (selected) button whose action toggles
 ///     the pin, exactly as shipped.
 private struct PlaneLabelAccessibility: ViewModifier {
@@ -5871,20 +5877,20 @@ private struct PlaneLabelAccessibility: ViewModifier {
             content
                 .accessibilityAddTraits(isPinned ? [.isButton, .isSelected] : .isButton)
                 .accessibilityHint(isPinned ? "Unpins this plane."
-                                            : "Pins this plane for capture.")
+                                            : "Pins this plane for the catch.")
                 .accessibilityAction { legacyPinToggle() }
         } else if let frameToggle, style == .chosen || style == .skipped {
             // Frame mode: a lit plane can be skipped and a skipped one
             // restored, the same flip a tap makes.
             content
-                .accessibilityValue(style == .chosen ? "In capture." : "Skipped.")
+                .accessibilityValue(style == .chosen ? "In the catch." : "Skipped.")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(style == .chosen ? "Leaves this plane out of the capture."
-                                                    : "Puts this plane back in the capture.")
+                .accessibilityHint(style == .chosen ? "Leaves this plane out of the catch."
+                                                    : "Puts this plane back in the catch.")
                 .accessibilityAction { frameToggle() }
         } else {
             content
-                .accessibilityValue(style == .chosen ? "In capture." : "")
+                .accessibilityValue(style == .chosen ? "In the catch." : "")
         }
     }
 }
@@ -6048,7 +6054,7 @@ private struct EmptyPulse: ViewModifier {
 
 // MARK: - Empty-tap ripple
 
-/// Brief NO AIRCRAFT HERE feedback at the tap point. Shown when the
+/// Brief NO PLANES HERE feedback at the tap point. Shown when the
 /// user taps an area with no nearby visible aircraft (after the
 /// widened 250 px search has also come up empty). Expands a thin
 /// cyan ring from 20 → 100 pt over ~0.8 s and fades both ring and
@@ -6068,7 +6074,7 @@ private struct EmptyTapRippleView: View {
                 Circle()
                     .stroke(Brand.Color.cyan.opacity(0.7), lineWidth: 1.5)
                     .frame(width: 44, height: 44)
-                Text("NO AIRCRAFT HERE")
+                Text("NO PLANES HERE")
                     .font(Brand.Font.mono(size: 9, weight: .semibold))
                     .tracking(1.2)
                     .foregroundStyle(Brand.Color.cyan.opacity(0.9))
@@ -6086,7 +6092,7 @@ private struct EmptyTapRippleView: View {
                         .frame(width: CGFloat(20 + progress * 80),
                                height: CGFloat(20 + progress * 80))
                     if progress < 0.95 {
-                        Text("NO AIRCRAFT HERE")
+                        Text("NO PLANES HERE")
                             .font(Brand.Font.mono(size: 9, weight: .semibold))
                             .tracking(1.2)
                             .foregroundStyle(Brand.Color.cyan.opacity(1.0 - progress))

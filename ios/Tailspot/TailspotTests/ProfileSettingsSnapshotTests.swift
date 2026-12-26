@@ -190,8 +190,8 @@ extension StandardDefaultsSnapshotSuites {
             }
             await snapshot(ProfileScreen().modelContainer(behind), as: "profile_streak_behind_best")
 
-            // Settings: REMINDERS in the permission-denied state (dimmed toggle
-            // + Open Settings escape hatch + explanatory footer).
+            // Settings: REMINDERS in the permission-denied state (notice with
+            // "Open iOS Settings" above the three greyed-out switches).
             var denied = SettingsScreen()
             denied._notifStatusOverride = .denied
             await snapshot(NavigationStack { denied }, as: "settings_reminders_denied")
@@ -268,7 +268,7 @@ extension StandardDefaultsSnapshotSuites {
             #expect(true)
         }
 
-        /// Empty-Hangar "Go outside." hero + a model-detail empty state — the
+        /// Empty-Hangar "No catches yet" hero + a model-detail empty state — the
         /// two empty-state heads converted to Brand.Font.display (D3).
         @Test func renderEmptyStates() async throws {
             let config = ModelConfiguration(isStoredInMemoryOnly: true)
@@ -373,9 +373,15 @@ struct RemindersRowStateTests {
     @Test func needsPermissionFooterIsHonest() {
         let footer = RemindersRowState.needsPermission.footer
         #expect(footer == "Reminders are off until you allow notifications.")
-        #expect(!footer.contains("Get notified"))
-        #expect(RemindersRowState.toggles.footer.hasPrefix("Get notified"))
-        #expect(RemindersRowState.denied.footer.contains("iOS Settings"))
+        #expect(footer?.contains("Get notified") == false)
+    }
+
+    /// Denied and granted carry no footer: the denied notice says where to
+    /// turn notifications on, and each switch says what it sends on its row.
+    @Test func deniedAndTogglesSayItOnTheRows() {
+        #expect(RemindersRowState.denied.footer == nil)
+        #expect(RemindersRowState.toggles.footer == nil)
+        #expect(RemindersRowState.deniedNotice.contains("iOS Settings"))
     }
 }
 #endif

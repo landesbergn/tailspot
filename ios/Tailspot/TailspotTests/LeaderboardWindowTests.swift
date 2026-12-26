@@ -444,7 +444,7 @@ struct RaceGapTests {
         #expect(gap.target == .pass(handle: "s11", rank: 11))
         #expect(gap.points == 51)            // 95 − 45 + 1
         #expect(gap.catchesEquivalent == 6)  // ⌈51 / 10⌉ (telemetry)
-        #expect(gap.prose == "50 points behind @s11")
+        #expect(gap.prose == "50 pts behind @s11")
     }
 
     /// The trap the scope warns about: `me.rank` counts handle-less and
@@ -459,7 +459,7 @@ struct RaceGapTests {
         #expect(gap.points == 51)
         // The place printed is the target ROW's rank, never me.rank − 1.
         #expect(gap.target == .pass(handle: "s10", rank: 10))
-        #expect(gap.prose == "50 points behind @s10")
+        #expect(gap.prose == "50 pts behind @s10")
     }
 
     /// Ties break by registration time, so a tied spotter above me needs
@@ -472,7 +472,7 @@ struct RaceGapTests {
         #expect(gap.target == .pass(handle: "s2", rank: 2))
         #expect(gap.points == 1)
         #expect(gap.catchesEquivalent == 1)
-        #expect(gap.prose == "1 point to pass @s2")
+        #expect(gap.prose == "1 pt to pass @s2")
     }
 
     @Test func handleMatchIsCaseInsensitive() throws {
@@ -504,7 +504,7 @@ struct RaceGapTests {
             window: .week, myHandle: "s2", handleConfirmed: true))
         #expect(gap.target == .pass(handle: "s1", rank: 1))
         #expect(gap.points == 2346)
-        #expect(gap.prose == "2,345 points behind @s1")
+        #expect(gap.prose == "2,345 pts behind @s1")
     }
 
     /// Nothing caught this week, room on the board: one catch earns a row.
@@ -520,7 +520,7 @@ struct RaceGapTests {
     /// No handle, nothing caught: hidden. The backend lists only handled
     /// devices, so "1 catch to get on the board" would be a false promise — one
     /// catch later the line would vanish and still no row would appear.
-    /// The "claim a handle" hint is the only call to action.
+    /// The "Claim a handle" button is the only call to action.
     @Test func noHandle_zeroPoints_hidden() {
         #expect(RaceGap.compute(
             response: week(board(), me: MyStanding(rank: 0, points: 0)),
@@ -537,7 +537,7 @@ struct RaceGapTests {
     }
 
     /// No handle but already holding points: the gap is zero, so the line
-    /// hides and the existing "claim a handle" hint carries the message.
+    /// hides and the "Claim a handle" button carries the message.
     @Test func noHandle_withPoints_hidden() {
         #expect(RaceGap.compute(
             response: week(board(), me: MyStanding(rank: 9, points: 160)),
@@ -552,7 +552,7 @@ struct RaceGapTests {
             window: .week, myHandle: "notlisted", handleConfirmed: true))
         #expect(gap.target == .makeBoard(full: true))
         #expect(gap.points == 16)
-        #expect(gap.prose == "16 points to make the top 50")
+        #expect(gap.prose == "16 pts to make the top 50")
     }
 
     @Test func emptyBoard_hidden() {
@@ -583,7 +583,7 @@ struct RaceGapTests {
         let allGap = try #require(RaceGap.compute(
             response: all, window: .all, myHandle: "s2", handleConfirmed: true))
         #expect(allGap.points == 16_311)  // 48,210 − 31,900 + 1
-        #expect(allGap.prose == "16,310 points behind @s1")
+        #expect(allGap.prose == "16,310 pts behind @s1")
     }
 
     /// Each window reads only its own response: a week payload filed under
@@ -717,7 +717,7 @@ struct RaceGapTests {
             response: week(board([300, 201, 200]), me: MyStanding(rank: 3, points: 200)),
             window: .week, myHandle: "s3", handleConfirmed: true))
         #expect(gap.points == 2)
-        #expect(gap.prose == "1 point behind @s2")
+        #expect(gap.prose == "1 pt behind @s2")
     }
 
     /// Telemetry dedup: one key per goal per window, handle case folded.
@@ -779,11 +779,11 @@ struct StandingLineTests {
         #expect(l.rank == 11)
         #expect(l.ordinal == "11th")
         #expect(l.points == 95)
-        #expect(l.heading == "You're 11th with 95 pts")
-        #expect(l.detail == "50 points behind @s10")
+        #expect(l.heading == "11th, 95 pts")
+        #expect(l.detail == "50 pts behind @s10")
         #expect(l.raceGap?.target == .pass(handle: "s10", rank: 10))
-        #expect(sub(l.detail, reset: "resets in 2d 9h")
-                == "50 points behind @s10 · resets in 2d 9h")
+        #expect(StandingLine.subtitleLines(detail: l.detail, reset: "resets in 2d 9h")
+                == ["50 pts behind @s10", "Resets in 2d 9h"])
         #expect(StandingLine.spoken(l, spokenReset: "resets in 2 days, 9 hours")
                 == "You're 11th this week with 95 points. 50 points behind s10. Resets in 2 days, 9 hours.")
     }
@@ -792,20 +792,20 @@ struct StandingLineTests {
     /// out; VoiceOver keeps it.
     @Test func windowWording() throws {
         let month = try line(board(), me: MyStanding(rank: 11, points: 95), handle: "s11", window: .month)
-        #expect(month.heading == "You're 11th with 95 pts")
+        #expect(month.heading == "11th, 95 pts")
         #expect(month.spokenHeading == "You're 11th this month with 95 points")
         let all = try line(board(), me: MyStanding(rank: 11, points: 95), handle: "s11", window: .all)
-        #expect(all.heading == "You're 11th with 95 pts")
+        #expect(all.heading == "11th, 95 pts")
         #expect(all.spokenHeading == "You're 11th all time with 95 points")
         // All time has no reset: the subtitle is just the gap.
-        #expect(sub(all.detail, reset: nil) == "50 points behind @s10")
+        #expect(StandingLine.subtitleLines(detail: all.detail, reset: nil) == ["50 pts behind @s10"])
     }
 
     /// `me.rank` counts hidden devices and runs ahead of my row (14 vs
     /// row 11). The heading prints the ROW's rank so it matches the list.
     @Test func meRankInflated_headingShowsRowRank() throws {
         let l = try line(board(), me: MyStanding(rank: 14, points: 95), handle: "s11")
-        #expect(l.heading == "You're 11th with 95 pts")
+        #expect(l.heading == "11th, 95 pts")
     }
 
     /// The server's printed row ranks win over list positions.
@@ -816,32 +816,32 @@ struct StandingLineTests {
             LeaderboardEntry(rank: 18, handle: "noah", points: 100, catches: 1),
         ]
         let l = try line(entries, me: MyStanding(rank: 21, points: 100), handle: "noah")
-        #expect(l.heading == "You're 18th with 100 pts")
-        #expect(l.detail == "10 points behind @randy98")
+        #expect(l.heading == "18th, 100 pts")
+        #expect(l.detail == "10 pts behind @randy98")
     }
 
     /// The row's points win over a stale `me.points`, in the heading and
     /// the gap alike.
     @Test func onBoard_usesRowPoints() throws {
         let l = try line(board(), me: MyStanding(rank: 12, points: 75), handle: "s12")
-        #expect(l.heading == "You're 12th with 45 pts")
-        #expect(l.detail == "50 points behind @s11")
+        #expect(l.heading == "12th, 45 pts")
+        #expect(l.detail == "50 pts behind @s11")
     }
 
     /// Level with the row above: a pass takes one point (registration
     /// tiebreak), and the copy says so rather than "0 points behind".
     @Test func tieWithRowAbove_onePointToPass() throws {
         let l = try line(board([300, 200, 200, 100]), me: MyStanding(rank: 3, points: 200), handle: "s3")
-        #expect(l.heading == "You're 3rd with 200 pts")
-        #expect(l.detail == "1 point to pass @s2")
+        #expect(l.heading == "3rd, 200 pts")
+        #expect(l.detail == "1 pt to pass @s2")
     }
 
     /// #1: a positive line about the row below.
     @Test func first_leadsRowBelow() throws {
         let l = try line(board(), me: MyStanding(rank: 1, points: 3705), handle: "s1")
-        #expect(l.heading == "You're 1st with 3,705 pts")
+        #expect(l.heading == "1st, 3,705 pts")
         #expect(l.goal == .leading(handle: "s2", points: 2345))
-        #expect(l.detail == "2,345 points ahead of @s2")
+        #expect(l.detail == "2,345 pts ahead of @s2")
         #expect(l.raceGap == nil)   // a lead isn't reported as a gap
         #expect(StandingLine.spoken(l, spokenReset: nil)
                 == "You're 1st this week with 3,705 points. 2,345 points ahead of s2.")
@@ -849,7 +849,7 @@ struct StandingLineTests {
 
     @Test func first_leadOfOne_singular() throws {
         let l = try line(board([201, 200]), me: MyStanding(rank: 1, points: 201), handle: "s1")
-        #expect(l.detail == "1 point ahead of @s2")
+        #expect(l.detail == "1 pt ahead of @s2")
     }
 
     /// #1 on the tiebreak: level on points, ahead by registration time.
@@ -861,15 +861,15 @@ struct StandingLineTests {
     /// Alone on the board: heading only; the subtitle is the reset alone.
     @Test func first_aloneOnBoard_noGoal() throws {
         let l = try line(board([50]), me: MyStanding(rank: 1, points: 50), handle: "s1")
-        #expect(l.heading == "You're 1st with 50 pts")
+        #expect(l.heading == "1st, 50 pts")
         #expect(l.detail == nil)
-        #expect(sub(l.detail, reset: "resets in 9h") == "Resets in 9h")
+        #expect(StandingLine.subtitleLines(detail: l.detail, reset: "resets in 9h") == ["Resets in 9h"])
     }
 
-    /// One point reads "1 pt", not "1 pts".
+    /// One point reads "1 point", not "1 points".
     @Test func onePoint_singular() throws {
         let l = try line(board([300, 1]), me: MyStanding(rank: 2, points: 1), handle: "s2")
-        #expect(l.heading == "You're 2nd with 1 pt")
+        #expect(l.heading == "2nd, 1 pt")
         #expect(l.spokenHeading == "You're 2nd this week with 1 point")
     }
 
@@ -881,7 +881,7 @@ struct StandingLineTests {
         #expect(l.ordinal == nil)
         #expect(l.heading == "You're not on the board yet")
         #expect(l.points == 0)   // me.points (95) is never printed off the board
-        #expect(l.detail == "16 points to make the top 50")
+        #expect(l.detail == "16 pts to make the top 50")
         #expect(!l.heading.contains("63"))
     }
 
@@ -894,16 +894,15 @@ struct StandingLineTests {
                 == "You're not on the board yet. 1 catch to get on the board. Resets in 2 days, 9 hours.")
     }
 
-    /// Handle-less: off the board, with the claim-a-handle hint as the
-    /// detail; VoiceOver doesn't read the arrow.
-    @Test func handleless_claimHint() throws {
+    /// Handle-less: off the board, with no detail sentence. The screen
+    /// puts its "Claim a handle" button under the heading instead.
+    @Test func handleless_noDetail() throws {
         let l = try line(board(), me: MyStanding(rank: 9, points: 160), handle: nil, confirmed: false)
         #expect(l.handle == nil)
         #expect(l.heading == "You're not on the board yet")
-        #expect(l.detail == "Claim a handle in Profile → Settings to join")
+        #expect(l.detail == nil)
         #expect(l.goal == nil)
-        #expect(StandingLine.spoken(l, spokenReset: nil)
-                == "You're not on the board yet. Claim a handle in Profile, Settings to join.")
+        #expect(StandingLine.spoken(l, spokenReset: nil) == "You're not on the board yet.")
     }
 
     /// Stranded handle (server never confirmed it): heading, no promise.
@@ -921,23 +920,25 @@ struct StandingLineTests {
         #expect(l.goal == nil)
     }
 
-    /// Unregistered AND handle-less: the claim hint still shows (it was the
-    /// old screen's only call to action for a new user).
-    @Test func notRegistered_handleless_claimHint() throws {
+    /// Unregistered AND handle-less: the line still exists, so the screen
+    /// has a heading for its "Claim a handle" button (a new user's only
+    /// call to action).
+    @Test func notRegistered_handleless_stillHasLine() throws {
         let l = try #require(StandingLine.compute(response: response(board(), me: nil), window: .week,
                                                   myHandle: nil, handleConfirmed: false))
         #expect(l.heading == "You're not on the board yet")
-        #expect(l.detail == StandingLine.claimHint)
+        #expect(l.handle == nil)
+        #expect(l.detail == nil)
     }
 
     /// Not registered: no line, but the reset still shows on its own.
     @Test func notRegistered_resetAlone() {
         #expect(StandingLine.compute(response: response(board(), me: nil), window: .week,
                                      myHandle: "s11", handleConfirmed: true) == nil)
-        #expect(sub(nil, reset: "resets in 2d 9h") == "Resets in 2d 9h")
+        #expect(StandingLine.subtitleLines(detail: nil, reset: "resets in 2d 9h") == ["Resets in 2d 9h"])
         #expect(StandingLine.spoken(nil, spokenReset: "resets in 2 days, 9 hours")
                 == "Resets in 2 days, 9 hours.")
-        #expect(sub(nil, reset: nil) == nil)
+        #expect(StandingLine.subtitleLines(detail: nil, reset: nil).isEmpty)
     }
 
     /// Old backend (no `window` key): the rank shows from the row with no
@@ -961,21 +962,12 @@ struct StandingLineTests {
         #expect(l.detail == nil)
     }
 
-    /// `StandingLine.subtitle` with its no-break spaces shown as plain
-    /// spaces, so the copy assertions read naturally.
-    private func sub(_ detail: String?, reset: String?) -> String? {
-        StandingLine.subtitle(detail: detail, reset: reset)?
-            .replacingOccurrences(of: "\u{00A0}", with: " ")
-    }
-
-    /// The reset phrase never splits across lines, and the "·" stays
-    /// with the text before it.
-    @Test func subtitle_keepsResetPhraseTogether() throws {
-        let raw = try #require(StandingLine.subtitle(detail: "50 points behind @s10",
-                                                     reset: "resets in 2d 9h"))
-        // Plain spaces inside the detail (it may wrap); no-break spaces in
-        // the reset and before the "·"; a plain space after it.
-        #expect(raw == "50 points behind @s10\u{00A0}· resets\u{00A0}in\u{00A0}2d\u{00A0}9h")
+    /// The two facts are two lines, never joined by a dot; the month
+    /// reset capitalises the same way.
+    @Test func subtitleLines_oneFactPerLine() {
+        let lines = StandingLine.subtitleLines(detail: "50 pts behind @s10", reset: "resets Aug 1")
+        #expect(lines == ["50 pts behind @s10", "Resets Aug 1"])
+        #expect(!lines.joined().contains("·"))
     }
 
     @Test(arguments: [

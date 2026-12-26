@@ -4,7 +4,7 @@
 //
 //  One pushed screen for a challenge in every state (spec §4.4–4.6): an
 //  upcoming one (share the link; cancel if it's yours, leave if not), a
-//  live one (countdown, standings, share, leave), and a finished one (the
+//  live one (countdown, standings, an invite row, leave), and a finished one (the
 //  results — a winner moment the first time, a quiet board after). The
 //  header changes with the state; the standings card is the same view
 //  throughout, with each row expandable into that spotter's rarity
@@ -70,8 +70,12 @@ struct ChallengeDetailScreen: View {
                     if let s = summary {
                         header(s)
                         if status == .finished, let d = detail { results(d) }
-                        if status == .upcoming || status == .live { shareCard(s) }
+                        // Before the start the invite is the point of the
+                        // screen, so it leads. Once it's live the standings
+                        // lead and the invite drops to one row at the foot.
+                        if status == .upcoming { shareCard(s) }
                         if let d = detail { standings(d) } else if let e = model.detailErrors[id] { errorCard(e) } else { loading }
+                        if status == .live { ChallengeShareControls(challenge: s, now: model.now, style: .footerRow) }
                         if let actionError {
                             Label(ChallengeCopy.message(for: actionError), systemImage: "exclamationmark.circle.fill")
                                 .font(Brand.Font.caption)
@@ -754,11 +758,16 @@ struct ChallengeDetailScreen: View {
 
 // MARK: - Share controls
 
-/// The code in large mono and one Share link button (system share sheet).
-/// Used inline on the detail's INVITE MORE section.
+/// The invite code (tap to copy) and one Share invite button (system share
+/// sheet). An upcoming challenge shows it as the INVITE MORE card; a live
+/// one shows it as a single quiet row under the standings.
 struct ChallengeShareControls: View {
+    enum Style { case card, footerRow }
+
     let challenge: ChallengeSummary
     let now: () -> Date
+    var style: Style = .card
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showActivity = false
     /// Flips for two seconds after the code is tapped; drives the label and
     /// the haptic.
@@ -775,21 +784,77 @@ struct ChallengeShareControls: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            // Tap the code to copy it (Noah, 2026-09-27) — for pasting into
-            // a chat by hand, or reading it off one phone into another.
-            Button {
-                guard let code = challenge.code else { return }
-                UIPasteboard.general.string = code
-                codeCopied = true
-                Analytics.capture("challenge_invite_shared", [
-                    "challenge_id": .string(challenge.id), "method": .string("copy_code"),
-                ])
-                Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    codeCopied = false
+        Group {
+            switch style {
+            case .card:
+                VStack(spacing: 14) {
+                    codeButton
+                    if url != nil { shareButton }
                 }
-            } label: {
+                .frame(maxWidth: .infinity)
+                .padding(18)
+                .glassEffect(ChallengeStyle.glass, in: .rect(cornerRadius: Brand.Radius.card))
+            case .footerRow:
+                // At accessibility sizes the code and the button don't fit
+                // side by side, so they stack.
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 10) {
+                            codeButton
+                            if url != nil { shareButton }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        HStack(spacing: 12) {
+                            codeButton
+                            Spacer(minLength: 8)
+                            if url != nil { shareButton }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Brand.Color.bgElevated.opacity(0.75), in: .rect(cornerRadius: Brand.Radius.card))
+            }
+        }
+        .sheet(isPresented: $showActivity) {
+            if let url {
+                // `ActivityShareSheet` reports the real outcome, so
+                // `challenge_invite_shared` fires only when the link was
+                // actually sent, and `method` names the app it went to.
+                // The URL goes in as an item source carrying a rendered
+                // challenge card, so the Messages preview shows this
+                // challenge instead of the App Store listing the link
+                // redirects to. See ChallengeInviteCard.swift.
+                ActivityShareSheet(items: [
+                    shareMessage, ChallengeInviteItemSource(url: url, challenge: challenge),
+                ]) { method in
+                    guard let method else { return }
+                    Analytics.capture("challenge_invite_shared", [
+                        "challenge_id": .string(challenge.id), "method": .string(method),
+                    ])
+                }
+            }
+        }
+    }
+
+    // Tap the code to copy it (Noah, 2026-09-27) — for pasting into a chat
+    // by hand, or reading it off one phone into another.
+    private var codeButton: some View {
+        Button {
+            guard let code = challenge.code else { return }
+            UIPasteboard.general.string = code
+            codeCopied = true
+            Analytics.capture("challenge_invite_shared", [
+                "challenge_id": .string(challenge.id), "method": .string("copy_code"),
+            ])
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                codeCopied = false
+            }
+        } label: {
+            switch style {
+            case .card:
                 VStack(spacing: 4) {
                     Label(codeCopied ? "COPIED" : "CODE",
                           systemImage: codeCopied ? "checkmark" : "doc.on.doc")
@@ -803,49 +868,59 @@ struct ChallengeShareControls: View {
                 }
                 .padding(.horizontal, 12)
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(challenge.code == nil)
-            .sensoryFeedback(.success, trigger: codeCopied) { _, new in new }
-            .accessibilityLabel("Invite code \((challenge.code ?? "").map(String.init).joined(separator: " "))")
-            .accessibilityHint(codeCopied ? "Copied" : "Copies the code")
-            if let url {
-                // `ActivityShareSheet` reports the real outcome, so
-                // `challenge_invite_shared` fires only when the link was
-                // actually sent, and `method` names the app it went to.
-                // (Copy link was dropped 2026-09-26: the share sheet has
-                // its own Copy action.)
-                Button {
-                    showActivity = true
-                } label: {
-                    Label("Invite now", systemImage: "square.and.arrow.up")
-                        .font(Brand.Font.button)
-                        .foregroundStyle(Brand.Color.bgPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 46)
-                        .background(Brand.Color.cyan, in: .rect(cornerRadius: Brand.Radius.row))
-                        .contentShape(Rectangle())
+            case .footerRow:
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(codeCopied ? "Copied" : "Invite code")
+                        .font(Brand.Font.caption)
+                        .foregroundStyle(codeCopied ? Brand.Color.cyan : Brand.Color.textSecondary)
+                    Text(challenge.code ?? "—")
+                        .font(Brand.Font.mono(size: 15, weight: .bold, relativeTo: .subheadline))
+                        .tracking(1.5)
+                        .foregroundStyle(Brand.Color.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showActivity) {
-                    // The URL goes in as an item source carrying a rendered
-                    // challenge card, so the Messages preview shows this
-                    // challenge instead of the App Store listing the link
-                    // redirects to. See ChallengeInviteCard.swift.
-                    ActivityShareSheet(items: [
-                        shareMessage, ChallengeInviteItemSource(url: url, challenge: challenge),
-                    ]) { method in
-                        guard let method else { return }
-                        Analytics.capture("challenge_invite_shared", [
-                            "challenge_id": .string(challenge.id), "method": .string(method),
-                        ])
-                    }
-                }
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(18)
-        .glassEffect(ChallengeStyle.glass, in: .rect(cornerRadius: Brand.Radius.card))
+        .buttonStyle(.plain)
+        .disabled(challenge.code == nil)
+        .sensoryFeedback(.success, trigger: codeCopied) { _, new in new }
+        .accessibilityLabel("Invite code \((challenge.code ?? "").map(String.init).joined(separator: " "))")
+        .accessibilityHint(codeCopied ? "Copied" : "Copies the code")
+    }
+
+    // (Copy link was dropped 2026-09-26: the share sheet has its own Copy
+    // action.) Filled on the upcoming card, where inviting is the main
+    // thing to do; outlined on the live row, where the standings lead.
+    private var shareButton: some View {
+        Button {
+            showActivity = true
+        } label: {
+            switch style {
+            case .card:
+                Label("Share invite", systemImage: "square.and.arrow.up")
+                    .font(Brand.Font.button)
+                    .foregroundStyle(Brand.Color.bgPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 46)
+                    .background(Brand.Color.cyan, in: .rect(cornerRadius: Brand.Radius.row))
+                    .contentShape(Rectangle())
+            case .footerRow:
+                Label("Share invite", systemImage: "square.and.arrow.up")
+                    .font(Brand.Font.button)
+                    .foregroundStyle(Brand.Color.cyan)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Brand.Radius.row)
+                            .strokeBorder(Brand.Color.cyan.opacity(0.6), lineWidth: 1)
+                    }
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -219,9 +219,9 @@ nonisolated enum ActivationTelemetry {
     enum EmptySkyVariant: String, CaseIterable, Sendable {
         /// "SCANNING SKY…": no successful feed fetch yet.
         case scanning
-        /// "NO AIRCRAFT NEARBY": the feed answered with no airborne traffic.
+        /// "NO PLANES NEARBY": the feed answered with no airborne traffic.
         case noneNearby = "none-nearby"
-        /// "NO AIRCRAFT IN VIEW · N NEARBY": traffic exists, but none passes
+        /// "NO PLANES IN VIEW · N NEARBY": traffic exists, but none passes
         /// the visibility filter (below the horizon or too far).
         case nNearby = "n-nearby"
     }

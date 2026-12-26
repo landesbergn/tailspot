@@ -699,8 +699,11 @@ private func routeCityPair(origin: String?, dest: String?, scale: CGFloat) -> so
 /// "UNIDENTIFIED FLIGHT" in muted ink when the catch has neither a callsign
 /// nor a carrier, so the row never renders as a lone dot (it used to fall
 /// back to the rarity word, which repeated the ledger line just below).
+///
+/// A duplicate catch is not stamped here: the ledger says it, once
+/// ("ALREADY IN HANGAR +0").
 func identityRow(callsign: String?, carrier: String?, rarity: Rarity,
-                 scale: CGFloat, isDuplicate: Bool = false) -> some View {
+                 scale: CGFloat) -> some View {
     let parts = [callsign, carrier]
         .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
         .filter { !$0.isEmpty }
@@ -718,25 +721,26 @@ func identityRow(callsign: String?, carrier: String?, rarity: Rarity,
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .reportsCardFrame(.callsign)
         }
-        if isDuplicate {
-            Text("· ALREADY CAUGHT")
-                .font(.system(size: 10 * scale, weight: .semibold, design: .monospaced))
-                .tracking(1).foregroundStyle(RP.muted)
-                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-        }
     }
 }
 
 /// One ledger line. Line-item labels use the card's label voice (mono
 /// semibold, tracked 1.5, like ALT/SPD/ROUTE) in the row's tint; the `big`
-/// TOTAL line stays heavy ink. Every surface calls its total "TOTAL".
+/// line stays heavy ink. Every surface calls its total "TOTAL".
+///
+/// `big` is the bottom line: "TOTAL" over two or more lines, or a lone
+/// line under its own label ("COMMON +10", "ALREADY IN HANGAR +0").
 func ledgerRow(_ label: String, _ amount: String, _ color: Color, _ opacity: Double, scale: CGFloat, big: Bool = false) -> some View {
     HStack {
         Text(label)
             .font(.system(size: (big ? 12 : 10) * scale, weight: big ? .heavy : .semibold, design: .monospaced))
             .tracking(1.5)
             .foregroundColor(big ? RP.ink : color)
-        Spacer()
+            .lineLimit(1).minimumScaleFactor(0.7)
+            // The reveal's big line changes its label (tier name to
+            // "TOTAL") when a second line arrives: fade, don't snap.
+            .contentTransition(.opacity)
+        Spacer(minLength: 8 * scale)
         Text(amount)
             .font(.system(size: (big ? 24 : 13) * scale, weight: big ? .bold : .semibold, design: .monospaced))
             .foregroundColor(color)
@@ -1535,6 +1539,55 @@ struct CatchRevealView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// The points ledger at the foot of the card. With one line there is
+    /// nothing to add up, so the big line is that line and there is no TOTAL.
+    ///
+    /// A second line can arrive after the card settles (a correct bonus-round
+    /// answer, first-of-type). The big line keeps its place in the view tree,
+    /// so it slides down as the new lines fade in above it.
+    @ViewBuilder
+    private func ledgerSection(t: Double, bt: Double, scale: CGFloat, accent: Color,
+                               render: GuessRender?, total: Int) -> some View {
+        // The route-guess bonus. In the live in-card round it shows ONLY on
+        // a correct call and fades in with the count-up (`bt`); the legacy
+        // re-render path uses the pre-frozen amount. Label locked to
+        // "<pct> ROUTE BONUS" (Noah 2026-07-09; 25% since 2026-08-12).
+        let liveRouteBonus = render?.resolution?.correct == true && routeBonus > 0
+        let frozenRouteBonus = render == nil && frozenGuessBonus > 0
+        let lineCount = isDuplicate ? 1
+            : 1 + [firstOfTypeBonus > 0, multiCatchBonus > 0, notableBonus > 0,
+                   liveRouteBonus || frozenRouteBonus].filter { $0 }.count
+        let addsUp = lineCount > 1
+        VStack(spacing: 8 * scale) {
+            Rectangle().fill(RP.rule).frame(height: 1).padding(.top, 4 * scale)
+            if addsUp {
+                ledgerRow(livePlane.rarity.label.uppercased(), "+\(base)", accent, ss(0.78, 0.86, t), scale: scale)
+                if firstOfTypeBonus > 0 {
+                    ledgerRow("FIRST OF TYPE", "+\(firstOfTypeBonus)", RP.gold, ss(0.82, 0.9, t), scale: scale)
+                }
+                if multiCatchBonus > 0 {
+                    ledgerRow(ScoringBonuses.multiCatchLabel(pressSize: livePlane.pressSize),
+                              "+\(multiCatchBonus)", RP.gold, ss(0.83, 0.91, t), scale: scale)
+                }
+                if notableBonus > 0 {
+                    ledgerRow("NOTABLE PLANE", "+\(notableBonus)", RP.gold, ss(0.83, 0.91, t), scale: scale)
+                }
+                if liveRouteBonus {
+                    ledgerRow("25% ROUTE BONUS", "+\(routeBonus)", RP.muted, ss(0.0, 0.4, bt), scale: scale)
+                } else if frozenRouteBonus {
+                    ledgerRow("25% ROUTE BONUS", "+\(frozenGuessBonus)", RP.muted, ss(0.83, 0.91, t), scale: scale)
+                }
+                Rectangle().fill(RP.rule).frame(height: 1)
+            }
+            // A lone line waits for the count-up (0.82), so it never shows a
+            // "+0" it is about to count away from.
+            ledgerRow(isDuplicate ? "ALREADY IN HANGAR"
+                          : addsUp ? "TOTAL" : livePlane.rarity.label.uppercased(),
+                      "+\(total)", isDuplicate ? RP.muted : accent,
+                      addsUp ? ss(0.84, 0.92, t) : ss(0.82, 0.9, t), scale: scale, big: true)
+        }
+    }
+
     /// "🔥 N DAY STREAK" — the card-footer form, sharing the entry-stamp row
     /// opposite ENTRY #N. This supersedes the free-floating prose line (Noah,
     /// 2026-08-26: between the card and the CTA it squished on tall cards —
@@ -1585,7 +1638,7 @@ struct CatchRevealView: View {
     /// is folded into the total the same way the ledger shows it.
     private var cardAccessibilityLabel: String {
         var parts = [livePlane.model ?? "Unknown aircraft", livePlane.rarity.label]
-        if isDuplicate { parts.append("already caught") }
+        if isDuplicate { parts.append("already in hangar, no points") }
         if let alt = livePlane.altText { parts.append("altitude \(alt)") }
         if let spd = livePlane.speedText { parts.append("speed \(spd)") }
         if let o = livePlane.originIcao, let d = livePlane.destIcao {
@@ -1915,7 +1968,7 @@ struct CatchRevealView: View {
                     // it reaches the button.
                     HStack(spacing: 8 * scale) {
                         identityRow(callsign: livePlane.callsign, carrier: livePlane.carrier,
-                                    rarity: livePlane.rarity, scale: scale, isDuplicate: isDuplicate)
+                                    rarity: livePlane.rarity, scale: scale)
                             .opacity(ss(0.56, 0.7, t))
                         Spacer(minLength: 0)
                         shareButton(scale: scale, visible: shareVisible)
@@ -1935,38 +1988,8 @@ struct CatchRevealView: View {
                             .transition(.opacity)
                     }
 
-                    VStack(spacing: 8 * scale) {
-                        Rectangle().fill(RP.rule).frame(height: 1).padding(.top, 4 * scale)
-                        if isDuplicate {
-                            ledgerRow("ALREADY IN HANGAR", "", RP.muted, ss(0.78, 0.86, t), scale: scale)
-                        } else {
-                            ledgerRow(livePlane.rarity.label.uppercased(), "+\(base)", accent, ss(0.78, 0.86, t), scale: scale)
-                            if firstOfTypeBonus > 0 {
-                                ledgerRow("FIRST OF TYPE", "+\(firstOfTypeBonus)", RP.gold, ss(0.82, 0.9, t), scale: scale)
-                            }
-                            if multiCatchBonus > 0 {
-                                ledgerRow(ScoringBonuses.multiCatchLabel(pressSize: livePlane.pressSize),
-                                          "+\(multiCatchBonus)", RP.gold, ss(0.83, 0.91, t), scale: scale)
-                            }
-                            if notableBonus > 0 {
-                                ledgerRow("NOTABLE PLANE", "+\(notableBonus)", RP.gold, ss(0.83, 0.91, t), scale: scale)
-                            }
-                            // Route-guess bonus. In the live in-card round it
-                            // appears ONLY on a correct call and fades in with
-                            // the count-up (`bt`); the legacy re-render path uses
-                            // the pre-frozen amount. Label locked to "<pct> ROUTE
-                            // BONUS" (Noah 2026-07-09; 25% since 2026-08-12).
-                            if let render {
-                                if render.resolution?.correct == true, routeBonus > 0 {
-                                    ledgerRow("25% ROUTE BONUS", "+\(routeBonus)", RP.muted, ss(0.0, 0.4, bt), scale: scale)
-                                }
-                            } else if frozenGuessBonus > 0 {
-                                ledgerRow("25% ROUTE BONUS", "+\(frozenGuessBonus)", RP.muted, ss(0.83, 0.91, t), scale: scale)
-                            }
-                        }
-                        Rectangle().fill(RP.rule).frame(height: 1)
-                        ledgerRow("TOTAL", "+\(total)", accent, ss(0.84, 0.92, t), scale: scale, big: true)
-                    }
+                    ledgerSection(t: t, bt: bt, scale: scale, accent: accent,
+                                  render: render, total: total)
 
                     // Entry stamp — streak left, entry number right — hidden
                     // while the chips occupy the card, so the round has room;

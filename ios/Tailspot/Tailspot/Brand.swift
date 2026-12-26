@@ -77,7 +77,7 @@ nonisolated enum Brand {
         /// from `podiumGold` (medal) and `alertCaution` (FAA amber).
         static let ledgerGold = SwiftUI.Color(hex: 0xFBBF24)
 
-        /// Muted rose for the reveal's "· ALREADY CAUGHT" duplicate stamp —
+        /// Muted rose for the multi-catch summary's "ALREADY IN HANGAR" marks:
         /// softer than `alertWarning` red, which is reserved for true warnings.
         static let duplicateRose = SwiftUI.Color(hex: 0xE0556B)
     }
