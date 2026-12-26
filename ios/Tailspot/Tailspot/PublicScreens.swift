@@ -9,8 +9,8 @@
 //     tabs, reset countdowns, and previous-period champion banners on the week
 //     and month tabs. Shows rank/handle/points/catches, highlights "me" row (works
 //     in the list). The fixed header carries one centred sentence for the
-//     selected tab under the switcher: "18th, 1,240 points" over
-//     "10 points behind @x" and "Resets in 2d 9h" — see StandingLine in
+//     selected tab under the switcher: "18th, 1,240 pts" over
+//     "10 pts behind @x" and "Resets in 2d 9h" — see StandingLine in
 //     LeaderboardWindows.swift. A handle-less device gets a
 //     "Claim a handle" button (opens HandleEditSheet) instead of a goal.
 //     The selected tab is remembered across opens.
@@ -432,13 +432,13 @@ struct LeaderboardScreen: View {
     /// Text the placeholder bars are measured from: never shown, only
     /// redacted or hidden, so the bars and the reserved height follow the
     /// real fonts at any text size.
-    private static let placeholderHeading = "18th, 1,240 points"
+    private static let placeholderHeading = "18th, 1,240 pts"
 
     /// One bar per subtitle line the tab usually has: the goal (none for a
     /// handle-less device) and the reset (none on ALL TIME).
     private static func placeholderLines(window: LeaderboardWindow, needsHandle: Bool) -> [String] {
         var lines: [String] = []
-        if !needsHandle { lines.append("10 points behind @spotter") }
+        if !needsHandle { lines.append("10 pts behind @spotter") }
         if window != .all { lines.append("Resets in 2d 9h") }
         return lines
     }
@@ -849,7 +849,7 @@ struct LeaderboardScreen: View {
     /// subtitle from the 2026-12 UI audit), centred under the switcher:
     ///
     ///         18th, 1,240 points
-    ///     10 points behind @randy98
+    ///     10 pts behind @randy98
     ///          Resets in 2d 9h
     ///
     /// With no standing (unregistered) only the reset shows. A handle-less
@@ -937,7 +937,7 @@ struct LeaderboardScreen: View {
         .accessibilityHint("Pick the name you appear under on the leaderboard")
     }
 
-    /// "**18th**, **1,240** points" with the ordinal and the number in
+    /// "**18th**, **1,240** pts" with the ordinal and the number in
     /// Brand cyan.
     private func standingHeading(_ line: StandingLine) -> Text {
         guard let ordinal = line.ordinal else { return Text(line.heading) }

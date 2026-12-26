@@ -4,7 +4,7 @@
 //
 //  Pure display helpers for the windowed leaderboard (dynamic-leaderboards
 //  PR2): the reset countdown, the champion-banner copy, and the standing
-//  line under the switcher ("18th, 1,240 points" over "10 points behind
+//  line under the switcher ("18th, 1,240 pts" over "10 pts behind
 //  @randy98" and "Resets in 2d 9h", every window). Kept out of the view so
 //  the string/date math is unit-testable with injected locale/timezone/now —
 //  the views call these with the device defaults.
@@ -18,7 +18,7 @@ import Foundation
 // MARK: - Reset countdown
 
 /// The reset countdown, the last line of the standing line's subtitle
-/// ("Resets in 2d 9h" under "10 points behind @randy98"; the subtitle
+/// ("Resets in 2d 9h" under "10 pts behind @randy98"; the subtitle
 /// capitalises it). All output is computed
 /// in the CALLER'S timezone/locale (defaults: the device) — the backend
 /// sends instants (midnight US Eastern) but the user never sees a zone name. No live ticking: the
@@ -114,7 +114,7 @@ nonisolated enum ChampionBanner {
 // MARK: - Race gap
 
 /// The "how far to the next spotter" goal on the standing line under the
-/// leaderboard switcher: "50 points behind @planespotter". One per
+/// leaderboard switcher: "50 pts behind @planespotter". One per
 /// window (WEEK, MONTH, ALL TIME), each built from that window's own board —
 /// no extra request.
 ///
@@ -138,7 +138,7 @@ nonisolated struct RaceGap: Equatable, Sendable {
         /// earns them a row.
         ///
         /// `full`: the board already has its 50 rows, so the goal is
-        /// beating the last one ("31 points to make the top 50"); with
+        /// beating the last one ("31 pts to make the top 50"); with
         /// room left, any catch earns a row ("1 catch to get on the
         /// board").
         case makeBoard(full: Bool)
@@ -242,24 +242,29 @@ nonisolated struct RaceGap: Equatable, Sendable {
 
     /// The goal in prose, for the standing line's subtitle.
     ///
-    /// - pass: "10 points behind @randy98" — the honest distance, i.e.
+    /// - pass: "10 pts behind @randy98" — the honest distance, i.e.
     ///   `points - 1`, since `points` includes the extra point a tie needs
-    ///   (ties break by registration time). Level on points reads "1 point
+    ///   (ties break by registration time). Level on points reads "1 pt
     ///   to pass @randy98", because "0 points behind" would be no goal.
-    /// - make the board: "31 points to make the top 50" on a full board,
+    /// - make the board: "31 pts to make the top 50" on a full board,
     ///   "1 catch to get on the board" with room left — any catch earns a
     ///   row there, and a catch is the action the player takes (Noah,
     ///   2026-10-26).
-    var prose: String {
+    var prose: String { prose(Self.ptsText) }
+
+    /// The same goal as VoiceOver reads it, with "points" in full.
+    var spokenProse: String { prose(Self.pointsText) }
+
+    private func prose(_ amount: (Int) -> String) -> String {
         switch target {
         case .pass(let handle, _):
             let behind = points - 1
             return behind == 0
-                ? "1 point to pass @\(handle)"
-                : "\(Self.pointsText(behind)) behind @\(handle)"
+                ? "\(amount(1)) to pass @\(handle)"
+                : "\(amount(behind)) behind @\(handle)"
         case .makeBoard(let full):
             return full
-                ? "\(Self.pointsText(points)) to make the top \(LeaderboardResponse.displayLimit)"
+                ? "\(amount(points)) to make the top \(LeaderboardResponse.displayLimit)"
                 : "1 catch to get on the board"
         }
     }
@@ -281,8 +286,16 @@ nonisolated struct RaceGap: Equatable, Sendable {
         }
     }
 
+    /// "50 points" / "1 point": the spoken form.
     static func pointsText(_ value: Int) -> String {
         "\(value.formatted(.number)) point\(value == 1 ? "" : "s")"
+    }
+
+    /// "50 pts" / "1 pt": the form on screen. The leaderboard abbreviates
+    /// everywhere to stay compact (Noah, 2026-12-25), as its podium and
+    /// champion lines already did.
+    static func ptsText(_ value: Int) -> String {
+        "\(value.formatted(.number)) pt\(value == 1 ? "" : "s")"
     }
 }
 
@@ -291,11 +304,11 @@ nonisolated struct RaceGap: Equatable, Sendable {
 /// The standing line under the WEEK / MONTH / ALL TIME switcher (Noah's
 /// option "D · One sentence", 2026-10-23; the score joined the heading in
 /// option "A · Points in the heading", 2026-10-26; the 2026-12 UI audit
-/// spelled out "points" and put the subtitle's two facts on two lines
-/// instead of a dot join), centred:
+/// put the subtitle's two facts on two lines instead of a dot join, and
+/// both lines say "pts"), centred:
 ///
-///         18th, 1,240 points
-///     10 points behind @randy98
+///          18th, 1,240 pts
+///      10 pts behind @randy98
 ///          Resets in 2d 9h
 ///
 /// It replaced the YOUR STANDING card (rank, handle, points, YOU pill and a
@@ -405,10 +418,10 @@ nonisolated struct StandingLine: Equatable, Sendable {
     /// "1,240", drawn in Brand cyan inside the heading.
     var pointsNumber: String { points.formatted(.number) }
 
-    /// "points" / "point", after the number.
-    var pointsUnit: String { points == 1 ? "point" : "points" }
+    /// "pts" / "pt", after the number.
+    var pointsUnit: String { points == 1 ? "pt" : "pts" }
 
-    /// "18th, 1,240 points" / "You're 11th" (pre-windows backend, where
+    /// "18th, 1,240 pts" / "You're 11th" (pre-windows backend, where
     /// the bare ordinal would be all there is) / "You're not on the board
     /// yet". The view styles the same pieces.
     var heading: String {
@@ -428,21 +441,27 @@ nonisolated struct StandingLine: Equatable, Sendable {
 
     /// The goal, without the reset. Nil for a handle-less device: its call
     /// to action is the view's "Claim a handle" button, not a sentence.
-    var detail: String? {
+    var detail: String? { detail(spoken: false) }
+
+    /// The goal as VoiceOver reads it, with "points" in full.
+    var spokenDetail: String? { detail(spoken: true) }
+
+    private func detail(spoken: Bool) -> String? {
         switch goal {
         case .gap(let gap)?:
-            return gap.prose
+            return spoken ? gap.spokenProse : gap.prose
         case .leading(let handle, let lead)?:
+            let amount = spoken ? RaceGap.pointsText(lead) : RaceGap.ptsText(lead)
             return lead == 0
                 ? "Tied with @\(handle), ahead on the tiebreak"
-                : "\(RaceGap.pointsText(lead)) ahead of @\(handle)"
+                : "\(amount) ahead of @\(handle)"
         case nil:
             return nil
         }
     }
 
     /// The lines under the heading: the detail, then the reset, each on its
-    /// own line with its first letter capitalised ("10 points behind
+    /// own line with its first letter capitalised ("10 pts behind
     /// @randy98" / "Resets in 2d 9h"). Empty when both are missing. Static
     /// so the view can show the reset with no standing at all (unregistered
     /// device).
@@ -461,7 +480,7 @@ nonisolated struct StandingLine: Equatable, Sendable {
         var sentences: [String] = []
         if let line {
             sentences.append(line.spokenHeading)
-            if let detail = line.detail {
+            if let detail = line.spokenDetail {
                 sentences.append(detail.replacingOccurrences(of: "@", with: ""))
             }
         }
