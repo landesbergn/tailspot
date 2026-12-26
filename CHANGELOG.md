@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-25 — Eval session: record everything the app takes in (Debug only)
+
+- Noah asked for the best design for eval data, "knowing the goal is creating data / replays to improve app and catch performance". The answer was to record raw inputs, so one recording can be replayed against any later change to the catch code. He said yes to building the recorder first and measuring it.
+- New wrench switch "Eval session". While it is on, one folder (`Documents/eval/<utc>/`) gets: every camera frame as HEVC video with a line per frame giving its capture time, every motion sample, every compass update, every GPS fix, every `/v1/aircraft` reply verbatim, zoom changes, the aim sample of each catch and empty tap, the 1 Hz replay recording, and the app log. All records share one clock.
+- When a session stops, the panel shows one line: length, size, size per minute, battery before and after, the hottest the phone got, and dropped frames. That line is the measurement this step exists for. Video is 12 Mbit/s at 1080p for now.
+- A session stops itself when the app leaves the foreground or free space falls under 2 GB. "Delete eval recordings" in the panel clears finished sessions. `bin/eval-pull` copies them to the Mac.
+- `EvalSession.swift` is wrapped in `#if DEBUG`, and so is each hook in the camera, sensor and network code, so TestFlight and App Store builds contain none of it (Noah, 2026-12-06: his device only).
+- Not built yet: the upload to the backend, the Mac replay tool, and a held-out test set. The tripod logger and the aim samples stay as they are until the replay tool can replace them. No session has been recorded on the phone yet, so size, heat and battery are unknown.
+
 ## 2026-12-25 — Wrench panel trimmed
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.

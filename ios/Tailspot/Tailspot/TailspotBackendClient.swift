@@ -26,6 +26,9 @@
 //
 
 import Foundation
+#if DEBUG
+import QuartzCore
+#endif
 
 // MARK: - Wire DTOs (named-key JSON, SI units; contract frozen in WP 1.2/1.4)
 
@@ -247,7 +250,21 @@ nonisolated struct TailspotBackendClient: ADSBSource {
         ]
         guard let url = comps?.url else { throw ADSBSourceError.badURL }
 
+        #if DEBUG
+        // Eval session recording keeps the reply verbatim (or the failure).
+        let sent = CACurrentMediaTime()
+        let query = url.query ?? ""
+        let data: Data
+        do {
+            data = try await get(url)
+            EvalTaps.feed(sent: sent, query: query, body: data, error: nil)
+        } catch {
+            EvalTaps.feed(sent: sent, query: query, body: nil, error: error)
+            throw error
+        }
+        #else
         let data = try await get(url)
+        #endif
         return try await Self.decodeAircraft(data)
     }
 

@@ -59,6 +59,41 @@ Each variant is a different way of projecting, scored over the same samples:
 the shipped maths, lens-correct zoom, and a heading offset learned from the
 last few confirmed catches. Add one by adding an `AimEval.Variant`.
 
+## Eval sessions (raw recording)
+
+The wrench switch **Eval session** records everything the app takes in, so a
+session can later be replayed against changed catch code. It is the start of
+a replacement for the samples and tripod frames on this page; the replay tool
+and the upload are not built yet.
+
+One session is one folder, `Documents/eval/<utc>/` (`EvalSession.swift`,
+`#if DEBUG`):
+
+| File | What |
+| --- | --- |
+| `manifest.json` | App and device, both clocks at the start, zoom and screen size; at stop: length, sizes, battery, heat, dropped frames. No `end` means the app was killed mid-session. |
+| `video.mov` | Every frame from the camera's video output, HEVC, portrait. |
+| `frames.jsonl` | One line per video frame: index, capture time, arrival time. |
+| `motion.jsonl` | Every CoreMotion sample (30 Hz): attitude, gravity, rotation rate, acceleration. |
+| `heading.jsonl` | Every compass update: true and magnetic heading, accuracy, raw field. |
+| `location.jsonl` | Every GPS fix. |
+| `feed.jsonl` | Every `/v1/aircraft` request: when sent, when answered, the reply body verbatim or the error. |
+| `events.jsonl` | Zoom changes and heat changes. |
+| `aim.jsonl` | The aim sample of each catch and empty-sky tap. |
+| `replay.jsonl`, `app.log` | The 1 Hz replay recording and the app log for the session. |
+
+Every `t` is seconds on the uptime clock; `startedUptime` and `startedUnix`
+in the manifest convert it to wall time. A session stops when the switch goes
+off, the app leaves the foreground, or free space drops under 2 GB. Unlike
+the aim samples, a session holds location and video.
+
+```
+bin/eval-pull         # copy sessions to ~/code/tailspot_utils/eval-sessions
+```
+
+Sessions are large. After pulling, delete them on the phone with **Delete
+eval recordings** in the wrench panel.
+
 ## Tripod sessions
 
 The second way to collect, for volume and for things a handheld catch cannot

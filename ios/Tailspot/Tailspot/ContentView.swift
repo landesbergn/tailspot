@@ -217,6 +217,8 @@ struct ContentView: View {
     #if DEBUG
     /// Aim eval tripod mode (wrench switch "Tripod recording").
     @StateObject private var tripod = TripodCapture()
+    /// Raw eval recording (wrench switch "Eval session").
+    @StateObject private var evalSession = EvalSession()
     #endif
     /// Guards re-entry of the capture button while a catch is in
     /// flight. Cleared when the user dismisses the reveal sheet.
@@ -4435,6 +4437,9 @@ struct ContentView: View {
                         #if DEBUG
                         debugActionGrid {
                             debugAction("Fake a catch") { simulateCatch() }
+                            if evalSession.stored.sessions > 0, !evalSession.isRunning {
+                                debugAction("Delete eval recordings") { evalSession.deleteStored() }
+                            }
                         }
                         #endif
                     }
@@ -4445,6 +4450,7 @@ struct ContentView: View {
                         detectorGateRow
                         #if DEBUG
                         steeringDebugRow
+                        evalSessionRow
                         tripodRow
                         #endif
                     }
@@ -4627,6 +4633,58 @@ struct ContentView: View {
     /// with a real Hangar. Applied at `steeringEligible`, kept out of
     /// telemetry by `steeringPillTick`.
     #if DEBUG
+    private var evalSessionRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            debugFlagRow(
+                title: "Eval session",
+                detail: "Records video, sensors and the plane feed until you turn it off.",
+                isOn: Binding(
+                    get: { evalSession.isRunning },
+                    set: { on in
+                        if on { startEvalSession() } else { Task { await evalSession.stop() } }
+                    }
+                )
+            )
+            Group {
+                if evalSession.isRunning {
+                    Text("\(EvalSession.clock(evalSession.elapsed)), \(EvalSession.megabytes(evalSession.bytes))")
+                } else if let summary = evalSession.lastSummary {
+                    Text("Last: \(summary)")
+                } else if evalSession.stored.sessions > 0 {
+                    Text("\(evalSession.stored.sessions) on phone, \(EvalSession.megabytes(evalSession.stored.bytes))")
+                }
+            }
+            .font(Brand.Font.mono(size: 10))
+            .foregroundStyle(Brand.Color.cyan)
+        }
+        .onAppear { evalSession.refreshStored() }
+    }
+
+    /// Starts the raw recording and points the replay recorder and the
+    /// log capture into the same folder, so one session is one folder.
+    private func startEvalSession() {
+        guard arScreenSize != .zero else { return }
+        if recorder.isRecording { toggleRecording() }
+        let folder = evalSession.start(
+            view: .init(
+                zoom: Double(zoom),
+                screenWidth: Double(arScreenSize.width), screenHeight: Double(arScreenSize.height),
+                baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
+            ),
+            onStop: {
+                recorder.stop()
+                logCapture.stop()
+            }
+        )
+        guard let folder else { return }
+        do {
+            try recorder.start(at: folder.appendingPathComponent("replay.jsonl"))
+            logCapture.start(at: folder.appendingPathComponent("app.log"), since: Date())
+        } catch {
+            Log.ui.error("Eval session: replay recorder failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private var tripodRow: some View {
         VStack(alignment: .leading, spacing: 2) {
             debugFlagRow(
@@ -4792,6 +4850,10 @@ struct ContentView: View {
     }
 
     private func toggleRecording() {
+        #if DEBUG
+        // An eval session owns the replay recorder while it runs.
+        if evalSession.isRunning { return }
+        #endif
         if recorder.isRecording {
             recorder.stop()
             logCapture.stop()
