@@ -137,16 +137,6 @@ struct ChallengeStateTests {
         #expect(ChallengeTiming.startsInCopy(startsAt: starts, now: now) == "STARTS IN 48M")
     }
 
-    // MARK: - endsInLine (the detail header's sentence)
-
-    @Test func endsInLineIsSentenceCaseWithLowercaseUnits() {
-        let now = Date(timeIntervalSince1970: 0)
-        #expect(ChallengeTiming.endsInLine(until: now.addingTimeInterval(22 * 3600 + 19 * 60), now: now) == "Ends in 22h 19m")
-        #expect(ChallengeTiming.endsInLine(until: now.addingTimeInterval(48 * 60), now: now) == "Ends in 48m")
-        #expect(ChallengeTiming.endsInLine(until: now.addingTimeInterval(3 * 86_400), now: now) == "Ends in 3d")
-        #expect(ChallengeTiming.endsInLine(until: now, now: now) == "Ended")
-    }
-
     // MARK: - Join sheet failure title
 
     @Test func joinFailureTitleNamesTheCodeUnlessItWasWrong() {

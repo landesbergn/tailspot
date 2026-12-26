@@ -122,18 +122,18 @@ struct RarityChip: View {
     }
 }
 
-/// The live countdown as a sentence ("Ends in 48m"), ticking once a minute.
-/// `now` is the injected clock for snapshots; when nil the timeline's own
-/// date is used.
+/// The live countdown ("48M LEFT"), ticking once a minute. `now` is the
+/// injected clock for snapshots; when nil the timeline's own date is used.
 struct ChallengeCountdown: View {
     let endsAt: Date
     var now: (() -> Date)? = nil
-    var color: Color = Brand.Color.textPrimary
+    var color: Color = Brand.Color.textSecondary
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            Text(ChallengeTiming.endsInLine(until: endsAt, now: now?() ?? context.date))
-                .font(Brand.Font.cardTitle)
+            Text(ChallengeTiming.timeRemainingCopy(until: endsAt, now: now?() ?? context.date))
+                .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
+                .tracking(1.1)
                 .foregroundStyle(color)
                 .monospacedDigit()
         }
@@ -199,12 +199,6 @@ nonisolated enum ChallengeCopy {
 
     static func startsLine(startsAt: Date, now: Date, calendar: Calendar = .current) -> String {
         "starts \(relativeMoment(startsAt, now: now, calendar: calendar))"
-    }
-
-    /// The detail header's one line for a finished challenge: "Ended
-    /// yesterday at 6:00 PM".
-    static func endedLine(endsAt: Date, now: Date, calendar: Calendar = .current) -> String {
-        "Ended \(relativeMoment(endsAt, now: now, calendar: calendar))"
     }
 
     /// "Sat 9:00 AM – Sun 9:00 AM", the join sheet's window line.

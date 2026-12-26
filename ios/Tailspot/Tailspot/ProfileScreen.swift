@@ -873,9 +873,7 @@ struct ProfileScreen: View {
     /// build too old, config unreachable) Map stands alone rather than a
     /// tile opening onto an error.
     ///
-    /// The Map tile shows only once there is a catch to put on it (2026-12
-    /// UI audit: it opened onto an empty map). With neither tile the row is
-    /// left out altogether; see `hasQuickLinks`.
+    /// The Map tile shows only once there is a catch to put on it.
     private var quickLinks: some View {
         // `fixedSize(vertical:)` + `maxHeight: .infinity` on each tile makes
         // both as tall as the taller one, so Map doesn't sit short next to

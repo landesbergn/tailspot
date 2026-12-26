@@ -295,8 +295,7 @@ struct OnboardingFlow: View {
             Text("Two permissions to scan the sky")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            // One card, two rows: the rows are one list, so they share a
-            // surface and a hairline, not a card each.
+            // One card, two rows.
             VStack(spacing: 0) {
                 permissionRow(glyph: "location.fill", title: "Location, while in use",
                               body: "Finds the planes near you. Not kept as history.")
@@ -314,7 +313,6 @@ struct OnboardingFlow: View {
 
     private func permissionRow(glyph: String, title: String, body: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            // A plain glyph, no tinted tile behind it.
             Image(systemName: glyph)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Brand.Color.cyan)
@@ -332,8 +330,7 @@ struct OnboardingFlow: View {
                 Text(body)
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
-                    // Wrap, never truncate: inside the shared card the
-                    // row no longer sizes itself to two lines.
+                    // Wrap, never truncate.
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -383,8 +380,7 @@ struct OnboardingFlow: View {
                             lineWidth: 1
                         )
                 )
-                // The rule, said once. A draft that breaks it turns this
-                // line amber and says which part is wrong.
+                // The rule; a draft that breaks it turns the line amber.
                 Text(Self.handleRuleProblem(draftHandle) ?? Self.handleRule)
                     .font(Brand.Font.caption)
                     .foregroundStyle(Self.handleRuleProblem(draftHandle) == nil
@@ -706,11 +702,9 @@ private extension RootView {
 
 // MARK: - Welcome picture
 
-/// The picture on the welcome step: two of Noah's own catches, as the app
-/// composed them (the cyan brackets are baked into the photo), each with
-/// the label the camera showed. They cross-fade slowly; with Reduce Motion
-/// on the first one stays. Replaced a drawn sky with two plane symbols
-/// (2026-12-26): nothing in that one came from the app.
+/// The welcome step's picture: two real catches as the app composed them
+/// (brackets baked into the photo), each with the label the camera showed.
+/// They cross-fade; with Reduce Motion on the first one stays.
 struct WelcomeCatchPicture: View {
     struct Shot: Equatable {
         let image: String

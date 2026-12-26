@@ -238,13 +238,9 @@ struct MapScreen: View {
 
     // MARK: - Summary panel
 
-    /// One card at the bottom: "9 catches" over "12 sightings over 412
-    /// days" (2026-12 UI audit; it used to read "12 sightings", a bare
-    /// "412 days" and a separate "9 UNIQUE" readout). A catch is a distinct
-    /// plane everywhere a count shows (PR #529), so the headline counts
-    /// planes; the pins are one per catch record, and those are the
-    /// "sightings". A filter that matches nothing gets one plain line, not
-    /// a row of zeroes.
+    /// "9 catches" over "12 sightings over 412 days". A catch is a distinct
+    /// plane (PR #529); the pins are one per catch record, the "sightings".
+    /// A filter that matches nothing gets one plain line.
     private func summaryPanel(_ visible: [Catch]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if visible.isEmpty {

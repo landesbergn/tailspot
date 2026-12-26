@@ -21,7 +21,7 @@
 //
 //  Same as the reveal: TOTAL (and the rule above it) shows only when the
 //  ledger has two or more lines to add up. One line is drawn at TOTAL's
-//  size under its own label ("COMMON +10") with no TOTAL (2026-12-25).
+//  size under its own label ("COMMON +10") with no TOTAL.
 //
 
 import SwiftUI

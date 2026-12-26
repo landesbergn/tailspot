@@ -4,11 +4,11 @@
 //
 //  One pushed screen for a challenge in every state (spec §4.4–4.6): an
 //  upcoming one (share the link; cancel if it's yours, leave if not), a
-//  live one (countdown, standings, a quiet invite row, leave), and a
-//  finished one (the results — a winner moment the first time, a quiet
-//  board after). The header is one plain line that changes with the state;
-//  the standings card is the same view throughout, with each row
-//  expandable into that spotter's rarity breakdown and catch log.
+//  live one (countdown, standings, an invite row, leave), and a finished one (the
+//  results — a winner moment the first time, a quiet board after). The
+//  header changes with the state; the standings card is the same view
+//  throughout, with each row expandable into that spotter's rarity
+//  breakdown and catch log.
 //
 //  Explain-as-we-go: `.confirmationDialog` is the iOS action sheet — the
 //  right control for a destructive, reversible-only-by-rejoining action
@@ -254,30 +254,32 @@ struct ChallengeDetailScreen: View {
 
     // MARK: Header
 
-    /// One plain line for the state, and under it the facts that line
-    /// doesn't carry. A live challenge adds my place, points and catches.
     private func header(_ s: ChallengeSummary) -> some View {
-        // The name is already the navigation title, so the card doesn't
-        // repeat it.
-        VStack(alignment: .leading, spacing: 6) {
-            if status == .live {
-                ChallengeCountdown(endsAt: s.endsAt, now: model.now)
-            } else {
-                Text(stateLine(s))
-                    .font(Brand.Font.cardTitle)
-                    .foregroundStyle(Brand.Color.textPrimary)
+        let me = detail?.me ?? s.myResult
+        let tie = detail.map(ChallengeCopy.isTie) ?? false
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(headerTag, systemImage: headerGlyph)
+                    .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
+                    .tracking(1.1)
+                    .foregroundStyle(headerTint)
+                Spacer()
+                if status == .live {
+                    ChallengeCountdown(endsAt: s.endsAt, now: model.now)
+                } else if status == .upcoming {
+                    Text(ChallengeTiming.startsInCopy(startsAt: s.startsAt, now: model.now()))
+                        .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
+                        .tracking(1.1)
+                        .foregroundStyle(Brand.Color.textSecondary)
+                }
             }
-            if let subtitle = subtitle(s) {
-                Text(subtitle)
-                    .font(Brand.Font.caption)
-                    .foregroundStyle(Brand.Color.textSecondary)
-            }
-            // My place, points and catches while the challenge is live
-            // (Noah, 2026-12-26: he missed them at the top after the audit
-            // took them out as a repeat of his standings row).
-            if status == .live, let me = detail?.me ?? s.myResult {
-                trio(me: me, tie: detail.map(ChallengeCopy.isTie) ?? false)
-                    .padding(.top, 8)
+            // The name is already the navigation title, so the card
+            // doesn't repeat it.
+            Text(subtitle(s))
+                .font(Brand.Font.caption)
+                .foregroundStyle(Brand.Color.textSecondary)
+            if status == .live || (status == .finished && !s.isNoContest), let me {
+                trio(me: me, tie: tie)
             }
         }
         .padding(18)
@@ -288,36 +290,44 @@ struct ChallengeDetailScreen: View {
             RoundedRectangle(cornerRadius: Brand.Radius.card)
                 .strokeBorder(headerTint.opacity(status == .live ? 0.22 : 0.0), lineWidth: 1)
         }
-        .accessibilityElement(children: .combine)
     }
 
-    /// The header's line in every state but live, which ticks in
-    /// `ChallengeCountdown` ("Ends in 22h 19m").
-    private func stateLine(_ s: ChallengeSummary) -> String {
-        let now = model.now()
+    private var headerTag: String {
         switch status {
-        case .upcoming:
-            let line = ChallengeCopy.startsLine(startsAt: s.startsAt, now: now)
-            return line.prefix(1).uppercased() + line.dropFirst()
-        case .live: return ChallengeTiming.endsInLine(until: s.endsAt, now: now)
-        case .finished: return ChallengeCopy.endedLine(endsAt: s.endsAt, now: now)
-        case .cancelled: return "Cancelled by @\(s.creatorHandle) before it started"
-        case .unknown: return "Challenge"
+        case .upcoming: return "ON DECK"
+        case .live: return "IN FLIGHT"
+        case .finished: return noContestText?.uppercased() ?? "FINISHED"
+        case .cancelled: return "CANCELLED"
+        case .unknown: return "CHALLENGE"
+        }
+    }
+
+    private var headerGlyph: String {
+        switch status {
+        case .upcoming: return "clock"
+        case .live: return "airplane"
+        case .finished: return "flag.checkered"
+        case .cancelled: return "xmark"
+        case .unknown: return "flag"
         }
     }
 
     private var headerTint: Color {
-        status == .live ? Brand.Color.cyan : Brand.Color.textSecondary
+        switch status {
+        case .live: return Brand.Color.cyan
+        case .finished: return (summary?.isNoContest ?? false) ? Brand.Color.textTertiary : Brand.Color.podiumGold
+        default: return Brand.Color.textSecondary
+        }
     }
 
-    /// What the state line leaves out, or nil when it said everything.
-    private func subtitle(_ s: ChallengeSummary) -> String? {
+    private func subtitle(_ s: ChallengeSummary) -> String {
         let who = ChallengeCopy.spotters(s.participantCount)
         switch status {
-        case .upcoming: return "\(who) · \(ChallengeCopy.durationLabel(s.durationPreset))"
+        case .upcoming: return "\(who) · \(ChallengeCopy.startsLine(startsAt: s.startsAt, now: model.now())) · \(ChallengeCopy.durationLabel(s.durationPreset))"
         case .live: return "\(who) · \(ChallengeCopy.endsLine(endsAt: s.endsAt, now: model.now()))"
-        case .finished, .unknown: return who
-        case .cancelled: return nil
+        case .finished: return "\(who) · ended \(ChallengeCopy.relativeMoment(s.endsAt, now: model.now()))"
+        case .cancelled: return "cancelled by @\(s.creatorHandle) before it started"
+        case .unknown: return who
         }
     }
 
@@ -474,7 +484,7 @@ struct ChallengeDetailScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("@\(row.handle)")
-                                .font(Brand.Font.mono(size: 14, relativeTo: .subheadline))
+                                .font(Brand.Font.mono(size: 14, weight: isMe ? .bold : .regular, relativeTo: .subheadline))
                                 .foregroundStyle(Brand.Color.textPrimary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
@@ -493,7 +503,7 @@ struct ChallengeDetailScreen: View {
                     Spacer()
                     Text(Brand.monoTight(row.points, size: 14))
                         .font(Brand.Font.mono(size: 14, weight: .bold, relativeTo: .subheadline))
-                        .foregroundStyle(Brand.Color.textPrimary)
+                        .foregroundStyle(isMe ? Brand.Color.cyan : Brand.Color.textPrimary)
                         .monospacedDigit()
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
@@ -516,7 +526,6 @@ struct ChallengeDetailScreen: View {
                 expandedRow(row, in: d)
             }
         }
-        // My row has two cues and no more: this tint and the YOU pill.
         .background(isMe ? Brand.Color.cyan.opacity(0.07) : .clear)
     }
 
@@ -539,7 +548,7 @@ struct ChallengeDetailScreen: View {
             .accessibilityHidden(true)
             HStack(spacing: 6) {
                 Text("@\(row.handle)")
-                    .font(Brand.Font.mono(size: 14, relativeTo: .subheadline))
+                    .font(Brand.Font.mono(size: 14, weight: isMe ? .bold : .regular, relativeTo: .subheadline))
                     .foregroundStyle(Brand.Color.textPrimary)
                     .lineLimit(1)
                 if isMe {

@@ -291,9 +291,7 @@ nonisolated struct RaceGap: Equatable, Sendable {
         "\(value.formatted(.number)) point\(value == 1 ? "" : "s")"
     }
 
-    /// "50 pts" / "1 pt": the form on screen. The leaderboard abbreviates
-    /// everywhere to stay compact (Noah, 2026-12-25), as its podium and
-    /// champion lines already did.
+    /// "50 pts" / "1 pt": the form on screen.
     static func ptsText(_ value: Int) -> String {
         "\(value.formatted(.number)) pt\(value == 1 ? "" : "s")"
     }

@@ -453,9 +453,7 @@ struct MultiCatchReveal: View {
             }
             Spacer(minLength: 8 * scale)
             if e.isDuplicate {
-                // The same phrase as the ledger below and the single
-                // reveal. On two lines, so it is no wider than "IN HANGAR"
-                // was and a long model name beside it keeps its room.
+                // Two lines, so a long model name beside it keeps its room.
                 Text("ALREADY\nIN HANGAR")
                     .font(.system(size: 9 * scale, weight: .bold, design: .monospaced))
                     .tracking(1)

@@ -728,10 +728,8 @@ func identityRow(callsign: String?, carrier: String?, rarity: Rarity,
 /// semibold, tracked 1.5, like ALT/SPD/ROUTE) in the row's tint; the `big`
 /// line stays heavy ink. Every surface calls its total "TOTAL".
 ///
-/// The `big` line is the ledger's bottom line: "TOTAL" when there are two
-/// or more lines to add up. A ledger with one line has nothing to add up,
-/// so that line is the big line under its own label ("COMMON +10",
-/// "ALREADY IN HANGAR +0") and there is no TOTAL (2026-12-25).
+/// `big` is the bottom line: "TOTAL" over two or more lines, or a lone
+/// line under its own label ("COMMON +10", "ALREADY IN HANGAR +0").
 func ledgerRow(_ label: String, _ amount: String, _ color: Color, _ opacity: Double, scale: CGFloat, big: Bool = false) -> some View {
     HStack {
         Text(label)
@@ -1541,21 +1539,12 @@ struct CatchRevealView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The points ledger at the foot of the card.
+    /// The points ledger at the foot of the card. With one line there is
+    /// nothing to add up, so the big line is that line and there is no TOTAL.
     ///
-    /// The big bottom line is always there. With two or more lines to add
-    /// up, the lines sit above a rule and the big line is "TOTAL". With one
-    /// line there is nothing to add up, so the big line IS that line: the
-    /// tier name and its points, or "ALREADY IN HANGAR +0" for a duplicate
-    /// (the only place the card says so).
-    ///
-    /// A second line can arrive after the card has settled: a correct
-    /// bonus-round answer, or first-of-type landing with the finished catch.
-    /// The big line keeps its place in the view tree across that change
-    /// (only its label and number change), so it slides down as the lines
-    /// fade in above it, inside the animation that set the answer. The card
-    /// ends at the height a two-line card always had; it starts one line and
-    /// a rule shorter.
+    /// A second line can arrive after the card settles (a correct bonus-round
+    /// answer, first-of-type). The big line keeps its place in the view tree,
+    /// so it slides down as the new lines fade in above it.
     @ViewBuilder
     private func ledgerSection(t: Double, bt: Double, scale: CGFloat, accent: Color,
                                render: GuessRender?, total: Int) -> some View {
@@ -1590,10 +1579,8 @@ struct CatchRevealView: View {
                 }
                 Rectangle().fill(RP.rule).frame(height: 1)
             }
-            // A lone line fades in from 0.82, when the count-up starts, so
-            // it never shows a "+0" it is about to count away from (the
-            // lines above start at 0.78, TOTAL at 0.84). A duplicate's +0
-            // is the real figure and takes the same window.
+            // A lone line waits for the count-up (0.82), so it never shows a
+            // "+0" it is about to count away from.
             ledgerRow(isDuplicate ? "ALREADY IN HANGAR"
                           : addsUp ? "TOTAL" : livePlane.rarity.label.uppercased(),
                       "+\(total)", isDuplicate ? RP.muted : accent,

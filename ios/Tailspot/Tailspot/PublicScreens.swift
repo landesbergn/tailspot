@@ -154,11 +154,8 @@ struct LeaderboardScreen: View {
         // swap via UIKit's page view (smooth next to the thumb animation)
         // and swiping between boards comes free, matching the Hangar.
         // Until the first response lands the same structure is drawn with
-        // placeholders (2026-12 UI audit: it used to be a plain list with
-        // a centred spinner, and the switcher and standing line popped in
-        // above the board). Fail-soft (a response without the `window`
-        // key): one plain board, no switcher, no pager — exactly the
-        // pre-windows rendering.
+        // placeholders, so nothing moves. Fail-soft (a response without the
+        // `window` key): one plain board, no switcher, no pager.
         Group {
             if windowsSupported != false {
                 VStack(spacing: 0) {
@@ -285,10 +282,7 @@ struct LeaderboardScreen: View {
     }
 
     /// A handle was just claimed: the cached boards were fetched without
-    /// it, so fetch them again (the new row, the "me" highlight and the
-    /// standing line all come from the response). The local handle change
-    /// has already re-derived the lines from the stale boards; this
-    /// replaces them.
+    /// it, so fetch them again.
     private func reloadAfterClaim() async {
         guard !debugSeeded else { return }
         for window in LeaderboardWindow.allCases
@@ -386,18 +380,10 @@ struct LeaderboardScreen: View {
         .padding(.top, 8)
     }
 
-    /// The standing line's slot under the switcher. Its height is reserved
-    /// from the first frame by a hidden copy of the layout it will hold
-    /// (heading, subtitle lines, and the claim button for a handle-less
-    /// device), so the pager below never jumps: not when the first load
-    /// lands, and not when a tab with no cache yet is loading. Content
-    /// shorter than the reservation sits at the top of it.
-    ///
-    /// While the tab has no data and no error, neutral bars stand where the
-    /// heading and subtitle will be (static — no shimmer, so nothing to
-    /// switch off for Reduce Motion). A handle-less device's heading and
-    /// button don't depend on the response, so they are drawn for real
-    /// straight away and only the reset line waits.
+    /// The standing line's slot under the switcher. A hidden copy of the
+    /// layout reserves its height from the first frame, so the pager below
+    /// never jumps. While a tab loads, static bars stand in for the text; a
+    /// handle-less device's heading and button are drawn for real.
     private var standingSlot: some View {
         let window = selectedWindow
         let needsHandle = myHandle == nil
@@ -588,11 +574,8 @@ struct LeaderboardScreen: View {
 
     // MARK: - Sections
 
-    /// First load of a tab: five placeholder rows laid out like the real
-    /// ones (rank, handle, points over catches), drawn as neutral bars by
-    /// `.redacted`. Static, so Reduce Motion needs no special case.
-    /// VoiceOver gets one "Loading leaderboard" element, not five rows of
-    /// made-up numbers.
+    /// First load of a tab: five placeholder rows drawn as static bars.
+    /// VoiceOver gets one "Loading leaderboard" element.
     private var loadingSection: some View {
         Section {
             ForEach(0..<5, id: \.self) { index in
@@ -848,7 +831,7 @@ struct LeaderboardScreen: View {
     /// sentence", 2026-10-23; points added 2026-10-26; copy and the two-line
     /// subtitle from the 2026-12 UI audit), centred under the switcher:
     ///
-    ///         18th, 1,240 points
+    ///         18th, 1,240 pts
     ///     10 pts behind @randy98
     ///          Resets in 2d 9h
     ///
@@ -873,15 +856,8 @@ struct LeaderboardScreen: View {
 
     /// The one layout behind the real line, its loading bars and the hidden
     /// copy that reserves the slot's height, so the three can't drift apart.
-    ///
-    /// The heading is the app's one prose head (`.brandDisplayFont()`); the
-    /// subtitle lines are body text, one fact per line. All wrap rather
-    /// than truncate at large type (`fixedSize(vertical:)` lets the header
-    /// grow). `redactHeading` / `redactLines` draw them as neutral bars.
-    ///
-    /// The text is one VoiceOver element read as sentences (`spoken`:
-    /// "You're 18th this week with 1,240 points. 10 points behind randy98.
-    /// Resets in 2 days, 9 hours."); the claim button is its own element.
+    /// The text is one VoiceOver element (`spoken`); the claim button is
+    /// its own.
     private func standingLayout(heading: Text?, lines: [String], showsClaim: Bool,
                                 redactHeading: Bool = false, redactLines: Bool = false,
                                 spoken: String) -> some View {
@@ -918,9 +894,7 @@ struct LeaderboardScreen: View {
     }
 
     /// The way onto the board for a device with no handle: opens the handle
-    /// editor right here (it used to be a sentence pointing at Profile →
-    /// Settings). The filled primary look of the Challenges hub's buttons;
-    /// the only primary button on this screen.
+    /// editor. The only primary button on this screen.
     private var claimHandleButton: some View {
         Button {
             showingHandleSheet = true

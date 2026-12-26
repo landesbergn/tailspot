@@ -15,8 +15,8 @@
 //  bonuses the server awarded (mock round 2026-08-24) — over a tiny
 //  "base +bonus" micro-ledger in the same tint (the reveal ledger
 //  compressed to one line; bonus-less rows keep the quiet PTS caption),
-//  with the chevron kept beside it so the row still reads as tappable
-//  (2026-12 UI audit; the score used to replace it). First-of-type rows cap the model line with a
+//  with the chevron beside it so the row reads as tappable.
+//  First-of-type rows cap the model line with a
 //  gold sparkle — the collection milestone sits on the thing it's about.
 //  The Sets view leaves `showPoints` off and renders the compact two-line
 //  card (no model — every row in a set shares it — and no points). Three
@@ -283,10 +283,8 @@ struct TailCard: View {
                 // color family per row; the "+" alone separates earned-
                 // from-base — C+ mock round, 2026-08-24). Bonus-less rows
                 // keep the quiet PTS caption, so plain catches stay plain.
-                // Vertically centered, with the chevron beside it: the row
-                // is a tappable NavigationLink (the itemized ledger lives
-                // one tap away in CatchDetailView) and the score alone gave
-                // no sign of that. String() keeps the total ungrouped.
+                // Vertically centered, with the chevron beside it (the row is a
+                // NavigationLink). String() keeps the total ungrouped.
                 HStack(spacing: 8) {
                     VStack(alignment: .trailing, spacing: -1) {
                         Text(String(points.total))
