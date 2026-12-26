@@ -22,6 +22,7 @@ import UIKit
 struct ChallengeDetailScreen: View {
     @Environment(ChallengesModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     let id: String
@@ -254,8 +255,7 @@ struct ChallengeDetailScreen: View {
     // MARK: Header
 
     /// One plain line for the state, and under it the facts that line
-    /// doesn't carry. Place, points and catches are not here: the user's
-    /// own standings row has all three.
+    /// doesn't carry. A live challenge adds my place, points and catches.
     private func header(_ s: ChallengeSummary) -> some View {
         // The name is already the navigation title, so the card doesn't
         // repeat it.
@@ -271,6 +271,13 @@ struct ChallengeDetailScreen: View {
                 Text(subtitle)
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
+            }
+            // My place, points and catches while the challenge is live
+            // (Noah, 2026-12-26: he missed them at the top after the audit
+            // took them out as a repeat of his standings row).
+            if status == .live, let me = detail?.me ?? s.myResult {
+                trio(me: me, tie: detail.map(ChallengeCopy.isTie) ?? false)
+                    .padding(.top, 8)
             }
         }
         .padding(18)
@@ -312,6 +319,49 @@ struct ChallengeDetailScreen: View {
         case .finished, .unknown: return who
         case .cancelled: return nil
         }
+    }
+
+    @ViewBuilder
+    private func trio(me: ChallengeMyResult, tie: Bool) -> some View {
+        let cells: [(String, String, Color)] = [
+            (ChallengeTiming.placementLabel(placement: me.placement, isTie: tie), "PLACE", ChallengeStyle.placementTint(me.placement)),
+            (me.points.formatted(.number), "POINTS", Brand.Color.cyan),
+            ("\(me.catches)", "CATCHES", Brand.Color.textPrimary),
+        ]
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(cells, id: \.1) { cell in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        metricValue(cell.0, color: cell.2); metricLabel(cell.1)
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(cells, id: \.1) { cell in
+                    VStack(spacing: 2) { metricValue(cell.0, color: cell.2); metricLabel(cell.1) }
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private func metricValue(_ value: String, color: Color) -> some View {
+        // monoTight pulls the digit after a "," in so "1,120" doesn't read
+        // as "1, 120" in B612 Mono (its comma takes a full character cell).
+        Text(Brand.monoTight(value, size: 23))
+            .font(Brand.Font.mono(size: 23, weight: .bold, relativeTo: .title3))
+            .foregroundStyle(color)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private func metricLabel(_ label: String) -> some View {
+        Text(label)
+            .font(Brand.Font.mono(size: 8, weight: .semibold, relativeTo: .caption2))
+            .tracking(1.1)
+            .foregroundStyle(Brand.Color.textTertiary)
     }
 
     // MARK: Results
