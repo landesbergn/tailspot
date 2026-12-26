@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once
+## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
 
 - Noah asked for an audit of the UI against a public checklist of UI rules (plain text, less decoration, no repeated facts, no layout shift). The findings went to him as before/after mockups in a Claude Design canvas; he marked each fix yes or no there. This is the yes list. Left alone at his call: the steering pill, the tier on plane labels, the Hangar count badge, the Best Catch colour bar, the first-of-type sparkle and the Map's filter chips.
 - **Words.** The camera button reads CATCH (it said CAPTURE) and VoiceOver reads the callsign, not the hex id. The camera says "plane" everywhere ("NO PLANES IN VIEW", "NO PLANES NEARBY", "NO PLANES HERE"). The Hangar's top bar says "Hangar"; its empty state is "No catches yet" with an "Open camera" button (it was "Go outside." and "Open AR view"). An uncaught model in Sets says "Catch one to add it to your Hangar."
