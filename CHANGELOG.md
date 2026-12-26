@@ -5,6 +5,14 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-26 — The website counter counts catch cards
+
+- Noah noticed the "planes caught so far" line on tailspot.app had fallen from about 42,000 to about 30,000. Nothing was lost: [PR #529](https://github.com/landesbergn/tailspot/pull/529) had switched `/v1/stats` from catch rows to distinct planes per device.
+- His call: the public number is catch cards, one per device, plane and day. The same plane caught on a later day counts again; two catches of it on one day count once.
+- The server stores no local day, so the day is the observer's solar day: `caught_at` shifted by one hour per 15 degrees of longitude. A UTC date would split a California afternoon at 4 pm.
+- Only the website counter changed. The leaderboard, challenges, crowns and every in-app count stay distinct planes per device.
+- Not deployed yet. The number moves when the API is next deployed.
+
 ## 2026-12-25 — Wrench panel trimmed
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.

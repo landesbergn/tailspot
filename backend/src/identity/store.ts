@@ -659,9 +659,12 @@ export interface CatchStore {
    */
   recordAlltimeTopper(now: Date): Promise<void>;
   /**
-   * Every catch ever synced, all devices — the public "planes caught" total
-   * for the marketing site (GET /v1/stats). Discards after the reveal never
-   * reach the server (there is no delete route), so this is kept catches only.
+   * The public "planes caught" total for the marketing site (GET /v1/stats):
+   * catch cards, all devices. A card is one plane in one Hangar on one day,
+   * so the same plane caught again on a later day counts again, and two
+   * catches of it on one day count once. This is NOT the leaderboard's rule
+   * (distinct planes per device). Discards after the reveal never reach the
+   * server (there is no delete route), so this is kept catches only.
    */
   countCatches(): Promise<number>;
 }
@@ -733,12 +736,18 @@ export class DrizzleCatchStore implements CatchStore {
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      // A catch is one plane in one Hangar: a device that caught the same
-      // airframe three times has one catch. Every catch count the API
-      // serves follows this rule (leaderboard, champions, challenges).
+      // One per catch card: device + plane + day. The server stores no local
+      // day, so the day is the observer's solar day, `caught_at` shifted by
+      // an hour per 15 degrees of longitude. A plain UTC date would cut the
+      // day at 4 pm in California, in the middle of an afternoon's spotting.
       this.db
         .select({
-          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}))::int`,
+          n: sql<number>`count(distinct (
+            ${catches.deviceId},
+            ${catches.icao24},
+            ((${catches.caughtAt} at time zone 'UTC')
+              + ${catches.observerLon} / 15.0 * interval '1 hour')::date
+          ))::int`,
         })
         .from(catches),
     );
@@ -1249,7 +1258,7 @@ export class DrizzleCatchStore implements CatchStore {
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
           // Distinct planes in the window, not catch rows: a plane caught
-          // twice is one catch (see `countCatches`). Points still sum
+          // twice is one catch. Points still sum
           // every row.
           catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total

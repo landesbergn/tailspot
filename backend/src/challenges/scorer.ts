@@ -97,7 +97,7 @@ export class PrivatePointsScorer implements ChallengeScorer {
     const rows = exec ? await query() : await withDbRetry(query);
 
     // A catch is a distinct plane, not a catch row: a plane caught twice in
-    // the window is one catch (the app-wide rule, see `countCatches`), while
+    // the window is one catch (the rule every in-app count follows), while
     // its points sum every row. `catches` counts each plane once per device.
     // The breakdown counts it once per tier, so a plane whose two catches
     // carry different stored tiers shows in both tiers but is still one catch.

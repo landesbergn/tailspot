@@ -3,6 +3,8 @@
  *
  *   GET /v1/stats            (no device auth; browser-origin gated)
  *     → 200 { catches: <int>, asOf: ISO-8601 }
+ *       `catches` is catch cards: one per device, plane and day (see
+ *       `countCatches`). The in-app counts use distinct planes per device.
  *     → 404 { error: "not found" }   // Origin absent or not allowlisted
  *
  * This is the shape GitHub uses for star counts: a public integer behind a
@@ -16,7 +18,7 @@
  *      404 (not 401/403) so the route doesn't advertise itself.
  *   2. Cache. The count is memoised in-process for `cacheTtlMs` and served
  *      with `Cache-Control: public, max-age=…`, so a burst of pageviews (or
- *      scrapers) is one `count(*)` per TTL, not one per hit. Postgres never
+ *      scrapers) is one count query per TTL, not one per hit. Postgres never
  *      sees site traffic.
  *
  * `Access-Control-Allow-Origin` echoes the MATCHED origin (there are two
