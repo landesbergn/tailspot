@@ -61,4 +61,30 @@ struct OnboardingSnapshotTests {
         }
     }
 }
+
+/// The line under the handle field: the rule when the draft is fine, and
+/// which part of it is broken when it is not.
+@Suite("Onboarding handle rule line")
+struct OnboardingHandleRuleTests {
+
+    @Test func emptyAndWellFormedDraftsHaveNoProblem() {
+        #expect(OnboardingFlow.handleRuleProblem("") == nil)
+        #expect(OnboardingFlow.handleRuleProblem("   ") == nil)
+        #expect(OnboardingFlow.handleRuleProblem("spotter_42") == nil)
+        #expect(OnboardingFlow.handleRuleProblem("abc") == nil)
+        #expect(OnboardingFlow.handleRuleProblem(String(repeating: "a", count: 20)) == nil)
+    }
+
+    @Test func aBrokenDraftSaysWhichPartIsWrong() {
+        #expect(OnboardingFlow.handleRuleProblem("ab")
+                == "Too short. Use 3 to 20 letters, numbers or underscores.")
+        #expect(OnboardingFlow.handleRuleProblem(String(repeating: "a", count: 21))
+                == "Too long. Use 3 to 20 letters, numbers or underscores.")
+        #expect(OnboardingFlow.handleRuleProblem("no spaces")
+                == "Use only letters, numbers and underscores.")
+        // Bad characters win over length: fixing them is the first step.
+        #expect(OnboardingFlow.handleRuleProblem("a!")
+                == "Use only letters, numbers and underscores.")
+    }
+}
 #endif

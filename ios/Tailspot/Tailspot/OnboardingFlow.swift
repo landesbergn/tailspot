@@ -188,7 +188,6 @@ struct OnboardingFlow: View {
     var body: some View {
         ZStack {
             Brand.Color.bgPrimary.ignoresSafeArea()
-            backdrop.ignoresSafeArea()
             VStack(spacing: 16) {
                 // Scroll the step content so it never truncates or clips on
                 // shorter iPhones (e.g. SE / 8, 667pt) — the old fixed VStack
@@ -244,7 +243,6 @@ struct OnboardingFlow: View {
     @MainActor func _snapshotScreen(size: CGSize) -> some View {
         ZStack {
             Brand.Color.bgPrimary
-            backdrop
             VStack(spacing: 16) {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -260,27 +258,6 @@ struct OnboardingFlow: View {
     }
     #endif
 
-    private var backdrop: some View {
-        ZStack {
-            // Subtle cyan radial near the top.
-            RadialGradient(
-                gradient: Gradient(colors: [Brand.Color.cyan.opacity(0.08), .clear]),
-                center: UnitPoint(x: 0.5, y: 0.25),
-                startRadius: 0,
-                endRadius: 360
-            )
-            // Magenta radial near the lower half — adds depth on
-            // dark surfaces, mirrors the canvas backdrop.
-            RadialGradient(
-                gradient: Gradient(colors: [Brand.Color.alertAdvisory.opacity(0.06), .clear]),
-                center: UnitPoint(x: 0.5, y: 0.75),
-                startRadius: 0,
-                endRadius: 320
-            )
-        }
-        .allowsHitTesting(false)
-    }
-
     @ViewBuilder
     private var content: some View {
         switch step {
@@ -295,11 +272,11 @@ struct OnboardingFlow: View {
     private var welcomeStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             lockup
-            Text("Spot every plane overhead.")
+            Text("Spot the planes overhead")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
                 .multilineTextAlignment(.leading)
-            Text("Point your phone at the sky. Tailspot uses live ADS-B data to identify the aircraft you're looking at, then lets you catch it to your Hangar.")
+            Text("Tailspot uses live ADS-B data to identify the aircraft you are looking at. Tap Catch to add them to your Hangar.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
             arViewportHint
@@ -388,23 +365,31 @@ struct OnboardingFlow: View {
             Text("Two permissions to read the sky.")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            VStack(spacing: 10) {
-                permissionRow(glyph: "location.fill",  title: "Location, while in use",
-                              body: "Finds the flights near you. Not kept as history.")
-                permissionRow(glyph: "camera.fill",    title: "Camera",
+            // One card, two rows: the rows are one list, so they share a
+            // surface and a hairline, not a card each.
+            VStack(spacing: 0) {
+                permissionRow(glyph: "location.fill", title: "Location, while in use",
+                              body: "Finds the planes near you. Not kept as history.")
+                Rectangle()
+                    .fill(Brand.Color.textPrimary.opacity(0.08))
+                    .frame(height: 1)
+                    .padding(.leading, 14)
+                permissionRow(glyph: "camera.fill", title: "Camera",
                               body: "Shows the sky so you can aim. The camera feed is never recorded or sent.")
             }
+            .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
             .padding(.top, 4)
         }
     }
 
     private func permissionRow(glyph: String, title: String, body: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
+            // A plain glyph, no tinted tile behind it.
             Image(systemName: glyph)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Brand.Color.cyan)
-                .frame(width: 28, height: 28)
-                .background(Brand.Color.cyan.opacity(0.12), in: .rect(cornerRadius: Brand.Radius.chip))
+                .frame(width: 22, alignment: .center)
+                .padding(.top, 1)
                 // The title restates the glyph; keep VoiceOver from
                 // reading the raw SF Symbol name.
                 .accessibilityHidden(true)
@@ -417,11 +402,13 @@ struct OnboardingFlow: View {
                 Text(body)
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
+                    // Wrap, never truncate: inside the shared card the
+                    // row no longer sizes itself to two lines.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
         .accessibilityElement(children: .combine)
     }
 
@@ -429,19 +416,16 @@ struct OnboardingFlow: View {
 
     private var handleStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Pick a handle.")
+            Text("Pick a handle")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            Text("Shown on the global leaderboard.")
+            Text("Shown on the leaderboard.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
 
-            // Input row + inline availability pill.
+            // Input row. No label over it: the heading names the field,
+            // and VoiceOver reads the field's own "Handle" label.
             VStack(alignment: .leading, spacing: 6) {
-                Text("HANDLE")
-                    .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-                    .tracking(1.2)
-                    .foregroundStyle(Brand.Color.textTertiary)
                 HStack {
                     Text("@")
                         .font(Brand.Font.mono(size: 22, weight: .bold, relativeTo: .title2))
@@ -454,9 +438,6 @@ struct OnboardingFlow: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("Handle")
                         .onChange(of: draftHandle) { _, _ in handleTakenError = nil }
-                    if !draftHandle.isEmpty {
-                        availabilityPill
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
@@ -472,9 +453,12 @@ struct OnboardingFlow: View {
                             lineWidth: 1
                         )
                 )
-                Text("Letters, numbers, underscores. 3–20 characters.")
+                // The rule, said once. A draft that breaks it turns this
+                // line amber and says which part is wrong.
+                Text(Self.handleRuleProblem(draftHandle) ?? Self.handleRule)
                     .font(Brand.Font.caption)
-                    .foregroundStyle(Brand.Color.textTertiary)
+                    .foregroundStyle(Self.handleRuleProblem(draftHandle) == nil
+                                     ? Brand.Color.textTertiary : Brand.Color.alertCaution)
                 if let takenMsg = handleTakenError {
                     Label(takenMsg, systemImage: "exclamationmark.circle.fill")
                         .font(Brand.Font.caption)
@@ -484,10 +468,9 @@ struct OnboardingFlow: View {
 
             // Suggestion chips.
             VStack(alignment: .leading, spacing: 8) {
-                Text("SUGGESTIONS")
-                    .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-                    .tracking(1.2)
-                    .foregroundStyle(Brand.Color.textTertiary)
+                Text("Or tap one of these")
+                    .font(Brand.Font.caption)
+                    .foregroundStyle(Brand.Color.textSecondary)
                 LazyVGrid(
                     columns: [GridItem(.flexible()), GridItem(.flexible())],
                     spacing: 8
@@ -507,10 +490,6 @@ struct OnboardingFlow: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
                             .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: Brand.Radius.row)
-                                    .strokeBorder(Brand.Color.cyan.opacity(0.20), lineWidth: 1)
-                            )
                             // Visible chip stays ~36 pt; the frame grows the
                             // HIT region to the 44 pt HIG minimum.
                             .frame(minHeight: 44)
@@ -526,35 +505,22 @@ struct OnboardingFlow: View {
         .task { await loadSuggestions() }
     }
 
-    /// Compact status pill rendered inside the handle field. Reads
-    /// "● TOO SHORT" when length is wrong, "● BAD CHARS" when characters
-    /// are invalid — and renders NOTHING when the draft is well-formed.
-    /// The old "● AVAILABLE" pill promised the server's answer with only
-    /// a local format check in hand (real uniqueness is enforced at claim
-    /// time: the backend 409 → inline "taken" error), so a quiet field
-    /// plus an enabled button is now the whole "go" signal (error-copy
-    /// pass, 2026-08-14). The suggestion chips remain separately
-    /// pre-filtered to free names by the backend.
-    @ViewBuilder
-    private var availabilityPill: some View {
-        let label: String? = {
-            let t = draftHandle.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.count < 3 { return "TOO SHORT" }
-            if t.count > 20 { return "TOO LONG" }
-            return handleIsValid ? nil : "BAD CHARS"
-        }()
-        if let label {
-            HStack(spacing: 4) {
-                Circle().fill(Brand.Color.alertCaution).frame(width: 6, height: 6)
-                Text(label)
-                    .font(Brand.Font.mono(size: 9, weight: .bold, relativeTo: .caption2))
-                    .tracking(0.8)
-                    .foregroundStyle(Brand.Color.alertCaution)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Brand.Color.alertCaution.opacity(0.12), in: .capsule)
+    static let handleRule = "Letters, numbers, underscores. 3–20 characters."
+
+    /// What is wrong with a handle draft, in the words shown under the
+    /// field, or nil when it is empty or well-formed. Nothing here says
+    /// "available": only the server knows that, and a taken handle gets
+    /// its own line after the claim (error-copy pass, 2026-08-14).
+    static func handleRuleProblem(_ draft: String) -> String? {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_"))
+        if !t.unicodeScalars.allSatisfy({ allowed.contains($0) }) {
+            return "Use only letters, numbers and underscores."
         }
+        if t.count < 3 { return "Too short. Use 3 to 20 letters, numbers or underscores." }
+        if t.count > 20 { return "Too long. Use 3 to 20 letters, numbers or underscores." }
+        return nil
     }
 
     // MARK: - Footer
@@ -617,11 +583,6 @@ struct OnboardingFlow: View {
             HStack {
                 Text(primaryButtonTitle)
                     .font(Brand.Font.button)
-                if step < totalSteps - 1 {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .accessibilityHidden(true)
-                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
@@ -640,7 +601,7 @@ struct OnboardingFlow: View {
 
     private var primaryButtonTitle: String {
         switch step {
-        case 0: return "Get started"
+        case 0: return "Continue"
         // "Continue", not "Allow …" — App Review 5.1.1(iv) rejects priming
         // screens whose CTA pre-commits the user to granting (2026-08-03).
         case 1: return "Continue"
