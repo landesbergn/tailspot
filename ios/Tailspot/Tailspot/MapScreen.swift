@@ -238,8 +238,9 @@ struct MapScreen: View {
 
     // MARK: - Summary panel
 
-    /// "9 catches" over "12 sightings over 412 days". A catch is a distinct
-    /// plane (PR #529); the pins are one per catch record, the "sightings".
+    /// "9 catches" over "12 sightings over 412 days". A catch is one plane
+    /// on one day (`Streaks.catchCount`); the pins are one per catch record,
+    /// the "sightings".
     /// A filter that matches nothing gets one plain line.
     private func summaryPanel(_ visible: [Catch]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -248,11 +249,11 @@ struct MapScreen: View {
                     .font(Brand.Font.body)
                     .foregroundStyle(Brand.Color.textSecondary)
             } else {
-                let planes = Set(visible.map(\.icao24)).count
-                Text(CountCopy.phrase(planes, singular: "catch", plural: "catches"))
+                let count = Streaks.catchCount(visible)
+                Text(CountCopy.phrase(count, singular: "catch", plural: "catches"))
                     .font(Brand.Font.cardTitle)
                     .foregroundStyle(Brand.Color.textPrimary)
-                Text(Self.summaryDetail(sightings: visible.count, planes: planes,
+                Text(Self.summaryDetail(sightings: visible.count, catches: count,
                                         span: dateSpanText(for: visible)))
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
@@ -264,11 +265,11 @@ struct MapScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "12 sightings over 412 days" / "12 sightings today"; when every plane
-    /// was seen once the sighting count would repeat the headline, so the
+    /// "12 sightings over 412 days" / "12 sightings today"; when no plane
+    /// was seen twice in a day the sighting count would repeat the headline, so the
     /// line is just the span ("Over 412 days" / "Today").
-    static func summaryDetail(sightings: Int, planes: Int, span: String) -> String {
-        guard sightings != planes else { return span.prefix(1).uppercased() + span.dropFirst() }
+    static func summaryDetail(sightings: Int, catches: Int, span: String) -> String {
+        guard sightings != catches else { return span.prefix(1).uppercased() + span.dropFirst() }
         return CountCopy.phrase(sightings, singular: "sighting") + " " + span
     }
 

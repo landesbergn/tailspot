@@ -24,6 +24,7 @@
  */
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { CATCH_DAY_SQL, catchDay } from "../catches/catchDay.js";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
 import { isLegendaryAirframe, isLegendaryCallsign } from "../catches/legendaryAirframes.js";
 import {
@@ -661,9 +662,10 @@ export interface CatchStore {
    */
   recordAlltimeTopper(now: Date): Promise<void>;
   /**
-   * Every catch ever synced, all devices — the public "planes caught" total
-   * for the marketing site (GET /v1/stats). A catch the user deletes is
-   * removed from this table (`deleteCatch`), so this is kept catches only.
+   * The public "planes caught" total for the marketing site (GET /v1/stats):
+   * every catch, all devices, by the one rule in catches/catchDay.ts (a
+   * plane, in a Hangar, on a day). A catch the user deletes is removed from
+   * this table (`deleteCatch`), so this is kept catches only.
    */
   countCatches(): Promise<number>;
 }
@@ -735,12 +737,10 @@ export class DrizzleCatchStore implements CatchStore {
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      // A catch is one plane in one Hangar: a device that caught the same
-      // airframe three times has one catch. Every catch count the API
-      // serves follows this rule (leaderboard, champions, challenges).
+      // One per catch: device + plane + day (see catches/catchDay.ts).
       this.db
         .select({
-          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}))::int`,
+          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}, ${catchDay}))::int`,
         })
         .from(catches),
     );
@@ -1250,10 +1250,10 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          // Distinct planes in the window, not catch rows: a plane caught
-          // twice is one catch (see `countCatches`). Points still sum
-          // every row.
-          catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
+          // Plane-days in the window, not catch rows: a plane caught twice
+          // on one day is one catch (see catches/catchDay.ts). Points still
+          // sum every row.
+          catches: sql<number>`count(distinct (${catches.icao24}, ${catchDay}))`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total
           // counts qualifying devices, not catch rows or just this page.
           totalCatchers: sql<number>`count(*) over ()`,
@@ -1450,7 +1450,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into weekly_champions (week_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${wsIso}::timestamptz and caught_at < ${weIso}::timestamptz
         group by device_id
@@ -1551,7 +1551,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into monthly_champions (month_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${msIso}::timestamptz and caught_at < ${meIso}::timestamptz
         group by device_id

@@ -68,6 +68,23 @@ nonisolated enum Streaks {
         c.caughtDayKey ?? dayKey(for: c.caughtAt, timeZone: timeZone)
     }
 
+    /// What a catch COUNT counts: one plane on one day (Noah, 2026-12-26).
+    /// The same plane on a later day is another catch; two rows for it on
+    /// one day (it came back under a new flight number) are one. Every
+    /// "N catches" in the app and on the server follows this. The server
+    /// has no day key, so it uses the observer's solar day
+    /// (backend/src/catches/catchDay.ts).
+    static func catchKey(for c: Catch, timeZone: TimeZone = .current) -> String {
+        "\(c.icao24.lowercased())|\(dayKey(for: c, timeZone: timeZone))"
+    }
+
+    /// The number of catches in `catches`, by `catchKey`.
+    static func catchCount(_ catches: [Catch], timeZone: TimeZone = .current) -> Int {
+        var seen = Set<String>()
+        for c in catches { seen.insert(catchKey(for: c, timeZone: timeZone)) }
+        return seen.count
+    }
+
     /// The distinct set of streak days for a Hangar. The ONE owner of day
     /// bucketing — the Profile card, the reveal chip, the reminder planner
     /// and the secret streak trophy all read sets built here, so they can
