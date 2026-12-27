@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-26 — Docs and comments match the code; Sentry reports lose location ([PR #540](https://github.com/landesbergn/tailspot/pull/540))
+
+- Noah asked for every doc in the repo to be read against the code and each stale line fixed, then the same for code comments. Dated records (this file, `docs/archive/`, eval reports) were left as written.
+- **Docs.** `PLAN.md` §2 and §8 describe what is built (no ARKit, anonymous device token, in-process tile cache, adsb.fi with adsb.lol behind it, the FAA / DOC 8643 / tar1090 registry), and §9 entries whose PRs had merged say so. `backend/README.md` documents every registered route and env var. `docs/legal/` mirrors the hosted pages, and `app-privacy-labels.md` matches the privacy manifest. `CONTRIBUTING.md`, the tools, marketing and web READMEs and the GA drafts got path, flag and status fixes.
+- **Comments.** About 410 corrected in 186 files, text only. The usual causes: OpenSky named as the current metadata source, wrench-panel controls removed on 2026-12-25, adsb.lol named as the primary feed, types that no longer exist, "not built yet" on things that shipped, and old constants.
+- **Hosted pages.** The privacy policy is effective December 27, 2026, with a note at the top: it now covers challenges, the notification token, the phone's direction in a catch record, the handle on analytics, Sentry and Apple push, and per-catch deletion. The attributions page lists adsb.fi as the primary feed and credits plane-alert-db (ODbL), OurAirports and the VRS airline data.
+- **Sentry.** Error reports and performance traces no longer carry location. `scrubEvent` already removed the token, the catch `observer` block and SQL parameters; it now also blanks the `/v1/aircraft` box and `/v1/routes` position in the request URL and query string, and the tile coordinates in upstream feed URLs (adsb.fi, adsb.lol, the keyed re-api) wherever breadcrumbs, spans or error text record them. `beforeSendTransaction` runs the same scrub.
+- **Privacy §2.** The table said catch coordinates were for validation only and never shared, while §4 said Apple's geocoder gets them. It now names the place-name lookup and collection restore, and says the handle is also used in challenges and analytics.
+- **Shipped 2026-12-27.** Backend first (release v85), then the website, since the policy describes the new scrub.
+
 ## 2026-12-26 — A Sentry alert can start the cloud triage run ([PR #541](https://github.com/landesbergn/tailspot/pull/541))
 
 - Sentry's free plan notifies by email or by a webhook from an internal integration. The cloud task is started by an HTTP request that needs a bearer token, which Sentry cannot send. The backend now stands between them.
@@ -17,15 +27,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **No loop.** A failed fire request is logged, never reported to Sentry, and the route does not count toward the 5xx-rate alert.
 - Going live needs the three secrets, a deploy and the integration on an alert rule; the steps are in `backend/README.md`, "`POST /v1/hooks/sentry`". The API change is additive.
 - Tested: 25 new route tests; backend typecheck, lint and the full unit suite pass. The fire request was tried by hand against the real task and started a run.
-
-## 2026-12-26 — Docs and comments match the code; Sentry reports lose location ([PR #540](https://github.com/landesbergn/tailspot/pull/540))
-
-- Noah asked for every doc in the repo to be read against the code and each stale line fixed, then the same for code comments. Dated records (this file, `docs/archive/`, eval reports) were left as written.
-- **Docs.** `PLAN.md` §2 and §8 describe what is built (no ARKit, anonymous device token, in-process tile cache, adsb.fi with adsb.lol behind it, the FAA / DOC 8643 / tar1090 registry), and §9 entries whose PRs had merged say so. `backend/README.md` documents every registered route and env var. `docs/legal/` mirrors the hosted pages, and `app-privacy-labels.md` matches the privacy manifest. `CONTRIBUTING.md`, the tools, marketing and web READMEs and the GA drafts got path, flag and status fixes.
-- **Comments.** About 410 corrected in 186 files, text only. The usual causes: OpenSky named as the current metadata source, wrench-panel controls removed on 2026-12-25, adsb.lol named as the primary feed, types that no longer exist, "not built yet" on things that shipped, and old constants.
-- **Hosted pages.** The privacy policy is effective December 26, 2026, with a note at the top: it now covers challenges, the notification token, the phone's direction in a catch record, the handle on analytics, Sentry and Apple push, and per-catch deletion. The attributions page lists adsb.fi as the primary feed and credits plane-alert-db (ODbL), OurAirports and the VRS airline data.
-- **Sentry.** Error reports and performance traces no longer carry location. `scrubEvent` already removed the token, the catch `observer` block and SQL parameters; it now also blanks the `/v1/aircraft` box and `/v1/routes` position in the request URL and query string, and the tile coordinates in upstream feed URLs (adsb.fi, adsb.lol, the keyed re-api) wherever breadcrumbs, spans or error text record them. `beforeSendTransaction` runs the same scrub.
-- **Not deployed.** Deploy the backend before the website, since the policy describes the new scrub.
 
 ## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
 
