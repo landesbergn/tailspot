@@ -83,7 +83,7 @@ struct HangarTrophiesView: View {
         // instead of a full pass. The store only keeps the derived content.
         let content = store.value(
             for: catches, extraToken: storesToken, isActive: isActive, scroll: scrollActivity,
-            hash: TrophyInputsToken.rowsToken
+            hash: { TrophyInputsToken.rowsToken($0) }
         ) { rows, rowsToken in
             let token = TrophyInputsToken.of(rowsToken: rowsToken, storesToken: storesToken)
             let inputs = TrophyInputsMemo.shared.inputs(for: token) { Trophies.inputs(from: rows) }

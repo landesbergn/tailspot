@@ -97,7 +97,11 @@ struct HangarCatchesSnapshotTests {
             container.mainContext.insert(c)
         }
         await snapshot(screen().modelContainer(container), as: "catches_same_plane_three_days")
-        #expect(true)
+        // The list draws these rows: four cards, three of them the 737.
+        let catches = try container.mainContext.fetch(FetchDescriptor<Catch>())
+        let rows = try #require(HangarGrouping.group(catches, by: .catches).first).rows
+        #expect(rows.count == 4)
+        #expect(rows.filter { $0.icao24 == "a1b2c3" }.count == 3)
     }
 
     @Test func renderCatchesSearchStates() async throws {

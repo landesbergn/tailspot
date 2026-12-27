@@ -1,0 +1,52 @@
+name: Web container
+
+# Builds the site's real Docker image, runs it, and asks it for every page.
+# The static checks in web/tests/test_site.py read the files; they cannot see
+# what nginx does with them. Every one of these reached production or the
+# preview first: nginx refusing to start on a config it could not parse,
+# CSS/JS frozen for a week by a cache header, pages served with no security
+# headers, invite links that did nothing inside Instagram, and the www
+# redirect swallowing universal links.
+#
+# Runs on pull requests that touch web/, and on every push to main as the
+# backstop for anything the path filter let through. Because of the path
+# filter, do NOT make this a required check: a PR that doesn't touch web/
+# would wait for it forever.
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-container.yml"
+  push:
+    branches: [main]
+
+# Least privilege for GITHUB_TOKEN: a checkout and a local docker build need
+# nothing more. No secrets are used, so nothing here can deploy.
+permissions:
+  contents: read
+
+# Cancel older runs for the same PR when a new push arrives. Each push to main
+# gets its own group (keyed by commit): GitHub cancels a PENDING run in a
+# shared group when a newer one queues, even with cancel-in-progress off, so
+# a shared group would lose a merge's result.
+concurrency:
+  group: web-container-${{ github.event_name == 'push' && github.sha || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web-container:
+    name: Web container
+    runs-on: ubuntu-latest
+    # A normal run is about a minute. The limit only stops a hung docker pull
+    # from holding a runner for six hours.
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # REQUIRE_DOCKER=1 turns "docker is missing" from a skip into a failure,
+      # so this job can never go green without having run the container.
+      - name: Container smoke test
+        env:
+          REQUIRE_DOCKER: "1"
+        run: python3 -m unittest discover -s web/tests/container -v

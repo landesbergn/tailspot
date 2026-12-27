@@ -389,6 +389,6 @@ nonisolated enum ChallengeReminders {
     }
 }
 
-private extension Int {
+nonisolated private extension Int {
     func clampedToAtLeast(_ floor: Int) -> Int { Swift.max(self, floor) }
 }

@@ -107,12 +107,23 @@ jobs:
             echo "Running the full iOS suite ($EVENT)."
           fi
 
-      # Seconds, and stdlib-only: checks that tools/generate-aircraft-types.py
-      # and the bundled AircraftTypes.json agree (tiers, types, override
-      # targets). Lives in this every-PR job, not the path-gated backend job
-      # or the iOS job, so a catalog edit can never skip it.
-      - name: Aircraft catalog tests (Python)
-        run: python3 -m unittest discover -s tools -p 'test_aircraft_tiers.py' -v
+      # Seconds, and stdlib-only. Rules for mistakes this repo has already
+      # made: one place deletes a catch, one place talks to PostHog, the
+      # project stays iPhone-only and portrait, no secret-shaped text in a
+      # tracked file, workflows pin what they run. Each rule names the bug it
+      # comes from (tools/guardrails/check.py). In this every-PR job so no
+      # change can skip it.
+      - name: Guardrails
+        run: python3 tools/guardrails/check.py
+
+      # Seconds, and stdlib-only: every tools/test_*.py. The aircraft catalog
+      # tests check that tools/generate-aircraft-types.py and the bundled
+      # AircraftTypes.json agree (tiers, types, override targets) and that
+      # the catalog and the FAA type map keep their invariants; the
+      # guardrail tests prove each guardrail above can fail. In this
+      # every-PR job, not the iOS job, so a catalog edit can never skip it.
+      - name: Catalog and guardrail tests (Python)
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
 
   ios:
     name: iOS suite
@@ -217,6 +228,12 @@ jobs:
       # suites are @MainActor and share one thread), still less than a cold
       # clone boot on a fresh runner, so the flag stays. It does mean every
       # fixed sleep in a test is wall time here.
+      #
+      # TAILSPOT_STRICT_WARNINGS=YES makes every Swift warning in the app
+      # target an error (see Tailspot.xcconfig). A new actor-isolation or
+      # deprecation warning fails the PR that adds it; they used to surface
+      # only in an Xcode Cloud archive, after the merge. An Xcode bump can
+      # add warnings of its own, so bump the pin in a PR and fix them there.
       - name: Run TailspotTests
         run: |
           set -o pipefail
@@ -227,6 +244,7 @@ jobs:
             -only-testing:TailspotTests \
             -parallel-testing-enabled NO \
             -clonedSourcePackagesDirPath "$HOME/ci-build-cache/spm" \
+            TAILSPOT_STRICT_WARNINGS=YES \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
             COMPILATION_CACHE_CAS_PATH="$HOME/ci-build-cache/cas" \
             CODE_SIGNING_ALLOWED=NO

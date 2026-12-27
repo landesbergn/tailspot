@@ -196,7 +196,7 @@ struct LeaderboardScreen: View {
             if let rootSheetClose {
                 ToolbarItem(placement: .topBarLeading) { ChallengesFlagButton() }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { rootSheetClose() }
+                    Button(role: .close) { rootSheetClose.close() }
                 }
             } else {
                 ToolbarItem(placement: .topBarTrailing) { ChallengesFlagButton() }

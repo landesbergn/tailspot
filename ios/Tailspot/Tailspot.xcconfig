@@ -30,4 +30,16 @@ POSTHOG_API_KEY =
 // sheet instead. Register an app at developers.facebook.com to get one.
 META_APP_ID =
 
+// TAILSPOT_STRICT_WARNINGS: CI passes TAILSPOT_STRICT_WARNINGS=YES to
+// xcodebuild, which makes every Swift warning in the app target an error.
+// Actor-isolation and deprecation warnings used to pile up unseen until an
+// Xcode Cloud archive listed them (cleared by hand at least eight times in
+// 2026), and one of them was a crash (the streak-reminder tap, PR #230).
+// NO here so a local build on a newer Xcode still builds while you work.
+// It is a custom setting on purpose: passing SWIFT_TREAT_WARNINGS_AS_ERRORS
+// on the command line would also apply to the Swift packages, which build
+// with warnings suppressed, and the two flags cannot be combined.
+TAILSPOT_STRICT_WARNINGS = NO
+SWIFT_TREAT_WARNINGS_AS_ERRORS = $(TAILSPOT_STRICT_WARNINGS)
+
 #include? "Tailspot.secrets.xcconfig"

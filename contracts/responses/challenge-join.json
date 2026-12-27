@@ -1,0 +1,45 @@
+{
+  "challenge": {
+    "id": "00000000-0000-4000-8000-0000000000c1",
+    "kind": "private",
+    "code": "CONTRACT",
+    "inviteURL": "https://tailspot.app/c/CONTRACT",
+    "name": "Contract Flyoff",
+    "creatorHandle": "contract_ace",
+    "startsAt": "2026-09-15T12:00:00.000Z",
+    "endsAt": "2026-09-16T12:00:00.000Z",
+    "durationPreset": "24h",
+    "maxParticipants": 10,
+    "status": "live",
+    "outcome": null,
+    "participantCount": 2,
+    "isCreator": false,
+    "isParticipant": true
+  },
+  "standings": [
+    {
+      "placement": 1,
+      "handle": "contract_ace",
+      "points": 0,
+      "catches": 0,
+      "rarityBreakdown": {},
+      "isMe": false
+    },
+    {
+      "placement": 1,
+      "handle": "contract_bob",
+      "points": 0,
+      "catches": 0,
+      "rarityBreakdown": {},
+      "isMe": true
+    }
+  ],
+  "me": {
+    "placement": 1,
+    "points": 0,
+    "catches": 0
+  },
+  "winners": [],
+  "alreadyIn": false,
+  "newDevice": true
+}

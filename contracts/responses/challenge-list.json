@@ -1,0 +1,23 @@
+{
+  "open": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000c1",
+      "kind": "private",
+      "code": "CONTRACT",
+      "inviteURL": "https://tailspot.app/c/CONTRACT",
+      "name": "Contract Flyoff",
+      "creatorHandle": "contract_ace",
+      "startsAt": "2026-09-15T12:00:00.000Z",
+      "endsAt": "2026-09-16T12:00:00.000Z",
+      "durationPreset": "24h",
+      "maxParticipants": 10,
+      "status": "live",
+      "outcome": null,
+      "participantCount": 2,
+      "isCreator": true,
+      "isParticipant": true,
+      "myResult": null
+    }
+  ],
+  "history": []
+}

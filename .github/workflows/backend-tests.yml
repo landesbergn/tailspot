@@ -1,12 +1,16 @@
 name: Backend tests
 
-# Only runs when backend code changes — iOS/tools changes skip this job,
-# keeping CI focused and fast.  The existing tests.yml handles iOS unit tests
-# on every PR; the two jobs are intentionally independent.
+# Runs on every pull request and on every push to main. It used to run only
+# when backend/** changed, which left two holes: a change to the phone's
+# request and response types can break the contract test in here
+# (backend/test/contracts.test.ts reads contracts/, which the iOS tests also
+# pin), and nothing re-ran the suite on main after a merge. It is a Linux job
+# of a few minutes, so running it always costs little.
 on:
   pull_request:
-    paths:
-      - "backend/**"
+    branches: [main]
+  push:
+    branches: [main]
 
 # Least privilege for GITHUB_TOKEN: without this block the token defaults to
 # the repo-wide setting (write on many scopes), which is more than a checkout
@@ -16,8 +20,8 @@ permissions:
 
 # Cancel older runs for the same PR when a new push arrives.
 concurrency:
-  group: backend-tests-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: backend-tests-${{ github.event_name == 'push' && github.sha || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-tests:

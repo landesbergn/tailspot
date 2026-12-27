@@ -25,9 +25,13 @@ enum CatchDeletion {
     static func delete(
         _ c: Catch,
         in context: ModelContext,
-        deleteRemotely: ([String]) -> Void = CatchDeletionSync.deleteRemotely,
+        deleteRemotely: (([String]) -> Void)? = nil,
         fireEvent: ((Catch) -> Void)? = nil
     ) -> Bool {
+        // The real sender is resolved here, not as a default argument: a
+        // default argument is evaluated outside the main actor, which the
+        // compiler warns about (an error in the Swift 6 language mode).
+        let deleteRemotely = deleteRemotely ?? { CatchDeletionSync.deleteRemotely($0) }
         // Catch-confirmation telemetry (north-star): a delete is the
         // strongest "didn't keep/trust it" signal. It lives here so both
         // delete buttons send it; until 2026-11-05 the long-press menu

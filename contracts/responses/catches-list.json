@@ -1,0 +1,51 @@
+{
+  "total": 2,
+  "catches": [
+    {
+      "catchUuid": "c0000000-0000-4000-8000-000000000001",
+      "icao24": "ae01ce",
+      "callsign": null,
+      "typecode": null,
+      "rarity": null,
+      "points": 10,
+      "firstOfType": false,
+      "guessKind": null,
+      "guessValue": null,
+      "guessCorrect": false,
+      "caughtAt": 1789473510,
+      "observerLat": 37.75,
+      "observerLon": -122.25,
+      "aircraftAltitudeMeters": null,
+      "registration": null,
+      "manufacturer": null,
+      "model": null,
+      "notable": null,
+      "pressSize": 1
+    },
+    {
+      "catchUuid": "c0000000-0000-4000-8000-000000000002",
+      "icao24": "a1b2c3",
+      "callsign": "UAL123",
+      "typecode": "B738",
+      "rarity": "rare",
+      "points": 113,
+      "firstOfType": true,
+      "guessKind": "type",
+      "guessValue": "B738",
+      "guessCorrect": true,
+      "caughtAt": 1789473540,
+      "observerLat": 37.75,
+      "observerLon": -122.25,
+      "aircraftAltitudeMeters": 3000,
+      "registration": "N12345",
+      "manufacturer": "Boeing",
+      "model": "737-800",
+      "notable": {
+        "kind": "celebrity",
+        "label": "Celebrity",
+        "name": "Test Person"
+      },
+      "pressSize": 1
+    }
+  ]
+}
