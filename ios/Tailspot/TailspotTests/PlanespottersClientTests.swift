@@ -100,3 +100,36 @@ struct PlanespottersClientTests {
         }
     }
 }
+
+/// Answers "no photo" and keeps the request it was sent.
+private final class PlanespottersStubProtocol: URLProtocol {
+    nonisolated(unsafe) static var recorded: [URLRequest] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.recorded.append(request)
+        let reply = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"photos": []}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Suite("Planespotters request")
+struct PlanespottersRequestTests {
+    // Past bug (76c624f9): with no User-Agent naming the app and a contact
+    // URL, Planespotters answers every request 403 and no photo ever loads.
+    @Test func requestIdentifiesTheApp() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PlanespottersStubProtocol.self]
+        let client = PlanespottersClient(session: URLSession(configuration: config))
+        _ = await client.photo(for: "A1B2C3")
+        let request = try #require(PlanespottersStubProtocol.recorded.first)
+        #expect(request.url?.absoluteString == "https://api.planespotters.net/pub/photos/hex/a1b2c3")
+        let agent = try #require(request.value(forHTTPHeaderField: "User-Agent"))
+        #expect(agent.hasPrefix("Tailspot/"))
+        #expect(agent.contains("(+https://"))
+    }
+}
