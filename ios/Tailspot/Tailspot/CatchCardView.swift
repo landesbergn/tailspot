@@ -575,27 +575,35 @@ extension CardPlane {
 
 extension CardPlane {
     /// The full card for a saved catch: route, place, server score. Used by
-    /// the Hangar's detail screen and by Tailspot Wrapped. Route display
-    /// codes prefer IATA (`Catch.displayOrigin`/`displayDest`).
+    /// the reveal, the Hangar's detail screen and Tailspot Wrapped, so one
+    /// catch reads the same on all of them. Route display codes prefer IATA
+    /// (`Catch.displayOrigin`/`displayDest`).
+    ///
+    /// `observed` is the reveal's live observation of the plane: its
+    /// readouts and route win over the row's where it has them. It never
+    /// touches the identity row (callsign, model, operator) or the notable
+    /// flag: a catch not recorded as notable shows no plate.
     static func settled(_ c: Catch, photoURL: URL?, photoFocus: CGPoint?,
-                        rarity: Rarity, type: AircraftType, isFirstOfType: Bool) -> CardPlane {
+                        rarity: Rarity, type: AircraftType, isFirstOfType: Bool,
+                        observed: ObservedAircraft? = nil) -> CardPlane {
         let canonical = AircraftNaming.canonical(
             typecode: c.typecode, manufacturer: c.manufacturer, model: c.model)
+        let live = observed?.aircraft
         return CardPlane(
             callsign: Callsign.cardIdentifier(callsign: c.callsign, registration: c.registration),
             model: canonical.displayName ?? c.model,
             carrier: Airlines.operatorLabel(operatorName: c.operatorName, callsign: c.callsign),
             rarity: rarity,
             type: type,
-            altText: altText(fromMeters: c.altitudeMeters),
-            speedText: speedText(fromMps: c.velocityMps),
-            distText: distText(fromMeters: c.slantDistanceMeters),
+            altText: altText(fromMeters: live?.altitudeMeters ?? c.altitudeMeters),
+            speedText: speedText(fromMps: live?.velocityMps ?? c.velocityMps),
+            distText: distText(fromMeters: observed?.slantDistanceMeters ?? c.slantDistanceMeters),
             photoURL: photoURL,
             photoFocus: photoFocus,
-            originIcao: c.displayOrigin,
-            destIcao: c.displayDest,
-            originName: c.originName,
-            destName: c.destName,
+            originIcao: live?.originIata ?? live?.originIcao ?? c.displayOrigin,
+            destIcao: live?.destIata ?? live?.destIcao ?? c.displayDest,
+            originName: live?.originName ?? c.originName,
+            destName: live?.destName ?? c.destName,
             isFirstOfType: isFirstOfType,
             // The points come from the server once it has answered
             // (ServerScore.swift): its guess verdict, press size and total.

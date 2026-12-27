@@ -1009,7 +1009,16 @@ struct ProfileStats {
     let totalPoints: Int
     let countsByRarity: [Rarity: Int]
 
+    #if DEBUG
+    /// Whole-Hangar passes so far, for the test that counts what one
+    /// Profile render costs.
+    static var passes = 0
+    #endif
+
     init(catches: [Catch]) {
+        #if DEBUG
+        Self.passes += 1
+        #endif
         var unique = Set<String>()
         var longest: Double = 0
         var total = 0

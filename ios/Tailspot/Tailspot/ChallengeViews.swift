@@ -79,19 +79,25 @@ struct PlacementDisc: View {
     var isTie: Bool = false
     var size: CGFloat = 34
 
+    /// Ordinal only: "T-1st" didn't fit a 34 pt disc (Noah, 2026-09-27).
+    /// Rows that tie say so in their subtitle instead. Internal, with the
+    /// font and the width, for the test that measures the fit.
+    var label: String { ChallengeTiming.placementLabel(placement: placement, isTie: false) }
+    var labelFont: Font { Brand.Font.mono(size: size * 0.32, weight: .bold, relativeTo: .caption) }
+    var labelWidth: CGFloat { size - 6 }
+    static let minimumLabelScale: CGFloat = 0.6
+
     var body: some View {
         let tint = ChallengeStyle.placementTint(placement)
         ZStack {
             Circle().fill(tint.opacity(0.16))
             Circle().strokeBorder(tint.opacity(0.5), lineWidth: 1)
-            // Ordinal only: "T-1st" didn't fit a 34 pt disc (Noah,
-            // 2026-09-27). Rows that tie say so in their subtitle instead.
-            Text(ChallengeTiming.placementLabel(placement: placement, isTie: false))
-                .font(Brand.Font.mono(size: size * 0.32, weight: .bold, relativeTo: .caption))
+            Text(label)
+                .font(labelFont)
                 .foregroundStyle(tint)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(Self.minimumLabelScale)
                 .lineLimit(1)
-                .frame(width: size - 6)
+                .frame(width: labelWidth)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
