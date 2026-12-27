@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-26 — Guardrails from the bug history (__PR__)
+## 2026-12-26 — Guardrails from the bug history ([PR #542](https://github.com/landesbergn/tailspot/pull/542))
 
 - Noah asked for CI checks that would have prevented past bugs, preferring simple ones (types, lint rules), and to keep going until they cover 90%. The history was read first: 419 distinct bugs from this file, git history and the lesson notes. Scorers then read the tests to say whether the same mistake would fail a pull request today. Before this change 173 would (41%). With it 241 would (58%, or 71% of the 339 a PR check could catch at all). 98 are still open, and 80 cannot be caught by a PR check (field and sensor behaviour, upstream feeds, production operations, taste). **The 90% target is not met.** The ledger and the list of 98 are in `~/code/tailspot_utils/guardrail-audit-2026-12-26/`. Verdicts came from reading tests, not running them, so the totals are about right and a single row is a good guess.
 - **Warnings are errors in CI** for the app target (`TAILSPOT_STRICT_WARNINGS=YES`, wired through `Tailspot.xcconfig`; local builds are unchanged). Actor-isolation and deprecation warnings had been cleared by hand at least eight times after an Xcode Cloud archive listed them, and one was the streak-reminder crash (PR #230). Fifteen had crept back; they are fixed here with no behaviour change (default arguments that crossed the main actor now resolve inside the function, two environment values hold a named type in place of a bare closure).
