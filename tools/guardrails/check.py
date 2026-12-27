@@ -904,6 +904,39 @@ def check_icon_buttons(files: dict[str, str], report: Report) -> None:
                            ".accessibilityLabel; VoiceOver reads the symbol's file name (PR #126).")
 
 
+# Images that never need a session-replay mask: file -> (how many
+# `Image(uiImage:)` it draws, why none of them is a user's photo on screen).
+UNMASKED_IMAGES_KNOWN = {
+    "CatchCardBack.swift": (1, "a licensed stock photo, passed in by snapshot tests"),
+    "CatchShareCard.swift": (2, "drawn offscreen for the share image"),
+    "CatchSharePhotoCard.swift": (1, "drawn offscreen for the share image"),
+    "FocusThumbnail.swift": (2, "FocusedImage; its one caller, FocusThumbnail, masks it"),
+    "YearWrappedPen.swift": (3, "drawn cloud and icon art"),
+}
+
+
+def check_photo_masks(files: dict[str, str], report: Report) -> None:
+    # The share sheet's preview drew the finished card, the user's photo in
+    # it, with no mask (fixed 2026-12-27). A bitmap on screen is masked in the
+    # same member, or listed above with the reason.
+    for rel, code in files.items():
+        bare = []
+        for match in re.finditer(r"\bImage\(uiImage:", code):
+            # To the end of the enclosing member: the next declaration at
+            # type-member indentation.
+            end = re.search(r"\n(?: {4})?(?:private |static |fileprivate |@\w+ )*(?:func|var|struct|init)\b", code[match.end():])
+            member = code[match.end():match.end() + end.start()] if end else code[match.end():]
+            if "ReplayMask(" not in member:
+                bare.append(line_of(code, match.start()))
+        known, _reason = UNMASKED_IMAGES_KNOWN.get(rel.rsplit("/", 1)[-1], (0, ""))
+        if len(bare) > known:
+            report.add(f"{rel}:{bare[-1]}: [photo-mask] Image(uiImage:) with no .catchPhotoReplayMask(). If it can show "
+                       "the user's photo, it must be masked from session replay. If it "
+                       "cannot, add it to UNMASKED_IMAGES_KNOWN with the reason.")
+        elif len(bare) < known:
+            report.add(f"{rel}: {len(bare)} unmasked images, {known} listed; lower UNMASKED_IMAGES_KNOWN.")
+
+
 def check_glass_container(files: dict[str, str], report: Report) -> None:
     # Bare .glassEffect siblings put their layer above the views next to them
     # and swallow the taps: Settings and rarity rows were dead (PR #127).
@@ -983,6 +1016,7 @@ def check_swift_structure(root: Path, report: Report) -> None:
     check_reduce_motion(app, report)
     check_icon_buttons(app, report)
     check_glass_container(app, report)
+    check_photo_masks(app, report)
     check_write_only_settings(_sources(root, "ios/Tailspot/Tailspot/", strings=True), report)
     check_test_containers(_sources(root, "ios/Tailspot/TailspotTests/", strings=False), report)
 

@@ -5,6 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Share sheet preview is masked in session replay (__PR__)
+
+- The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.
+- New rule `photo-mask`: every `Image(uiImage:)` is masked in the same member, or listed with the reason it cannot show a user's photo.
+
 ## 2026-12-27 — Guardrail gaps, part 1: backend, scripts, lint, website ([PR #546](https://github.com/landesbergn/tailspot/pull/546))
 
 - First of three PRs closing the gaps the 2026-12-26 bug review left open. It closes 36 of its 37; most checks were run on the source from just before the original fix and flag the old line. Skipped: the SwiftUI "publishing during view update" warning, which never appears in the CI log.

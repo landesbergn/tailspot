@@ -142,6 +142,13 @@ class StructureRules(unittest.TestCase):
         row = "Row().glassEffect(.regular, in: .capsule)"
         self.assertCatches(check.check_glass_container, row, "GlassEffectContainer { " + row + " }")
 
+    def test_user_photo_without_a_replay_mask(self):   # share sheet, 2026-12-27
+        image = "    private var preview: some View {\n        Image(uiImage: ui).resizable()\n    }\n"
+        masked = image.replace(".resizable()", ".resizable().catchPhotoReplayMask()")
+        self.assertCatches(check.check_photo_masks, image, masked)
+        # A mask in the next member does not cover this one.
+        self.assertTrue(self.found(check.check_photo_masks, image + masked))
+
     def test_setting_nothing_reads(self):   # PR #108
         stored = '@AppStorage("tailspot.profile.public") private var publicProfile = true\nToggle("Public", isOn: $publicProfile)\n'
         self.assertCatches(check.check_write_only_settings, stored,
