@@ -41,6 +41,19 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **Privacy §2.** The table said catch coordinates were for validation only and never shared, while §4 said Apple's geocoder gets them. It now names the place-name lookup and collection restore, and says the handle is also used in challenges and analytics.
 - **Shipped 2026-12-27.** Backend first (release v85), then the website, since the policy describes the new scrub.
 
+## 2026-12-26 — A Sentry alert can start the cloud triage run ([PR #541](https://github.com/landesbergn/tailspot/pull/541))
+
+- Sentry's free plan notifies by email or by a webhook from an internal integration. The cloud task is started by an HTTP request that needs a bearer token, which Sentry cannot send. The backend now stands between them.
+- **Endpoint.** `POST /v1/hooks/sentry` checks Sentry's signature (HMAC-SHA256 of the raw body, constant-time compare) and sends one fire request to the task. It forwards a short summary only (resource, action, issue id, short id, title cut to 300 characters, level, a `sentry.io` link, rule name), never the webhook body.
+- **Off until set up.** It needs three Fly secrets: `SENTRY_HOOK_SECRET`, `TRIAGE_FIRE_URL` (must be on `api.anthropic.com`) and `TRIAGE_FIRE_TOKEN`. Until all three are set, and for a missing or wrong signature, it answers the 404 an unknown path gets. 30 requests per 10 minutes per IP; a caller over that gets the same 404, not a 429.
+- **What starts a run.** An issue alert (`event_alert`), an issue `created` or `unresolved`, and a metric alert at `critical` or `warning`. Anything else (resolved, assigned, archived, `error`, `comment`, `seer`) is answered `ignored`.
+- **Limits.** The same issue is relayed once per 10 minutes, and at most 20 fire requests go out per hour. Both are kept in memory, per machine, so two awake machines can relay one alert twice. That is harmless: the triage task claims each issue in its ledger before working on it.
+- **Answers first.** Sentry counts a webhook as failed after 1 second, so the route answers 200 as soon as the checks pass and sends the fire request in the background (8 second timeout). A failed fire request is logged with its status code and the issue is freed, so the next alert for it goes through. Sentry does not see the failure.
+- **Body limit.** Once it is on, this route takes up to 1 MB, because an issue alert carries the whole event. Every other route keeps 64 KB, and so does this one while it is off.
+- **No loop.** A failed fire request is logged, never reported to Sentry, and the route does not count toward the 5xx-rate alert.
+- Going live needs the three secrets, a deploy and the integration on an alert rule; the steps are in `backend/README.md`, "`POST /v1/hooks/sentry`". The API change is additive.
+- Tested: 25 new route tests; backend typecheck, lint and the full unit suite pass. The fire request was tried by hand against the real task and started a run.
+
 ## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
 
 - Noah asked for an audit of the UI against a public checklist of UI rules (plain text, less decoration, no repeated facts, no layout shift). The findings went to him as before/after mockups in a Claude Design canvas; he marked each fix yes or no there. This is the yes list. Left alone at his call: the steering pill, the tier on plane labels, the Hangar count badge, the Best Catch colour bar, the first-of-type sparkle and the Map's filter chips.

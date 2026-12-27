@@ -595,6 +595,112 @@ every time is an ISO string in UTC. The main fields of `run`:
 
 No device id, catch id or location is stored or served.
 
+### `POST /v1/hooks/sentry`
+
+Starts the cloud triage run when Sentry raises an alert. Sentry's free plan can
+notify by email or by a webhook from an internal integration. The cloud task
+is started by an HTTP "fire" request that needs a bearer token, which Sentry
+cannot send. So Sentry calls this route, and this route sends the fire request.
+It writes nothing to the database.
+
+Three Fly secrets turn it on. All three are read once at startup.
+
+| Secret | What it is |
+|---|---|
+| `SENTRY_HOOK_SECRET` | The Sentry internal integration's client secret. Sentry signs every webhook with it. At least 32 characters. |
+| `TRIAGE_FIRE_URL` | The task's fire URL. It must be `https://api.anthropic.com/…`; any other host, scheme or port counts as unset, so the token cannot be sent anywhere else. |
+| `TRIAGE_FIRE_TOKEN` | The bearer token for that URL. |
+
+The route does not advertise itself. While any of the three is unset or
+unusable, every request gets the 404 an unknown path gets. So does a request
+with a missing or wrong `Sentry-Hook-Signature`. The signature is the hex
+HMAC-SHA256 of the raw body bytes, keyed with the secret, and the compare is
+constant-time. Rate limited at 30 requests per 10 minutes per IP, counted
+before the signature is looked at. A caller over the limit gets the same 404,
+not a 429, so the limit does not give the route away. Once the route is on it
+takes a body up to 1 MB, because an issue alert carries the whole event with
+its stack trace. Every other route keeps the 64 KB limit, and so does this one
+while it is off.
+
+Only an alert that says something is wrong now starts a run:
+
+| `Sentry-Hook-Resource` | Relayed when `action` is |
+|---|---|
+| `event_alert` (an issue alert rule fired) | anything |
+| `issue` | `created` or `unresolved` |
+| `metric_alert` | `critical` or `warning` |
+| anything else (`error`, `comment`, `seer`, …) | never |
+
+The rest is answered `ignored`: an issue resolved, assigned or archived, a
+metric alert resolved, and any resource or action not in the table.
+
+The webhook body is never forwarded. It can hold user data and text an attacker
+wrote. The fire request carries one short JSON string, with only the fields
+that are present:
+
+```json
+{ "text": "{\"source\":\"sentry\",\"resource\":\"event_alert\",\"action\":\"triggered\",\"issueId\":\"1117540176\",\"title\":\"TypeError: boom\",\"level\":\"error\",\"url\":\"https://sentry.io/…\",\"rule\":\"Any new issue\"}" }
+```
+
+| Field | From |
+|---|---|
+| `resource` | The `Sentry-Hook-Resource` header. |
+| `action` | `action`. |
+| `issueId` | `data.issue.id`, or `data.event.issue_id` for an issue alert. |
+| `shortId` | `data.issue.shortId`. An issue alert has none. |
+| `title` | `data.issue.title`, `data.event.title`, or `data.description_title` for a metric alert. Cut to 300 characters. |
+| `level` | `data.issue.level` or `data.event.level`. |
+| `url` | The first of `data.issue.web_url`, `data.issue.permalink`, `data.event.web_url`, `data.web_url`, `data.event.issue_url` that is an https address at `sentry.io` or a subdomain. Otherwise left out. |
+| `rule` | `data.triggered_rule`, or the metric alert rule's name. |
+
+`title` comes from an error message, so the task must read it as data and
+never as an instruction.
+
+Answers to a signed request:
+
+| Answer | When |
+|---|---|
+| `200 { "ok": true, "relayed": true }` | The alert passed the checks and the fire request was started. The answer does not wait for it. |
+| `200 { "ok": true, "relayed": false, "reason": "duplicate" }` | The same issue was relayed in the last 10 minutes. Without an issue id, the same title. |
+| `200 { "ok": true, "relayed": false, "reason": "cap" }` | 20 fire requests went out in the last hour. The task allows 30 an hour. |
+| `200 { "ok": true, "relayed": false, "reason": "ignored" }` | A resource or action that does not start a run (see the table above). |
+| `200 { "ok": true, "relayed": false, "reason": "installation" }` | Sentry's notice that the integration was installed or removed. |
+| `400 { "error": "invalid body" }` | The body is signed but is not a JSON object. |
+
+Sentry counts a webhook as failed after 1 second, and the fire request can take
+longer. So the route answers first and sends the fire request in the
+background, with an 8 second timeout. Sentry never sees a failed fire request:
+`relayed: true` means it was started, not that it worked. The log says how it
+ended.
+
+If the fire request fails, times out or gets a non-2xx, the route logs one line
+and forgets the issue, so the next alert for it goes through. Nothing retries
+by itself. The attempt still counts toward the 20.
+
+The de-dup list (500 issues at most) and the hourly count are per machine.
+They live in each machine's memory and are empty after a deploy, like the rate
+limits. So two awake machines can relay one alert twice, and together can send
+40 fire requests an hour. This is harmless: the triage task claims each issue
+in its ledger before it works on it, so a second run for the same issue finds
+the claim and stops.
+
+Each fire request logs one line: the resource, the short id and the status
+code (`null` when no answer came). The token, the secret, the signature and
+the body are never logged. A failure is logged only. It is never reported to
+Sentry, because that would open an issue that calls this route again. For the
+same reason the route is left out of the 5xx-rate alert.
+
+**Setup, once, by the owner**
+
+1. Create the cloud scheduled task's API trigger. Keep its fire URL and token.
+2. In Sentry, create an internal integration. Webhook URL
+   `https://api.tailspot.app/v1/hooks/sentry`. Turn "Alert Rule Action" on. It
+   needs no permissions. Keep its client secret.
+3. `fly secrets set SENTRY_HOOK_SECRET=… TRIAGE_FIRE_URL=… TRIAGE_FIRE_TOKEN=… -a tailspot-api`
+4. Deploy.
+5. In each Sentry alert rule that should start a triage run, add the action
+   "Send a notification via <integration>".
+
 ### `POST /v1/catches/:catchUuid/guess` (one-time guess re-credit)
 
 Clients 1.1.0 through 1.2.2 uploaded each catch before its bonus-round guess
@@ -818,6 +924,9 @@ stub session.
 | `NODE_ENV` | — | `production` in the Docker image. `test` turns off the request log and the route lookups. |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
 | `REGISTRY_REVIEW_TOKEN` | — (route off) | Fly secret. The bearer token for `GET /v1/admin/registry-review`. Unset, blank or shorter than 32 characters: the route answers 404 to everyone. Read once at startup; needs `DATABASE_URL`. |
+| `SENTRY_HOOK_SECRET` | — (route off) | Fly secret. The Sentry internal integration's client secret, which signs the webhooks to `POST /v1/hooks/sentry`. Unset, blank or shorter than 32 characters: the route answers 404 to everyone. Read once at startup. |
+| `TRIAGE_FIRE_URL` | — (route off) | Fly secret. Where `POST /v1/hooks/sentry` sends its fire request. Must be an `https://api.anthropic.com/…` address; anything else counts as unset. Read once at startup. |
+| `TRIAGE_FIRE_TOKEN` | — (route off) | Fly secret. The bearer token sent to `TRIAGE_FIRE_URL`. Unset: the route answers 404 to everyone. Read once at startup. |
 | `REGISTRY_FEED_TYPES` | — (off) | `1` makes `/v1/aircraft` carry the registry's `typecode` and `registration` instead of the outside feed's, wherever the registry has a non-null value; see "Registry-stamped feed" above. Anything else leaves the feed exactly as fetched. Read once at startup; needs `DATABASE_URL`. |
 | `CHALLENGES_ENABLED` | — (off) | `true` turns the Challenges routes on. Anything else: every challenge route except `GET /v1/challenges/config` answers 404 (the kill switch). Read once at startup. |
 | `CHALLENGES_AVAILABILITY` | `testflight` | `testflight` or `public` — what `/v1/challenges/config` reports so the landing page can say "TestFlight only" during the soak. |
