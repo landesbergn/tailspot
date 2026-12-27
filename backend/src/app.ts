@@ -66,6 +66,12 @@ import {
   registerRegistryReviewRoute,
 } from "./routes/registryReview.js";
 import { registerRoutesRoute } from "./routes/routes.js";
+import {
+  MIN_SENTRY_HOOK_SECRET_LENGTH,
+  SENTRY_HOOK_PATH,
+  registerSentryHookRoute,
+  triageFireUrl,
+} from "./routes/sentryHook.js";
 import { registerStatsRoute } from "./routes/stats.js";
 import { registerStreakForgivenessRoute } from "./routes/streakForgiveness.js";
 import {
@@ -198,6 +204,19 @@ export interface BuildAppOptions {
    * than 32 characters means the route answers 404 to everyone.
    */
   registryReviewToken?: string;
+  /**
+   * The three secrets of POST /v1/hooks/sentry. Production reads
+   * `SENTRY_HOOK_SECRET`, `TRIAGE_FIRE_URL` and `TRIAGE_FIRE_TOKEN` once at
+   * build time; passing this object (even empty) wins over the environment.
+   * Any of the three missing or unusable means the route answers 404 to
+   * everyone. `fetchFn` replaces the outgoing request in tests.
+   */
+  sentryHook?: {
+    secret?: string;
+    fireUrl?: string;
+    fireToken?: string;
+    fetchFn?: typeof fetch;
+  };
   /** Injectable clock (unix ms) for the rate limiters (tests pass a fake). */
   rateLimitNow?: () => number;
   /**
@@ -317,6 +336,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unmatched";
     if (route === "/readyz" || route === "/healthz") return;
+    // A 502 here means the triage fire request failed. Counting it could raise
+    // the 5xx alert in Sentry, whose webhook lands on this route again.
+    if (route === SENTRY_HOOK_PATH) return;
     errorRateAlerter.record(reply.statusCode, route);
   });
 
@@ -581,6 +603,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // a wrong-token guesser: about 4,300 tries a day per address per machine
   // against a secret of 128 bits or more.
   const registryReviewLimiter = new RateLimiter({ capacity: 30, windowMs: 600_000 }, rlNow);
+  // POST /v1/hooks/sentry: the same 30 per 10 min per IP, taken before the
+  // signature is looked at. Sentry sends one webhook per alert, and the route
+  // relays at most 20 an hour, so an honest sender stays far under it.
+  const sentryHookLimiter = new RateLimiter({ capacity: 30, windowMs: 600_000 }, rlNow);
 
   // ── Routes ────────────────────────────────────────────────────────────────
 
@@ -1122,6 +1148,46 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
     token: registryReviewToken,
     ipLimiter: registryReviewLimiter,
+  });
+
+  // POST /v1/hooks/sentry — a Sentry alert webhook in, one authenticated
+  // request out that starts the cloud triage run. Off (404) until all three
+  // secrets are set.
+  const sentryHook = options.sentryHook ?? {
+    secret: process.env.SENTRY_HOOK_SECRET?.trim() || undefined,
+    fireUrl: process.env.TRIAGE_FIRE_URL?.trim() || undefined,
+    fireToken: process.env.TRIAGE_FIRE_TOKEN?.trim() || undefined,
+  };
+  // Said once, at start-up, and never with a value: the route itself cannot
+  // tell a caller why it answers 404.
+  const sentryHookOff = `POST ${SENTRY_HOOK_PATH} answers 404`;
+  if (sentryHook.secret && sentryHook.secret.length < MIN_SENTRY_HOOK_SECRET_LENGTH) {
+    app.log.warn(
+      { length: sentryHook.secret.length, minLength: MIN_SENTRY_HOOK_SECRET_LENGTH },
+      `SENTRY_HOOK_SECRET is too short and is ignored; ${sentryHookOff}`,
+    );
+  }
+  if (sentryHook.fireUrl && triageFireUrl(sentryHook.fireUrl) === null) {
+    app.log.warn(
+      `TRIAGE_FIRE_URL is not an https://api.anthropic.com address and is ignored; ${sentryHookOff}`,
+    );
+  }
+  const sentryHookSet = [sentryHook.secret, sentryHook.fireUrl, sentryHook.fireToken].filter(
+    (value) => value !== undefined && value !== "",
+  ).length;
+  if (sentryHookSet === 1 || sentryHookSet === 2) {
+    app.log.warn(
+      { set: sentryHookSet, needed: 3 },
+      `SENTRY_HOOK_SECRET, TRIAGE_FIRE_URL and TRIAGE_FIRE_TOKEN are not all set; ${sentryHookOff}`,
+    );
+  }
+  registerSentryHookRoute(app, {
+    secret: sentryHook.secret,
+    fireUrl: sentryHook.fireUrl,
+    fireToken: sentryHook.fireToken,
+    ipLimiter: sentryHookLimiter,
+    fetchFn: sentryHook.fetchFn,
+    now: rlNow,
   });
 
   return app;

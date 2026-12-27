@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-26 — A Sentry alert can start the cloud triage run
+
+- Sentry's free plan notifies by email or by a webhook from an internal integration. The cloud task is started by an HTTP request that needs a bearer token, which Sentry cannot send. The backend now stands between them.
+- **Endpoint.** `POST /v1/hooks/sentry` checks Sentry's signature (HMAC-SHA256 of the raw body, constant-time compare) and sends one fire request to the task. It forwards a short summary only (resource, action, issue id, short id, title cut to 300 characters, level, a `sentry.io` link, rule name), never the webhook body.
+- **Off until set up.** It needs three Fly secrets: `SENTRY_HOOK_SECRET`, `TRIAGE_FIRE_URL` (must be on `api.anthropic.com`) and `TRIAGE_FIRE_TOKEN`. Until all three are set, and for a missing or wrong signature, it answers the 404 an unknown path gets. 30 requests per 10 minutes per IP.
+- **Limits.** The same issue is relayed once per 10 minutes, and at most 20 fire requests go out per hour. Both are kept in memory, per machine. A failed fire request answers 502 and can be retried.
+- **No loop.** A failed relay is logged, not reported to Sentry, and the route's 502s do not count toward the 5xx-rate alert.
+- Not done: the secrets are not set, nothing is deployed, and no Sentry integration exists yet. The owner's five setup steps are in `backend/README.md`, "`POST /v1/hooks/sentry`". The API change is additive.
+- Tested: 20 new route tests; backend typecheck, lint and the full unit suite pass. Not tested against a real Sentry webhook or the real fire endpoint.
+
 ## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
 
 - Noah asked for an audit of the UI against a public checklist of UI rules (plain text, less decoration, no repeated facts, no layout shift). The findings went to him as before/after mockups in a Claude Design canvas; he marked each fix yes or no there. This is the yes list. Left alone at his call: the steering pill, the tier on plane labels, the Hangar count badge, the Best Catch colour bar, the first-of-type sparkle and the Map's filter chips.
