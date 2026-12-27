@@ -567,6 +567,7 @@ struct MarketingSnapshotTests {
 
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: Catch.self, configurations: config)
+        TestContainerRetention.retain(container)
 
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

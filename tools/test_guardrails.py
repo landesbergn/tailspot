@@ -25,6 +25,11 @@ sys.modules[_spec.name] = check   # dataclasses looks the module up by name
 _spec.loader.exec_module(check)
 
 
+_slow_spec = importlib.util.spec_from_file_location("slow_tests", ROOT / "tools/guardrails/slow_tests.py")
+slow_tests = importlib.util.module_from_spec(_slow_spec)
+_slow_spec.loader.exec_module(slow_tests)
+
+
 class RepoIsClean(unittest.TestCase):
     def test_the_repo_passes_every_guardrail(self):
         report = check.run()
@@ -35,7 +40,8 @@ class SourceRules(unittest.TestCase):
     def test_every_rule_flags_its_bad_sample_and_accepts_its_good_one(self):
         for rule in check.SOURCE_RULES:
             with self.subTest(rule=rule.id):
-                self.assertTrue(check.matches(rule, rule.bad), f"{rule.id} does not flag: {rule.bad}")
+                for bad in (rule.bad, *rule.more_bad):
+                    self.assertTrue(check.matches(rule, bad), f"{rule.id} does not flag: {bad}")
                 self.assertFalse(check.matches(rule, rule.good), f"{rule.id} flags its own fix: {rule.good}")
 
     def test_rule_ids_are_unique_and_explained(self):
@@ -89,6 +95,76 @@ class SourceRules(unittest.TestCase):
             self.assertEqual(len(findings(1)), 1)   # a new match
             self.assertEqual(len(findings(0)), 1)   # a file the baseline never allowed
             self.assertEqual(len(findings(3)), 1)   # baseline left too high
+
+
+class StructureRules(unittest.TestCase):
+    """Each rule on a small program: the past mistake is found, the fix is accepted."""
+
+    def found(self, fn, code, name="A.swift", strings=False):
+        report = check.Report()
+        code = check.blank_comments(code)
+        fn({f"ios/{name}": code if strings else check.blank_strings(code)}, report)
+        # The lists of known cases name real files, which this sample is not.
+        return [f for f in report.findings if f.startswith(f"ios/{name}:")]
+
+    def assertCatches(self, fn, bad, good, **kw):
+        self.assertEqual(len(self.found(fn, bad, **kw)), 1, bad)
+        self.assertEqual(self.found(fn, good, **kw), [], good)
+
+    def test_debug_only_name_in_a_preview(self):   # PR #63
+        center = "final class Center {\n    #if DEBUG\n    func debugSample() {}\n    #endif\n}\n"
+        preview = "#Preview {\n    Screen(Center().debugSample())\n}\n"
+        self.assertCatches(check.check_debug_only_names,
+                           center + preview, center + "#if DEBUG\n" + preview + "#endif\n")
+        # An #else branch that offers the same name makes it safe.
+        both = center.replace("#endif", "#else\n    func debugSample() {}\n    #endif")
+        self.assertEqual(self.found(check.check_debug_only_names, both + preview), [])
+
+    def test_view_nothing_opens(self):   # PR #361
+        view = "struct OldSets: View {\n    var body: some View { X() }\n}\n"
+        preview = "#Preview { OldSets() }\n"
+        self.assertCatches(check.check_unreachable_views, view + preview,
+                           view + "func open() { OldSets() }\n" + preview)
+
+    def test_endless_animation_without_reduce_motion(self):   # PR #126
+        moving = "withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { on = true }"
+        self.assertCatches(check.check_reduce_motion, moving, "if !reduceMotion { " + moving + " }")
+
+    def test_icon_button_without_a_label(self):   # PR #126
+        for label in ('Image(systemName: "trash")', 'chromePillBody(icon: "trash", tint: red)'):
+            button = f"Button {{ go() }} label: {{ {label} }}\n    .buttonStyle(.plain)\n"
+            self.assertCatches(check.check_icon_buttons, button,
+                               button + '    .accessibilityLabel("Delete catch")\n')
+        self.assertEqual(self.found(check.check_icon_buttons,
+                                    'Button { go() } label: { Image(systemName: "x"); Text("Close") }'), [])
+
+    def test_bare_glass_effect(self):   # PR #127
+        row = "Row().glassEffect(.regular, in: .capsule)"
+        self.assertCatches(check.check_glass_container, row, "GlassEffectContainer { " + row + " }")
+
+    def test_setting_nothing_reads(self):   # PR #108
+        stored = '@AppStorage("tailspot.profile.public") private var publicProfile = true\nToggle("Public", isOn: $publicProfile)\n'
+        self.assertCatches(check.check_write_only_settings, stored,
+                           stored + "if publicProfile { upload() }\n", strings=True)
+
+    def test_container_that_is_not_retained(self):   # PR #163
+        make = "let box = try ModelContainer(for: Catch.self, configurations: config)\n"
+        keep = "TestContainerRetention.retain(box)\n"
+        self.assertCatches(check.check_test_containers, make, make + keep)
+        # The second container's retention does not cover the first.
+        self.assertEqual(len(self.found(check.check_test_containers, make + make + keep)), 1)
+
+
+class SlowTests(unittest.TestCase):
+    def test_a_test_over_the_budget_fails_and_a_suite_total_does_not(self):   # PR #486
+        log = ("✔ Test renderReveals() passed after 178.014 seconds.\n"
+               "✔ Test fillSheet(_:) with 2 test cases passed after 22.657 seconds.\n"
+               '✘ Test "slow and broken" failed after 91.0 seconds with 1 issue.\n'
+               '✔ Suite "Catch card fills the screen" passed after 408.8 seconds.\n'
+               "✔ Test run with 2432 tests in 261 suites passed after 711.390 seconds.\n")
+        slow, seen = slow_tests.over_budget(log)
+        self.assertEqual([name for name, _ in slow], ["renderReveals()", '"slow and broken"'])
+        self.assertEqual(seen, 3)
 
 
 class ConfigRules(unittest.TestCase):
@@ -234,6 +310,14 @@ class ConfigRules(unittest.TestCase):
         # A sheet elsewhere that sets its own scheme does not count.
         (app.parent / "Sheet.swift").write_text("view.preferredColorScheme(.dark)")
         self.assertEqual(len(self.findings(check.check_dark_lock)), 1)
+
+    def test_empty_colour_set_is_flagged(self):   # PR #126
+        shutil.copytree(ROOT / check.ASSETS, self.tmp / check.ASSETS,
+                        ignore=shutil.ignore_patterns("*.png", "*.jpg", "*.pdf"))
+        self.assertEqual(self.findings(check.check_colorsets), [])
+        accent = self.tmp / check.ASSETS / "AccentColor.colorset/Contents.json"
+        accent.write_text('{"colors": [{"idiom": "universal"}], "info": {"version": 1}}')
+        self.assertEqual(len(self.findings(check.check_colorsets)), 1)
 
     def test_test_only_package_in_production_dependencies_is_flagged(self):
         folder = self.tmp / "backend"

@@ -5,6 +5,25 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
+
+- Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
+- **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
+- **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
+- **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
+- `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
+- **Found, not fixed, Noah's calls:** the Quintet trophy needs 5 planes in a press and a press is capped at 3, so nobody can earn it. The create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
+
+## 2026-12-27 — Guardrail gaps, part 1: backend, scripts, lint, website ([PR #546](https://github.com/landesbergn/tailspot/pull/546))
+
+- First of three PRs closing the gaps the 2026-12-26 bug review left open. It closes 36 of its 37; most checks were run on the source from just before the original fix and flag the old line. Skipped: the SwiftUI "publishing during view update" warning, which never appears in the CI log.
+- **Backend.** `everyRoute.test.ts` walks the app's own route table: every route needs a rate limiter or a listed reason, and every GET must survive a dropped database connection. It found one that did not (`/v1/admin/registry-review`), now retried. `dbClient.test.ts` pins the pool options and requires one-shot commands to close the pool; three ingest commands never did and now do. Backend tests a PR changes also run as if it were 400 days later.
+- **Lint.** Eleven more source rules and seven checks that need more than a pattern (a setting that is written and never read, a view nothing opens, a colour set with no colour, an icon button with no label, motion that ignores Reduce Motion, a test database that is not retained).
+- **Scripts.** Both Xcode Cloud hooks are now run in CI on a copy of the project: the build number must be rewritten and the analytics key must arrive. The build-number hook no longer uses the macOS-only form of `sed -i`.
+- **CI.** One iOS test over 90 s fails the run (the slowest today is 28 s). A PR that adds a package version with a known vulnerability fails; what is already on `main` stays with Dependabot's private alerts.
+- **Website.** Button contrast, the hero photo on short phones and Reduce Motion are checked from the CSS.
+- Four test databases that could crash a run at random are now retained.
+
 ## 2026-12-27 — 1.3.3 train opened
 
 - 1.3.2 (build 142) is live on the App Store, so its train is closed to new builds. `MARKETING_VERSION` 1.3.2 → 1.3.3 in both config blocks of the app target. Noah's request.

@@ -368,7 +368,39 @@ struct ChallengeScreensLogicTests {
         #expect(!ChallengeCreateSheet.isValidLead(14 * 86_400 + 1))
     }
 
+    // Past bug (#294): the earliest start was worked out once, when the form
+    // drew, so a form left open showed a time it called "too soon".
+    @Test @MainActor func anOpenFormKeepsItsStartValidAsTimePasses() async {
+        var now = Date(timeIntervalSince1970: 1_790_000_000)
+        var start = now.addingTimeInterval(ChallengeCreateSheet.minLead + 30)
+        var checks = 0
+        let form = Task { @MainActor in
+            await ChallengeCreateSheet.recheck(pause: { now += 15 }) {
+                if let fixed = ChallengeCreateSheet.clampedStart(start, now: now) { start = fixed }
+                #expect(ChallengeCreateSheet.scheduleProblem(start: start, now: now) == nil)
+                checks += 1
+                if checks == 240 { withUnsafeCurrentTask { $0?.cancel() } }   // an hour open
+            }
+        }
+        await form.value
+        #expect(checks == 240)
+        #expect(ChallengeCreateSheet.isValidLead(start.timeIntervalSince(now - 15)))
+    }
+
     // MARK: - share outcome
+
+    // Past bug (challenges review, 2026-09-21): the event fired when the sheet
+    // opened. The real controller reports only when UIKit says it closed, and
+    // reports nothing for a cancelled share.
+    @Test @MainActor func openingTheShareSheetReportsNothing() throws {
+        var outcomes: [String?] = []
+        let controller = ActivityShareSheet.makeController(items: ["link"]) { outcomes.append($0) }
+        #expect(outcomes.isEmpty)
+        let finish = try #require(controller.completionWithItemsHandler)
+        finish(nil, false, nil, nil)
+        finish(.message, true, nil, nil)
+        #expect(outcomes == [nil, UIActivity.ActivityType.message.rawValue])
+    }
 
     /// `challenge_invite_shared` must mean "shared", not "opened the sheet".
     @Test func shareMethodIsOnlyReportedForACompletedShare() {

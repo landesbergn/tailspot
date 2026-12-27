@@ -1164,13 +1164,8 @@ struct ContentView: View {
     /// required. No banner accompanies the suppression: the signal is
     /// intentionally conservative and non-accusatory.
     private func interactiveVisible(_ observed: [ObservedAircraft]) -> [ObservedAircraft] {
-        guard !suppressAmbientLabels else { return [] }
-        return observed.filter {
-            $0.isLikelyVisibleToObserver
-                || (!$0.grounded && assertedPlanes[$0.aircraft.icao24] != nil)
-                // Legacy mode's tap-reveal (frame mode never sets it).
-                || (!$0.grounded && $0.aircraft.icao24 == revealedIcao)
-        }
+        interactivePlanes(observed, suppressed: suppressAmbientLabels,
+                          asserted: assertedPlanes, revealedIcao: revealedIcao)
     }
 
     /// 1 Hz lifetime keeper for `assertedPlanes` (D5: on frame + grace).
@@ -1259,15 +1254,6 @@ struct ContentView: View {
         }
     }
 
-    /// The capture button's mode for a chosen set of planes.
-    private static func captureMode(for icaos: [String]) -> CaptureMode {
-        switch icaos.count {
-        case 0:  return .disabled
-        case 1:  return .single(icaos[0])
-        default: return .multi(icaos)
-        }
-    }
-
     /// Resolve the frame's selection for whichever catch mode is live.
     /// Called from inside the TimelineView body every frame, so it must
     /// stay free of @State writes: the legacy path's `lockOn.update` is a
@@ -1294,27 +1280,15 @@ struct ContentView: View {
             // D1·2/D3·2 rules.
             let localGrid = visualConfirm.latestLocalGrid
             let occlusionDemotes = visualConfirm.localGateEnforcing
-            let membership = chooseCatchMembers(
-                visible.compactMap { obs -> MembershipCandidate? in
-                    let icao = obs.aircraft.icao24
-                    guard let pos = onScreenPositions[icao] else { return nil }
-                    let asserted = assertedPlanes[icao] != nil
-                    let occluded: Bool = {
-                        guard occlusionDemotes, !asserted,
-                              let grid = localGrid else { return false }
-                        let f = grid.features(atScreenPoint: pos, screenSize: screenSize)
-                        return LocalSkyGate().verdict(f) == .notSky
-                    }()
-                    return MembershipCandidate(
-                        icao24: icao,
-                        arcmin: obs.apparentSizeArcminutes,
-                        isFullTier: obs.visibilityTier == .full,
-                        isAsserted: asserted,
-                        isOccluded: occluded,
-                        isSkipped: skippedPlanes[icao] != nil
-                    )
+            let membership = chooseCatchMembers(membershipCandidates(
+                visible: visible, onScreenPositions: onScreenPositions,
+                asserted: assertedPlanes, skipped: skippedPlanes,
+                isOccluded: { pos in
+                    guard occlusionDemotes, let grid = localGrid else { return false }
+                    let f = grid.features(atScreenPoint: pos, screenSize: screenSize)
+                    return LocalSkyGate().verdict(f) == .notSky
                 }
-            )
+            ))
             // Steadied so a plane on a threshold can't flip ×2 to a single
             // catch between the look and the tap. The labels follow the
             // steadied set, so bright still means "in the press".
@@ -1323,7 +1297,7 @@ struct ContentView: View {
                 raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now,
                 excluding: skipped)
             return FrameSelection(
-                mode: Self.captureMode(for: chosen),
+                mode: CaptureMode(icaos: chosen),
                 bright: Set(chosen),
                 quiet: Set(membership.overflow).subtracting(chosen),
                 labelPositions: onScreenPositions,
@@ -1385,7 +1359,9 @@ struct ContentView: View {
                 visible: visible, onScreenPositions: onScreenPositions,
                 pinned: pinned, screenSize: screenSize,
                 headingDeg: headingDeg, cameraElevationDeg: cameraElevationDeg,
-                rollDeg: rollDeg, hfovDeg: hfovDeg, vfovDeg: vfovDeg
+                rollDeg: rollDeg, hfovDeg: hfovDeg, vfovDeg: vfovDeg,
+                headingAccuracyDeg: location.headingAccuracy,
+                zoneRadius: Self.catchZoneRadius
             )
             // Same steadying as frame mode, for a multi-catch only: a pin is
             // the user's explicit choice and takes effect at once, and a
@@ -1396,7 +1372,7 @@ struct ContentView: View {
                 pressHold.reset()
                 legacyMode = rawMode
             } else if case .multi(let icaos) = rawMode {
-                legacyMode = Self.captureMode(for: pressHold.steady(
+                legacyMode = CaptureMode(icaos: pressHold.steady(
                     raw: icaos, onScreen: Set(onScreenPositions.keys), now: now,
                     maxCount: max(icaos.count, maxCatchTargets)))
             } else {
@@ -1414,57 +1390,6 @@ struct ContentView: View {
                 pinned: pinned
             )
         }
-    }
-
-    /// LEGACY catch mode's capture-button payload (the shipped spec § 3.2
-    /// + the 2026-07 refinements): an explicit pin still on screen wins;
-    /// else the TIGHT central catch zone (anti-cheat L1 — aim, don't
-    /// spray); a lone on-frame plane stays catchable when the zone is
-    /// empty (#145); multiple in-zone planes single-catch the visually
-    /// dominant one (the A319-class fix) or multi-catch a comparable
-    /// cluster.
-    private func legacyCaptureMode(
-        visible: [ObservedAircraft],
-        onScreenPositions: [String: CGPoint],
-        pinned: String?,
-        screenSize: CGSize,
-        headingDeg: Double,
-        cameraElevationDeg: Double,
-        rollDeg: Double,
-        hfovDeg: Double,
-        vfovDeg: Double
-    ) -> CaptureMode {
-        if let pin = pinned, onScreenPositions[pin] != nil {
-            return .single(pin)
-        }
-        let candidates = catchCandidates(
-            in: visible,
-            phoneHeadingDeg: headingDeg,
-            cameraElevationDeg: cameraElevationDeg,
-            rollDeg: rollDeg,
-            screenSize: screenSize,
-            hfovDeg: hfovDeg,
-            vfovDeg: vfovDeg,
-            zoneRadius: Self.catchZoneRadius
-        )
-        if candidates.isEmpty {
-            // Central catch zone empty, but a LONE plane anywhere on frame
-            // stays catchable (fix/lone-plane-catchable #145). Two+ on
-            // frame still require aim or a tap.
-            if onScreenPositions.count == 1, let only = onScreenPositions.keys.first {
-                return .single(only)
-            }
-            return .disabled
-        }
-        if candidates.count == 1 {
-            return .single(candidates[0].icao24)
-        }
-        if let dominant = dominantAimTarget(
-            candidates, headingAccuracyDeg: location.headingAccuracy
-        ) {
-            return .single(dominant)
-        }
-        return .multi(candidates.map(\.icao24))
     }
 
     #if DEBUG
@@ -2067,33 +1992,6 @@ struct ContentView: View {
 
     // MARK: - Bottom capture bar
 
-    /// Snapshot of the catch options visible to the user on the
-    /// current frame — used to drive the capture button's appearance
-    /// and payload. Computed at 30 Hz inside the TimelineView by
-    /// `resolveFrameSelection` so the button stays in sync without any
-    /// extra plumbing.
-    ///
-    /// - `.disabled` when a press would catch nothing (button greyed).
-    /// - `.single(icao)` when it would catch one plane.
-    /// - `.multi(icaos)` when it would catch two or more; the button
-    ///   shows a magenta `×N` corner badge.
-    /// Frame mode fills it from the press membership; legacy mode from
-    /// the pin / lone plane / catch zone (`legacyCaptureMode`).
-    private enum CaptureMode {
-        case disabled
-        case single(String)        // icao24
-        case multi([String])       // icao24 list
-
-        /// The target icao24 list this mode resolves to (empty when disabled).
-        var icaos: [String] {
-            switch self {
-            case .disabled:        return []
-            case .single(let i):   return [i]
-            case .multi(let list): return list
-            }
-        }
-    }
-
     /// How long a user assertion survives OFF frame (D5, 2026-08-28): the
     /// asserted plane stays labeled + catchable while it projects onto the
     /// frame, plus this grace once it slips off (pan away and back without
@@ -2228,9 +2126,9 @@ struct ContentView: View {
     /// without spending the 120-day stamp.
     private func requestReviewIfEligible(trigger: String) {
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !reviewAskBlockedByUI, !captureInFlight, !unlockCenter.hasPending
-            else { return }
+            guard await ReviewPrompter.screenStaysFree(isBlocked: {
+                reviewAskBlockedByUI || captureInFlight || unlockCenter.hasPending
+            }) else { return }
             ReviewPrompter.shared.catchMomentEnded(
                 totalCatches: catches.count,
                 // Day buckets via Streaks.dayKey — the frozen insert-time label
@@ -2242,74 +2140,6 @@ struct ContentView: View {
                 present: { requestReview() }
             )
         }
-    }
-
-    /// Build the capture-time targeting diagnostics blob for one caught plane
-    /// (pure debugging — see `CatchCaptureDiagnostics`). Rounds values for a
-    /// compact JSON; the caught plane's offset is computed directly from its
-    /// observation so it's present even if it drifted out of the catch zone by
-    /// capture time. Pose values come in from the caller's SHUTTER-PRESS
-    /// snapshot — never read the live sensors here (the pipeline runs seconds
-    /// past the press; see the snapshot comment in `runCatch`).
-    private func buildCaptureDiagnostics(
-        for icao: String,
-        observed: ObservedAircraft?,
-        candidates: [CatchCandidate],
-        basis: Geo.CameraBasis,
-        headingDeg: Double?,
-        headingAccuracyDeg: Double?,
-        cameraElevationDeg: Double,
-        rollDeg: Double,
-        zoom: CGFloat,
-        wasTapped: Bool,
-        catchMode: CatchMode,
-        snap: CatchCaptureDiagnostics.SnapRecord? = nil
-    ) -> String? {
-        func r1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
-        // Coordinates need more precision than the 0.1° the angles get:
-        // 5 decimal places is ~1 m, far tighter than the validator's
-        // tolerances, and still keeps the blob compact.
-        func r5(_ x: Double) -> Double { (x * 100_000).rounded() / 100_000 }
-        let targetOffset: Double? = observed.map { obs in
-            let v = Geo.cameraFrameVector(
-                targetBearingDeg: obs.bearingDeg, targetElevationDeg: obs.elevationDeg, basis: basis
-            )
-            return v.z <= 0 ? 180.0 : atan2((v.x*v.x + v.y*v.y).squareRoot(), v.z) * 180 / .pi
-        }
-        let alts = candidates.filter { $0.icao24 != icao }.prefix(4).map {
-            CatchCaptureDiagnostics.Alternative(
-                icao24: $0.icao24, offsetDeg: r1($0.offsetDeg),
-                slantKm: r1($0.slantMeters / 1000), arcmin: r1($0.arcmin)
-            )
-        }
-        var diag = CatchCaptureDiagnostics(
-            headingDeg: headingDeg.map(r1),
-            cameraElevationDeg: r1(cameraElevationDeg),
-            rollDeg: r1(rollDeg),
-            zoom: (Double(zoom) * 100).rounded() / 100,
-            headingAccuracyDeg: headingAccuracyDeg.map(r1),
-            targetOffsetDeg: targetOffset.map(r1),
-            targetArcmin: observed.map { r1($0.apparentSizeArcminutes) },
-            wasTapped: wasTapped,
-            candidateCount: candidates.count,
-            alternatives: alts.isEmpty ? nil : Array(alts),
-            selector: catchMode == .legacy ? "prominence-v1" : "membership-v1",
-            // The caught plane's own ADS-B fix at press time. `observed` is
-            // the SHUTTER-PRESS snapshot (`visibleByIcao`), not a live read,
-            // so this is the position the reticle was actually drawn from.
-            // Recorded here (and only here) so `CatchUploader` can send it to
-            // the backend validator; nil when the plane had already fallen out
-            // of the observed set, which uploads as `aircraft: null` exactly
-            // like every pre-2026-09-07 catch.
-            aircraftLat: observed.map { r5($0.aircraft.latitude) },
-            aircraftLon: observed.map { r5($0.aircraft.longitude) },
-            aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
-            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp,
-            aircraftTrackDeg: observed?.aircraft.trackDeg.map(r1),
-            aircraftVerticalRateMps: observed?.aircraft.verticalRateMps.map(r1)
-        )
-        if let snap { diag.apply(snap) }
-        return diag.jsonString()
     }
 
     /// Merged capture path. Single entry point used by the unified
@@ -2725,7 +2555,6 @@ struct ContentView: View {
             // SHADOW by default: telemetry always fires, and the debug flag
             // controls whether a no-detection outcome joins that signal.
             var authenticitySignals = authenticitySignals
-            var detectorVerdicts: [String: DetectorGateVerdict] = [:]
             var snapEvidence: [(icao: String, snap: CatchPhotoSnapper.Snap, snapped: CGPoint?)] = []
             // Per-target record of what the search did, for the row's
             // diagnostics blob.
@@ -2737,7 +2566,7 @@ struct ContentView: View {
             // multi-catch there is a zone cluster, and per-target searches
             // (each up to ~11 CoreML passes, sequential) would slow the
             // reveal for every flag-off user.
-            let snapsThisCatch = pressCatchMode == .frame || icaos.count == 1
+            let snapsThisCatch = pressCatchMode.snapsStill(targetCount: icaos.count)
             if let data = photoData, !icaos.isEmpty, snapsThisCatch {
                 let predictions: [(icao: String, predicted: CGPoint, altitude: Double?)] = icaos.compactMap { icao in
                     let predicted = pressScreenPosition(
@@ -2776,22 +2605,10 @@ struct ContentView: View {
                                    || $0.snap.source == .detector)
                 })
                 for snap in resolved {
-                    let outcome: String
-                    if let snapped = snap.snapped {
-                        bracketPositions[snap.icao24] = snapped
-                        outcome = "snapped"
-                    } else if CGRect(origin: .zero, size: screenSize).contains(snap.predicted) {
-                        bracketPositions[snap.icao24] = snap.predicted
-                        outcome = "fallback"
-                    } else {
-                        // The re-projected target was outside the frame at
-                        // exposure and the detector found nothing — baking a
-                        // clipped bracket at the frame edge points at nothing
-                        // and reads as a bug (2026-07-08 ACA708 field photo).
-                        // Save the photo bracket-free instead.
-                        bracketPositions.removeValue(forKey: snap.icao24)
-                        outcome = "offframe"
-                    }
+                    // nil position = off frame: no bracket is baked.
+                    let placed = bracketPlacement(for: snap, screenSize: screenSize)
+                    bracketPositions[snap.icao24] = placed.position
+                    let outcome = placed.outcome
                     // "detector" / "speck" when this target kept its snap.
                     let searched = outcomes.first { $0.icao == snap.icao24 }?.snap
                     let source = snap.snapped == nil ? nil : searched?.source
@@ -2852,64 +2669,36 @@ struct ContentView: View {
                     (icao: $0.icao, snap: $0.snap, snapped: $1.snapped)
                 }
             }
-            // One verdict per searched target. A multi-plane press (frame
-            // mode) is judged plane by plane, so those catches carry the
-            // same evidence as a single catch.
-            // Same for every plane of the press: one photo, one frame. The
-            // count is the press's, not the searched subset's, so a plane
-            // that couldn't be projected never makes its neighbour look
-            // like a single catch.
-            let meanLum = visualConfirm.latestSkyFeatures?.meanLuminance
+            // One verdict (and one `catch_detector_gate` event) per searched
+            // target, several-plane presses included. The count is the
+            // press's, not the searched subset's, so a plane that couldn't
+            // be projected never makes its neighbour look like a single catch.
             let enforcing = visualConfirm.detectorGateEnforcing
-            let pressTargetCount = icaos.count
-            for evidence in snapEvidence {
-                let icao = evidence.icao
-                let snap = evidence.snap
-                // Detector hits only: a speck snap fixes the bracket but
-                // isn't the model seeing a plane, so the gate reads it as
-                // "the detector saw nothing", exactly as before.
-                let snapHit = evidence.snapped != nil && evidence.snap.detectorSawPlane
-                // A live preview fix also corroborates (fresh by construction
-                // — it expires after ~1 s of detector misses). Only the
-                // legacy mode tracks pre-press, so in the frame mode this is
-                // always false and the still search is the whole evidence.
-                let liveFix = visualConfirm.fixes[icao] != nil
-                // Envelope footprint only when the still was actually
-                // searched — an undecodable photo must fail open.
-                let footprintPx: Double? = snap.searched
-                    ? visibleByIcao[icao].flatMap { obs in
-                        snap.photoWidthPx.flatMap { photoWidth in
-                            DetectorGate.expectedFootprintPx(
-                                wingspanMeters: obs.aircraft.estimatedWingspanMeters,
-                                slantMeters: obs.slantDistanceMeters,
-                                effectiveHfovDeg: Self.baseHfovDeg / pressZoom,
-                                photoWidthPx: photoWidth
-                            )
-                        }
-                    }
-                    : nil
-                let verdict = DetectorGate().verdict(
-                    sawPlane: snapHit || liveFix,
-                    expectedFootprintPx: footprintPx,
-                    meanLuminance: meanLum
+            let detectorVerdicts = DetectorGate().judgePress(
+                snapEvidence.map { evidence in
+                    let obs = visibleByIcao[evidence.icao]
+                    return DetectorGate.PressTarget(
+                        icao24: evidence.icao, snap: evidence.snap,
+                        keptSnap: evidence.snapped != nil,
+                        // A live preview fix also corroborates (fresh by
+                        // construction — it expires after ~1 s of detector
+                        // misses). Only the legacy mode tracks pre-press, so
+                        // in the frame mode this is always false and the
+                        // still search is the whole evidence.
+                        liveFix: visualConfirm.fixes[evidence.icao] != nil,
+                        wingspanMeters: obs?.aircraft.estimatedWingspanMeters,
+                        slantMeters: obs?.slantDistanceMeters)
+                },
+                effectiveHfovDeg: Self.baseHfovDeg / pressZoom,
+                meanLuminance: visualConfirm.latestSkyFeatures?.meanLuminance,
+                enforcing: enforcing, targetCount: icaos.count
+            )
+            for (icao, verdict) in detectorVerdicts where DetectorGate.raisesSuspicion(
+                verdict, enforcing: enforcing, targetCount: icaos.count
+            ) {
+                authenticitySignals[icao] = CatchSuspicion.preferred(
+                    authenticitySignals[icao], .noDetection
                 )
-                detectorVerdicts[icao] = verdict
-                CatchTelemetry.fireDetectorGate(
-                    verdict: verdict, snapHit: snapHit, liveFix: liveFix,
-                    expectedFootprintPx: footprintPx, meanLuminance: meanLum,
-                    enforcing: enforcing,
-                    targets: pressTargetCount,
-                    // The search found a plane but a nearer target claimed
-                    // it, so this miss is weaker evidence than a clean one.
-                    snapConflict: snap.detectorSawPlane && evidence.snapped == nil
-                )
-                if DetectorGate.raisesSuspicion(
-                    verdict, enforcing: enforcing, targetCount: pressTargetCount
-                ) {
-                    authenticitySignals[icao] = CatchSuspicion.preferred(
-                        authenticitySignals[icao], .noDetection
-                    )
-                }
             }
 
             // Snapshot BEFORE inserting: was the Hangar empty? (The
@@ -3002,46 +2791,10 @@ struct ContentView: View {
                 if let data = photoData {
                     let composeStart = Date()
                     let overlayPos = bracketPositions[icao]
-                    // Detached like the snapper above: the 12 MP decode +
-                    // bracket bake + JPEG re-encode + disk write were a
-                    // synchronous MainActor block (~0.1–0.4 s) that froze
-                    // the camera preview mid-capture. The composer and
-                    // store are `nonisolated` — hop off to run them.
-                    let saved = await Task.detached(priority: .userInitiated) {
-                        () -> (filename: String?, focus: CGPoint?) in
-                        let toSave: Data
-                        var focus: CGPoint? = nil
-                        if let pos = overlayPos {
-                            let overlay = CatchPhotoComposer.BracketOverlay(
-                                screenPosition: pos,
-                                screenSize: screenSize
-                            )
-                            if let composed = CatchPhotoComposer.compose(
-                                jpegData: data, overlay: overlay
-                            ) {
-                                toSave = composed.jpegData
-                                focus = composed.normalizedFocus
-                            } else {
-                                toSave = data
-                            }
-                        } else {
-                            // No bracket to bake (missing position or
-                            // off-frame target) — still normalize orientation
-                            // and cap the size so a raw 12 MP sensor still
-                            // never lands in the Hangar verbatim.
-                            toSave = CatchPhotoComposer.normalizedWithoutBracket(
-                                jpegData: data) ?? data
-                        }
-                        let filename = CatchPhotoStore.save(toSave, icao24: icao, at: now)
-                        // Warm the reveal's decode cache while still off-main
-                        // so the early shell's photo swap-in is a cache hit,
-                        // not a ~12 MP main-thread decode mid-flap-animation.
-                        if let filename,
-                           let url = CatchPhotoStore.url(forFilename: filename) {
-                            await RevealPhoto.preloadDecoded(url: url)
-                        }
-                        return (filename, focus)
-                    }.value
+                    let saved = await CatchPhotoStore.composeAndSave(
+                        data, bracketAt: overlayPos, screenSize: screenSize,
+                        icao24: icao, at: now
+                    )
                     photoFilename = saved.filename
                     photoFocus = saved.focus
                     composeMs = (composeMs ?? 0)
@@ -3092,7 +2845,7 @@ struct ContentView: View {
                     photoFocusX: photoFocus.map { Double($0.x) },
                     photoFocusY: photoFocus.map { Double($0.y) }
                 )
-                row.captureDiagnosticsJSON = buildCaptureDiagnostics(
+                row.captureDiagnosticsJSON = CatchCaptureDiagnostics.atPress(
                     for: icao, observed: observed, candidates: diagCandidates,
                     basis: diagBasis,
                     headingDeg: pressHeading,
@@ -3104,7 +2857,7 @@ struct ContentView: View {
                     wasTapped: pressTapped.contains(icao),
                     catchMode: pressCatchMode,
                     snap: snapRecords[icao]
-                )
+                ).jsonString()
                 // Minted before the save so `catch_performed` and every later
                 // event about this catch carry the same persisted `catch_uuid`.
                 row.ensureServerUuid()
@@ -3351,13 +3104,11 @@ struct ContentView: View {
             // fires on a first catch, so the first-catch rank upload is
             // still immediate.
             if !newCatches.isEmpty {
-                if let payload = guessPayload,
-                   CatchUploadHolds.shouldHold(hasGuess: true,
-                                               earlyShell: earlyLoader,
-                                               shellOnScreen: pendingReveal?.loader) {
-                    CatchUploader.holdForGuess(payload.row, context: modelContext)
-                }
-                Task { await CatchUploader().uploadPending(context: modelContext) }
+                let holds = CatchUploadHolds.shouldHold(hasGuess: guessPayload != nil,
+                                                        earlyShell: earlyLoader,
+                                                        shellOnScreen: pendingReveal?.loader)
+                CatchUploader.uploadFresh(holding: holds ? guessPayload?.row : nil,
+                                          context: modelContext)
             }
 
             let presentMs: Int
@@ -3724,79 +3475,22 @@ struct ContentView: View {
         )
     }
 
-    /// Tap-time `CardPlane` for the early reveal SHELL — built from the live
-    /// observation plus whatever metadata is already cached, BEFORE any row
-    /// exists (CardPlane's documented pre-persistence path). Mirrors
-    /// `cardPlane(from:observed:)` field-for-field where the data exists at
-    /// tap time; photo and guess fields start empty, and the loader swaps in
-    /// the full row-built snapshot when the pipeline finishes.
-    ///
-    /// The ROUTE is deliberately withheld (nil) even when the feed carries it:
-    /// whether this catch gets a route BONUS ROUND isn't known until the
-    /// pipeline finishes (scheduler + suspect verdict need the recorded row),
-    /// and a shell that shows the real route first LEAKS THE ANSWER — the
-    /// route flashed, then the masked "Where's it headed?" prompt overtook it
-    /// (Noah's field report, 2026-08-25). The card's DIST fallback fills the
-    /// slot instead; at pipeline end the loader swaps in plane + row + guess
-    /// in one MainActor pass, so the slot resolves atomically to either the
-    /// real route or the masked prompt — never one then the other.
-    ///
-    /// `firstOfType` / `pressSize` are the multi-catch shell's overrides: a
-    /// run of two planes of a new type pays first-of-type once, and each
-    /// fresh plane of the run shows its multi-catch bonus from the start.
+    /// The early shell's plane (`CardPlane.shell`), with first-of-type read
+    /// from the Hangar. No row exists yet, so unlike `cardPlane(from:)`
+    /// there's nothing to exclude from the scan: first-of-type means no
+    /// existing row shares the typecode.
     private func shellCardPlane(
         observed: ObservedAircraft, metadata: AircraftMetadata?,
         firstOfType: Bool? = nil, pressSize: Int = 1
     ) -> CardPlane {
-        let aircraft = observed.aircraft
-        let typecode = Catch.preferredAirframeField(
-            feed: aircraft.typecode, metadata: metadata?.typecode
-        )
-        let canonical = AircraftNaming.canonical(
-            typecode: typecode,
-            manufacturer: metadata?.manufacturerName,
-            model: metadata?.model
-        )
-        // Same derivations as `Catch.resolvedRarity` / `resolvedType`:
-        // typecode is authoritative; no typecode → conservative `.common`
-        // plus the string classifier for the type bucket. The one exception
-        // is by airframe or callsign (`AircraftNaming.legendaryAirframes` and
-        // `legendaryCallsigns`: Air Force One and Two).
-        let rarity = AircraftNaming.rarity(
-            forTypecode: typecode, icao24: aircraft.icao24, callsign: aircraft.callsign
-        ) ?? .common
-        let type = AircraftNaming.aircraftType(forTypecode: typecode)
-            ?? AircraftClassifier.classify(
-                manufacturer: metadata?.manufacturerName,
-                model: metadata?.model,
-                operatorName: metadata?.operatorName
-            ).type
-        // No row exists yet, so unlike `cardPlane(from:)` there's nothing to
-        // exclude from the scan: first-of-type ⇔ no existing row shares the
-        // typecode.
-        let isFirstOfType = firstOfType ?? typecode.map { tc in
-            !catches.contains { $0.typecode == tc }
-        } ?? false
-        return CardPlane(
-            callsign: Callsign.cardIdentifier(
-                callsign: aircraft.callsign,
-                registration: aircraft.registration ?? metadata?.registration),
-            model: canonical.displayName ?? metadata?.model,
-            carrier: Airlines.operatorLabel(
-                operatorName: metadata?.operatorName
-                    ?? Airlines.name(forCallsign: aircraft.callsign),
-                callsign: aircraft.callsign
-            ),
-            rarity: rarity,
-            type: type,
-            altText: CardPlane.altText(fromMeters: aircraft.altitudeMeters),
-            speedText: CardPlane.speedText(fromMps: aircraft.velocityMps),
-            distText: CardPlane.distText(fromMeters: observed.slantDistanceMeters),
-            isFirstOfType: isFirstOfType,
-            pressSize: pressSize,
-            notable: aircraft.notable,
-            icao24: aircraft.icao24,
-            registration: aircraft.registration ?? metadata?.registration
+        CardPlane.shell(
+            observed: observed, metadata: metadata,
+            isFirstOfType: { typecode in
+                firstOfType ?? typecode.map { tc in
+                    !catches.contains { $0.typecode == tc }
+                } ?? false
+            },
+            pressSize: pressSize
         )
     }
 
@@ -4109,12 +3803,14 @@ struct ContentView: View {
         hfovDeg: Double,
         vfovDeg: Double
     ) -> some View {
-        if visible.isEmpty || adsb.lastError != nil {
-            // Grounded planes are excluded from the "N NEARBY" count:
-            // they're not below-horizon or too-far traffic, they're parked.
-            // count(where:) tallies without allocating the intermediate
-            // filtered array (hot path, every empty-sky frame).
-            emptySkyOverlay(rawCount: adsb.observed.count(where: { !$0.grounded }))
+        if let feed = FeedStatusPill.resolve(planesInView: !visible.isEmpty, feed: adsb) {
+            // Errors (transport, backend down) → amber caution; the neutral
+            // scanning / empty states use the textSecondary tint.
+            statusPillOverlay(HUDStatusPill(
+                text: feed.text,
+                tint: feed.isError ? Brand.Color.alertCaution : Brand.Color.textSecondary,
+                pulsing: !feed.isError
+            ))
         } else if let hint = steeringHint(
             visible: visible,
             headingDeg: headingDeg,
@@ -4213,47 +3909,6 @@ struct ContentView: View {
               !steeringDebugForced else { return }
         steeringShownAt = Date()
         SteeringPill.fireShown(hint, headingAccuracyDeg: location.headingAccuracy)
-    }
-
-    /// Overlay shown when no aircraft are above the horizon + within
-    /// the visibility cap. Restraint-first per the field feedback
-    /// (the chat-canvas "scanning screen" with radar pings was
-    /// noisy): no center reticle, just a status pill anchored well
-    /// below screen center so it doesn't fight the compass / zoom
-    /// pills up top.
-    ///
-    /// `rawCount` is the count of bbox-level aircraft (pre-visibility
-    /// filter). When > 0 we can tell the user "no planes in view ·
-    /// N nearby" so they understand traffic IS there, just below
-    /// the horizon or too far to see.
-    private func emptySkyOverlay(rawCount: Int) -> some View {
-        // The pill renders the ErrorCopy-mapped message ("NO INTERNET —
-        // RETRYING" / "WEAK CONNECTION — RETRYING" / "TAILSPOT
-        // UNREACHABLE — RETRYING"), never the raw
-        // transport string — that stays in `lastError`
-        // (error-copy pass, 2026-08-14).
-        let lastErr = adsb.lastErrorUserMessage
-        let neverFetched = adsb.lastFetched == nil && lastErr == nil
-        let pillText: String = {
-            if let lastErr { return lastErr.uppercased() }
-            if neverFetched { return "SCANNING SKY…" }
-            // Polls failing inside the cold-start grace with only stale
-            // data (back from background): say so, rather than a stale
-            // "N NEARBY" count or an error that may clear in seconds.
-            if adsb.isReconnecting { return "RECONNECTING…" }
-            if rawCount > 0 {
-                return "NO PLANES IN VIEW · \(rawCount) NEARBY"
-            }
-            return "NO PLANES NEARBY"
-        }()
-        // Errors (transport, backend down) → amber caution; the neutral
-        // scanning / empty states use the textSecondary tint.
-        let pillTint: Color = lastErr != nil
-            ? Brand.Color.alertCaution
-            : Brand.Color.textSecondary
-        return statusPillOverlay(
-            HUDStatusPill(text: pillText, tint: pillTint, pulsing: lastErr == nil)
-        )
     }
 
     /// Places a status pill low and centred over the AR view.
@@ -4684,16 +4339,6 @@ struct ContentView: View {
     /// the current zoom factor so the analyzer can reconstruct the
     /// effective FOV when replaying.
     private func recordReplayTick() {
-        // Record the FULL annotated set, NOT the visible-filtered subset.
-        // The whole point of the replay → ReplayAnalyzer loop is to re-apply
-        // `isLikelyVisibleToObserver` offline with different cap/elevation
-        // tuning; if we pre-filter here, every plane the live filter rejected
-        // (e.g. a distant contrail) is absent from the file and can never be
-        // studied. `observed` already excludes stale rows (dropped in
-        // annotate); it keeps below-horizon, far, and — since the grounded
-        // easter egg — on-ground planes (hidden tier, `grounded` flag),
-        // which is exactly what offline filter tuning needs.
-        let annotated = adsb.observed
         let tick = ReplayEvent.Tick(
             timestamp: Date(),
             sensor: .init(
@@ -4712,7 +4357,7 @@ struct ContentView: View {
                 gravityY: motion.gravityY,
                 gravityZ: motion.gravityZ
             ),
-            aircraft: annotated.map { ReplayEvent.AircraftSnapshot($0.aircraft) }
+            aircraft: adsb.replaySnapshots()
         )
         recorder.recordTick(tick)
     }

@@ -10,6 +10,7 @@
 
 import { desc } from "drizzle-orm";
 import type { Database } from "../db/client.js";
+import { withDbRetry } from "../db/retry.js";
 import { registryReviewRuns } from "../db/schema.js";
 import type { RegistryReviewResponse, ReviewRunBody, ReviewRunStatus } from "./reviewRunTypes.js";
 
@@ -49,21 +50,25 @@ export class DrizzleRegistryReviewStore implements RegistryReviewStore {
     try {
       // Two queries so only ONE body is ever read: a body can be large, and
       // the list needs none of them.
-      const newest = await this.db
-        .select({ body: registryReviewRuns.body })
-        .from(registryReviewRuns)
-        .orderBy(...newestFirst)
-        .limit(1);
-      const recent = await this.db
-        .select({
-          runId: registryReviewRuns.runId,
-          createdAt: registryReviewRuns.createdAt,
-          status: registryReviewRuns.status,
-          reviewLines: registryReviewRuns.reviewLines,
-        })
-        .from(registryReviewRuns)
-        .orderBy(...newestFirst)
-        .limit(RECENT_RUNS);
+      const newest = await withDbRetry(() =>
+        this.db
+          .select({ body: registryReviewRuns.body })
+          .from(registryReviewRuns)
+          .orderBy(...newestFirst)
+          .limit(1),
+      );
+      const recent = await withDbRetry(() =>
+        this.db
+          .select({
+            runId: registryReviewRuns.runId,
+            createdAt: registryReviewRuns.createdAt,
+            status: registryReviewRuns.status,
+            reviewLines: registryReviewRuns.reviewLines,
+          })
+          .from(registryReviewRuns)
+          .orderBy(...newestFirst)
+          .limit(RECENT_RUNS),
+      );
       return {
         run: (newest[0]?.body as ReviewRunBody | undefined) ?? null,
         recent: recent.map((r) => ({

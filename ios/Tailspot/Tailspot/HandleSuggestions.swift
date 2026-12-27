@@ -18,6 +18,7 @@
 //
 
 import Foundation
+import os
 
 nonisolated enum HandleSuggestions {
     /// Clean, aviation-themed stems. Lowercase [a-z]; short enough that
@@ -52,5 +53,20 @@ nonisolated enum HandleSuggestions {
             if seen.insert(handle).inserted { out.append(handle) }
         }
         return out
+    }
+
+    /// The server's suggestions (verified free), or nil when it can't be
+    /// reached or has none, and the caller keeps a randomized set.
+    static func fromServer(
+        count: Int = 4,
+        fetch: (Int) async throws -> [String] = { try await TailspotAccountClient().suggestHandles(count: $0) }
+    ) async -> [String]? {
+        do {
+            let fetched = try await fetch(count)
+            return fetched.isEmpty ? nil : fetched
+        } catch {
+            Log.ui.notice("Handle suggestion fetch failed; using the local set: \(error, privacy: .public)")
+            return nil
+        }
     }
 }

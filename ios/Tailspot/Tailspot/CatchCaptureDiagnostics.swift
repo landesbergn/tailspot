@@ -165,3 +165,73 @@ nonisolated struct CatchCaptureDiagnostics: Codable, Equatable, Sendable {
         return try? decoder.decode(CatchCaptureDiagnostics.self, from: data)
     }
 }
+
+extension CatchCaptureDiagnostics {
+    /// Build the capture-time targeting diagnostics blob for one caught plane
+    /// (pure debugging — see `CatchCaptureDiagnostics`). Rounds values for a
+    /// compact JSON; the caught plane's offset is computed directly from its
+    /// observation so it's present even if it drifted out of the catch zone by
+    /// capture time. Pose values come in from the caller's SHUTTER-PRESS
+    /// snapshot — never read the live sensors here (the pipeline runs seconds
+    /// past the press; see the snapshot comment in `runCatch`).
+    @MainActor static func atPress(
+        for icao: String,
+        observed: ObservedAircraft?,
+        candidates: [CatchCandidate],
+        basis: Geo.CameraBasis,
+        headingDeg: Double?,
+        headingAccuracyDeg: Double?,
+        cameraElevationDeg: Double,
+        rollDeg: Double,
+        zoom: CGFloat,
+        wasTapped: Bool,
+        catchMode: CatchMode,
+        snap: CatchCaptureDiagnostics.SnapRecord? = nil
+    ) -> CatchCaptureDiagnostics {
+        func r1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
+        // Coordinates need more precision than the 0.1° the angles get:
+        // 5 decimal places is ~1 m, far tighter than the validator's
+        // tolerances, and still keeps the blob compact.
+        func r5(_ x: Double) -> Double { (x * 100_000).rounded() / 100_000 }
+        let targetOffset: Double? = observed.map { obs in
+            let v = Geo.cameraFrameVector(
+                targetBearingDeg: obs.bearingDeg, targetElevationDeg: obs.elevationDeg, basis: basis
+            )
+            return v.z <= 0 ? 180.0 : atan2((v.x*v.x + v.y*v.y).squareRoot(), v.z) * 180 / .pi
+        }
+        let alts = candidates.filter { $0.icao24 != icao }.prefix(4).map {
+            CatchCaptureDiagnostics.Alternative(
+                icao24: $0.icao24, offsetDeg: r1($0.offsetDeg),
+                slantKm: r1($0.slantMeters / 1000), arcmin: r1($0.arcmin)
+            )
+        }
+        var diag = CatchCaptureDiagnostics(
+            headingDeg: headingDeg.map(r1),
+            cameraElevationDeg: r1(cameraElevationDeg),
+            rollDeg: r1(rollDeg),
+            zoom: (Double(zoom) * 100).rounded() / 100,
+            headingAccuracyDeg: headingAccuracyDeg.map(r1),
+            targetOffsetDeg: targetOffset.map(r1),
+            targetArcmin: observed.map { r1($0.apparentSizeArcminutes) },
+            wasTapped: wasTapped,
+            candidateCount: candidates.count,
+            alternatives: alts.isEmpty ? nil : Array(alts),
+            selector: catchMode == .legacy ? "prominence-v1" : "membership-v1",
+            // The caught plane's own ADS-B fix at press time. `observed` is
+            // the SHUTTER-PRESS snapshot (`visibleByIcao`), not a live read,
+            // so this is the position the reticle was actually drawn from.
+            // Recorded here (and only here) so `CatchUploader` can send it to
+            // the backend validator; nil when the plane had already fallen out
+            // of the observed set, which uploads as `aircraft: null` exactly
+            // like every pre-2026-09-07 catch.
+            aircraftLat: observed.map { r5($0.aircraft.latitude) },
+            aircraftLon: observed.map { r5($0.aircraft.longitude) },
+            aircraftAltitudeMeters: observed.map { $0.aircraft.altitudeMeters.rounded() },
+            aircraftPositionTimestamp: observed?.aircraft.positionTimestamp,
+            aircraftTrackDeg: observed?.aircraft.trackDeg.map(r1),
+            aircraftVerticalRateMps: observed?.aircraft.verticalRateMps.map(r1)
+        )
+        if let snap { diag.apply(snap) }
+        return diag
+    }
+}

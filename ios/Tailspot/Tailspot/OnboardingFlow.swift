@@ -664,23 +664,13 @@ struct OnboardingFlow: View {
     private func loadSuggestions() async {
         guard !suggestionsLoaded else { return }
         suggestionsLoaded = true
-        do {
-            let fetched = try await accountClient.suggestHandles(count: 4)
-            if !fetched.isEmpty { handleSuggestions = fetched }
-        } catch {
-            Log.ui.notice("Onboarding: suggestion fetch failed; keeping local fallback: \(error, privacy: .public)")
-        }
+        if let fetched = await HandleSuggestions.fromServer() { handleSuggestions = fetched }
     }
 
     /// Replace the chips with a fresh free set after a claim came back taken.
     /// Falls back to a new local randomized set if the backend is unreachable.
     private func refreshSuggestions() async {
-        do {
-            let fetched = try await accountClient.suggestHandles(count: 4)
-            handleSuggestions = fetched.isEmpty ? HandleSuggestions.randomized(count: 4) : fetched
-        } catch {
-            handleSuggestions = HandleSuggestions.randomized(count: 4)
-        }
+        handleSuggestions = await HandleSuggestions.fromServer() ?? HandleSuggestions.randomized(count: 4)
     }
 
     /// Fire camera + location prompts when the user advances out of the

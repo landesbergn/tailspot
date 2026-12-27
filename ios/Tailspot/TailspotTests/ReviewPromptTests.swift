@@ -205,4 +205,16 @@ struct ReviewPrompterTests {
             .catchMomentEnded(totalCatches: 21, distinctCatchDays: 9)
         #expect(fired == 1)
     }
+
+    // Past bug (#469): the sheet was asked for 0.8 s after the reveal closed
+    // without looking again, so it could land on a new catch and use up the
+    // 120-day stamp. The screen must be read after the wait.
+    @Test func aCatchDuringTheWaitDropsTheAsk() async {
+        var captureInFlight = false
+        let free = await ReviewPrompter.screenStaysFree(
+            after: { captureInFlight = true }, isBlocked: { captureInFlight })
+        #expect(!free)
+        let quiet = await ReviewPrompter.screenStaysFree(after: {}, isBlocked: { false })
+        #expect(quiet)
+    }
 }
