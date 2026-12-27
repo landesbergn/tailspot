@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests (__PR__)
+## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
 
 - Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
 - **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
