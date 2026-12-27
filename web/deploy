@@ -97,7 +97,7 @@ except Exception as e:
     print(f"note: couldn't read the App Store rating ({e}); JSON-LD not checked")
     sys.exit(0)
 have = (float(rating["ratingValue"]), int(rating["ratingCount"]))
-now = (round(live["averageUserRating"], 2), int(live["userRatingCount"]))
+now = (round(live["averageUserRating"], 1), int(live["userRatingCount"]))
 if have != now:
     print(f"warning: JSON-LD aggregateRating is {have[0]} from {have[1]}; the App Store "
           f"now says {now[0]} from {now[1]}. Update index.html and redeploy.")

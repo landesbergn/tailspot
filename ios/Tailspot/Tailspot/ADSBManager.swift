@@ -557,9 +557,10 @@ final class ADSBManager: ObservableObject {
     @Published private(set) var isReconnecting = false
     @Published var lastFetched: Date?
 
-    /// Search radius around the user, in km. 50 km covers the 35 km
-    /// faint-tier ceiling with margin for planes climbing into view.
-    var radiusKm: Double = 50
+    /// Search radius around the user, in km. Covers the farthest plane a
+    /// tap can reveal: the 35 km faint-tier ceiling times
+    /// `revealBandFactor`, 52.5 km. `TapRevealPlausibilityTests` pins that.
+    var radiusKm: Double = 53
 
     /// Network poll interval. `/v1/aircraft` has no rate limit — the
     /// backend absorbs client polling in a per-region tile cache with a

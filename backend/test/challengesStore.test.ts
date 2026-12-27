@@ -211,10 +211,16 @@ describe("DrizzleChallengeStore locking + frozen standings", () => {
     const eli = await device("eli");
     const openChallenges: Challenge[] = [];
     for (let i = 0; i < 60; i++) {
-      // Stagger the ends so the ordering is observable: i minutes of extra length.
+      // Stagger the ends against creation order, so only a real sort passes:
+      // the last one created starts, and so ends, first.
       const c = await store.create(
-        { name: `Open ${i}`, creatorDeviceId: eli, startsAt: T0, durationPreset: "7d" },
-        new Date(T0.getTime() + i * 60_000),
+        {
+          name: `Open ${i}`,
+          creatorDeviceId: eli,
+          startsAt: new Date(T0.getTime() + (60 - i) * 60_000),
+          durationPreset: "7d",
+        },
+        T0,
       );
       await store.join(c, noah, T0);
       openChallenges.push(c);
@@ -246,8 +252,11 @@ describe("DrizzleChallengeStore locking + frozen standings", () => {
     expect(both.history.every((r) => r.myResult?.placement === 1 && r.myResult.points === 50)).toBe(
       true,
     );
-    // Open is soonest-end-first: "Open 0" ends first.
-    expect(both.open[0].challenge.name).toBe("Open 0");
+    // Open is soonest-end-first: "Open 59" ends first, and the cap drops the
+    // ten that end last.
+    expect(both.open.map((r) => r.challenge.name)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `Open ${59 - i}`),
+    );
 
     const onlyOpen = await store.listForDevice(noah, T0, { scope: "open", limit: 50 });
     expect(onlyOpen.open).toHaveLength(50);

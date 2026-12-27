@@ -5796,12 +5796,14 @@ struct PlaneLabel: View {
             .nonEmpty
             ?? aircraft.aircraft.icao24.uppercased()
         let isChosen = style == .chosen || style == .pinned
-        let bracketBoxSize: CGFloat = style == .pinned ? 140 : (isChosen ? 110 : 96)
+        let bracketBoxSize: CGFloat = style == .pinned
+            ? 140 : (isChosen ? CatchPhotoComposer.bracketScreenBoxSize : 96)
         // Wider cyan strokes so the blue reads as the focus. The dark
         // halo in `LockBrackets` is drawn at `lineWidth + 2 * haloWidth`,
         // so a ~1.5 px black outline still rings the thicker blue and
         // keeps the bracket legible against a bright sky.
-        let bracketLineWidth: CGFloat = style == .pinned ? 3.5 : (isChosen ? 3 : 2.0)
+        let bracketLineWidth: CGFloat = style == .pinned
+            ? 3.5 : (isChosen ? CatchPhotoComposer.bracketScreenLineWidth : 2.0)
         let bracketOpacity: Double = isChosen ? 1.0 : 0.55
         // Dim applies to FOREGROUND strokes/text only — never to the pill's
         // dark scrim or the brackets' halo. A whole-view .opacity multiplied
