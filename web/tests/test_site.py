@@ -33,6 +33,29 @@ import sitemap  # noqa: E402  (web/tools/sitemap.py)
 ORIGIN = "https://tailspot.app"
 
 
+class InlineScripts(html.parser.HTMLParser):
+    """The text of every <script> block in a page."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.scripts = []
+        self._inside = False
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self._inside = True
+            self.scripts.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._inside = False
+
+    def handle_data(self, data):
+        if self._inside:
+            self.scripts[-1] += data
+
+
 class Page(html.parser.HTMLParser):
     """Collects the head tags, headings and JSON-LD of one page."""
 
@@ -456,7 +479,7 @@ class Styles(unittest.TestCase):
         for name in ("--catch-fade", "--catch-meta-fade"):
             self.assertRegex(self.css, rf"{name}:\s*[1-9]\d*ms")
         # The rotation script must not look at the preference at all.
-        scripts = re.findall(r"<script>(.*?)</script>", read("index.html"), re.S)
+        scripts = InlineScripts(read("index.html")).scripts
         rotation = [s for s in scripts if "'.catch-photo'" in s]
         self.assertEqual(len(rotation), 1)
         # The catch counter shares the script block and may ask.
