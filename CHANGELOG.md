@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Guardrail gaps, part 3: layout checks on live screens (__PR__)
+
+- Last of three PRs closing the gaps the 2026-12-26 bug review left open; all 29 of its entries.
+- **`HostedScreen.swift`** (tests) hosts a real screen in a phone-sized window and reads every label, frame and button from the VoiceOver tree. On top of it: screens fit an SE and the largest text size, buttons are 44 pt, camera overlays do not cover each other, photos and the map are masked in session replay, a list row shows the total the reveal celebrated, taps go where they should, and a Profile render makes one pass over the Hangar.
+- It needs one private symbol to switch the VoiceOver tree on, in the test target only. If a future iOS drops it, these tests fail rather than pass quietly.
+- **Moved, nothing visible changed:** the camera's floating layout is now containers in `ARScreenLayout.swift`; the reveal and the Hangar detail build their card with the same function; onboarding's permission rows and its prompts come from one list, so it cannot promise a prompt that never comes.
+- Three tests that ended in `#expect(true)` now assert something.
+- **Found, not fixed, both only at accessibility text sizes:** the challenge placement disc does not grow with its label ("10th" from the first accessibility size), and "TROPHIES" on the Profile is cut short at the largest.
+
 ## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
 
 - Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
