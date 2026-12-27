@@ -216,6 +216,8 @@ export interface BuildAppOptions {
     fireUrl?: string;
     fireToken?: string;
     fetchFn?: typeof fetch;
+    /** Called when a background fire request has ended (tests wait on it). */
+    onFireSettled?: (fireStatus: number | null) => void;
   };
   /** Injectable clock (unix ms) for the rate limiters (tests pass a fake). */
   rateLimitNow?: () => number;
@@ -336,8 +338,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unmatched";
     if (route === "/readyz" || route === "/healthz") return;
-    // A 502 here means the triage fire request failed. Counting it could raise
-    // the 5xx alert in Sentry, whose webhook lands on this route again.
+    // Sentry's own webhook. Counting its failures could raise the 5xx alert
+    // in Sentry, whose webhook lands on this route again.
     if (route === SENTRY_HOOK_PATH) return;
     errorRateAlerter.record(reply.statusCode, route);
   });
@@ -1187,6 +1189,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     fireToken: sentryHook.fireToken,
     ipLimiter: sentryHookLimiter,
     fetchFn: sentryHook.fetchFn,
+    onFireSettled: sentryHook.onFireSettled,
     now: rlNow,
   });
 

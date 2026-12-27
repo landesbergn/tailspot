@@ -1,8 +1,13 @@
 import { createHmac } from "node:crypto";
-import type { FastifyInstance } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import Fastify, { type FastifyInstance } from "fastify";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { summariseSentryHook, triageFireUrl } from "../src/routes/sentryHook.js";
+import { RateLimiter } from "../src/identity/rateLimiter.js";
+import {
+  registerSentryHookRoute,
+  summariseSentryHook,
+  triageFireUrl,
+} from "../src/routes/sentryHook.js";
 
 /**
  * POST /v1/hooks/sentry — a signed Sentry webhook in, one fire request out.
@@ -11,7 +16,9 @@ import { summariseSentryHook, triageFireUrl } from "../src/routes/sentryHook.js"
  * configured, one secret missing, a secret too short, a fire URL on another
  * host, a missing or wrong signature), what is sent (URL, headers, and a body
  * holding the summary and nothing else from the payload), the 10-minute
- * de-dup, the hourly cap, a failed fire request (502, then a retry relays),
+ * de-dup, the hourly cap, that the answer does not wait for the fire request,
+ * a failed fire request (logged, and the next alert relays), the 1 MB body
+ * limit on this route alone,
  * and the per-IP limit taken before the signature is looked at.
  *
  * Every value here is made up for the test.
@@ -57,22 +64,67 @@ describe("POST /v1/hooks/sentry", () => {
   let app: FastifyInstance | undefined;
   let fired: Fired[] = [];
   let clock = 0;
-  /** What the stubbed fire request does next: a status code, or "throw". */
-  let fireAnswer: number | "throw" = 200;
+  /**
+   * What the stubbed fire request does next: a status code, "throw" (the
+   * request rejects), "throw-sync" (the call itself throws) or "hold" (it
+   * stays open until `release` is called).
+   */
+  let fireAnswer: number | "throw" | "throw-sync" | "hold" = 200;
+  let release: Array<(status: number) => void> = [];
+  /** The status of each fire request that has ended, in order. */
+  let settled: Array<number | null> = [];
+  let waiting: Array<() => void> = [];
+  let unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
+
+  beforeEach(() => {
+    process.on("unhandledRejection", onUnhandled);
+  });
 
   afterEach(async () => {
+    for (const open of release) open(200);
     await app?.close();
     app = undefined;
+    // One turn of the event loop, so a rejection nobody handled is reported.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    process.off("unhandledRejection", onUnhandled);
+    expect(unhandled).toEqual([]);
     fired = [];
     clock = 0;
     fireAnswer = 200;
+    release = [];
+    settled = [];
+    waiting = [];
+    unhandled = [];
   });
 
-  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) => {
     fired.push({ url: String(input), init: init ?? {} });
-    if (fireAnswer === "throw") throw new Error("connect ECONNREFUSED");
-    return new Response("{}", { status: fireAnswer });
+    if (fireAnswer === "throw-sync") throw new Error("PRIVATE-SYNC-FAILURE");
+    if (fireAnswer === "throw") return Promise.reject(new Error("connect ECONNREFUSED"));
+    if (fireAnswer === "hold") {
+      return new Promise<Response>((resolve) => {
+        release.push((status) => resolve(new Response("{}", { status })));
+      });
+    }
+    return Promise.resolve(new Response("{}", { status: fireAnswer }));
   }) as typeof fetch;
+
+  const onFireSettled = (status: number | null) => {
+    settled.push(status);
+    for (const wake of waiting.splice(0)) wake();
+  };
+
+  /**
+   * Wait until every fire request started so far has ended and been logged.
+   * The route answers before the fire request is done, so a test that looks
+   * at its outcome waits here. No timer: the route calls `onFireSettled`.
+   */
+  async function flush(): Promise<void> {
+    while (settled.length < fired.length) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+  }
 
   async function build(
     config: { secret?: string; fireUrl?: string; fireToken?: string } = {
@@ -84,7 +136,7 @@ describe("POST /v1/hooks/sentry", () => {
   ): Promise<FastifyInstance> {
     await app?.close();
     app = await buildApp({
-      sentryHook: { ...config, fetchFn },
+      sentryHook: { ...config, fetchFn, onFireSettled },
       // The test moves this clock by hand; it also drives the rate limiters.
       rateLimitNow: () => clock,
       ...extra,
@@ -257,7 +309,8 @@ describe("POST /v1/hooks/sentry", () => {
       expect(String(init.body)).not.toContain(leak);
     }
 
-    // One line for the relay, and no secret, signature or payload in any line.
+    // One line for the relay, written when the fire request ends, and no secret, signature or payload in any line.
+    await flush();
     const log = lines.join("");
     const relayLines = lines.filter((l) => l.includes("sentry hook relayed"));
     expect(relayLines).toHaveLength(1);
@@ -423,60 +476,131 @@ describe("POST /v1/hooks/sentry", () => {
     expect(fired).toHaveLength(21);
   });
 
-  it("answers 502 when the fire request fails, and relays a retry", async () => {
+  it("answers before the fire request is done", async () => {
     const lines: string[] = [];
     const a = await build(undefined, { logStream: { write: (line) => lines.push(line) } });
+    fireAnswer = "hold";
 
-    fireAnswer = 500;
-    const refused = await post(a, eventAlert("1"));
-    expect(refused.statusCode).toBe(502);
-    expect(refused.json()).toEqual({ ok: false });
+    // The fire request is open and stays open; the webhook is answered anyway.
+    const res = await post(a, eventAlert("1"));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, relayed: true });
+    expect(fired).toHaveLength(1);
+    expect(settled).toHaveLength(0);
+    expect(lines.filter((l) => l.includes("sentry hook relayed"))).toHaveLength(0);
 
-    fireAnswer = "throw";
-    const down = await post(a, eventAlert("1"));
-    expect(down.statusCode).toBe(502);
-    expect(down.json()).toEqual({ ok: false });
+    // A second delivery while it is in flight is already a duplicate.
+    expect((await post(a, eventAlert("1"))).json().reason).toBe("duplicate");
+    expect(fired).toHaveLength(1);
+
+    release[0](202);
+    await flush();
+    expect(settled).toEqual([202]);
+    expect(lines.filter((l) => l.includes("sentry hook relayed"))).toHaveLength(1);
+  });
+
+  it("logs a failed fire request and lets the next alert for the issue through", async () => {
+    const lines: string[] = [];
+    const a = await build(undefined, { logStream: { write: (line) => lines.push(line) } });
+    const accepted = { ok: true, relayed: true };
+
+    // Refused, unreachable, and a fetch that throws before returning a promise:
+    // Sentry is told 200 each time, and none of them is left as a duplicate.
+    for (const answer of [500, "throw", "throw-sync", 302] as const) {
+      fireAnswer = answer;
+      const res = await post(a, eventAlert("1"));
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual(accepted);
+      await flush();
+    }
+    expect(settled).toEqual([500, null, null, 302]);
 
     fireAnswer = 200;
-    const retry = await post(a, eventAlert("1"));
-    expect(retry.statusCode).toBe(200);
-    expect(retry.json()).toEqual({ ok: true, relayed: true });
-    expect(fired).toHaveLength(3);
+    expect((await post(a, eventAlert("1"))).json()).toEqual(accepted);
+    await flush();
+    expect(fired).toHaveLength(5);
     // Relayed now, so the next delivery is a duplicate again.
     expect((await post(a, eventAlert("1"))).json().reason).toBe("duplicate");
 
+    // One line per failure, with the status and nothing about the error.
     const failures = lines
       .filter((l) => l.includes("fire request failed"))
       .map((l) => JSON.parse(l));
-    expect(failures.map((l) => l.fireStatus)).toEqual([500, null]);
-    expect(lines.join("")).not.toContain("ECONNREFUSED");
-    expect(lines.join("")).not.toContain(FIRE_TOKEN);
+    expect(failures.map((l) => l.fireStatus)).toEqual([500, null, null, 302]);
+    for (const failure of failures) {
+      expect(failure.level).toBe(40); // warn: logged, never an error report
+      expect(failure.err).toBeUndefined();
+    }
+    const log = lines.join("");
+    for (const hidden of ["ECONNREFUSED", "PRIVATE-SYNC-FAILURE", FIRE_TOKEN, SECRET]) {
+      expect(log).not.toContain(hidden);
+    }
+    // No 5xx was answered, and (afterEach) nothing was left unhandled.
+    expect(lines.filter((l) => /"statusCode":5\d\d/.test(l))).toHaveLength(0);
   });
 
-  it("gives up on a fire request that hangs", async () => {
+  it("a failed fire request frees only its own entry", async () => {
+    const a = await build();
+    fireAnswer = "hold";
+    expect((await post(a, eventAlert("1"))).json().relayed).toBe(true);
+    // 10 minutes on, the first is still open and the issue is relayed again.
+    clock += 10 * 60_000;
+    expect((await post(a, eventAlert("1"))).json().relayed).toBe(true);
+    // The old request now fails. The newer relay's entry must stay.
+    release[0](500);
+    await new Promise<void>((resolve) => {
+      if (settled.length >= 1) resolve();
+      else waiting.push(resolve);
+    });
+    expect(settled).toEqual([500]);
+    expect((await post(a, eventAlert("1"))).json().reason).toBe("duplicate");
+    release[1](200);
+    await flush();
+  });
+
+  it("gives up on a fire request that hangs, after the answer has gone out", async () => {
     await app?.close();
-    const { registerSentryHookRoute } = await import("../src/routes/sentryHook.js");
-    const { RateLimiter } = await import("../src/identity/rateLimiter.js");
-    const Fastify = (await import("fastify")).default;
     app = Fastify();
     let aborted = false;
-    registerSentryHookRoute(app, {
-      secret: SECRET,
-      fireUrl: FIRE_URL,
-      fireToken: FIRE_TOKEN,
-      ipLimiter: new RateLimiter({ capacity: 30, windowMs: 600_000 }),
-      fireTimeoutMs: 20,
-      fetchFn: ((_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            aborted = true;
-            reject(new Error("aborted"));
-          });
-        })) as typeof fetch,
+    const ended = new Promise<number | null>((resolve) => {
+      registerSentryHookRoute(app as FastifyInstance, {
+        secret: SECRET,
+        fireUrl: FIRE_URL,
+        fireToken: FIRE_TOKEN,
+        ipLimiter: new RateLimiter({ capacity: 30, windowMs: 600_000 }),
+        fireTimeoutMs: 20,
+        onFireSettled: resolve,
+        fetchFn: ((_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(new Error("aborted"));
+            });
+          })) as typeof fetch,
+      });
     });
     const res = await post(app, eventAlert("1"));
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, relayed: true });
+    expect(await ended).toBeNull();
     expect(aborted).toBe(true);
+    // Freed: the next alert for the issue starts a new fire request.
+    expect((await post(app, eventAlert("1"))).json()).toEqual({ ok: true, relayed: true });
+  });
+
+  it("closing the app waits for a fire request that is under way", async () => {
+    const a = await build();
+    fireAnswer = "hold";
+    await post(a, eventAlert("1"));
+    let closed = false;
+    const closing = a.close().then(() => {
+      closed = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(closed).toBe(false);
+    release[0](200);
+    await closing;
+    expect(settled).toEqual([200]);
   });
 
   it("is capped at 30 per 10 min per IP, counted before the signature is looked at", async () => {
@@ -495,20 +619,33 @@ describe("POST /v1/hooks/sentry", () => {
     expect((await post(a, eventAlert("1"), { ip: "203.0.113.8" })).statusCode).toBe(200);
   });
 
-  it("keeps the app's 64 KB body limit, and leaves JSON parsing on other routes alone", async () => {
+  it("takes a body up to 1 MB on this route, and leaves other routes as they were", async () => {
     const a = await build();
-    const big = JSON.stringify(eventAlert("1", { padding: "x".repeat(70_000) }));
-    expect((await post(a, big)).statusCode).toBe(413);
-    expect(fired).toHaveLength(0);
+    // About 200 KB, the size of an event with a long stack trace.
+    const big = JSON.stringify(eventAlert("1", { padding: "x".repeat(200_000) }));
+    expect(big.length).toBeGreaterThan(200_000);
+    const res = await post(a, big);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, relayed: true });
+    expect(fired).toHaveLength(1);
+    // The padding stays here: the outgoing body is still the short summary.
+    expect(String(fired[0].init.body).length).toBeLessThan(600);
 
-    // The raw-body parser is scoped to this route: elsewhere bad JSON is still a 400.
-    const elsewhere = await a.inject({
-      method: "POST",
-      url: "/v1/devices",
-      headers: { "content-type": "application/json" },
-      payload: "{not json",
-    });
-    expect(elsewhere.statusCode).toBe(400);
+    const tooBig = JSON.stringify(eventAlert("2", { padding: "x".repeat(1_100_000) }));
+    expect((await post(a, tooBig)).statusCode).toBe(413);
+    expect(fired).toHaveLength(1);
+
+    // Elsewhere the limit is still 64 KB, and bad JSON is still a 400: the
+    // larger limit and the raw-body parser belong to this route alone.
+    const devices = (payload: string) =>
+      a.inject({
+        method: "POST",
+        url: "/v1/devices",
+        headers: { "content-type": "application/json" },
+        payload,
+      });
+    expect((await devices(JSON.stringify({ padding: "x".repeat(70_000) }))).statusCode).toBe(413);
+    expect((await devices("{not json")).statusCode).toBe(400);
   });
 });
 

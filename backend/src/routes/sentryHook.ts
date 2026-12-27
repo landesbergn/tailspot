@@ -4,12 +4,11 @@
  *   POST /v1/hooks/sentry
  *   Sentry-Hook-Signature: <hex HMAC-SHA256 of the raw body, keyed with SENTRY_HOOK_SECRET>
  *   Sentry-Hook-Resource: event_alert | issue | metric_alert | …
- *     → 200 { ok: true, relayed: true }
+ *     → 200 { ok: true, relayed: true }   // accepted; the fire request runs after the answer
  *     → 200 { ok: true, relayed: false, reason: "duplicate" | "cap" | "installation" }
  *     → 400 { error: "invalid body" }   // signed, but not a JSON object
  *     → 404                             // not configured, or missing/wrong signature
  *     → 429 { error: "rate limited" }
- *     → 502 { ok: false }               // the fire request failed or was refused
  *
  * Sentry's free plan notifies by email or by a webhook from an internal
  * integration. The cloud task that triages an alert is started by an HTTP
@@ -24,8 +23,8 @@
  *      Until all three secrets are set the route in effect does not exist.
  *   2. The signature is checked over the RAW body bytes, as Sentry's docs
  *      require. The route has its own content-type parser that keeps the body
- *      as a Buffer; no other route's parsing changes. The app's body limit
- *      still applies.
+ *      as a Buffer; no other route's parsing changes. Its body limit is
+ *      1 MB (an issue alert carries the whole event); other routes keep 64 KB.
  *   3. The compare is constant-time, on two 32-byte digests.
  *   4. The per-IP limiter is taken first, before the signature is looked at.
  *
@@ -38,17 +37,23 @@
  * LIMITS, both in this process's memory (so per machine, like the rate
  * limiters): the same issue is relayed once per 10 minutes, and at most 20
  * fire requests go out per rolling hour (the receiving side allows 30 an hour
- * per task). A failed fire request counts toward the 20 and frees the issue
- * for a retry.
+ * per task). A failed fire request counts toward the 20 and frees the issue,
+ * so the next alert for it goes through.
  *
- * NO LOOP. A failure here is logged and answered 502 so Sentry shows the
- * delivery as failed. It is never reported to Sentry: that would open an
- * issue, which would trigger this webhook again. For the same reason app.ts
- * leaves this route out of the 5xx-rate alert.
+ * ANSWER FIRST. Sentry counts a webhook as failed after 1 second, and the fire
+ * request can take longer. So a webhook that passes the checks is answered
+ * 200 at once and the fire request runs in the background, with an 8 s
+ * timeout. Sentry therefore never sees a failed fire request; the log does.
+ *
+ * NO LOOP. A failed fire request is logged and nothing else. It is never
+ * reported to Sentry: that would open an issue, which would trigger this
+ * webhook again. The background work catches everything, so it cannot become
+ * an unhandled rejection either (which Sentry would report, and which could
+ * end the process). app.ts also leaves this route out of the 5xx-rate alert.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { ipKey } from "../identity/clientIp.js";
 import type { RateLimiter } from "../identity/rateLimiter.js";
 
@@ -67,6 +72,13 @@ export const SENTRY_HOOK_DEDUP_MAX = 500;
 /** Most fire requests per rolling hour, across all issues. */
 export const SENTRY_HOOK_FIRES_PER_HOUR = 20;
 const HOUR_MS = 60 * 60_000;
+
+/**
+ * This route's body limit. An issue alert webhook carries the whole event,
+ * stack trace included, and can pass the app's 64 KB. Read only for the
+ * signature check and the few summary fields.
+ */
+export const SENTRY_HOOK_BODY_LIMIT = 1_048_576;
 
 /** How long the fire request may take before it is abandoned. */
 const DEFAULT_FIRE_TIMEOUT_MS = 8_000;
@@ -103,6 +115,11 @@ export interface SentryHookRouteOptions {
   now?: () => number;
   /** Fire request timeout, ms (tests). Default 8000. */
   fireTimeoutMs?: number;
+  /**
+   * Called once per fire request, after it has ended and its outcome is
+   * logged, with the status code (null when no answer came). Tests wait on it.
+   */
+  onFireSettled?: (fireStatus: number | null) => void;
 }
 
 /**
@@ -226,6 +243,74 @@ export function registerSentryHookRoute(app: FastifyInstance, opts: SentryHookRo
   /** When each fire request of the last hour went out, oldest first. */
   const fires: number[] = [];
 
+  /** Fire requests still running, so a shutdown can wait for them. */
+  const inFlight = new Set<Promise<void>>();
+
+  /**
+   * Send the fire request and log how it went. Runs after the webhook has
+   * been answered, so it must never reject: everything is inside the try.
+   */
+  async function fire(
+    target: { fireUrl: string; fireToken: string },
+    summary: SentryHookSummary,
+    key: string,
+    at: number,
+    log: FastifyBaseLogger,
+  ): Promise<void> {
+    let fireStatus: number | null = null;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), fireTimeoutMs);
+      try {
+        const res = await fetchFn(target.fireUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${target.fireToken}`,
+            "anthropic-version": "2023-06-01",
+            "anthropic-beta": "experimental-cc-routine-2026-04-01",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text: JSON.stringify({ source: "sentry", ...summary }) }),
+          // A redirect would carry the request somewhere this file did not check.
+          redirect: "error",
+          signal: controller.signal,
+        });
+        fireStatus = res.status;
+        // Nothing in the answer is used; let the connection go.
+        await res.body?.cancel().catch(() => {});
+      } catch {
+        // Timeout, DNS, refused, redirect. The error is not logged: its
+        // message can quote the request.
+        fireStatus = null;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      // The one line per relay: resource, short id and status. Never the
+      // token, the secret, the signature or the body.
+      const line = { resource: summary.resource, shortId: summary.shortId, fireStatus };
+      if (fireStatus !== null && fireStatus >= 200 && fireStatus < 300) {
+        log.info(line, "sentry hook relayed");
+      } else {
+        // Free the issue, so the next alert for it can go through.
+        if (relayed.get(key) === at) relayed.delete(key);
+        log.warn(line, "sentry hook: fire request failed");
+      }
+    } catch {
+      // Only a logger that throws gets here. Nothing useful is left to do.
+    }
+    try {
+      opts.onFireSettled?.(fireStatus);
+    } catch {
+      // A test hook; its failure is not ours.
+    }
+  }
+
+  // A deploy or restart waits for fire requests already under way (8 s at most).
+  app.addHook("onClose", async () => {
+    await Promise.allSettled([...inFlight]);
+  });
+
   // Its own scope, so the raw-body parser below applies to this route alone.
   app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
@@ -233,7 +318,7 @@ export function registerSentryHookRoute(app: FastifyInstance, opts: SentryHookRo
       done(null, body);
     });
 
-    scope.post(SENTRY_HOOK_PATH, async (request, reply) => {
+    scope.post(SENTRY_HOOK_PATH, { bodyLimit: SENTRY_HOOK_BODY_LIMIT }, async (request, reply) => {
       const rl = ipLimiter.take(ipKey(request));
       if (!rl.allowed) {
         reply.header("Retry-After", String(rl.retryAfterSeconds));
@@ -294,46 +379,12 @@ export function registerSentryHookRoute(app: FastifyInstance, opts: SentryHookRo
         relayed.delete(oldest);
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), fireTimeoutMs);
-      let fireStatus: number | null = null;
-      try {
-        const res = await fetchFn(configured.fireUrl, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${configured.fireToken}`,
-            "anthropic-version": "2023-06-01",
-            "anthropic-beta": "experimental-cc-routine-2026-04-01",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ text: JSON.stringify({ source: "sentry", ...summary }) }),
-          // A redirect would carry the request somewhere this file did not check.
-          redirect: "error",
-          signal: controller.signal,
-        });
-        fireStatus = res.status;
-        // Nothing in the answer is used; let the connection go.
-        await res.body?.cancel().catch(() => {});
-      } catch {
-        // Timeout, DNS, refused, redirect. The error is not logged: its
-        // message can quote the request.
-        fireStatus = null;
-      } finally {
-        clearTimeout(timer);
-      }
-
-      const ok = fireStatus !== null && fireStatus >= 200 && fireStatus < 300;
-      // The one line per relay: resource, short id and status. Never the
-      // token, the secret, the signature or the body.
-      const line = { resource: summary.resource, shortId: summary.shortId, fireStatus };
-      if (ok) {
-        request.log.info(line, "sentry hook relayed");
-        return { ok: true, relayed: true };
-      }
-      request.log.warn(line, "sentry hook: fire request failed");
-      // Free the issue, so Sentry's (or a person's) retry can go through.
-      if (relayed.get(key) === at) relayed.delete(key);
-      return reply.code(502).send({ ok: false });
+      // Answer now and send the fire request afterwards: Sentry gives a
+      // webhook 1 second. `fire` never rejects; the catch is a second lock.
+      const running = fire(configured, summary, key, at, request.log).catch(() => {});
+      inFlight.add(running);
+      void running.finally(() => inFlight.delete(running));
+      return { ok: true, relayed: true };
     });
   });
 }

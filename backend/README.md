@@ -497,8 +497,9 @@ with a missing or wrong `Sentry-Hook-Signature`. The signature is the hex
 HMAC-SHA256 of the raw body bytes, keyed with the secret, and the compare is
 constant-time. Rate limited at 30 requests per 10 minutes per IP, counted
 before the signature is looked at (`429 { "error": "rate limited" }` with
-`Retry-After`). The app's 64 KB body limit applies: a larger webhook gets `413`
-and is not relayed.
+`Retry-After`). This route takes a body up to 1 MB, because an issue alert
+carries the whole event with its stack trace. Every other route keeps the
+64 KB limit.
 
 The webhook body is never forwarded. It can hold user data and text an attacker
 wrote. The fire request carries one short JSON string, with only the fields
@@ -526,26 +527,34 @@ Answers to a signed request:
 
 | Answer | When |
 |---|---|
-| `200 { "ok": true, "relayed": true }` | The fire request was accepted (a 2xx). |
+| `200 { "ok": true, "relayed": true }` | The alert passed the checks and the fire request was started. The answer does not wait for it. |
 | `200 { "ok": true, "relayed": false, "reason": "duplicate" }` | The same issue was relayed in the last 10 minutes. Without an issue id, the same title. |
 | `200 { "ok": true, "relayed": false, "reason": "cap" }` | 20 fire requests went out in the last hour. The task allows 30 an hour. |
 | `200 { "ok": true, "relayed": false, "reason": "installation" }` | Sentry's notice that the integration was installed or removed. |
 | `400 { "error": "invalid body" }` | The body is signed but is not a JSON object. |
-| `502 { "ok": false }` | The fire request failed, timed out (8 s) or got a non-2xx. Sentry shows the delivery as failed. The issue is not held as a duplicate, so a retry goes through. The attempt still counts toward the 20. |
 
-The de-dup list (500 issues at most) and the hourly count live in memory. They
-are per machine and empty after a deploy, like the rate limits. With two
-machines awake, the same alert can be relayed twice.
+Sentry counts a webhook as failed after 1 second, and the fire request can take
+longer. So the route answers first and sends the fire request in the
+background, with an 8 second timeout. Sentry never sees a failed fire request:
+`relayed: true` means it was started, not that it worked. The log says how it
+ended.
 
-Each relay logs one line: the resource, the short id and the fire request's
-status code. The token, the secret, the signature and the body are never
-logged. A failed relay is logged only. It is not reported to Sentry, and this
-route's 502s are left out of the 5xx-rate alert, because either would open a
-Sentry issue that calls this route again.
+If the fire request fails, times out or gets a non-2xx, the route logs one line
+and forgets the issue, so the next alert for it goes through. Nothing retries
+by itself. The attempt still counts toward the 20.
 
-Sentry treats a webhook that takes over 1 second as timed out. A fire request
-slower than that still completes here, but Sentry may show the delivery as
-failed.
+The de-dup list (500 issues at most) and the hourly count are per machine.
+They live in each machine's memory and are empty after a deploy, like the rate
+limits. So two awake machines can relay one alert twice, and together can send
+40 fire requests an hour. This is harmless: the triage task claims each issue
+in its ledger before it works on it, so a second run for the same issue finds
+the claim and stops.
+
+Each fire request logs one line: the resource, the short id and the status
+code (`null` when no answer came). The token, the secret, the signature and
+the body are never logged. A failure is logged only. It is never reported to
+Sentry, because that would open an issue that calls this route again. For the
+same reason the route is left out of the 5xx-rate alert.
 
 **Setup, once, by the owner**
 
