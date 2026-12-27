@@ -1,4 +1,8 @@
 {
+  "classifier-without-typecode": {
+    "ios/Tailspot/Tailspot/Catch.swift": 2,
+    "ios/Tailspot/Tailspot/ContentView.swift": 1
+  },
   "count-next-to-plural-noun": {
     "ios/Tailspot/Tailspot/AimSample.swift": 1,
     "ios/Tailspot/Tailspot/HangarFilterSheet.swift": 1,
@@ -9,6 +13,10 @@
     "ios/Tailspot/Tailspot/TrophyTracks.swift": 1,
     "ios/Tailspot/Tailspot/WeeklyRecapReminder.swift": 1,
     "ios/Tailspot/Tailspot/YearWrappedStory.swift": 2
+  },
+  "faded-text-colour": {
+    "ios/Tailspot/Tailspot/SetsScreen.swift": 1,
+    "ios/Tailspot/Tailspot/TailCardView.swift": 2
   },
   "fixed-font-size": {
     "ios/Tailspot/Tailspot/BadgeViews.swift": 2,
@@ -56,6 +64,16 @@
     "ios/Tailspot/Tailspot/ContentView.swift": 1,
     "ios/Tailspot/Tailspot/MultiCatchReveal.swift": 1,
     "ios/Tailspot/Tailspot/YearWrappedView.swift": 1
+  },
+  "plain-async-image": {
+    "ios/Tailspot/Tailspot/CatchCardBack.swift": 1,
+    "ios/Tailspot/Tailspot/CatchCardView.swift": 1,
+    "ios/Tailspot/Tailspot/CatchRevealView.swift": 1
+  },
+  "raw-error-description": {
+    "ios/Tailspot/Tailspot/ChallengesClient.swift": 1,
+    "ios/Tailspot/Tailspot/PushTokenClient.swift": 1,
+    "ios/Tailspot/Tailspot/TailspotApp.swift": 1
   },
   "raw-error-text": {
     "ios/Tailspot/Tailspot/ADSBManager.swift": 3,

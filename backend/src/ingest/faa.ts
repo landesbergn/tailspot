@@ -41,7 +41,7 @@ import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Database } from "../db/client.js";
-import { getDb } from "../db/client.js";
+import { closeDb, getDb } from "../db/client.js";
 import { type RegistryInsert, registry } from "../db/schema.js";
 import { upsertRegistry } from "./registryUpsert.js";
 import { type TypecodeMap, loadTypecodeMap } from "./typecodeMap.js";
@@ -344,8 +344,11 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  // closeDb: an open pool keeps the process alive after the work is done.
+  main()
+    .finally(closeDb)
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
 }

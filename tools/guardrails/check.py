@@ -4,18 +4,21 @@
     python3 tools/guardrails/check.py                    # check, exit 1 on a finding
     python3 tools/guardrails/check.py --update-baseline  # after REMOVING old matches
 
-Stdlib only, no network, about a second. Runs in the Linux "Scope and catalog
+Stdlib only, no network, a few seconds. Runs in the Linux "Scope and catalog
 tests" job on every pull request (.github/workflows/tests.yml), so it gates
 every change, including ones that skip the simulator suite.
 
-Every rule here comes from a bug that shipped; the rule's `why` names it. Two
-kinds of rule:
+Every rule here comes from a bug that shipped; the rule names it. Three kinds:
 
   Source rules   a regular expression over Swift source with comments blanked
                  out. Most enforce "this is done in ONE place": deleting a
                  catch, talking to PostHog, reading the Keychain. A rule
                  names the files allowed to match; everywhere else a match is
                  a finding.
+
+  Structure rules   what one line cannot show: a name that exists only in
+                 Debug, a view nothing opens, an icon button with no label, a
+                 test container that can crash the run (check_swift_structure).
 
   Config rules   facts about the project file, Info.plist, the shared scheme,
                  the workflows and the tracked file list.
@@ -37,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import functools
 import json
 import plistlib
 import re
@@ -62,6 +66,7 @@ class SourceRule:
     scope: str = APP
     allow: tuple[str, ...] = ()   # file names (not paths) allowed to match
     ratchet: bool = False
+    more_bad: tuple[str, ...] = ()   # other spellings the rule must also flag
 
 
 SOURCE_RULES: tuple[SourceRule, ...] = (
@@ -153,12 +158,89 @@ SOURCE_RULES: tuple[SourceRule, ...] = (
     ),
     SourceRule(
         id="no-retired-or-trademarked-names",
-        pattern=r"\"[^\"\n]*\b(OpenSky|Pok[eé]mon|Pok[eé]dex)\b",
+        pattern=r"\"[^\"\n]*\bOpenSky\b|(?i:pok[eé](?:mon|dex))",
         why="Settings named OpenSky as the data source weeks after it was "
             "removed (2026-07-08), and Pokémon trademarks sat in UI copy before "
-            "beta (2026-06-10). Neither belongs in a string the user can see.",
+            "beta (2026-06-10). Neither belongs in a string the user can see, and "
+            "the trademarks belong in no name either.",
         bad="Text(\"Live positions from OpenSky\")",
+        more_bad=("Text(\"POKÉDEX\")", "struct PokedexScreen: View {}"),
         good="Text(\"Live positions from the Tailspot feed\")",
+    ),
+    SourceRule(
+        id="no-preview-session-detach",
+        pattern=r"(?m)\bpreviewLayer[?!]?\.session\s*=(?!=)(?!\s*session\s*$)",
+        why="Detaching the preview layer's session under an open sheet made that "
+            "sheet's buttons need two or more presses (Profile and Leaderboard X, "
+            "PR #398). PreviewView.setSessionActive hides the view instead.",
+        bad="previewLayer.session = nil",
+        more_bad=("previewLayer.session = wanted ? session : nil",),
+        good="previewLayer.session = session",
+    ),
+    SourceRule(
+        id="no-old-phase-background",
+        pattern=r"\bold\w*\s*[!=]=\s*\.background\b|\.background\s*[!=]=\s*old\w*"
+                r"|\(\s*\.background\s*,\s*\.active\s*\)",
+        why="The app returns from the background through .inactive, so "
+            "`oldPhase == .background` in the .active branch is never true and the "
+            "feature flag was never refreshed (PR #229). Record that .background was "
+            "entered and act on it when .active arrives.",
+        bad="if oldPhase == .background { refresh() }",
+        more_bad=("case (.background, .active): refresh()",),
+        good="case .background: wasInBackground = true",
+    ),
+    SourceRule(
+        id="inline-distance-text",
+        pattern=r"\"[^\"\n]*%(?:\.\d+)?[dfg@]\s?(?:km|mi|nm)\b",
+        allow=("FailureMode.swift",),   # developer log lines, never on screen
+        why="Two hand-written \"%.1f km\" formatters showed a missing distance as "
+            "0.0 km instead of a dash, and ignore the km/mi setting (unit "
+            "preferences, PR #267). Use CardPlane.distText.",
+        bad="String(format: \"%.1f km\", meters / 1000)",
+        good="CardPlane.distText(fromMeters: meters)",
+    ),
+    SourceRule(
+        id="compass-threshold",
+        # aimConfidence's default argument repeats the 15; it only feeds a
+        # telemetry flag. Drop this when it reads CompassAccuracy.goodDeg.
+        allow=("LockOnEngine.swift",),
+        pattern=r"(?i)\b(?:heading|compass)accuracy\w*\s*[<>]=?\s*(?:[1-9]|0?\.\d)"
+                r"|\bacc(?:uracy)?\s*[<>]=?\s*[1-9]"
+                r"|\b(?=\w*good)(?=\w*(?:compass|accuracy))\w+\s*(?::\s*\w+)?\s*=\s*[\d.]",
+        why="The caution banner cleared at 15 degrees while the calibration sheet "
+            "wanted 10, so at 12 the banner left and the sheet still read amber "
+            "(PR #186). What counts as a good compass is CompassAccuracy.goodDeg.",
+        bad="private static let goodAccuracyThreshold: Double = 10",
+        more_bad=("if headingAccuracy <= 10 { fire() }", "return acc < 15"),
+        good="private static let goodAccuracyThreshold: Double = CompassAccuracy.goodDeg",
+    ),
+    SourceRule(
+        id="no-allow-button",
+        pattern=r"\"(?:Allow|Grant|Enable)\b[^\"\n.,\\]{0,30}\"",
+        why="App Review rejected 1.0.0 under 5.1.1(iv) because the button before the "
+            "system permission prompt read \"Allow permissions\" (PR #170). Use a "
+            "neutral word such as Continue.",
+        bad="Button(\"Allow permissions\") { ask() }",
+        good="Button(\"Continue\") { ask() }",
+    ),
+    SourceRule(
+        id="no-settings-path-copy",
+        pattern=r"\"[^\"\n]*(?<!iOS )\bSettings\s*(?:→|›|>|->|▸)",
+        why="Empty states sent people to \"Settings → Identity\", a section that no "
+            "longer existed (PR #126). Open the screen from a button instead of "
+            "describing the way to it.",
+        bad="Text(\"Claim a handle in Settings → Identity to appear here.\")",
+        good="Button(\"Claim a handle\") { claiming = true }",
+    ),
+    SourceRule(
+        id="no-second-analytics-pipeline",
+        pattern=r"\"[^\"\n]*(?:posthog\.com|/capture/?\"|/batch/?\"|/i/v0/e)",
+        allow=("PostHogSessionReplay.swift",),   # the SDK's host setting
+        why="A hand-rolled PostHog client next to the SDK gave one device two "
+            "identities, so events and replays landed on different people (PR #84). "
+            "Send events through Analytics.",
+        bad="URL(string: \"https://us.i.posthog.com/capture/\")",
+        good="Analytics.capture(\"catch\", [:])",
     ),
     # ---- ratchets: existing code may stay, new code may not add --------------
     SourceRule(
@@ -218,6 +300,50 @@ SOURCE_RULES: tuple[SourceRule, ...] = (
         bad="TimelineView(.animation(minimumInterval: nil, paused: done)) { ctx in fade(ctx.date) }",
         good="if done { settled } else { TimelineView(.animation) { ctx in fade(ctx.date) } }",
     ),
+    SourceRule(
+        id="raw-error-description",
+        # A log line is where the raw text belongs, so lines with Log. pass.
+        pattern=r"(?m)^(?![^\n]*\bLog\.)[^\n]*(?:String\(\s*(?:describing|reflecting):\s*err(?:or)?\b|\\\(err(?:or)?\))",
+        ratchet=True,
+        why="A developer string (AccountError.notRegistered) could reach the AR pill "
+            "and the leaderboard card (PR #186). Map errors through ErrorCopy; the "
+            "raw text goes to Log.",
+        bad="message = String(describing: error)",
+        more_bad=("Text(\"Couldn't load: \\(error)\")",),
+        good="Log.ui.error(\"load failed: \\(String(describing: error))\")",
+    ),
+    SourceRule(
+        id="faded-text-colour",
+        pattern=r"\bforeground(?:Style|Color)\([^\n]*\b(?:text(?:Primary|Secondary|Tertiary)|RP\.\w+)"
+                r"\.opacity\(\s*0?\.[0-7]\d*\s*\)",
+        ratchet=True,
+        why="Catalog rows drew text in textTertiary at 38 to 48% opacity, too faint "
+            "to read (PR #234). SmallTextContrastTests checks the named colours; "
+            "fading one steps around it. Use textSecondary or textTertiary as is.",
+        bad=".foregroundStyle(caught ? Brand.Color.textPrimary : Brand.Color.textTertiary.opacity(0.48))",
+        good=".foregroundStyle(caught ? Brand.Color.textPrimary : Brand.Color.textSecondary)",
+    ),
+    SourceRule(
+        id="plain-async-image",
+        pattern=r"\bAsyncImage\(",
+        ratchet=True,
+        why="Hangar thumbnails drawn with a plain AsyncImage were centre-cropped away "
+            "from the plane (PR #121). A catch photo goes through FocusThumbnail, "
+            "which aims the crop; the uses in the baseline are remote photos.",
+        bad="AsyncImage(url: catchRow.photoURL) { $0.resizable() } placeholder: { Color.clear }",
+        good="FocusThumbnail(url: catchRow.photoURL, focus: catchRow.focus)",
+    ),
+    SourceRule(
+        id="classifier-without-typecode",
+        pattern=r"\bAircraftClassifier\.classify\(",
+        ratchet=True,
+        why="The AR overlay worked rarity out from the make and model text while the "
+            "saved catch used the typecode first, so the two could show different "
+            "tiers (PR #18). Use AircraftNaming.rarity and aircraftType by typecode; "
+            "the text classifier is only their fallback.",
+        bad="let (rarity, _) = AircraftClassifier.classify(manufacturer: m, model: d, operatorName: nil)",
+        good="let rarity = AircraftNaming.rarity(forTypecode: typecode, icao24: hex, callsign: cs)",
+    ),
     # ---- tests ---------------------------------------------------------------
     SourceRule(
         id="tests-no-runloop-spin",
@@ -269,6 +395,7 @@ _TOKEN = re.compile(
 )
 
 
+@functools.lru_cache(maxsize=None)   # several checks read the same files
 def blank_comments(text: str) -> str:
     """Replace comments with spaces, keeping strings and line numbers.
 
@@ -618,6 +745,266 @@ def check_dark_lock(root: Path, report: Report) -> None:
 
 
 # --------------------------------------------------------------------------
+# Rules that need more of the source than one line
+# --------------------------------------------------------------------------
+
+# Views nothing opens. Found the day the check was written (2026-12-27); each
+# is only used by its own #Preview. Delete the view, then its line here.
+UNREACHABLE_VIEWS_KNOWN = {"TagRow", "CatchCardView", "SetsScreen"}
+
+# Test containers created without TestContainerRetention, per file, all older
+# than the rule. CatchBackfillTests keeps its own list, LargeHangarLaunch
+# writes a store file with autosave off. Shrink only.
+UNRETAINED_CONTAINERS_KNOWN = {
+    "CatchBackfillTests.swift": 1,
+    "LargeHangarLaunchBudgetTests.swift": 1,
+}
+
+
+def blank_strings(code: str) -> str:
+    """Replace the inside of string literals with spaces (comments already gone)."""
+    def blank(match: re.Match[str]) -> str:
+        token = match.group(0)
+        return token[0] + re.sub(r"[^\n]", " ", token[1:-1]) + token[-1]
+    return _TOKEN.sub(blank, code)
+
+
+def line_of(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def closing(code: str, start: int) -> int:
+    """Index of the bracket that closes the one at `start`."""
+    depth = 0
+    for index in range(start, len(code)):
+        if code[index] in "({[":
+            depth += 1
+        elif code[index] in ")}]":
+            depth -= 1
+            if depth == 0:
+                return index
+    return len(code) - 1
+
+
+def modifiers_after(code: str, end: int) -> str:
+    """The `.modifier(…) { … }` chain that follows the bracket at `end`."""
+    index = end + 1
+    start = index
+    while True:
+        name = re.compile(r"\s*\.\w+").match(code, index)
+        if not name:
+            return code[start:index]
+        index = name.end()
+        while True:
+            bracket = re.compile(r"[ \t]*[({]").match(code, index)
+            if not bracket:
+                break
+            index = closing(code, bracket.end() - 1) + 1
+
+
+def debug_lines(code: str) -> tuple[str, str]:
+    """(code only Debug compiles, everything else), line numbers kept in both."""
+    debug: list[str] = []
+    release: list[str] = []
+    stack: list[str] = []
+    for line in code.split("\n"):
+        word = line.strip()
+        directive = True
+        if word.startswith("#if"):
+            stack.append("debug" if re.fullmatch(r"#if\s+DEBUG", word)
+                         else "release" if re.fullmatch(r"#if\s+!DEBUG", word) else "other")
+        elif word.startswith("#else") and stack:
+            stack[-1] = {"debug": "release", "release": "debug"}.get(stack[-1], "other")
+        elif word.startswith("#endif") and stack:
+            stack.pop()
+        else:
+            directive = False
+        in_debug = "debug" in stack
+        debug.append(line if in_debug and not directive else "")
+        release.append(line if not in_debug and not directive else "")
+    return "\n".join(debug), "\n".join(release)
+
+
+_DECLARATION = re.compile(r"\b(?:func|var|let|class|struct|enum|case|typealias|protocol|actor)\s+(\w+)")
+
+
+def check_debug_only_names(files: dict[str, str], report: Report) -> None:
+    # A #Preview called a method that only exists under #if DEBUG. Previews
+    # are compiled in every configuration, so the Release build failed, and CI
+    # builds Debug only (PR #63).
+    split = {rel: debug_lines(code) for rel, code in files.items()}
+    everywhere: set[str] = set()
+    for _, release in split.values():
+        everywhere.update(_DECLARATION.findall(release))
+    debug_only: dict[str, str] = {}
+    for rel, (debug, _) in split.items():
+        for match in _DECLARATION.finditer(debug):
+            line = debug[debug.rfind("\n", 0, match.start()) + 1:match.start()]
+            # Deeper than a type's own members it is a local name.
+            if len(line) - len(line.lstrip()) <= 4 and match.group(1) not in everywhere:
+                debug_only.setdefault(match.group(1), rel)
+    for rel, (_, release) in split.items():
+        for match in re.finditer(r"\.(\w+)\b|\b(\w+)\(", release):
+            name = match.group(1) or match.group(2)
+            if name in debug_only:
+                report.add(
+                    f"{rel}:{line_of(release, match.start())}: [debug-only-name] `{name}` exists only under "
+                    f"#if DEBUG ({debug_only[name].rsplit('/', 1)[-1]}), so this does not compile in a Release "
+                    "build. #Preview bodies are compiled in every configuration (PR #63). Wrap the use in #if DEBUG."
+                )
+
+
+def check_unreachable_views(files: dict[str, str], report: Report) -> None:
+    # HangarSetsView was no longer opened by anything after a navigation
+    # change, and shipped for months with the screens behind it (PR #361).
+    without_previews = {
+        rel: re.split(r"^#Preview\b", code, maxsplit=1, flags=re.M)[0] for rel, code in files.items()
+    }
+    used: dict[str, int] = {}
+    for code in without_previews.values():
+        for name in re.findall(r"(?<!struct )(?<!extension )\b[A-Z]\w+", code):
+            used[name] = used.get(name, 0) + 1
+    unreachable = set()
+    for rel, code in files.items():
+        for match in re.finditer(r"\bstruct\s+(\w+)\s*(?:<[^>{]*>)?\s*:[^{]*\bView\b", code):
+            name = match.group(1)
+            if used.get(name):
+                continue
+            unreachable.add(name)
+            if name not in UNREACHABLE_VIEWS_KNOWN:
+                report.add(f"{rel}:{line_of(code, match.start())}: [unreachable-view] nothing in the app opens "
+                           f"`{name}`. Delete it, or wire it up (PR #361).")
+    for name in sorted(UNREACHABLE_VIEWS_KNOWN - unreachable):
+        report.add(f"tools/guardrails/check.py: `{name}` is reachable or gone; remove it from UNREACHABLE_VIEWS_KNOWN.")
+
+
+def check_reduce_motion(files: dict[str, str], report: Report) -> None:
+    # The split-flap, multi-catch, figure-8 and pulse animations all ignored
+    # Reduce Motion (PR #126).
+    for rel, code in files.items():
+        moving = re.search(r"\.repeatForever\(|\bTimelineView\(\s*\.animation|\bCADisplayLink\(", code)
+        if moving and not re.search(r"(?i)reduceMotion", code):
+            report.add(f"{rel}:{line_of(code, moving.start())}: [reduce-motion] a continuous animation in a file that "
+                       "never looks at Reduce Motion (PR #126). Read @Environment(\\.accessibilityReduceMotion) and "
+                       "show the settled state when it is on.")
+
+
+def check_icon_buttons(files: dict[str, str], report: Report) -> None:
+    # The icon-only buttons on catch detail had no VoiceOver label (PR #126).
+    for rel, code in files.items():
+        for match in re.finditer(r"\blabel:\s*\{", code):
+            end = closing(code, match.end() - 1)
+            label = code[match.end():end]
+            # `icon:` and friends: a helper that draws the symbol for the caller.
+            if not re.search(r"\bImage\(|\b(?:icon|symbol|systemName|systemImage):", label) \
+                    or re.search(r"\b(?:Text|Label)\(|\b(?:title|text|label):", label):
+                continue
+            if "accessibilityLabel" not in label + modifiers_after(code, end):
+                report.add(f"{rel}:{line_of(code, match.start())}: [icon-button-label] an image-only button with no "
+                           ".accessibilityLabel; VoiceOver reads the symbol's file name (PR #126).")
+
+
+def check_glass_container(files: dict[str, str], report: Report) -> None:
+    # Bare .glassEffect siblings put their layer above the views next to them
+    # and swallow the taps: Settings and rarity rows were dead (PR #127).
+    for rel, code in files.items():
+        glass = re.search(r"\.glassEffect\(", code)
+        if glass and "GlassEffectContainer" not in code:
+            report.add(f"{rel}:{line_of(code, glass.start())}: [bare-glass-effect] .glassEffect with no "
+                       "GlassEffectContainer in the file. Bare glass swallows taps on its neighbours (PR #127). "
+                       "Wrap the screen's content in a GlassEffectContainer.")
+
+
+def check_write_only_settings(files: dict[str, str], report: Report) -> None:
+    # A "public profile" toggle was stored and never read, so the app offered
+    # a feature that did not exist (PR #108). A stored value whose only use is
+    # its own toggle does nothing.
+    everything = "\n".join(files.values())
+    pattern = re.compile(r"@AppStorage\(\s*([^)]+?)\s*\)\s*(?:private\s+)?var\s+(\w+)")
+    for rel, code in files.items():
+        for match in pattern.finditer(code):
+            key, name = match.groups()
+            if everything.count(key) > 1 or len(re.findall(rf"\b{re.escape(key.split('.')[-1])}\b", everything)) > 2:
+                continue
+            uses = re.findall(rf"(?<![$\w]){re.escape(name)}\b", code)
+            if len(uses) <= 1:
+                report.add(f"{rel}:{line_of(code, match.start())}: [write-only-setting] nothing reads `{name}` "
+                           f"({key}); the control that sets it does nothing (PR #108).")
+
+
+def check_test_containers(files: dict[str, str], report: Report) -> None:
+    # SwiftData's autosave timer fires after a per-test container is gone and
+    # crashes the test host, which fails whatever is running at 0.000 s
+    # (PR #163). TestContainerRetention keeps the container alive.
+    for rel, code in files.items():
+        name = rel.rsplit("/", 1)[-1]
+        bare = []
+        for match in re.finditer(r"\b(?:let|var)\s+(\w+)\s*(?::[^=\n]+)?=\s*try[!?]?\s+ModelContainer\(|(?<!\w)ModelContainer\(", code):
+            variable = match.group(1)
+            if variable is None:
+                # `container = try ModelContainer(` in an init, or a bare call.
+                before = re.search(r"(\w+)\s*=\s*try[!?]?\s+$", code[:match.start()])
+                variable = before.group(1) if before else None
+            end = closing(code, code.index("(", match.end() - 1))
+            following = code.find("ModelContainer(", end)
+            nearby = code[end:following if following > 0 else len(code)]
+            kept = variable and re.search(
+                rf"(?:TestContainerRetention\.retain|[rR]etained\w*\.append)\(\s*{re.escape(variable)}\s*\)", nearby)
+            if not kept:
+                bare.append(line_of(code, match.start()))
+        known = UNRETAINED_CONTAINERS_KNOWN.get(name, 0)
+        if len(bare) > known:
+            report.add(f"{rel}:{bare[-1]}: [test-container-retention] a ModelContainer that is not passed to "
+                       f"TestContainerRetention.retain ({len(bare)} in this file, {known} known). It can crash the "
+                       "whole test run at random (PR #163).")
+        elif len(bare) < known:
+            report.add(f"{rel}: now has {len(bare)} unretained containers; lower UNRETAINED_CONTAINERS_KNOWN.")
+
+
+def app_sources(root: Path) -> dict[str, str]:
+    """Path -> code with comments and string contents blanked, app target only."""
+    return _sources(root, "ios/Tailspot/Tailspot/", strings=False)
+
+
+def _sources(root: Path, prefix: str, strings: bool) -> dict[str, str]:
+    found = {}
+    for path in swift_files(root):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(prefix):
+            code = blank_comments(path.read_text(encoding="utf-8", errors="replace"))
+            found[rel] = code if strings else blank_strings(code)
+    return found
+
+
+def check_swift_structure(root: Path, report: Report) -> None:
+    app = app_sources(root)
+    check_debug_only_names(app, report)
+    check_unreachable_views(app, report)
+    check_reduce_motion(app, report)
+    check_icon_buttons(app, report)
+    check_glass_container(app, report)
+    check_write_only_settings(_sources(root, "ios/Tailspot/Tailspot/", strings=True), report)
+    check_test_containers(_sources(root, "ios/Tailspot/TailspotTests/", strings=False), report)
+
+
+ASSETS = "ios/Tailspot/Tailspot/Assets.xcassets"
+
+
+def check_colorsets(root: Path, report: Report) -> None:
+    # AccentColor was an empty set, so alerts and the share sheet were tinted
+    # iOS blue (PR #126). Xcode says nothing about it.
+    for contents in sorted((root / ASSETS).rglob("*.colorset/Contents.json")):
+        rel = contents.relative_to(root).as_posix()
+        colors = json.loads(contents.read_text(encoding="utf-8")).get("colors", [])
+        empty = [c for c in colors if not (c.get("color", {}).get("components") or c.get("color", {}).get("reference"))]
+        if not colors or empty:
+            report.add(f"{rel}: a colour set with no colour in it. The system falls back to its own "
+                       "(iOS blue for AccentColor, PR #126).")
+    if not (root / ASSETS / "AccentColor.colorset/Contents.json").exists():
+        report.add(f"{ASSETS}/AccentColor.colorset: missing. System controls would be tinted iOS blue (PR #126).")
+
+
+# --------------------------------------------------------------------------
 
 def load_baseline() -> dict[str, dict[str, int]]:
     if not BASELINE.exists():
@@ -636,6 +1023,8 @@ def run(root: Path = ROOT, baseline: dict[str, dict[str, int]] | None = None) ->
     check_workflows(root, report)
     check_backend(root, report)
     check_dark_lock(root, report)
+    check_colorsets(root, report)
+    check_swift_structure(root, report)
     return report
 
 
