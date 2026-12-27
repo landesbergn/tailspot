@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "rank": 1,
+      "handle": "contract_ace",
+      "points": 202,
+      "catches": 2
+    }
+  ],
+  "totalCatchers": 1,
+  "me": {
+    "rank": 1,
+    "points": 202,
+    "weeklyWins": 0,
+    "monthlyWins": 0,
+    "everToppedAllTime": false,
+    "lastWeekRank": 0,
+    "lastWeekPoints": 0
+  },
+  "window": "week",
+  "resetsAt": "2026-09-21T00:00:00.000Z",
+  "champions": [
+    {
+      "handle": null,
+      "points": 500,
+      "weekStart": "2026-09-07"
+    }
+  ],
+  "monthlyChampions": null
+}

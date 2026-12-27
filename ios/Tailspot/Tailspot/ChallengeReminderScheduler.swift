@@ -338,7 +338,7 @@ final class ChallengeReminderScheduler: ChallengeReminderScheduling {
     /// clear air for the streak slot and anything a later feature wants,
     /// and it is a number we choose rather than a limit we discover by
     /// having reminders vanish.
-    static let requestBudget = 40
+    nonisolated static let requestBudget = 40
 
     /// Trim a plan set to the budget, dropping the least valuable moments
     /// first: the FURTHEST-FUTURE `daily` nudges (a nudge a week out is the

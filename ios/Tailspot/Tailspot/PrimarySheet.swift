@@ -67,16 +67,22 @@ struct LeadersSheet: View {
             // corner. (Items from an outer `.toolbar` here would also sort
             // BEFORE the screen's own, landing the X inside the flag.)
             screen
-                .environment(\.rootSheetClose, { dismiss() })
+                .environment(\.rootSheetClose, RootSheetCloser { dismiss() })
         }
     }
+}
+
+/// The callback behind `rootSheetClose`. A named type, because SwiftUI warns
+/// when an environment value is a bare closure.
+struct RootSheetCloser {
+    let close: () -> Void
 }
 
 extension EnvironmentValues {
     /// Closes the root sheet a screen is hosted in, when that screen draws
     /// its own close button (`LeadersSheet` → `LeaderboardScreen`). nil when
     /// the screen is pushed inside another stack, which owns the close.
-    @Entry var rootSheetClose: (() -> Void)? = nil
+    @Entry var rootSheetClose: RootSheetCloser? = nil
 }
 
 /// The Challenges hub as a ROOT sheet, for invite links. Same shape as

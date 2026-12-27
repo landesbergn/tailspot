@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "availability": "testflight",
+  "minBuild": 95,
+  "appStoreURL": "https://apps.apple.com/app/apple-store/id6773470079"
+}
