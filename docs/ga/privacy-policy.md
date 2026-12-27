@@ -3,7 +3,7 @@
 > **Draft status.** This was the GA-gate revision of the policy hosted at
 > `https://tailspot.app/privacy.html` (source in `web/public/privacy.html`).
 > The five changes listed below have all been ported: the hosted policy, now
-> effective December 26, 2026, carries them. The hosted page is the published
+> effective December 27, 2026, carries them. The hosted page is the published
 > text. It has also gained two things this draft does not repeat: server
 > request logs (December 13, 2026) and cookieless visit counting on the website
 > (November 1, 2026).
@@ -74,9 +74,9 @@ around.
 | Data | Used for | NOT used for |
 |---|---|---|
 | Device ID + catches | Your collection, catch validation (were you really under that plane?), leaderboard score, reinstall restore. | Advertising, profiling, sale to anyone. |
-| GPS catch coordinates | Catch validation only — compared against public flight tracks. | Public display, sharing with third parties, location history. |
+| GPS catch coordinates | Catch validation (compared against public flight tracks), looking up the place name for your collection card (through Apple, see §4), and restoring your collection if you reinstall. | Public display, advertising, location history, or sharing with third parties beyond the providers in §4. |
 | Approximate area while open | Fetching the aircraft near you. | Anything else. |
-| Public handle | The leaderboard. | Anything else. |
+| Public handle | Your name on the leaderboard and in challenges, and labelling our analytics (see §3). | Advertising, sale to anyone. |
 | Analytics + replay | Understanding usage, fixing bugs. | Advertising or tracking across apps. |
 
 ## 3. Analytics, session replay, and diagnostics
