@@ -172,9 +172,10 @@ enum CatchShare {
     /// `\.replayMaskingDisabled` drops the session-replay photo
     /// mask from this OFFSCREEN tree: ImageRenderer draws the mask's hidden
     /// UIKit tag views as a yellow no-entry placeholder over the hero (the
-    /// "photo mask on shared cards" bug), and these pixels never appear on
-    /// screen, so replay can't capture them anyway — no privacy loss. See
-    /// CatchPhotoReplayMask.swift.
+    /// "photo mask on shared cards" bug). The image that comes out contains
+    /// the user's photo and carries no mask, so any view that draws it on
+    /// screen must add `.catchPhotoReplayMask()` (the share sheet's preview
+    /// does). See CatchPhotoReplayMask.swift.
     @MainActor
     static func uiImage(for plane: CardPlane) -> UIImage? {
         let renderer = ImageRenderer(
