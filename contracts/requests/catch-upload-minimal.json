@@ -1,0 +1,14 @@
+{
+  "aircraft" : null,
+  "callsign" : null,
+  "catchUuid" : "c0000000-0000-4000-8000-000000000001",
+  "caughtAt" : 1789473510,
+  "icao24" : "ae01ce",
+  "observer" : {
+    "elevationDeg" : null,
+    "headingAccuracyDeg" : null,
+    "headingDeg" : null,
+    "lat" : 37.75,
+    "lon" : -122.25
+  }
+}

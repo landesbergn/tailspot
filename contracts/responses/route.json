@@ -1,0 +1,12 @@
+{
+  "callsign": "UAL123",
+  "route": {
+    "originIcao": "KSFO",
+    "destIcao": "EGLL",
+    "originIata": "SFO",
+    "destIata": "LHR",
+    "originName": "San Francisco International Airport",
+    "destName": "London Heathrow Airport",
+    "confidence": "high"
+  }
+}
