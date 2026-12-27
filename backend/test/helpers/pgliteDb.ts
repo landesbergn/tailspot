@@ -35,6 +35,13 @@ export interface TestDbOptions {
    * that production-only bug is visible from a test.
    */
   onQuery?: (sql: string, params: unknown[]) => void;
+  /**
+   * Called before each statement (or whole transaction) reaches the database;
+   * throw from it and that one fails the way a dropped connection would. The
+   * throw happens inside the driver call, so drizzle wraps it exactly as it
+   * wraps a real driver error.
+   */
+  beforeQuery?: () => void;
 }
 
 /**
@@ -81,6 +88,18 @@ export async function makeTestDb(options: TestDbOptions = {}): Promise<Database>
     for (const stmt of sqlText.split("--> statement-breakpoint")) {
       const trimmed = stmt.trim();
       if (trimmed !== "") await client.exec(trimmed);
+    }
+  }
+  const beforeQuery = options.beforeQuery;
+  if (beforeQuery) {
+    for (const method of ["query", "transaction"] as const) {
+      const real = client[method].bind(client) as (...args: unknown[]) => Promise<unknown>;
+      Object.assign(client, {
+        [method]: async (...args: unknown[]) => {
+          beforeQuery();
+          return real(...args);
+        },
+      });
     }
   }
   // The Drizzle PGlite driver's type doesn't structurally match the postgres-js

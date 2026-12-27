@@ -45,7 +45,7 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
 import type { Database } from "../db/client.js";
-import { getDb } from "../db/client.js";
+import { closeDb, getDb } from "../db/client.js";
 import type { RegistryInsert } from "../db/schema.js";
 import { upsertRegistryFillMissing } from "./registryUpsert.js";
 
@@ -159,8 +159,11 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  // closeDb: an open pool keeps the process alive after the work is done.
+  main()
+    .finally(closeDb)
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
 }
