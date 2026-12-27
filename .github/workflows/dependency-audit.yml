@@ -1,0 +1,49 @@
+name: Dependency audit
+
+# A pull request may not ADD a package version with a known vulnerability.
+# Asks osv.dev (GitHub's and PyPI's advisories) about the versions a lockfile
+# change introduces. The command and its rules: tools/dependency_audit.py.
+#
+# Only the versions the PR adds count, and only PRs that touch a lockfile or
+# this check run it, so a new advisory never turns an unrelated PR red. New
+# advisories about versions already on main are Dependabot alerts, which are
+# private; this repo is public, so nothing here lists them.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/dependency-audit.yml"
+      - "tools/dependency_audit.py"
+      - "**/package-lock.json"
+      - "**/requirements*.txt"
+
+# Least privilege: it reads the checkout and nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Versions this PR adds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base commit is needed to tell what the PR adds.
+          fetch-depth: 0
+
+      - name: Check the added versions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          python3 tools/dependency_audit.py --base "$BASE" --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/audit.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -qx "FINDINGS" "$RUNNER_TEMP/audit.log"; then
+            echo "::error::This PR adds a package version with a known vulnerability. See the job summary."
+            exit 1
+          fi

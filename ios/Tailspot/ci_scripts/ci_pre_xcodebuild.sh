@@ -64,10 +64,14 @@ fi
 BEFORE="$(grep -c '^[[:space:]]*CURRENT_PROJECT_VERSION = [0-9]*;' "$PBXPROJ" || true)"
 echo "ci_pre_xcodebuild: rewriting $BEFORE CURRENT_PROJECT_VERSION line(s) to $CI_BUILD_NUMBER"
 
-# In-place sed. `-i ''` is BSD/macOS syntax (the runner is macOS). The
-# pattern matches lines like `				CURRENT_PROJECT_VERSION = 1;`
+# Rewritten through a copy, not `sed -i`: that flag is spelled differently on
+# macOS and Linux, and tools/test_xcode_cloud_scripts.py runs this script on
+# both. The pattern matches lines like `				CURRENT_PROJECT_VERSION = 1;`
 # (tab-indented assignment in pbxproj's dictionary literal form).
-sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $CI_BUILD_NUMBER;/g" "$PBXPROJ"
+REWRITTEN="$(mktemp)"
+sed "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $CI_BUILD_NUMBER;/g" "$PBXPROJ" > "$REWRITTEN"
+cat "$REWRITTEN" > "$PBXPROJ"
+rm -f "$REWRITTEN"
 
 # Sanity: confirm the rewrite landed.
 AFTER="$(grep -c "CURRENT_PROJECT_VERSION = $CI_BUILD_NUMBER;" "$PBXPROJ" || true)"

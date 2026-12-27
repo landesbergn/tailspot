@@ -17,7 +17,7 @@
 import { readFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { getDb } from "../db/client.js";
+import { closeDb, getDb } from "../db/client.js";
 import { type TypecodeInsert, typecodes } from "../db/schema.js";
 
 /** The shape of one entry in `AircraftTypes.json` (extra fields like
@@ -110,8 +110,11 @@ async function main(): Promise<void> {
 
 // Run main() only when invoked directly (not when imported by tests).
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  // closeDb: an open pool keeps the process alive after the work is done.
+  main()
+    .finally(closeDb)
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
 }

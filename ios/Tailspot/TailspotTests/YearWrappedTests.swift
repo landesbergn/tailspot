@@ -245,6 +245,7 @@ struct YearWrappedTests {
     @Test("The camera banner waits for a few catches in the year it is about")
     func banner() throws {
         let box = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        TestContainerRetention.retain(box)
         for (day, plane) in [("2025-06-01", "a1"), ("2026-06-01", "a2"), ("2026-06-02", "a3")] { box.mainContext.insert(mk(day, plane)) }
         try box.mainContext.save()
         #expect(!YearWrappedBanner.enough(in: 2026, box.mainContext))
