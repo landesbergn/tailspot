@@ -87,7 +87,7 @@ struct AircraftClassifierTests {
         #expect(type == .wide)
     }
 
-    // MARK: - Rare tier
+    // MARK: - Uncommon widebodies and the legacy rare list
 
     // Workhorse widebodies: lots airborne at any moment, but a clear step
     // below the narrowbody wall → uncommon (were .rare under the old

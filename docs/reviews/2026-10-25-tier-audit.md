@@ -1,5 +1,7 @@
 # Aircraft tier audit — 2026-10-25
 
+> **Note (2026-12-26):** the counts below are from the audit date. `AircraftTypes.json` now has 2,653 entries.
+
 Catalog: 2613 entries. 309 rarity changes; 187 category changes. No live catch counts or production rescore available.
 
 ## Decisions

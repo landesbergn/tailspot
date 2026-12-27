@@ -17,7 +17,7 @@
 import SwiftUI
 
 struct HandleEditSheet: View {
-    /// Analytics source for `handle_claimed` ("profile" or "settings").
+    /// Analytics source for `handle_claimed` ("profile", "settings" or "leaderboard").
     let source: String
     /// Called with the saved handle after a successful save, before dismissing.
     var onSaved: (String) -> Void

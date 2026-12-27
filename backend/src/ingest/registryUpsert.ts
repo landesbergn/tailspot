@@ -39,7 +39,7 @@ export async function upsertRegistry(db: Database, rows: RegistryInsert[]): Prom
         typecode: excluded("typecode"),
         source: excluded("source"),
         // Dated entries (migration 0015): a caller that supplies no serial
-        // (every one today) must not blank one already stored, and
+        // must not blank one already stored, and
         // `valid_from` belongs to `changeEntry` (src/registry/entries.ts),
         // so the overwrite never touches it.
         serial: sql`coalesce(${excluded("serial")}, ${registry.serial})`,

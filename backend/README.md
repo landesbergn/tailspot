@@ -2,17 +2,20 @@
 
 Node 22 + TypeScript (strict, ESM) + Fastify backend for the Tailspot iOS app.
 
-## What this service becomes
+## What this service is
 
-This scaffold is Work Package 1.1 of the Track 1 data-backbone programme
-(`docs/archive/superpowers/plans/2026-06-10-track1-data-backbone.md`). Subsequent work
-packages add: a **position proxy** (`GET /v1/aircraft?bbox=…`) that polls
-adsb.lol server-side so OpenSky credentials are no longer baked into the iOS
-binary; a **metadata service** (`GET /v1/metadata/{icao24}`) merging the FAA
-releasable DB + ICAO DOC 8643; a **catch ingestion endpoint** (`POST /v1/catches`)
-with instrumented anti-cheat validation; and an **anonymous leaderboard**
-(`GET /v1/leaderboard`) backed by Fly.io managed Postgres with device-token
-identity and claimable handles — no sign-in, no PII beyond a self-chosen handle.
+The app's only backend. It started as Work Package 1.1 of the Track 1
+data-backbone programme
+(`docs/archive/superpowers/plans/2026-06-10-track1-data-backbone.md`) and now
+serves: a **position proxy** (`GET /v1/aircraft`) that polls adsb.fi, with
+adsb.lol as the backup, so no feed credentials are in the iOS binary; a
+**metadata service** (`GET /v1/metadata/{icao24}`) merging the registry with
+ICAO DOC 8643; **catch ingestion** (`POST /v1/catches`) with server-side
+scoring and instrumented anti-cheat validation; an **anonymous leaderboard**
+(`GET /v1/leaderboard`); **challenges** with invite links and push
+notifications; and the daily registry import. Storage is Fly.io Postgres.
+Identity is a device token and a claimable handle: no sign-in, no PII beyond
+a self-chosen handle.
 
 ## Endpoints
 
@@ -45,7 +48,7 @@ adsb.lol, sometimes a slow adsb.fi answer that still won its hedge; see
 `timeout`. `checks.feedSource` says how the feed verdict was reached:
 `organic` (a phone's recent successful fetch proved the feed, no request made)
 or `probe` (the canary tile was fetched); absent on a timeout. `checks.feedProvider`
-names the feed that produced the proving snapshot (`adsbfi` or `adsblol`), so the
+names the feed that produced the proving snapshot (`adsbfi`, `adsblol`, or `adsblolreapi` for the keyed re-api), so the
 monitor's captured body says which API was serving at that moment; absent when
 nothing has been served. The same name is on every `/v1/aircraft` response and
 in the Fly log: each genuine upstream fetch (never a cache hit or a last-good
@@ -76,7 +79,7 @@ degrees and returns a normalized, SI-unit snapshot of aircraft inside it:
 ```jsonc
 {
   "fetchedAt": 1781116526,        // unix SECONDS of the upstream snapshot (NOT serve time)
-  "provider": "adsbfi",           // the feed that produced it ("adsbfi" | "adsblol"); additive
+  "provider": "adsbfi",           // the feed that produced it ("adsbfi" | "adsblol" | "adsblolreapi"); additive
                                   // 2026-10-20, a stale serve keeps the ORIGINAL producer
   "aircraft": [
     {
@@ -124,12 +127,12 @@ Behind the route:
   time); a tile up to 30 s old queues for a refresh in a first-come line that
   gets the slots nobody reserved, and is served from cache the moment its
   turn can't come within the 2 s. See `src/providers/upstreamBudget.ts`.
-- **Circuit breakers** (2026-10-21) — each feed sits behind a breaker. A 429 or
-  403 opens it at once for the upstream's `Retry-After` (else 30 s, clamped to
-  10 s–10 min); three other failures in a row open it for 30 s. While open, the
+- **Circuit breakers** (2026-10-21) — each feed sits behind a breaker. A 429,
+  403 or 401 opens it at once for the upstream's `Retry-After` (10 s to an
+  hour; 30 s when it sends none); three other failures in a row open it for 30 s. While open, the
   feed is not called and the fallback is used immediately, instead of every
   poll waiting out an 8 s timeout. One trial request closes it; a failed trial
-  doubles the cooldown. See `src/providers/circuitBreaker.ts`.
+  doubles the cooldown, up to 10 min. See `src/providers/circuitBreaker.ts`.
 - **Last resort** (2026-12-04) — an open circuit never fails a request by
   itself. When neither feed served and one was only skipped because its
   circuit is open, that feed is asked anyway before the request 503s, and a
@@ -188,7 +191,8 @@ The phone shows a caught plane's type from `GET /v1/aircraft`, while the server 
 
 Some individual airframes are worth more than their type: a head-of-state
 transport, a celebrity's or a company's jet, a team plane, a warbird, a
-firefighting tanker. The API recognises them by ICAO hex and says so with one
+firefighting tanker. The API recognises them by ICAO hex (and any plane flying
+under the callsign AF1 or AF2, `src/notable/callsigns.ts`) and says so with one
 object, the same shape everywhere it appears:
 
 ```jsonc
@@ -232,9 +236,10 @@ said so when it uploaded it and the server agreed:
   at catch time (it saw `notable` on `/v1/aircraft`). App versions before
   1.2.7 never send it.
 - The claim is a request, not a verdict. The server looks the airframe up in
-  its own directory; if it is listed, the row stores `notable_kind` and
-  `notable_name` (migration 0014) and the points include the bonus. A claim on
-  an unlisted airframe earns nothing and the response says `"notable": null`.
+  its own directory; if it is listed (or the catch's callsign is AF1 or AF2),
+  the row stores `notable_kind` and
+  `notable_name` (migration 0014) and the points include the bonus. Any other
+  claim earns nothing and the response says `"notable": null`.
 - No claim, no bonus. Every catch stored before this shipped, and every catch
   from an older app version, has both columns null and stays that way.
 - The stored decision is frozen, like `first_of_type`. A replay
@@ -345,6 +350,99 @@ the previous server knows nothing of the flag and would drop the bonus the next
 time it re-scores that row. Keep "server before client" for TestFlight builds
 too, or a phone shows a bonus the server never paid.
 
+### `POST /v1/devices` (register)
+
+Anonymous registration, no body. The server mints a 256-bit token, stores only
+its SHA-256 hash, and returns the raw token once:
+`201 { deviceId, deviceToken }`. Every authenticated route takes it as
+`Authorization: Bearer <deviceToken>`. `429 { error: "rate limited" }` past
+20/min per IP.
+
+### `PUT /v1/devices/me/handle` (claim a handle)
+
+Auth required. Body `{ handle }`: 3–20 characters of letters, digits or
+underscore, unique case-insensitively, checked against a profanity list.
+Claims or replaces the caller's public handle. `200 { handle }`,
+`401 { error: "unauthorized" }`, `409 { error: "handle taken" }`,
+`422 { error }` for a malformed or disallowed handle, `429` past 120/min per IP
+(shared by every bearer route, counted before the token lookup) or 5/min per
+device.
+
+### `GET /v1/handles/suggestions?count=N`
+
+No auth. `200 { suggestions: string[] }`: up to `count` (default 4, clamped to
+1–10) generated handles that are free right now. Not a reservation: another
+device can still claim one first, and the claim then answers 409. `429` past
+30/min per IP.
+
+### `POST /v1/catches` (upload a catch)
+
+Auth required. The client sends what it saw and no points or rarity; the
+server resolves the type from its registry and scores the catch.
+
+```jsonc
+{
+  "catchUuid": "…",              // a UUID, the idempotency key
+  "icao24": "a4d2ab",            // six hex digits; lowercased
+  "callsign": "UAL875",          // string or null; trimmed, cut to 16 characters
+  "caughtAt": 1781116526,        // unix seconds; before 2026-05-01 is refused
+  "observer": { "lat": 37.8, "lon": -122.4,
+                "headingDeg": 311.9, "elevationDeg": 24.0, "headingAccuracyDeg": 5.0 },  // angles may be null
+  "aircraft": { "lat": 37.82, "lon": -122.45, "altitudeMeters": 3322.3,
+                "positionTimestamp": 1781116525,   // number or null
+                "trackDeg": 311.94, "verticalRateMps": 2.1 },  // optional; the whole object may be null
+  "guess": { "kind": "type", "value": "B738" },    // optional; "route" or "type"
+  "notableClaim": true                             // optional; see "Notable planes"
+}
+```
+
+`201 { catchId, points, rarity, typecode, firstOfType, guessCorrect, pressSize, notable, duplicate: false }`.
+A replayed `catchUuid` answers `200` with the stored row and `duplicate: true`,
+and changes nothing. `401 { error: "unauthorized" }`, `422 { error }` for a
+malformed body, `429` past 120/min per IP or 60/min per device.
+
+A type guess is checked against the server's resolved typecode, a route guess
+against the route on file for the callsign (either endpoint matches). A guess
+that cannot be checked scores as wrong and never fails the catch. The
+plausibility check on the observer and aircraft positions is stored and logged
+only: the reply is the same whatever its verdict. A fresh upload also schedules
+the challenge evaluation (see **Overtaken pushes**).
+
+### `DELETE /v1/catches/:catchUuid`
+
+Auth required. Removes the caller's own catch, so it stops counting toward the
+leaderboard and challenges and does not come back on a Hangar restore. `204`
+whether or not a row was removed (a retry, or a catch that never uploaded, is
+not an error). `400 { error: "catchUuid must be a UUID" }`, `401`, `429` past
+120/min per IP or 120/min per device.
+
+### `GET /v1/leaderboard?window=week|month|all&limit=50`
+
+Auth optional. `limit` defaults to 50 and is capped at 200; a missing or
+unknown `window` is `all`. `429` past 300/min per IP.
+
+```jsonc
+{
+  "entries": [ { "rank": 1, "handle": "ada", "points": 1250, "catches": 31 } ],
+  "totalCatchers": 212,         // enabled devices with a handle and points in the window
+  "me": { "rank": 4, "points": 610, "weeklyWins": 0, "monthlyWins": 0, "everToppedAllTime": false },
+  "window": "week",
+  "resetsAt": "2026-12-28T05:00:00.000Z",   // next boundary; null for "all"
+  "champions": [ { "handle": "ada", "points": 2100, "weekStart": "…" } ],   // week window only, else null
+  "monthlyChampions": null                  // month window only: [{ handle, points, monthStart }]
+}
+```
+
+Windows are calendar windows that turn over at midnight US Eastern: the week
+on Monday, the month on the 1st (`src/identity/windows.ts`). Only devices with
+a handle appear in `entries`, but anonymous devices still hold ranks. `me` is
+present whenever a valid token is sent, handle or not, and null otherwise;
+`me.rank` 0 means no points in the window. On the week window `me` also
+carries `lastWeekRank` and `lastWeekPoints`, the caller's final standing in the
+last closed week. `champions` is the last closed week's winner or winners (a
+tie crowns everyone; empty when that week had no catches), decided on the
+first week-window read after the boundary.
+
 ### `GET /v1/catches` (Hangar restore)
 
 Auth required; returns `{ total, catches: [...] }` for the calling device only,
@@ -355,7 +453,8 @@ oldest first (`limit` ≤ 500, `offset`). Each item: `catchUuid`, `icao24`,
 that covered the catch), `manufacturer`, `model`, `notable`, and `pressSize`
 (the stored press size, 1 for a lone catch; the same value the upload reply
 reports, so the app can show the multi-catch bonus inside `points`; added
-2026-12-13, older clients ignore it).
+2026-12-13, older clients ignore it). `401` without a valid token; `429` past
+120/min per IP or 30/min per device.
 
 ### `GET /v1/metadata/{icao24}` (WP 1.4)
 
@@ -392,6 +491,26 @@ to DOC 8643), `doc8643` (type table only). The merge is a pure function
 (typecode PK). The route depends on an injected `MetadataStore` (mirrors the
 aircraft route's injected `PositionProvider`), so the storage backend is swappable
 and tests inject a PGlite-backed store. See **Database & ingestion** below.
+
+### `GET /v1/routes/:callsign?lat=&lng=&track=&alt=&vrate=`
+
+The route on file for a callsign, from adsb.lol's route data. No auth. The app
+uses it to fill origin and destination onto catches that have none. Registered
+only when adsb.lol is in the provider chain (the default).
+
+`200 { callsign, route }`, where `route` is
+`{ originIcao, destIcao, originName?, destName? }` or `null` when no route is
+on file (a normal answer, not an error). The route may also carry `confidence`,
+`filing`, `check` and the check's margins. `400 { error: "invalid callsign" }`
+unless the callsign is 2–10 letters and digits, `429` past 120/min per IP,
+`502 { error: "route lookup unavailable" }` when the upstream lookup fails.
+
+`lat`, `lng` and `track` (degrees true) are the plane's observed position.
+With them the resolver picks the current leg of a multi-leg filing and rejects
+a filing the plane was nowhere near; without them a multi-leg filing resolves
+to `null`. `alt` (meters) and `vrate` (m/s, climb positive) help tell an
+arrival from a departure near an airport. All five are optional, and a
+malformed value is ignored, never a 400.
 
 ### `GET /v1/stats`
 
@@ -495,9 +614,14 @@ flag, and the row is stamped with the current scoring version, so a later
 `npm run rescore` keeps the bonus. Decided weekly and monthly crowns are not
 touched, and no "someone passed you" push is sent.
 
+The route itself closes at `GUESS_RECREDIT_CLOSES` (2027-01-31T00:00:00Z, same
+file). From then every call answers `409 { code: "after_cutover" }`, whatever
+the catch's age.
+
 `200 { applied, points, guessKind, guessCorrect }` (`applied:false` means the
 row already had a guess and nothing changed), `404 { code: "catch_not_found" }`,
-`409 { code: "after_cutover" }`, `422` malformed body. The `code` field lets
+`409 { code: "after_cutover" }` (the row is past the cutover, or the route has
+closed), `422` malformed body. The `code` field lets
 the client tell this 404 from the framework 404 an older server returns.
 
 ### Challenges v1 (`/v1/challenges`, `/v1/invites`)
@@ -685,7 +809,13 @@ stub session.
 | `UPSTREAM_RPS` | `0.8` | Position-feed requests per second this process may send (adsb.fi allows 1/s per IP). Per machine: two running machines share the egress IP. |
 | `FEED_HEDGE_AFTER_MS` | `2000` | In the default feed pair: how long the primary may stay silent before the fallback is asked too. `0` turns hedging off; anything but a whole number from 0 to 8000 fails the boot. Read once at startup. |
 | `SITE_PROBE_URLS` | tailspot.app home + AASA file | Comma-separated URLs the API probes every 60 s for the website-down alert. `off` disables. |
-| `DATABASE_URL` | — | Postgres connection string. Required for `/v1/metadata` and the ingest jobs; read lazily (the position-only endpoints don't need it). |
+| `PORT` | `8080` | Port the server listens on (host is always `0.0.0.0`). |
+| `CANARY_BBOX` | the Bay Area | `lamin,lomin,lamax,lomax` for the `/readyz` feed canary. A malformed value fails the boot. |
+| `DATABASE_URL` | — | Postgres connection string. Required for every route that stores or reads data (devices, handles, catches, leaderboard, metadata, challenges, stats, streak forgiveness, the registry review, the `/readyz` DB check) and for the ingest, import and operator scripts. Read lazily, on first use: `/healthz`, `/v1/aircraft` and `/v1/routes` answer without it. |
+| `SENTRY_DSN` | — (Sentry off) | Fly secret. Unset: Sentry is a no-op and the boot log says `Sentry: disabled (no SENTRY_DSN)`. Before an event leaves the process `src/instrument.ts` removes the bearer token, a catch's observer block, SQL parameters, and location in URLs (our own query values and upstream feed coordinates). |
+| `SENTRY_ENVIRONMENT` | `NODE_ENV`, else `production` | The environment name on Sentry events. |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0.1` | Share of requests traced. |
+| `NODE_ENV` | — | `production` in the Docker image. `test` turns off the request log and the route lookups. |
 | `STATS_ALLOWED_ORIGINS` | — | Comma-separated extra browser origins allowed to read `/v1/stats` (tailspot.app, www, and the preview site are always allowed). |
 | `REGISTRY_REVIEW_TOKEN` | — (route off) | Fly secret. The bearer token for `GET /v1/admin/registry-review`. Unset, blank or shorter than 32 characters: the route answers 404 to everyone. Read once at startup; needs `DATABASE_URL`. |
 | `REGISTRY_FEED_TYPES` | — (off) | `1` makes `/v1/aircraft` carry the registry's `typecode` and `registration` instead of the outside feed's, wherever the registry has a non-null value; see "Registry-stamped feed" above. Anything else leaves the feed exactly as fetched. Read once at startup; needs `DATABASE_URL`. |
@@ -744,7 +874,7 @@ when that host fails to connect.
 once a minute from three regions. Before 2026-10-20 every probe outside the 10 s
 tile TTL was an upstream fetch — about 1,440 a day, three times adsb.lol's
 daily cap, which is how the dedicated egress IP got rate-limited eight hours
-after it was allocated. The canary now answers `ok` (`source: organic`) when the
+after it was allocated. The canary now answers `ok` (`feedSource: organic`) when the
 tile cache saw a successful fetch within 120 s and no failure since, and only
 fetches for itself when there is no such proof — see
 `TileCache.lastFreshFetchAt` / `lastFailureAt`.
@@ -770,9 +900,13 @@ npm run db:generate   # drizzle-kit generate → drizzle/*.sql (run after schema
 DATABASE_URL=… npm run db:migrate   # apply committed migrations to the target DB
 ```
 
-Two ingest jobs populate the tables. Both are **runnable scripts, not cron** —
-Fly.io machines (or a GitHub Action) schedule the refresh later (see the plan).
-Both upsert idempotently, so re-runs are clean.
+Two ingest jobs seed the tables. Both are **runnable scripts, not cron**; the
+scheduled refresh of the registry is the daily import (below), a GitHub Action.
+Both upsert idempotently, so re-runs are clean. A third script,
+`npm run ingest:mictronics -- basic-ac-db.json.gz [--limit N]`
+(`src/ingest/mictronics.ts`), adds airframes the registry lacks (the non-US
+ones) and fills missing registrations and typecodes from a manually downloaded
+file. It never overwrites a value.
 
 ### DOC 8643 typecodes
 
@@ -790,7 +924,7 @@ is an argument so a deploy can mount it.
 > the image from the repo root with a context that includes `ios/.../AircraftTypes.json`
 > and `COPY` it in, or (b) run `ingest:doc8643` from a machine/job that has the
 > repo checked out and can reach `DATABASE_URL`. Until the deploy wires this, run
-> the ingest manually from a checkout. The file is ~120 KB — cheap to mount.
+> the ingest manually from a checkout. The file is ~277 KB — cheap to mount.
 
 ### FAA Releasable Aircraft Database
 
@@ -858,7 +992,7 @@ was caught:
   resolve by the catch's own time. `GET /v1/catches` returns the registration
   of the entry that covered each catch.
 
-Two write operations, in `src/registry/entries.ts`. Neither re-scores
+Three write operations, in `src/registry/entries.ts`. None re-scores
 anything; the caller does that.
 
 - **Correction**, `correctEntry(db, icao24, fields)`: same aircraft, the data
@@ -880,6 +1014,10 @@ anything; the caller does that.
   back-dated: catches between `at` and the moment the change was recorded were
   scored by the OLD entry and now belong to the new one, so rescore those hexes
   with `--icao24`.
+- **Back-date**, `backdateChange(db, icao24, at)`: a change is already
+  recorded and its real date is known to be earlier. Moves the boundary
+  between the current entry and the history row that ended there back to
+  `at`; rescore the hex afterwards.
 
 `upsertRegistry` (the FAA overwrite) and `upsertRegistryFillMissing` never
 blank `serial` and never touch `valid_from`. Neither decides correction vs
@@ -1064,7 +1202,7 @@ says the real run would be refused. `--allow-large` lets a run through.
 touched. A failed download, or a file shorter than the row guards
 (`MIN_FAA_ROWS` 200,000, `MIN_TAR1090_ROWS` 400,000), exits 1 and writes
 nothing. `--min-faa-rows` / `--min-tar1090-rows` lower the guards for fixture
-files and are accepted with `--dry-run` only.
+files and are accepted only with `--dry-run` or `--plan-only`.
 
 **Memory and time.** The registry (about 650,000 rows, seven columns) is read
 in 50,000-row pages; MASTER.txt and tar1090-db are streamed. Planning the
@@ -1450,13 +1588,20 @@ the environment's network secret.
 
 #### The workflow
 
-`.github/workflows/registry-import.yml`. On a pull request that touches the
-importer, dated entries, the rescore, the FAA ingest, the decisions file,
-the migrations or the workflow, it runs the importer end to end as a dry run
-against a throwaway Postgres service container: migrations applied,
-`src/tools/seed-registry-import-fixture.ts` seeds a small registry and catches,
-the sources are `test/fixtures/registry-import/`, no download. The report goes
-to the job summary.
+`.github/workflows/registry-import.yml`. On a pull request that touches
+`src/registry/**` (the importer and dated entries), `src/catches/rescore.ts`,
+`src/identity/store.ts`, the FAA ingest and download (`src/ingest/faa.ts`,
+`faaDownload.ts`), the two tools below, the decisions file, the fixtures,
+`drizzle/**`, `package.json` or the workflow, the job "Dry run (fixture
+database)" runs the importer end to end against a throwaway Postgres service
+container: migrations applied, `src/tools/seed-registry-import-fixture.ts`
+seeds a small registry and catches, the sources are
+`test/fixtures/registry-import/`, no download. The dry run's report goes to
+the job summary, and the job fails if it printed no `NEEDS_REVIEW` (the
+fixture has review lines on purpose). A second step, "Import, undo, compare"
+(`src/tools/registry-import-roundtrip.ts`), then applies the import for real
+to the container, undoes it, and compares the registry, its history and every
+catch's score with the state before.
 
 The production run is on a daily `schedule:` (06:23 UTC, enabled 2026-12-20)
 and on `workflow_dispatch`. It needs the repository secrets
@@ -1535,14 +1680,16 @@ python3 tools/build-typecode-map.py \
   --out     data/faa-typecode-map.json
 ```
 
-**Three-pass mapping strategy** (documented precedence; first hit wins):
+**Four-pass mapping strategy** (documented precedence; first hit wins):
 1. **Family rules** — a curated `(canonical-make, model-prefix) → designator`
    table where the tail mass lives (Cessna 172\*, Piper PA-28\*, Beech 36\* …,
    each grounded in a DOC 8643 ModelFullName).
 2. **Aircraft-characteristics xlsx join** — normalized FAA-naming join against
-   `tools/data/faa_aircraft_characteristics.xlsx` (carries the ICAO designator).
+   `tools/data/faa_aircraft_characteristics.xlsx` at the repo root (carries the ICAO designator).
 3. **DOC 8643 normalized join** — `(make, model)` against `AircraftTypes.json`.
-4. **Overrides** — a small per-code hand table for high-tail misses.
+4. **Overrides** — a small per-code hand table for high-tail misses. The
+   script checks it before the other three, so a code listed there always
+   gets its override.
 
 **Variant letters are not prefixes.** A family rule that matches on a prefix
 will swallow a sibling with its own designator. The 737 MAX is filed as
@@ -1613,7 +1760,7 @@ line when the baseline still has lines (the workflow greps for both; it exits 0
 either way, and non-zero on a failed or truncated download). To settle one,
 decide from the FAA model string and the sources in the repo: DOC 8643
 (`ios/Tailspot/Tailspot/AircraftTypes.json`), the FAA characteristics table
-(`tools/data/faa_aircraft_characteristics.xlsx`, whose designator column and
+(`tools/data/faa_aircraft_characteristics.xlsx` at the repo root, whose designator column and
 two model-name columns are the FAA's own) and the ACFTREF columns (engine type,
 engine count, seats). tar1090's majority alone is not evidence: it reads the R
 in `172R` as retractable gear and the T in `182T` as turbo. Then:
@@ -1627,7 +1774,9 @@ in `172R` as retractable gear and the T in `182T` as turbo. Then:
 replaces one issue titled "Registry lookup drift" while there is a new finding
 or a baseline line (new findings first, then the ones waiting for a decision),
 and closes it when there are none. On a pull request that touches the map, its
-build script, the two data files, `src/registry/**` or `src/ingest/faa.ts`, it
+build script, the two data files, `src/registry/**`, `src/ingest/faa.ts`,
+`src/ingest/typecodeMap.ts`, `src/ingest/faaDownload.ts`, `src/reportText.ts`,
+`package.json` or the workflow, it
 runs as a dry run, writes the report to the job summary and fails the job only
 on a new wrong-type finding, so a map change cannot reintroduce a mistake
 quietly. It cannot see a wrong type that tar1090 shares, a code where tar1090
@@ -1789,9 +1938,15 @@ npm test           # vitest run (in-process, no network)
 Tests use Fastify's `app.inject()` transport — the server never opens a real TCP
 socket, so tests are fast and cannot conflict with a running dev server.
 
-Database-backed tests (metadata merge/route, the two ingest pipelines) run
-against **PGlite** — an in-process WASM Postgres officially supported by Drizzle
-(`drizzle-orm/pglite`) — so they exercise the real merge query, ON CONFLICT
+Database-backed tests run against **PGlite**. That is about half the suite's
+83 test files: the device, handle, catch, leaderboard, challenge, invite,
+push-token, stats, streak-forgiveness and registry-review routes; the stores
+and the overtaken evaluation; the three ingest pipelines and the feed
+enrich and stamp; the rescore; registry entries, the import, its undo and its
+pacing; and the operator tools. The rest (providers, tile cache, circuit
+breaker, alerting, the pure planners) need no database. PGlite is an
+in-process WASM Postgres officially supported by Drizzle
+(`drizzle-orm/pglite`), so these tests exercise the real merge query, ON CONFLICT
 upserts, and the registry→typecode join with **no Docker and no external DB**.
 Each test builds a fresh PGlite instance and replays the committed migration SQL,
 so the test schema is identical to a freshly-migrated production database. (The
@@ -1851,11 +2006,15 @@ A deploy that raises `CURRENT_SCORING_VERSION` (`src/catches/points.ts`) is
 not finished until the rescore has run: `npm run rescore -- --dry-run`, read
 the delta, then `npm run rescore`. Version 11 (notable planes) is the
 exception: it applies to new catches only, so it needs migration 0014 and no
-rescore. Version 14 (Legendary callsigns AF1 and AF2, same file) is the same:
-deploy, then rescore. Version 13 (Legendary airframes, `src/catches/legendaryAirframes.ts`)
-needs no data reload: deploy, then rescore. Version 15 (dated registry
+rescore. Versions 13 (Legendary airframes) and 14 (Legendary callsigns AF1 and
+AF2), both in `src/catches/legendaryAirframes.ts`, need no data reload:
+deploy, then rescore. Version 15 (dated registry
 entries) needs a DB snapshot, then migration 0015 BEFORE the deploy, then a rescore that must be
-zero-delta (see "Dated registry entries" above).
+zero-delta (see "Dated registry entries" above). Versions 12 (Sling 4), 16
+(ATR 42 family) and 17 (sailplanes) change or add `typecodes` rows:
+reload `typecodes` with `npm run ingest:doc8643` BEFORE the deploy, then
+rescore. The version list in `src/catches/points.ts` has the order for every
+version.
 
 After provisioning Postgres and setting `DATABASE_URL`, apply migrations and seed
 the metadata tables once (then on each refresh):

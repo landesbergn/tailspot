@@ -267,7 +267,7 @@ struct MarketingSnapshotTests {
     // slant from the Catch row, converted to ft / kt / km like the rest of
     // the deck), and every photo is the app's own composed catch JPEG with
     // the lock-on brackets it baked in at capture. Points follow the
-    // current tiers (scoring version 8): base + first-of-type where the
+    // tiers of scoring version 8: base + first-of-type where the
     // catch was the first of its type.
 
     private func fwC27J() -> CardPlane {
@@ -389,7 +389,7 @@ struct MarketingSnapshotTests {
                 Circle().fill(Brand.Color.bgPrimary.opacity(0.7)).frame(width: 72, height: 72)
                 Circle().strokeBorder(Brand.Color.cyan, lineWidth: 2.5).frame(width: 72, height: 72)
                 Circle().fill(Brand.Color.cyan.opacity(0.15)).frame(width: 60, height: 60)
-                Text("CAPTURE")
+                Text("CATCH")
                     .font(Brand.Font.mono(size: 10, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(Brand.Color.cyan)
@@ -598,7 +598,7 @@ struct MarketingSnapshotTests {
         snapshotWindow(view, name: "mkt_06_leaderboard", settle: 0.8)
     }
 
-    // MARK: - Shot 7 · Challenges (head-to-head with friends)
+    // MARK: - Shots 8 + 9 · Challenges (head-to-head with friends; store slide 7)
 
     /// A small private challenge mid-race: seven spotters, two hours left,
     /// me narrowly in front. Seven rows (not five) so the standings run to

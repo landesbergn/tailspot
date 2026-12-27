@@ -25,7 +25,7 @@ FAA cross-reference:
   - Loads tools/data/faa_aircraft_characteristics.xlsx (stdlib zipfile).
   - Emits MISMATCH lines to stdout for make/model disagreements.
   - Attaches wingspanFt and lengthFt (floats) to entries that have FAA
-    data — for future visibility work. Swift Decodable ignores extra keys.
+    data. The app reads them (AircraftNaming.swift) for a type's size.
 
 Usage:
   python3 tools/generate-aircraft-types.py              # fetch + write

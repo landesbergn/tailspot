@@ -53,7 +53,7 @@ session through `make-preview.sh` above.
 |---|---|---|
 | The sky, labeled | 0–5 s | AR view, 2+ plane labels drifting, slow steady aim |
 | Lock on | 5–9 s | Tap a label, reticle snaps to the plane |
-| The catch | 9–16 s | CAPTURE tap → flash → split-flap reveal settles: type, route, rarity, points |
+| The catch | 9–16 s | CATCH tap → flash → split-flap reveal settles: type, route, rarity, points |
 | Bonus round | 16–20 s | Route guess answered, +25% lands |
 | The Hangar | 20–26 s | Grid scroll, open a set (Helicopters), open one card |
 | Close | 26–29 s | Back to the sky, a fresh label appears |

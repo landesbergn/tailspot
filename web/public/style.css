@@ -1,6 +1,6 @@
 /* Tailspot — dark aviation theme
    Brand tokens mirror ios/Tailspot/Tailspot/Brand.swift:
-   carbon-dark base, signature cyan, magenta for "rare", B612 Mono (Airbus
+   carbon-dark base, signature cyan, B612 Mono (Airbus
    cockpit font) for HUD/mono elements. The B612 Mono stylesheet is linked
    from each page's <head> (not @import-ed here) so it downloads in parallel
    with this file instead of after it. */
@@ -45,7 +45,7 @@ body {
   overflow-x: hidden;
 }
 
-/* The home page is a SINGLE SCREEN: nav + hero + footer, no scrolling.
+/* The home page is a SINGLE SCREEN: nav + hero + review band + footer, no scrolling.
    The hero takes whatever height is left over, and the catch photo is capped
    against the viewport height (see .catch-frame) so it shrinks instead of pushing the
    footer off-screen. svh, not vh, so mobile browser chrome doesn't eat the
@@ -371,8 +371,6 @@ a.btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 0
   object-fit: cover;
   opacity: 0;
   z-index: 0;
-  /* Slower and on a symmetric ease. `ease` front-loads the change, which on a
-     900ms opacity ramp reads as a lurch then a crawl. */
   transition: opacity var(--catch-fade) ease;
 }
 .catch-photo.is-active { opacity: 1; z-index: 1; }
@@ -454,7 +452,7 @@ a.btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 0
               box-shadow 0.22s ease;
 }
 /* In the hero the clear space comes from its neighbours, all >= 12px:
-   the title's 1.25rem margin above, the .cta-row 1rem gap beside, and the
+   the stat line's 1.25rem margin above, the .cta-row 1rem gap beside, and the
    row's 1rem margin below — so no margin of its own is needed here. */
 .app-store-badge {
   height: 48px;

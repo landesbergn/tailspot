@@ -16,8 +16,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="/private/tmp/tailspot_snaps/marketing"
 dst="$repo/marketing/app-store-screenshots/public/screenshots/apple/iphone/en"
 
-# shot name → deck filename. slide1 is NOT here: it is Noah's real field
-# capture (docs/ga/screenshots-raw/), not a rendered shot.
+# shot name → deck filename.
 map=(
   "mkt_01_fleet_week:slide1-ar-catch.png"
   "mkt_07_fleet_week_e6:slide2-collection-card.png"

@@ -177,8 +177,8 @@ extension StandardDefaultsSnapshotSuites {
             #expect(true)
         }
 
-        /// The standing line in the fixed header, under the switcher ("You're
-        /// 11th this week" / "50 points behind @planespotter · resets in 2d 14h").
+        /// The standing line in the fixed header, under the switcher ("11th,
+        /// 95 pts" over "50 pts behind @planespotter" and "Resets in 2d 14h").
         /// Rendered at iPhone 17 size with the status bar and tab bar simulated
         /// (62 pt top, 83 pt bottom) so "visible without scrolling" and "the
         /// podium starts on the first screen" can be judged from the PNG. The
@@ -248,7 +248,7 @@ extension StandardDefaultsSnapshotSuites {
             await shoot(board([.all: all], selected: .all, container: container),
                         "standing_all_bigGap")
 
-            // #1 → "2,345 points ahead of @flydelta".
+            // #1 → "2,345 pts ahead of @flydelta".
             defaults.set("chemtrails", forKey: SpotterHandle.storageKey)
             defaults.set("chemtrails", forKey: SpotterHandle.confirmedKey)
             await shoot(board([.week: week(MyStanding(rank: 1, points: 3705))],

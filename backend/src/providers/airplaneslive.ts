@@ -1,7 +1,7 @@
 import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
 
 /**
- * airplanes.live provider (FALLBACK).
+ * airplanes.live provider (not in the default chain; POSITION_PROVIDER=airplaneslive only).
  *
  * airplanes.live exposes the same readsb/ADS-B-Exchange-v2-compatible REST API
  * as adsb.lol (GET /v2/point/{lat}/{lon}/{radius}, radius in NM), with the same
@@ -11,9 +11,8 @@ import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
  * equal to adsb.lol (Singapore 14 vs 9 with all 9 shared; Berkeley ~even).
  *
  * Docs: https://airplanes.live/api-guide/ — anonymous REST access, please-be-
- * reasonable limit of ~1 request/second. We sit far under it: this provider is
- * only queried when adsb.lol errors (see FallbackProvider), and the tile cache
- * already caps genuine upstream fetches at one per tile per TTL.
+ * reasonable limit of ~1 request/second. The tile cache
+ * caps genuine upstream fetches at one per tile per TTL.
  */
 
 const DEFAULT_BASE_URL = "https://api.airplanes.live";

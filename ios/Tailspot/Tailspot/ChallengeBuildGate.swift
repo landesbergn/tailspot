@@ -5,8 +5,8 @@
 //  Client-side read of GET /v1/challenges/config (section 11.2): the one
 //  config endpoint the app and the web landing page both read, deciding
 //  whether Challenges is usable on this build without a client release.
-//  `nonisolated` — pure, no networking (the fetch + 60s cache live in the
-//  phase-2 client).
+//  `nonisolated` — pure, no networking (the fetch lives in
+//  `ChallengesClient`).
 //
 
 import Foundation

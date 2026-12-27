@@ -30,8 +30,7 @@ struct WeeklyRecap {
     let dayKeys: [String]
     /// Catches per day, aligned with `dayKeys`.
     let dayCounts: [Int]
-    /// Every catch row in the week, re-catches of a known tail included
-    /// (each is a real catch with its own points).
+    /// Catches in the week, one per plane per day (`Streaks.catchCount`).
     let catchCount: Int
     /// Airframes whose first-ever catch fell in this week.
     let newAirframes: Int

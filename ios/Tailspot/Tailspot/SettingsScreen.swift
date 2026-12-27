@@ -2,14 +2,15 @@
 //  SettingsScreen.swift
 //  Tailspot
 //
-//  Organised into three sections:
+//  Organised into five sections:
 //    SPOTTER   — the handle row, which opens HandleEditSheet (the only
 //                real identity setting; everything else that once lived
 //                here was a fake affordance and has been removed; see the
 //                file's history for the inventory).
-//    REMINDERS — the streak-protection mute toggle (StreakReminders.swift),
-//                with an honest permission-denied state that routes to iOS
-//                Settings and heals on return, and a never-asked state
+//    REMINDERS — the three reminder switches (StreakReminders.swift), each
+//                with a line saying what it sends; a permission-denied
+//                state (greyed switches under an "Open iOS Settings"
+//                button) that heals on return, and a never-asked state
 //                (RemindersRowState) that offers "Turn on reminders".
 //    UNITS     — altitude (ft / m), speed (kt / mph / km/h) and distance
 //                (km / mi) pickers bound to UnitPreferences; every card
@@ -18,8 +19,9 @@
 //                feedback (FeedbackMail.swift), then legal links
 //                (Privacy Policy, Terms, Attributions —
 //                ODbL attribution for adsb.lol data is a licence
-//                obligation), data-source credits, plus the tap-to-copy
-//                version footer.
+//                obligation).
+//    DATA SOURCES — static data-source credits, with the tap-to-copy
+//                version footer underneath.
 //
 
 import SwiftUI
@@ -125,32 +127,7 @@ struct SettingsScreen: View {
 
             // MARK: REMINDERS
 
-            Section {
-                if remindersState == .needsPermission {
-                    // iOS has never asked (the user tapped "Not now" on the
-                    // in-camera pre-prompt), so ON toggles would be a lie:
-                    // nothing can fire. Show one honest action instead.
-                    Button { turnOnReminders() } label: {
-                        Text("Turn on reminders")
-                            .foregroundStyle(Brand.Color.cyan)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Asks iOS for permission to send notifications")
-                } else {
-                    reminderToggles
-                }
-            } header: {
-                Text("REMINDERS")
-                    .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-                    .tracking(1.2)
-                    .foregroundStyle(Brand.Color.textTertiary)
-                    .textCase(nil)
-            } footer: {
-                Text(remindersState.footer)
-            }
-            .listRowBackground(Brand.Color.bgElevated)
+            remindersSections
 
             // MARK: UNITS
 
@@ -226,7 +203,7 @@ struct SettingsScreen: View {
             .listRowBackground(Brand.Color.bgElevated)
         }
         .listStyle(.insetGrouped)
-        // Brand the list like SetsScreen/SetDetailView — without this the
+        // Brand the list like SetsScreen — without this the
         // List renders system grouped chrome, which flips white in light
         // mode against the fixed dark Brand palette.
         .scrollContentBackground(.hidden)
@@ -314,65 +291,133 @@ struct SettingsScreen: View {
         }
     }
 
-    /// The two toggles plus, when denied, the Open Settings escape hatch.
-    /// Pulled out of `body` so the REMINDERS section reads as one branch.
+    /// REMINDERS in its three states (`RemindersRowState`). Denied draws a
+    /// notice with the one working button above the three switches, which
+    /// stay on screen greyed out so the user sees what they are missing.
     @ViewBuilder
-    private var reminderToggles: some View {
-        Toggle(isOn: $streakRemindersEnabled) {
-            Text("Streak protection")
-                .foregroundStyle(notifDenied
-                                 ? Brand.Color.textTertiary
-                                 : Brand.Color.textPrimary)
+    private var remindersSections: some View {
+        if remindersState == .denied {
+            Section {
+                notificationsOffNotice
+            } header: {
+                remindersHeader
+            }
+            .listRowBackground(Brand.Color.bgElevated)
+            Section {
+                reminderToggles
+            }
+            .listRowBackground(Brand.Color.bgElevated)
+        } else {
+            Section {
+                if remindersState == .needsPermission {
+                    // iOS has never asked (the user tapped "Not now" on the
+                    // in-camera pre-prompt), so ON toggles would be a lie:
+                    // nothing can fire. Show one honest action instead.
+                    Button { turnOnReminders() } label: {
+                        Text("Turn on reminders")
+                            .foregroundStyle(Brand.Color.cyan)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Asks iOS for permission to send notifications")
+                } else {
+                    reminderToggles
+                }
+            } header: {
+                remindersHeader
+            } footer: {
+                if let footer = remindersState.footer {
+                    Text(footer)
+                }
+            }
+            .listRowBackground(Brand.Color.bgElevated)
         }
-        .tint(Brand.Color.cyan)
-        // Denied → the toggle alone goes inert (`.disabled` on the
-        // whole row would also kill the recovery path below).
-        .disabled(notifDenied)
-        // Challenge reminders (2026-09-15): starts, ending soon,
-        // finished — local notifications planned by
-        // ChallengeReminderScheduler. Shares the streak toggle's
-        // authorization state; its own on/off key.
-        Toggle(isOn: $challengeRemindersEnabled) {
-            Text("Challenges")
-                .foregroundStyle(notifDenied
-                                 ? Brand.Color.textTertiary
-                                 : Brand.Color.textPrimary)
-        }
-        .tint(Brand.Color.cyan)
-        .disabled(notifDenied)
-        // Weekly recap (2026-11-10): Monday 09:00, last week's catches.
-        Toggle(isOn: $weeklyRecapRemindersEnabled) {
-            Text("Weekly recap")
-                .foregroundStyle(notifDenied
-                                 ? Brand.Color.textTertiary
-                                 : Brand.Color.textPrimary)
-        }
-        .tint(Brand.Color.cyan)
-        .disabled(notifDenied)
-        if notifDenied {
+    }
+
+    private var remindersHeader: some View {
+        Text("REMINDERS")
+            .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
+            .tracking(1.2)
+            .foregroundStyle(Brand.Color.textTertiary)
+            .textCase(nil)
+    }
+
+    /// Denied only: why the switches below are grey, and the way out. iOS
+    /// never re-shows its prompt after a "Don't Allow", so the button goes
+    /// to the app's page in iOS Settings.
+    private var notificationsOffNotice: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Notifications are off")
+                .font(.headline)
+                .foregroundStyle(Brand.Color.textPrimary)
+            Text(RemindersRowState.deniedNotice)
+                .font(.subheadline)
+                .foregroundStyle(Brand.Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
             } label: {
-                HStack {
-                    Text("Open Settings")
-                        .foregroundStyle(Brand.Color.textPrimary)
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Brand.Color.textTertiary)
-                        .accessibilityHidden(true)
-                }
+                Text("Open iOS Settings")
+                    .font(Brand.Font.button)
+                    .foregroundStyle(Brand.Color.bgPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 46)
+                    .background(Brand.Color.cyan, in: .rect(cornerRadius: Brand.Radius.row))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens the Settings app")
+            .padding(.top, 6)
+            .accessibilityHint("Opens Tailspot's page in the Settings app")
         }
+        .padding(.vertical, 6)
+    }
+
+    /// The three switches, each with a line saying what it sends.
+    @ViewBuilder
+    private var reminderToggles: some View {
+        reminderToggle("Streak protection", RemindersRowState.streakDetail,
+                       isOn: $streakRemindersEnabled)
+        // Challenge reminders (2026-09-15): starts, ending soon,
+        // finished — local notifications planned by
+        // ChallengeReminderScheduler. Shares the streak toggle's
+        // authorization state; its own on/off key.
+        reminderToggle("Challenges", RemindersRowState.challengesDetail,
+                       isOn: $challengeRemindersEnabled)
+        // Weekly recap (2026-11-10): Monday 09:00, last week's catches.
+        reminderToggle("Weekly recap", RemindersRowState.weeklyRecapDetail,
+                       isOn: $weeklyRecapRemindersEnabled)
+    }
+
+    /// One reminder row. Denied: greyed, inert and drawn OFF whatever the
+    /// stored choice (nothing can be delivered, so an ON switch would be a
+    /// lie); the stored choice is untouched and comes back when
+    /// notifications are allowed.
+    private func reminderToggle(_ title: String, _ detail: String,
+                                isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: notifDenied ? .constant(false) : isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(notifDenied
+                                     ? Brand.Color.textTertiary
+                                     : Brand.Color.textPrimary)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(notifDenied
+                                     ? Brand.Color.textTertiary
+                                     : Brand.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Brand.Color.cyan)
+        .disabled(notifDenied)
     }
 
     /// "Turn on reminders": fire the system prompt (the same call the
     /// toggles make), re-read the status so the section flips to the
-    /// toggles (granted) or to the Open Settings state (denied), then
+    /// toggles (granted) or to the denied notice, then
     /// re-plan both reminder kinds so a live streak or challenge is covered
     /// now rather than on the next foreground.
     private func turnOnReminders() {
@@ -406,7 +451,7 @@ struct SettingsScreen: View {
     // MARK: - Unit row
 
     /// "Altitude   [ ft | m ]" — a label with a trailing segmented picker.
-    /// Generic over the unit enum so both rows share one construction; the
+    /// Generic over the unit enum so all three rows share one construction; the
     /// picker's own label is hidden (the row text is the label) and the
     /// accessibility name is supplied explicitly so VoiceOver still announces
     /// what the control changes.
@@ -573,7 +618,7 @@ struct SettingsScreen: View {
 // MARK: - Reminders row state
 
 /// What Settings → REMINDERS shows, from the OS notification permission and
-/// whether either reminder toggle is on. Pure, so it is unit-tested without
+/// whether any reminder toggle is on. Pure, so it is unit-tested without
 /// touching UNUserNotificationCenter.
 ///
 /// `nonisolated` opts the type out of the target's MainActor default, so
@@ -582,9 +627,10 @@ nonisolated enum RemindersRowState: Equatable, Sendable {
     /// iOS has never shown its prompt and a toggle is ON: nothing can be
     /// delivered, so show "Turn on reminders" instead of the toggles.
     case needsPermission
-    /// The user said no in iOS: dimmed toggles + Open Settings.
+    /// The user said no in iOS: a notice with an Open iOS Settings button
+    /// above the greyed-out switches.
     case denied
-    /// The toggles mean what they say: permission is granted, or both
+    /// The toggles mean what they say: permission is granted, or all
     /// toggles are OFF (an OFF toggle is honest, and switching it on still
     /// fires the system prompt).
     case toggles
@@ -603,16 +649,19 @@ nonisolated enum RemindersRowState: Equatable, Sendable {
         }
     }
 
-    var footer: String {
+    /// Only the never-asked state needs a footer: denied has its notice,
+    /// and each switch says what it sends on its own row.
+    var footer: String? {
         switch self {
-        case .needsPermission:
-            "Reminders are off until you allow notifications."
-        case .denied:
-            "Notifications are off for Tailspot in iOS Settings. Allow them there to get streak nudges and challenge reminders."
-        case .toggles:
-            "Get notified if your streak is at risk, and when a challenge starts, is about to end, or finishes."
+        case .needsPermission: "Reminders are off until you allow notifications."
+        case .denied, .toggles: nil
         }
     }
+
+    static let deniedNotice = "Turn them on for Tailspot in iOS Settings to get these reminders."
+    static let streakDetail = "A nudge when your streak is at risk"
+    static let challengesDetail = "When a challenge starts, is about to end, or finishes"
+    static let weeklyRecapDetail = "Monday morning, last week's catches"
 }
 
 // MARK: - Telemetry

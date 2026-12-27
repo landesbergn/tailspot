@@ -1,5 +1,12 @@
 # Authenticity gate — field test & go/no-go
 
+> **Historical.** This is the protocol from before the gate went live. The app
+> no longer has the `[SHADOW]` / `[ENFORCE]` row or the `outdoor_gate_shadow`
+> event described below, and `SkyCheck.Thresholds` no longer has `edgeBusy` /
+> `varianceBusy`. Today a `notSky` verdict fires `catch_blocked_outdoors` and
+> hides ambient labels; it never blocks a catch. Later retunes are in
+> `CALIBRATION.md`.
+
 The v1 authenticity gate (`SkyCheck.swift`) blocks catches when the phone
 isn't pointed at open sky — the fix for "catching planes indoors." It
 ships **shadow mode** first (logs its verdict, never blocks) so we can

@@ -9,13 +9,73 @@
 // a silently-disabled monitor is exactly how the PostHog key went unnoticed,
 // so the Fly logs always say which mode we're in.
 import * as Sentry from "@sentry/node";
-import type { ErrorEvent } from "@sentry/node";
+import type { ErrorEvent, Event } from "@sentry/node";
 import { stripSqlParams } from "./monitoring/sqlParams.js";
+import { redactLocation } from "./requestLog.js";
 
 const dsn = process.env.SENTRY_DSN;
 
+// Where the upstream feeds put the tile centre in a URL: adsb.fi
+// `/lat/<lat>/lon/<lon>/dist/…`, adsb.lol `/v2/point/<lat>/<lon>/…`, and the
+// keyed re-api `?circle=<lat>,<lon>,<nm>`.
+const UPSTREAM_LAT_LON = /(\/lat\/)[^/?#\s]+(\/lon\/)[^/?#\s]+/gi;
+const UPSTREAM_POINT = /(\/point\/)[^/?#\s]+\/[^/?#\s]+/gi;
+const UPSTREAM_CIRCLE = /([?&]circle=)[^&#\s]*/gi;
+
 /**
- * Strip the two pieces of a request we never want leaving the box, no matter
+ * Blank the location in any URL-like text: our own query values (the same ones
+ * the request log blanks) and the coordinates in an upstream feed URL.
+ * Exported for the unit test.
+ */
+export function redactUrlLocation(text: string): string {
+  return redactLocation(text)
+    .replace(UPSTREAM_LAT_LON, "$1-$2-")
+    .replace(UPSTREAM_POINT, "$1-/-")
+    .replace(UPSTREAM_CIRCLE, "$1-");
+}
+
+/** `redactUrlLocation` over every string value of a flat record, in place. */
+function redactRecord(record: unknown): void {
+  if (!isRecord(record)) return;
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === "string") record[key] = redactUrlLocation(value);
+  }
+}
+
+/**
+ * Blank location in the places an event carries a URL: the request's own URL
+ * and query string, HTTP breadcrumbs, and (on a transaction) span descriptions
+ * and attributes. /v1/aircraft's query is a box around the user, polled every
+ * ~10 s, and each upstream fetch names the tile they are in.
+ */
+function scrubLocationUrls(event: Event): void {
+  const request = event.request;
+  if (request) {
+    if (typeof request.url === "string") request.url = redactUrlLocation(request.url);
+    const qs = request.query_string;
+    if (typeof qs === "string") {
+      // Sentry sends it without the leading "?", which the pattern anchors on.
+      request.query_string = redactUrlLocation(`?${qs}`).slice(1);
+    } else if (qs) {
+      // Pairs or a record: not a shape our routes produce, so drop it whole.
+      request.query_string = "[redacted]";
+    }
+  }
+  for (const crumb of event.breadcrumbs ?? []) {
+    if (typeof crumb.message === "string") crumb.message = redactUrlLocation(crumb.message);
+    redactRecord(crumb.data);
+  }
+  redactRecord(event.contexts?.trace?.data);
+  for (const span of event.spans ?? []) {
+    if (typeof span.description === "string") {
+      span.description = redactUrlLocation(span.description);
+    }
+    redactRecord(span.data);
+  }
+}
+
+/**
+ * Strip the pieces of a request we never want leaving the box, no matter
  * which integration attached them.
  *
  * 1. `Authorization` — our device bearer tokens. The Fastify error handler
@@ -56,9 +116,23 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   //    insert those values include observer_lat / observer_lon. The query text
   //    is useful when reading the error; the values are not worth the leak.
   for (const ex of event.exception?.values ?? []) {
-    if (typeof ex.value === "string") ex.value = stripSqlParams(ex.value);
+    if (typeof ex.value === "string") ex.value = redactUrlLocation(stripSqlParams(ex.value));
   }
-  if (typeof event.message === "string") event.message = stripSqlParams(event.message);
+  if (typeof event.message === "string") {
+    event.message = redactUrlLocation(stripSqlParams(event.message));
+  }
+  // 4. Location in URLs: the request's query string, and the upstream feed
+  //    URLs that HTTP breadcrumbs record.
+  scrubLocationUrls(event);
+  return event;
+}
+
+/**
+ * The same URL scrub for performance transactions, whose spans record the
+ * incoming request and each upstream fetch. Exported for the unit test.
+ */
+export function scrubTransaction<T extends Event>(event: T): T {
+  scrubLocationUrls(event);
   return event;
 }
 
@@ -84,6 +158,7 @@ if (dsn) {
     sendDefaultPii: false,
     // Last stop before an event leaves the process (see scrubEvent).
     beforeSend: scrubEvent,
+    beforeSendTransaction: scrubTransaction,
   });
   console.log("Sentry: initialized");
 } else {

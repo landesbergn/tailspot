@@ -122,9 +122,11 @@ break `main` together, and Xcode Cloud does not run the unit tests.
 
 To cut a build: `bin/xcode-cloud-build` from the terminal (`--watch` polls it
 to completion, `--list` shows workflows and recent runs). It needs an App Store
-Connect API key with the **App Manager** role in the gitignored
-`tools/xcode-cloud/config.local.sh` — see `tools/xcode-cloud/config.sh` for the
-three values. The manual routes still work: App Store Connect → Xcode Cloud →
+Connect API key with the **App Manager** role in
+`~/.config/tailspot/xcode-cloud.sh` (outside the repo, so every worktree sees
+it) or in the gitignored `tools/xcode-cloud/config.local.sh` (per checkout;
+it wins if both exist) — see `tools/xcode-cloud/config.sh` for the three
+values. The manual routes still work: App Store Connect → Xcode Cloud →
 the workflow → **Start Build** on `main`, or Xcode: **Integrate → Start Build**.
 One build → external TestFlight, bundling everything merged since the last
 build, so testers get one notification per release rather than one per merge.
@@ -223,7 +225,7 @@ Two numbers, and **the rule for one of them inverted at GA**:
   (`com.landesberg.Tailspot`) has it in both the Debug and Release config
   blocks — **edit both, leave the test targets alone**.
 - **`CURRENT_PROJECT_VERSION`** — the build number. Stays `1` in the repo;
-  `ci_scripts/ci_pre_xcodebuild.sh` rewrites it to Apple's monotonic
+  `ios/Tailspot/ci_scripts/ci_pre_xcodebuild.sh` rewrites it to Apple's monotonic
   `CI_BUILD_NUMBER` on every Xcode Cloud run. **Never edit it by hand** (except
   before a manual local Archive upload, which you shouldn't be doing).
 
@@ -317,12 +319,24 @@ then runs serially, as CI does).
 ## What runs where
 
 - **GitHub Actions** (`.github/workflows/tests.yml`) — `TailspotTests` on every
-  PR to `main`. Free, no secrets. `backend-tests.yml` runs typecheck/lint/test
-  on `backend/**` changes only.
+  PR to `main` and on every push to `main`. Free, no secrets.
+  `backend-tests.yml` runs typecheck/lint/test on `backend/**` changes only.
+  Four more workflows, each described in the comment atop its file:
+  - `web-preview.yml` — deploys any PR that touches `web/` to the standing
+    preview app `tailspot-www-preview`; scaled to zero when the PR closes.
+  - `notable-refresh.yml` — monthly: regenerates
+    `backend/data/notable-airframes.json` on a branch and opens an issue with
+    the report. Nothing merges or deploys from it.
+  - `registry-drift.yml` — weekly: compares our FAA type lookup with tar1090-db
+    and keeps one issue with the disagreements. No branch, no secrets.
+  - `registry-import.yml` — daily: writes the registry rows that differ from
+    the FAA registry and tar1090-db into the production database. Operating
+    it: `backend/README.md`, "Daily registry import".
 - **Xcode Cloud** — archives `main` → external TestFlight on a **manual Start
   Build**. Reads the optional PostHog key from workflow env vars (see
-  `ci_scripts/ci_post_clone.sh`). Configured in App Store Connect, not the repo.
+  `ios/Tailspot/ci_scripts/ci_post_clone.sh`). Configured in App Store Connect, not the repo.
 - **App Review** — gates Ring 2 → Ring 3 (and the first build of each new
   version string into Ring 2). Not automatable; 24–48 h.
-- **Fly.io** — `backend/` and `web/`, deployed manually with `fly deploy`.
+- **Fly.io** — `backend/` and `web/`, deployed to production manually with
+  `fly deploy`. Only the `web/` preview app deploys from CI.
 - **`bin/deploy`** — the local device loop, any branch.

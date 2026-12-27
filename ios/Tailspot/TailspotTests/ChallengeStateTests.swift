@@ -137,6 +137,14 @@ struct ChallengeStateTests {
         #expect(ChallengeTiming.startsInCopy(startsAt: starts, now: now) == "STARTS IN 48M")
     }
 
+    // MARK: - Join sheet failure title
+
+    @Test func joinFailureTitleNamesTheCodeUnlessItWasWrong() {
+        #expect(ChallengeJoinSheet.failureTitle(.notFound, code: "K7M4QD") == "No challenge with that code")
+        #expect(ChallengeJoinSheet.failureTitle(.network("offline"), code: "K7M4QD") == "Couldn't look up K7M4QD")
+        #expect(ChallengeJoinSheet.failureTitle(.rateLimited, code: nil) == "Couldn't look that up")
+    }
+
     // MARK: - placementLabel
 
     @Test func placementLabelOrdinals() {

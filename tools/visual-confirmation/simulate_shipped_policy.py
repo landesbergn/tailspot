@@ -2,7 +2,8 @@
 """Simulate the CatchPhotoSnapper FINE pass over every bracketed catch
 photo: 640 native crops (center + 8-ring at ±480), conf ≥ 0.25 (the
 shipped floor, retuned 2026-07-07 on the labeled corpus), box side
-≤ 213, nearest-to-prediction within 700 px, center early-exit at 340 px.
+≤ 213, nearest-to-prediction within 700 px, center early-exit at 340 px
+(the radii shipped when this was written; the app now uses 300 and 150).
 Reports per-photo outcome + summary.
 
 NOTE: with full-res capture the on-device snapper also runs a COARSE

@@ -158,7 +158,7 @@ struct CardFlipTests {
         #expect(CardTurnRow.title(flipped: true) == "BACK TO CATCH")
     }
 
-    /// The wrench panel's reset puts a tester back to a new user's state:
+    /// The Debug-only reset puts a tester back to a new user's state:
     /// the next card peeks again.
     @MainActor @Test func resettingThePeekMakesCardsPeekAgain() {
         let savedTurned = CardFlipTeaseStore.hasTurnedACard

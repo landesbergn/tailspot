@@ -17,8 +17,7 @@ import Foundation
 // projects, which makes every type implicitly MainActor. Aircraft is a
 // pure value type that needs to flow across actor boundaries (decoded
 // off the network thread, displayed from a view on main, etc.) — mark
-// it `nonisolated` so its `Decodable` conformance and stored properties
-// are usable from anywhere.
+// it `nonisolated` so its stored properties are usable from anywhere.
 nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
     let icao24: String          // 24-bit ICAO transponder address (lowercase hex)
     let callsign: String?       // trimmed flight callsign, may be nil
@@ -78,7 +77,7 @@ nonisolated struct Aircraft: Identifiable, Equatable, Sendable {
     /// Set when the server flags this exact airframe as notable (a head of
     /// state's transport, a team charter, ...). nil for nearly every plane,
     /// and on the replay path. See NotablePlane.swift.
-    /// `var` only so the Debug wrench override can stamp a copy.
+    /// `var` only so the Debug override (`NotableDebug`) can stamp a copy.
     var notable: NotablePlane?
     /// Climb (+) / descent (-) rate, m/s, when the feed reported one. nil on
     /// the replay path and from older backends.

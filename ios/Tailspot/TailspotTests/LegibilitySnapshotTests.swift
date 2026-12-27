@@ -7,8 +7,8 @@
 //  /private/tmp/tailspot_snaps (all prefixed `a11y_`) and passes. The
 //  contrast numbers themselves are pinned in BrandTests; these renders
 //  are for eyeballing the faint-ink change on every surface that inherits
-//  RP.faint — the live reveal (ALT/SPD/ROUTE labels, ENTRY #, "tap to
-//  continue", the bonus round's SKIP), the settled Hangar card, and the
+//  RP.faint — the live reveal (ALT/SPD/ROUTE labels, ENTRY #, the bonus
+//  round's SKIP), the settled Hangar card, and the
 //  share artboard in all three formats, including the 9:16 story sticker
 //  over a BRIGHT photo, where the faint labels sit on the blurred image
 //  instead of the dark card.
@@ -73,7 +73,7 @@ struct LegibilitySnapshotTests {
             rarity: .common, type: .ga,
             altText: "3,609 ft", speedText: "101 kt", distText: "3.8 km")
 
-        // Live reveal, full screen (card + "tap to continue" CTA).
+        // Live reveal, full screen (card + "Continue" CTA).
         let screen = CGSize(width: 393, height: 852)
         let width = min(screen.width - 28, 420)
         for (name, plane) in [("a11y_reveal_epic", epic), ("a11y_reveal_common", common)] {

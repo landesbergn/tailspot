@@ -83,8 +83,8 @@ struct CatchPhotoViewerSnapshotTests {
         window.overrideUserInterfaceStyle = .dark
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
-        // The viewer decodes the JPEG in a detached task — pump the run loop
-        // until the scroll view (image branch) appears, up to ~3 s.
+        // The viewer decodes the JPEG synchronously (RevealPhoto's cache) —
+        // poll until the scroll view (image branch) appears, up to ~3 s.
         var scroll: UIScrollView? = nil
         for _ in 0..<30 {
             try? await Task.sleep(for: .seconds(0.1))

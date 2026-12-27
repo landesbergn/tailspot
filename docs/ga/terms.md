@@ -1,13 +1,14 @@
 # Terms of Use — Tailspot (GA draft)
 
-> **Draft status.** Revision of `https://tailspot.app/terms.html` (effective
-> June 11, 2026 — source in `web/public/terms.html`). The hosted terms hold up
-> well; this draft makes three updates for GA: (1) §2/§6 now reflect **Hangar
+> **Draft status.** Revision of the June 11, 2026 terms at
+> `https://tailspot.app/terms.html` (source in `web/public/terms.html`; the
+> hosted terms are now effective October 25, 2026). The June 11 terms held up
+> well; this draft made four updates: (1) §2/§6 now reflect **Hangar
 > restore** (catch records live server-side and are restorable; photos are not),
 > (2) §5 adds Planespotters photos to the third-party content note, (3) §4 adds
 > the bonus-round guess to the fair-play list, (4) §5 adds Wikipedia text and
-> Wikimedia Commons photos (card backs, 2026-10-25). Port into
-> `web/public/terms.html` on approval and bump the effective date.
+> Wikimedia Commons photos (card backs, 2026-10-25). All four are in the
+> hosted terms; the hosted page is the published text.
 
 ---
 
@@ -86,8 +87,8 @@ Landesberg. Third-party content shown in the app remains its owners':
 - **Flight data** comes from community sources under their licenses — see
   [Attributions](https://tailspot.app/attributions.html).
 - **Stock aircraft photos** are provided by Planespotters.net and are the
-  copyright of the credited photographer; the credit line under each photo
-  links to the original. They are displayed under Planespotters' terms, not
+  copyright of the credited photographer; the photo and the credit line
+  under it link to the original. They are displayed under Planespotters' terms, not
   licensed to you for reuse.
 - **Aircraft type information** on the back of a catch card comes from
   Wikipedia (summaries, CC BY-SA 4.0, shown unedited with a link to the

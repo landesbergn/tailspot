@@ -2,9 +2,11 @@
 //  Trophies.swift
 //  Tailspot
 //
-//  Achievement / trophy system. Each achievement is a multi-tier
+//  Achievement / trophy system. The types model a multi-tier
 //  ladder (bronze / silver / gold / platinum) climbed by hitting
-//  threshold values derived from the user's caught planes. The
+//  threshold values derived from the user's caught planes, but every
+//  achievement in the roster is now BINARY: one `.gold` tier at one
+//  threshold (see `Trophies.handRoster`). The
 //  current tier is the highest threshold whose `at` value the
 //  user's progress equals or exceeds; the next tier is the lowest
 //  threshold strictly above progress.
@@ -72,8 +74,8 @@ nonisolated struct AchievementTier: Equatable, Sendable {
     let at: Int
 }
 
-/// A single achievement family. Most have multiple tiers; some are
-/// one-shots that only unlock at a single threshold + tier.
+/// A single achievement. The type allows multiple tiers, but every one
+/// in the roster unlocks at a single threshold + tier.
 nonisolated struct Achievement: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
@@ -393,7 +395,7 @@ nonisolated enum Trophies {
     /// The hand-authored roster. Every achievement is BINARY — earned or not,
     /// no tier ramp (the single `.gold` tier only drives the uniform hex
     /// color). Count families are split into separate milestone achievements
-    /// (Noah, 2026-06-20). `secret: true` ones are absent from the list until
+    /// (Noah, 2026-06-20). `secret: true` ones show as a masked `???` until
     /// earned; the rest are always visible so the user can chase them.
     static let handRoster: [Achievement] = [
         // ── Catch count ──
@@ -640,7 +642,7 @@ nonisolated enum Trophies {
                     tiers: [.init(tier: .gold, at: 10)],
                     progress: { $0.maxCatchesAtOnePlace }),
 
-        // ── Secret — absent from the list until earned, then they appear. ──
+        // ── Secret — a masked "???" in the list until earned. ──
         Achievement(id: "mrworldwide", title: "Mr. Worldwide", summary: "Catch planes in two countries",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.distinctCountries >= 2 ? 1 : 0 }),
@@ -735,10 +737,9 @@ nonisolated enum Trophies {
                     progress: { $0.bestGuessStreak >= 3 ? 1 : 0 }),
         // Dynasty (dynamic-leaderboards PR3): three weekly crowns, off the
         // same server-fact input as Top Flight. Secret — masked `???` until
-        // earned, the Hot Streak treatment. Deliberately NO `prerequisite`
-        // chain behind Top Flight: `TrophyBoard.visible` ignores prereqs for
-        // secret achievements (they're always listed, masked), and the 3-win
-        // threshold subsumes the 1-win gate anyway.
+        // earned, the Hot Streak treatment. Deliberately not chained behind
+        // Top Flight: secret achievements are always listed, masked, and the
+        // 3-win threshold subsumes the 1-win gate anyway.
         Achievement(id: "dynasty", title: "Dynasty", summary: "Win 3 weekly leaderboards",
                     tiers: [.init(tier: .gold, at: 3)], secret: true,
                     progress: { $0.weeklyWins }),
@@ -1188,7 +1189,7 @@ nonisolated extension Achievement {
         currentProgress(inputs: inputs) >= threshold
     }
 
-    /// A one-shot milestone with no meaningful count to display (threshold 1).
+    /// A single-tier achievement (every one in the roster today).
     var isOneShot: Bool { tiers.count == 1 }
 
     /// Current value of the progress metric.

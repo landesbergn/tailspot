@@ -74,7 +74,7 @@ struct SkippedLabelSnapshotTests {
                                   lineWidth: isEnabled ? 2.5 : 1.5)
                     .frame(width: 72, height: 72)
                 Circle().fill(Brand.Color.cyan.opacity(isEnabled ? 0.15 : 0)).frame(width: 60, height: 60)
-                Text("CAPTURE")
+                Text("CATCH")
                     .font(Brand.Font.mono(size: 10, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(isEnabled ? Brand.Color.cyan : Brand.Color.textTertiary)

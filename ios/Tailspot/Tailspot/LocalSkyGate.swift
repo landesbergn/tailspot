@@ -15,8 +15,8 @@
 //  real Bay frames + John's NYC catch screenshots: blocks tree/building
 //  brackets (incl. the Citation/A220/E175 cheats), allows sky / cloud /
 //  overcast / night, and fails OPEN on featureless frames and on a bracket
-//  aimed at a genuine sky gap (the Hawker). Ships in SHADOW MODE — see
-//  `VisualConfirmationPipeline.localGateEnforcing`.
+//  aimed at a genuine sky gap (the Hawker). Enforcing since 2026-07-04 —
+//  see `VisualConfirmationPipeline.localGateEnforcing`.
 //
 //  Three signals, all reasoned over the patch around the bracket:
 //    texture — fine pixel-gradient (sky ≈ 0; window grids / foliage ≫ 0)
@@ -26,8 +26,8 @@
 //                  contrast against (else fail open).
 //
 //  The texture threshold is RESOLUTION-dependent (it scales with the sample
-//  lattice), so it is re-calibrated on-device from the shadow-mode telemetry
-//  before enforcement is enabled. The starting values mirror the offline
+//  lattice), so it was checked on-device against the shadow-mode telemetry
+//  before enforcement was enabled. The values mirror the offline
 //  corpus. The decision logic is pure + unit-tested with synthetic features.
 //
 

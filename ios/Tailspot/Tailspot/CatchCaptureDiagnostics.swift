@@ -9,7 +9,8 @@
 //  the row itself instead of needing a live replay that recording wasn't
 //  running for (the A319 field case, 2026-07-13).
 //
-//  Pure debugging data — never drives scoring, display, or gates. One JSON
+//  Never drives on-device scoring, display, or gates; `CatchUploader` reads
+//  the pose and aircraft position back out of it for the upload. One JSON
 //  field keeps the SwiftData schema flat and lets fields be added later
 //  without a new migration.
 //

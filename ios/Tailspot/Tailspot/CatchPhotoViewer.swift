@@ -16,7 +16,7 @@
 //   - `HeroZoomOverlay` — full-screen layer at the screen root: renders
 //     the morphing photo between the hero's crop-rect and the screen-fit
 //     rect (progress 0→1), then swaps in `CatchPhotoViewer` when open.
-//   - `CatchPhotoViewer` — the open end-state: black ground, X pill, and
+//   - `CatchPhotoViewer` — the open end-state: black ground, X button, and
 //     a pinch-zoomable image (1x–6x).
 //
 //  The interactive zoom host is UIKit (`UIScrollView` via
@@ -28,7 +28,7 @@
 //  Gestures: pinch on the card hero opens interactively (release past
 //  ~30% commits, under it springs back) · in the viewer, pinch 1x–6x ·
 //  double-tap toggles 1x/3x toward the tap · single tap closes (morphs
-//  back into the card), as does the X pill.
+//  back into the card), as does the X button.
 //
 
 import SwiftUI

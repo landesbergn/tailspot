@@ -8,7 +8,7 @@
 //  struct, injectable session, bearer token from the same read-or-register
 //  path, 15 s timeout.
 //
-//  Wire contract (the backend half is being built to this — do not drift):
+//  Wire contract (the backend implements this — do not drift):
 //
 //      POST /v1/devices/push-token
 //      Authorization: Bearer <device token>
@@ -20,8 +20,8 @@
 //  Idempotence is the whole design. `didRegisterForRemoteNotifications`
 //  fires on EVERY launch, and iOS usually hands back the same token, so the
 //  naive version would POST once per app open forever. The last successful
-//  upload's token+environment is remembered in UserDefaults and an unchanged
-//  pair is skipped; a FAILED upload writes nothing, so the next launch
+//  upload's token+environment+build is remembered in UserDefaults and an
+//  unchanged stamp is skipped; a FAILED upload writes nothing, so the next launch
 //  retries. `build` rides along so the server can tell which client version
 //  a token came from without a second lookup — and because a rebuilt app
 //  with the same token is still worth a row update.
@@ -35,7 +35,7 @@ nonisolated struct PushTokenClient {
     static let defaultBaseURL = TailspotAccountClient.defaultBaseURL
 
     /// UserDefaults key holding the last successfully uploaded
-    /// `environment:token` stamp.
+    /// `environment:token:build` stamp.
     static let lastUploadedKey = "tailspot.push.lastUploaded"
 
     let baseURL: URL
@@ -95,14 +95,14 @@ nonisolated struct PushTokenClient {
         return stamp(token: token, environment: environment, build: build) != lastUploaded
     }
 
-    /// The last pair this install successfully uploaded.
+    /// The last stamp this install successfully uploaded.
     var lastUploaded: String? {
         defaults.string(forKey: Self.lastUploadedKey)
     }
 
     // MARK: - Upload
 
-    /// Upload unless this exact token+environment is already on the server.
+    /// Upload unless this exact token+environment+build is already on the server.
     /// Non-throwing: this runs from a UIKit delegate callback where there is
     /// nobody to tell, and the retry is simply the next launch.
     func registerIfChanged(token: String, environment: String) async {

@@ -10,7 +10,7 @@ Tailspot is a free plane spotting game for iPhone: point your phone at the sky a
   <img src="marketing/releases/v1.2.6/screenshots-6.9in/07-challenges.png" alt="A Tailspot challenge between friends" width="260">
 </p>
 
-**Status:** live on the App Store since August 2026 (v1.0.0), currently at v1.2.6, worldwide, iPhone with iOS 26.2 or later. New builds go through TestFlight first. The catch flow, Hangar collection, scoring and rarity, trophies, leaderboards, challenges, sharing and the production backend are all live. See [PLAN.md §9](PLAN.md) for the ranked backlog and current status, [CHANGELOG.md](CHANGELOG.md) for history, [CONTRIBUTING.md](CONTRIBUTING.md) for the release process, and [CLAUDE.md](CLAUDE.md) for working conventions.
+**Status:** live on the App Store since August 2026 (v1.0.0), currently at v1.3.2, worldwide, iPhone with iOS 26.2 or later. New builds go through TestFlight first. The catch flow, Hangar collection, scoring and rarity, trophies, leaderboards, challenges, sharing and the production backend are all live. See [PLAN.md §9](PLAN.md) for the ranked backlog and current status, [CHANGELOG.md](CHANGELOG.md) for history, [CONTRIBUTING.md](CONTRIBUTING.md) for the release process, and [CLAUDE.md](CLAUDE.md) for working conventions.
 
 ## Goals (v1)
 
@@ -22,7 +22,7 @@ Tailspot is a free plane spotting game for iPhone: point your phone at the sky a
 
 - Replacing serious flight trackers (Flightradar24, FlightAware)
 - Indoor / non-AR identification
-- Multiplayer, trading, Android
+- Real-time multiplayer, trading, Android
 
 ## Build and run
 

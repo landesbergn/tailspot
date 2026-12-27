@@ -5,8 +5,9 @@
  * domain keys are stable and we look up by them):
  *
  *   `registry`  — one row per known airframe, keyed by `icao24` (the Mode-S
- *                 24-bit address, lowercase hex). Sourced from the FAA
- *                 Releasable Aircraft Database (US tails only, for now).
+ *                 24-bit address, lowercase hex). US tails come from the FAA
+ *                 Releasable Aircraft Database; the rest of the world from
+ *                 the mictronics and tar1090 databases and the live feed.
  *                 The make/model strings are the FAA's raw ALL-CAPS values —
  *                 we keep them raw and let the merge layer prefer DOC 8643's
  *                 canonical names when the typecode is known there.
@@ -55,13 +56,14 @@ export const registry = pgTable("registry", {
   modelRaw: text("model_raw"),
   /** ICAO type designator if the FAA row carries one (joins to `typecodes`). */
   typecode: text("typecode"),
-  /** Provenance tag for the row ("faa"); future seam for other registries. */
+  /** Provenance tag for the row: "faa", "mictronics", "tar1090", or the live
+   *  feed that first reported the airframe (e.g. "adsbfi"). */
   source: text("source").notNull().default("faa"),
   /** Last upsert time — lets a refresh job reason about staleness. */
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   /**
-   * Manufacturer serial number (migration 0015). Nothing fills it yet: the
-   * registry importer will, from the FAA file (null for other sources). Lets an importer tell "same airframe, new
+   * Manufacturer serial number (migration 0015). Filled by the registry
+   * importer from the FAA file (null for other sources). Lets an importer tell "same airframe, new
    * data" (a correction) from "this hex now belongs to another airframe" (a
    * change): the serial stays with the airframe, the hex and the
    * registration do not.
@@ -601,7 +603,8 @@ export const challenges = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** 'private' (v1) | 'quest' (future). Plain text, not an enum — no migration per kind. */
     kind: text("kind").notNull().default("private"),
-    /** Invite code: 8 chars from an unambiguous alphabet. Null for a future public quest. */
+    /** Invite code: 6 chars (8 on older ones) from an unambiguous alphabet.
+     *  Null for a future public quest. */
     code: text("code").unique(),
     /** Creator-chosen display name (3–24 chars, profanity-checked). */
     name: text("name").notNull(),

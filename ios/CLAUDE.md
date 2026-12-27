@@ -18,7 +18,7 @@ read the source and each one's focused test file.
   `MotionManager`, `ADSBManager`, views); pure data/geometry/Sendable types are
   explicitly `nonisolated` (`Aircraft`, `ADSBSource`, `ADSBSourceError`,
   `TailspotBackendClient`, `Geo`). Extensions don't inherit the host's isolation
-  (`nonisolated extension Aircraft: Decodable`). The warning *"main actor-isolated
+  (`nonisolated extension AircraftMetadata: Decodable`). The warning *"main actor-isolated
   conformance … cannot be used in nonisolated context"* almost always means a
   missing `nonisolated` on an extension.
 - **One ADS-B source, no runtime toggle.** An unreachable backend shows an
@@ -149,8 +149,8 @@ legacy mentions above. -->
   you want to read (Apple redacts by default). `print` won't appear in the
   deploy-loop logs.
 - **Permission strings** (`NSCameraUsageDescription`,
-  `NSLocationWhenInUseUsageDescription`) live in the target's Info tab in Xcode,
-  not in any tracked file. Adding one is a manual Xcode step Claude can't do;
-  flag it when needed.
+  `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryAddUsageDescription`)
+  live in the tracked `ios/Tailspot/Info.plist` (the app target's
+  `INFOPLIST_FILE`). Add a new one there.
 - **Synchronized folders:** any `*.swift` dropped into `ios/Tailspot/Tailspot/`
   is added to the project automatically; no "Add Files" step.

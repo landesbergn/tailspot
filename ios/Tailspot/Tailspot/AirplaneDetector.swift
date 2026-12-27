@@ -16,9 +16,10 @@
 //  pixel transform explicit and mirrored against validate.py.
 //
 //  Threading: the class is `nonisolated` and does its work synchronously.
-//  The app has ONE instance (`shared`) with two callers on different
-//  queues: VisualConfirmationPipeline's detection queue (live tracking) and
-//  CatchPhotoSnapper's detached task (the catch-time snap). Apple asks for
+//  The app has ONE instance (`shared`) with callers on different
+//  queues: VisualConfirmationPipeline's detection queue (live tracking),
+//  CatchPhotoSnapper's detached task (the catch-time snap) and Tailspot
+//  Wrapped's photo crop (YearWrappedMedia). Apple asks for
 //  one MLModel per thread or queue at a time, so `predictionLock` lets one
 //  prediction run at a time. Everything else in `detect` is per-call state.
 //

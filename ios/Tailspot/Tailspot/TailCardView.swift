@@ -8,14 +8,15 @@
 //  variant, which speaks the REVEAL's design language (CatchRevealView,
 //  2026-07-04): cyan callsign · airline, then the make/model promoted to
 //  the hero line (the card's echo of the reveal's split-flap name), then
-//  the reveal's ROUTE vocabulary — mono ICAO codes with a rarity-tinted
+//  the reveal's ROUTE vocabulary — mono airport codes with a rarity-tinted
 //  arrow (HND → SFO) · short date — falling back to the quiet
 //  date · location when the catch carries no route. The trailing readout
 //  is the FULL display total — base plus the first-of-type / correct-guess
 //  bonuses the server awarded (mock round 2026-08-24) — over a tiny
 //  "base +bonus" micro-ledger in the same tint (the reveal ledger
 //  compressed to one line; bonus-less rows keep the quiet PTS caption),
-//  in place of the chevron. First-of-type rows cap the model line with a
+//  with the chevron beside it so the row reads as tappable.
+//  First-of-type rows cap the model line with a
 //  gold sparkle — the collection milestone sits on the thing it's about.
 //  The Sets view leaves `showPoints` off and renders the compact two-line
 //  card (no model — every row in a set shares it — and no points). Three
@@ -31,7 +32,7 @@ import SwiftUI
 struct TailCard: View {
     let row: HangarRow
     /// Render the rich Recent-feed variant: adds the make/model line and the
-    /// rarity-tinted point value (`basePoints`) as a trailing readout. Off by
+    /// rarity-tinted point value (the full display total) as a trailing readout. Off by
     /// default — the Sets view leaves it off and shows the compact card, since
     /// every catch in a set shares a model and a rarity (both would be redundant).
     var showPoints: Bool = false
@@ -66,7 +67,7 @@ struct TailCard: View {
     /// Switches the rich card to its stacked layout at accessibility sizes.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The reveal's route row, list-sized: mono ICAO codes in secondary ink
+    /// The reveal's route row, list-sized: mono airport codes in secondary ink
     /// with the arrow in the rarity tint (CatchRevealView's `routeCell`
     /// vocabulary). One-sided routes render one code (or `→ CODE` for a
     /// destination-only filing) — never a dangling arrow.
@@ -269,6 +270,12 @@ struct TailCard: View {
             }
         }
 
+        // Decorative: the card is one VoiceOver element with its own label
+        // (set at the bottom of `body`), so the chevron is never read.
+        let chevron = Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Brand.Color.textTertiary.opacity(0.6))
+
         let score = Group {
             if showPoints {
                 // Trailing score readout — the FULL display total over a
@@ -276,36 +283,35 @@ struct TailCard: View {
                 // color family per row; the "+" alone separates earned-
                 // from-base — C+ mock round, 2026-08-24). Bonus-less rows
                 // keep the quiet PTS caption, so plain catches stay plain.
-                // Vertically centered in place of the chevron (the row is
-                // still a tappable NavigationLink; the itemized ledger
-                // lives one tap away in CatchDetailView). String() keeps
-                // the total ungrouped.
-                VStack(alignment: .trailing, spacing: -1) {
-                    Text(String(points.total))
-                        .font(Brand.Font.mono(size: pointsFontSize, weight: .bold))
-                        .foregroundStyle(row.rarity.tint)
-                        .monospacedDigit()
-                    if points.bonus > 0 {
-                        // 10 pt text, so it takes the small-text shade
-                        // (`textTint`: epic's frame violet is under 4.5:1
-                        // on this card). The 20 pt total above is large
-                        // text and keeps the frame `tint`.
-                        Text("\(base ?? 0) +\(points.bonus)")
-                            .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
-                            .foregroundStyle(row.rarity.textTint)
+                // Vertically centered, with the chevron beside it (the row is a
+                // NavigationLink). String() keeps the total ungrouped.
+                HStack(spacing: 8) {
+                    VStack(alignment: .trailing, spacing: -1) {
+                        Text(String(points.total))
+                            .font(Brand.Font.mono(size: pointsFontSize, weight: .bold))
+                            .foregroundStyle(row.rarity.tint)
                             .monospacedDigit()
-                    } else {
-                        Text("PTS")
-                            .font(.system(size: ptsCaptionSize, weight: .heavy))
-                            .tracking(1.5)
-                            .foregroundStyle(Brand.Color.textTertiary)
+                        if points.bonus > 0 {
+                            // 10 pt text, so it takes the small-text shade
+                            // (`textTint`: epic's frame violet is under 4.5:1
+                            // on this card). The 20 pt total above is large
+                            // text and keeps the frame `tint`.
+                            Text("\(base ?? 0) +\(points.bonus)")
+                                .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
+                                .foregroundStyle(row.rarity.textTint)
+                                .monospacedDigit()
+                        } else {
+                            Text("PTS")
+                                .font(.system(size: ptsCaptionSize, weight: .heavy))
+                                .tracking(1.5)
+                                .foregroundStyle(Brand.Color.textTertiary)
+                        }
                     }
+                    .fixedSize()
+                    chevron
                 }
-                .fixedSize()
             } else {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Brand.Color.textTertiary.opacity(0.6))
+                chevron
             }
         }
 

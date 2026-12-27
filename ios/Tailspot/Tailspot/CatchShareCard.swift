@@ -20,7 +20,7 @@
 //
 //  Share FORMATS (2026-10-05): the natural artboard is ~1:1.85, which
 //  Instagram's feed crops and other targets letterbox. `ShareFormat` adds
-//  two fixed canvases, chosen by DESTINATION in `CatchShareSheet` (the
+//  fixed canvases, chosen by DESTINATION in `CatchShareSheet` (the
 //  Spotify / Strava pattern: people pick where to post, the app picks the
 //  shape). Post is 4:5, the tallest shape the Instagram feed shows
 //  uncropped, using a compact layout built from the same reveal atoms.
@@ -167,7 +167,7 @@ enum CatchShare {
     }
 
     /// The full share card at its natural height (the split-flap name can
-    /// wrap to a second line) — the "More" destination's image. MainActor
+    /// wrap to a second line). No share destination sends it now. MainActor
     /// because ImageRenderer renders a live SwiftUI view.
     /// `\.replayMaskingDisabled` drops the session-replay photo
     /// mask from this OFFSCREEN tree: ImageRenderer draws the mask's hidden
@@ -494,8 +494,9 @@ struct CatchShareCompactCard: View {
     }
 }
 
-/// The story backdrop styles the share sheet offers (Spotify's tap-to-
-/// change-background, 2026-10-07).
+/// The story backdrop styles (Spotify's tap-to-change-background,
+/// 2026-10-07). The share sheet's picker was cut 2026-12-01; it always
+/// uses `default(for:)` now.
 nonisolated enum StoryBackdrop: String, CaseIterable, Sendable {
     /// The user's own catch photo, blurred and darkened.
     case photo

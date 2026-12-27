@@ -2,8 +2,8 @@
 //  AircraftNaming.swift
 //  Tailspot
 //
-//  Canonical aircraft names. OpenSky's metadata DB carries raw,
-//  inconsistent strings — "BOEING" / "737-8H4" (the H4 is a Boeing
+//  Canonical aircraft names. Aircraft metadata (first OpenSky's DB, now
+//  the Tailspot backend's registry) carries raw, inconsistent strings — "BOEING" / "737-8H4" (the H4 is a Boeing
 //  CUSTOMER code: it encodes the airline, not the model — Southwest
 //  in this case). We resolve to official names at READ time; the raw
 //  strings stay stored on Catch untouched, so rule improvements are

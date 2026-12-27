@@ -5,7 +5,7 @@
 //  The gamification hub, reorganized 2026-07-08 ("Direction A" of the
 //  profile layout exploration — docs/reviews). Hierarchy, in priority
 //  order: identity + server-authoritative standing (points/rank hero),
-//  ONE quiet collection-stat strip, then navigation (Sets/Map/Leaders +
+//  ONE quiet collection-stat strip, then navigation (Map/Challenges +
 //  reference/settings links). The four loud stat tiles and the rarity
 //  breakdown strip were removed — the census detail lives in the Hangar
 //  and the references; the strip was also data-dishonest (equal segments
@@ -23,7 +23,7 @@
 //  leaderboard always show the SAME number — points are scored server-side and
 //  re-derivable (see backend catches/rescore.ts), not a local recompute that
 //  can drift. They fall back to the on-device Hangar total when offline / before
-//  the fetch lands. The rest of the stats (counts, rarity breakdown, medals)
+//  the fetch lands. The rest of the stats (counts, trophies)
 //  stay local — they're collection visuals, not the competitive score.
 //
 
@@ -139,7 +139,9 @@ struct ProfileScreen: View {
                         if let best = Self.bestCatch(top: derived.bestCatch) {
                             bestCatchCard(best)
                         }
-                        quickLinks
+                        if hasQuickLinks {
+                            quickLinks
+                        }
                         sectionLinks
                     }
                 }
@@ -310,7 +312,7 @@ struct ProfileScreen: View {
     /// header must not render the "spotter_42" placeholder as if it were a
     /// claimed identity — unclaimed is an honest designed state (Noah,
     /// 2026-07-10 polish sweep) with a CLAIM YOUR HANDLE affordance that
-    /// routes to the Settings SPOTTER section.
+    /// opens the handle sheet.
     private var isHandleClaimed: Bool {
         AnalyticsIdentity.isClaimedHandle(handle, placeholder: SpotterHandle.defaultPlaceholder)
     }
@@ -627,7 +629,6 @@ struct ProfileScreen: View {
             ) {
                 statCell(value: stats.totalCatches, label: "Catches")
                 statCell(value: stats.uniqueAirframes, label: "Unique")
-                statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }
             .padding(.horizontal, 10)
@@ -635,17 +636,16 @@ struct ProfileScreen: View {
             HStack(spacing: 0) {
                 statCell(value: stats.totalCatches, label: "Catches")
                 statCell(value: stats.uniqueAirframes, label: "Unique")
-                statCell(value: stats.rarePlusUnique, label: "Rare+", valueColor: Brand.Color.alertAdvisory)
                 statCell(value: earnedTrophies, label: "Trophies")
             }
         }
     }
 
-    private func statCell(value: Int, label: String, valueColor: Color = Brand.Color.textPrimary) -> some View {
+    private func statCell(value: Int, label: String) -> some View {
         VStack(spacing: 3) {
             Text("\(value)")
                 .font(Brand.Font.mono(size: 20, weight: .bold, relativeTo: .title3))
-                .foregroundStyle(valueColor)
+                .foregroundStyle(Brand.Color.textPrimary)
                 .monospacedDigit()
             Text(label.uppercased())
                 .font(Brand.Font.eyebrow)
@@ -874,13 +874,16 @@ struct ProfileScreen: View {
     /// this build; before that (feature not deployed, kill switch on,
     /// build too old, config unreachable) Map stands alone rather than a
     /// tile opening onto an error.
+    ///
+    /// The Map tile shows only once there is a catch to put on it.
     private var quickLinks: some View {
         // `fixedSize(vertical:)` + `maxHeight: .infinity` on each tile makes
-        // both as tall as the taller one, so Map doesn't sit short next to
-        // a Challenges tile with a subtitle.
+        // both as tall as the taller one.
         HStack(spacing: 10) {
-            quickLink(label: "Map", glyph: "map") { MapScreen() }
-            if let challenges, challenges.verdict == .available {
+            if showsMapTile {
+                quickLink(label: "Map", glyph: "map") { MapScreen() }
+            }
+            if let challenges, showsChallengesTile {
                 quickLink(label: "Challenges", glyph: "flag.checkered",
                           indicator: ChallengeEntryIndicator(active: challenges.activeCount,
                                                              hubSeen: challenges.hubSeen)) {
@@ -891,8 +894,14 @@ struct ProfileScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var showsMapTile: Bool { !catches.isEmpty }
+    private var showsChallengesTile: Bool { challenges?.verdict == .available }
+    /// False when the row would be empty; the caller then skips it, so the
+    /// stack's spacing doesn't leave a double gap where it was.
+    private var hasQuickLinks: Bool { showsMapTile || showsChallengesTile }
+
     /// Optional: nil in the snapshot harness and previews (nothing injects
-    /// it there), so the tile renders its cold-state copy instead of crashing.
+    /// it there), so the Challenges tile is left out instead of crashing.
     @Environment(ChallengesModel.self) private var challenges: ChallengesModel?
 
     private func quickLink<Dest: View>(label: String, glyph: String,
@@ -996,14 +1005,12 @@ struct ProfileStats {
     let totalCatches: Int
     /// Distinct planes (icao24).
     let uniqueAirframes: Int
-    let rarePlusUnique: Int
     let longestSlantKm: Double
     let totalPoints: Int
     let countsByRarity: [Rarity: Int]
 
     init(catches: [Catch]) {
         var unique = Set<String>()
-        var rarePlusUnique = Set<String>()
         var longest: Double = 0
         var total = 0
         var counts: [Rarity: Int] = [:]
@@ -1012,15 +1019,11 @@ struct ProfileStats {
             let r = c.resolvedRarity
             counts[r, default: 0] += 1
             total += r.basePoints
-            if r.ordinal >= Rarity.rare.ordinal {
-                rarePlusUnique.insert(c.icao24)
-            }
             let km = c.slantDistanceMeters / 1000
             if km > longest { longest = km }
         }
         self.totalCatches = Streaks.catchCount(catches)
         self.uniqueAirframes = unique.count
-        self.rarePlusUnique = rarePlusUnique.count
         self.longestSlantKm = longest
         self.totalPoints = total
         self.countsByRarity = counts
@@ -1050,7 +1053,7 @@ struct ProfileDerived {
         stats = ProfileStats(catches: catches)
         self.inputs = inputs ?? Trophies.inputs(from: catches, events: events, standing: standing)
         // Standard defaults go through the shared funnel (which also knows
-        // about the wrench override); an injected store is read directly.
+        // about the debug streak override); an injected store is read directly.
         streak = Streaks.summary(
             catches: catches, asOf: now,
             covered: coverDefaults === UserDefaults.standard
@@ -1067,7 +1070,7 @@ struct ProfileDerived {
     /// day it is, so today's key is folded in: the first render after
     /// midnight recomputes instead of showing yesterday's streak state.
     ///
-    /// In DEBUG builds the wrench panel's forced streak (`StreakDebug`) is
+    /// In DEBUG builds the forced debug streak (`StreakDebug`) is
     /// folded in too: `Streaks.summary` honours it, so toggling it must
     /// recompute, or Profile keeps the real streak while the reveal shows
     /// the forced one (the two-streaks bug the override's funnel exists to
@@ -1106,7 +1109,7 @@ struct ProfileDerived {
         return hasher.finalize()
     }
 
-    /// The wrench panel's streak override in DEBUG; nil in release, where
+    /// The debug streak override in DEBUG; nil in release, where
     /// `StreakDebug` doesn't exist.
     static var debugStreakOverride: Streaks.Summary? {
         #if DEBUG

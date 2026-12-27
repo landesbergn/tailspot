@@ -43,7 +43,7 @@ nonisolated struct TrophyRecap: Equatable, Sendable {
 /// `CatchFingerprint` covers the row fields the Hangar views read, but
 /// `Trophies.inputs` reads three more things it doesn't hash:
 ///  • `guessCorrect` — the bonus round sets it AFTER the row is saved, and
-///    it drives Sharp Eye / Hot Streak;
+///    it drives the Called It track / Hot Streak;
 ///  • `caughtDayKey` — the frozen streak day (nil on legacy rows, which
 ///    then bucket in the CURRENT time zone);
 ///  • the current time zone itself — the hour-of-day trophies (night,
@@ -582,7 +582,7 @@ final class TrophyUnlockCenter: ObservableObject {
     /// burn the real level's one card or send analytics.
     private var nearMissIsSample = false
 
-    /// Put a near-miss card up directly (wrench panel, previews, renders).
+    /// Put a near-miss card up directly (snapshot renders).
     func debugSetNearMiss(_ near: TrophyNearMiss?) {
         nearMissIsSample = near != nil
         pendingNearMiss = near
@@ -614,7 +614,8 @@ final class TrophyUnlockCenter: ObservableObject {
     /// Force a sample event onto the queue so the celebration path (anim +
     /// haptic + a11y + hidden reveal) can be exercised on-device without
     /// waiting for an organic crossing — several new trophies are hard to
-    /// trigger solo. Wired into the debug overlay.
+    /// trigger solo. Used by TrophyUnlockView's previews and the snapshot
+    /// tests.
     func debugEnqueueSample(secret: Bool) {
         let id = secret ? "redeye" : "catcher"
         guard let ach = roster.first(where: { $0.id == id }) ?? roster.first else { return }

@@ -4,7 +4,7 @@
 //
 //  The value types for the in-card ROUTE BONUS ROUND (game-layer PR3; route-only
 //  per Noah 2026-07-09; redesigned in-card per Noah 2026-07-10). The player-facing
-//  UI is NOT here — it lives ON the reveal card (`RouteBonusRound` inside
+//  UI is NOT here — it lives ON the reveal card (`routeBonusChips` inside
 //  CatchRevealView), so the guess and the reveal are one fluid surface instead of
 //  a separate pre-reveal screen (the old `GuessRoundView` full-screen cover was
 //  removed). What survives here is the pure, off-MainActor logic:
@@ -159,7 +159,7 @@ nonisolated enum GuessRoundPlanner {
 
     /// The check that goes with a fresh catch's route. The row took its route
     /// from the live feed when the feed had one, else from the catch-time
-    /// lookup (see the row construction in ContentView.performCatch); this
+    /// lookup (see the row construction in ContentView.runCatch); this
     /// mirrors that choice so the check always describes the route on the row.
     static func routeCheck(feed: Aircraft?, resolved: BackendAircraft.Route?) -> RouteCheck? {
         if let feed, feed.originIcao != nil || feed.destIcao != nil {

@@ -13,8 +13,9 @@
 //                         CatchDetailView.
 //
 //  `SetsBrowser` is the reusable body (it relies on an ambient
-//  NavigationStack); `SetsScreen` adds the title for the Profile entry,
-//  and the Hangar's Sets segment renders `SetsBrowser` directly.
+//  NavigationStack); `SetsScreen` adds a title (it was the Profile entry;
+//  only the preview uses it now), and the Hangar's Sets segment renders
+//  `SetsBrowser` directly.
 //
 //  Back navigation: the pushed screens use HangarChildBar + `.toolbar(.hidden)`
 //  ONLY (never `.navigationBarBackButtonHidden(true)`, which would disable the
@@ -84,7 +85,7 @@ struct SetsBrowser: View {
     }
 }
 
-/// Profile entry point.
+/// `SetsBrowser` with a title. Was the Profile entry; only the preview uses it now.
 struct SetsScreen: View {
     var body: some View {
         SetsBrowser()
@@ -356,7 +357,7 @@ struct ModelDetailScreen: View {
             Text("No \(entry.canonicalName) yet")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            Text("Point, lock, and capture one to add it to your collection.")
+            Text("Catch one to add it to your Hangar.")
                 .font(Brand.Font.caption)
                 .foregroundStyle(Brand.Color.textSecondary)
                 .multilineTextAlignment(.center)
