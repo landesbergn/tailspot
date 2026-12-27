@@ -103,6 +103,52 @@ struct ShareCardMaskRegressionTests {
                 "Shared card lost its catch photo (found \(magenta) photo pixels). If the hero shows a yellow no-entry placeholder, a PostHog mask tag view is back inside the ImageRenderer tree — see CatchPhotoReplayMask.swift.")
     }
 
+    /// The photo fills its slot by overflowing it, so it must clip itself:
+    /// under ImageRenderer the card's own clip did not catch the overflow
+    /// and the photo ran past the card.
+    @Test(arguments: [nil, CGPoint(x: 0.1, y: 0.9)] as [CGPoint?])
+    func thePhotoStaysInsideItsSlot(focus: CGPoint?) throws {
+        let photoURL = try #require(makeSolidMagentaPhoto())
+        defer { try? FileManager.default.removeItem(at: photoURL) }
+        // Much taller than the photo's 4:3, so the fill overflows sideways.
+        let slot = CGSize(width: 60, height: 120)
+        let renderer = ImageRenderer(content:
+            RevealPhoto(url: photoURL, focus: focus)
+                .frame(width: slot.width, height: slot.height)
+                .padding(100)
+                .background(.black)
+                .environment(\.replayMaskingDisabled, true))
+        renderer.scale = 1
+        let ui = try #require(renderer.uiImage)
+        let expected = Int(slot.width * slot.height)
+        let found = magentaPixelCount(in: ui)
+        #expect(abs(found - expected) <= expected / 20, "\(found) photo pixels in a \(expected) pixel slot")
+    }
+
+    /// A catch with no photo of its own shows the airframe's Planespotters
+    /// photo, which is a web address. It once fell through to the drawn sky.
+    @Test func aRemotePhotoIsLoadedAndShown() async throws {
+        let photoURL = try #require(makeSolidMagentaPhoto())
+        defer { try? FileManager.default.removeItem(at: photoURL) }
+        // A data: address goes down the same path as https without a server.
+        let base64 = try Data(contentsOf: photoURL).base64EncodedString()
+        let remote = try #require(URL(string: "data:image/jpeg;base64,\(base64)"))
+        #expect(!remote.isFileURL)
+        let screen = try HostedScreen(RevealPhoto(url: remote).frame(width: 300, height: 200).clipped())
+        defer { screen.close() }
+        var share = 0.0
+        for _ in 0..<100 where share == 0 {
+            try await Task.sleep(for: .seconds(0.05))
+            let bounds = screen.view.bounds
+            let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
+                screen.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            }
+            share = image.shareOfPixels { r, g, b in r > 200 && g < 80 && b > 200 }
+        }
+        // 300 x 200 of 375 x 667.
+        #expect(share > 0.2, "\(share) of the screen is the photo")
+    }
+
     /// Every social format renders at its exact Instagram-ready pixel size
     /// AND keeps the catch photo (the story's blurred backdrop is mostly
     /// photo too) — the format canvases go through their own ImageRenderer

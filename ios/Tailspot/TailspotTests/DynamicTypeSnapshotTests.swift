@@ -3,8 +3,8 @@
 //  TailspotTests
 //
 //  Visual-pass harness for the 2026-07-12 HIG pass (ProfileSettings-
-//  SnapshotTests pattern). NOT an assertion test: writes PNGs to
-//  /private/tmp/tailspot_snaps and passes — review the images after running.
+//  SnapshotTests pattern). Writes PNGs to /private/tmp/tailspot_snaps for review;
+//  what must fit at the largest sizes is asserted in SmallScreenLayoutTests.
 //
 //  The job: prove the Brand token Dynamic Type anchors actually scale: the
 //  same screens render at the default size and at .accessibility2.
@@ -124,7 +124,6 @@ struct DynamicTypeSnapshotTests {
                               .dynamicTypeSize(.accessibility2),
                            as: "dt_onboarding_step\(step)_a11y2")
         }
-        #expect(true)
     }
 }
 #endif
