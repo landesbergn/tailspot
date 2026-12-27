@@ -1,0 +1,115 @@
+name: Dependency audit
+
+# Once a week: ask osv.dev (GitHub's and PyPI's advisories) about every pinned
+# npm and Python version in the repo. Vulnerable pins have twice stayed until
+# someone happened to look (2026-07-12, 2026-10-24).
+# The command and its rules: tools/dependency_audit.py.
+#
+# WHAT IT LEAVES BEHIND
+# An issue titled "Dependency audit" holding the report, packages deployed with
+# the backend first. Opened or replaced while there is a finding, closed when
+# there is none. Nothing else: no branch, no push, no secrets, no installs.
+#
+# It never fails silently: if osv.dev cannot be reached the run fails, and
+# GitHub emails the repo owner about a failed scheduled run. A finding is not a
+# failed run on the schedule; it is the issue.
+#
+# A new advisory must not turn unrelated pull requests red, so pull requests
+# are checked only when they change a lockfile or this check, and only on the
+# versions they add: an advisory `main` already has does not count.
+
+on:
+  schedule:
+    # 16:23 UTC on Mondays. Off the hour, when Actions is quieter.
+    - cron: "23 16 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/dependency-audit.yml"
+      - "tools/dependency_audit.py"
+      - "**/package-lock.json"
+      - "**/requirements*.txt"
+
+# Least privilege by default; only the scheduled job asks for more, and it
+# never runs on a pull request.
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.event_name == 'pull_request' && github.head_ref || 'scheduled' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ISSUE_TITLE: Dependency audit
+
+jobs:
+  changes:
+    name: Versions this PR adds
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base commit is needed to tell what the PR adds.
+          fetch-depth: 0
+
+      - name: Check the added versions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          python3 tools/dependency_audit.py --base "$BASE" --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/audit.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -qx "FINDINGS" "$RUNNER_TEMP/audit.log"; then
+            echo "::error::This PR adds a package version with a known vulnerability. See the job summary."
+            exit 1
+          fi
+
+  report:
+    name: Report
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open or update the report issue
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check every pinned version
+        run: |
+          set -o pipefail
+          python3 tools/dependency_audit.py --report "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/audit.log"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, replace or close the report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # One open issue at a time: a later run replaces the report.
+          existing=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
+
+          if ! grep -qx "FINDINGS" "$RUNNER_TEMP/audit.log"; then
+            echo "No known vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "Clean as of $(date -u +%F). [Workflow run]($RUN_URL)."
+            fi
+            exit 0
+          fi
+
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "Known vulnerabilities in pinned packages. [Workflow run]($RUN_URL); run \`python3 tools/dependency_audit.py\` for the same report."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } > "$body"
+
+          if [ -n "$existing" ]; then
+            # No comment each week: an unchanged list should not send mail.
+            gh issue edit "$existing" --body-file "$body"
+          else
+            gh issue create --title "$ISSUE_TITLE" --body-file "$body"
+          fi
