@@ -1118,7 +1118,7 @@ struct ContentView: View {
             // Wire the camera frame tap into the detection pipeline once.
             // The handler runs on the camera's video queue; ingestFrame is
             // nonisolated and lock-guarded for exactly that.
-            frameBridge.frameHandler = { [weak visualConfirm] buffer in
+            frameBridge.frameHandler = { [weak visualConfirm = visualConfirm] buffer in
                 visualConfirm?.ingestFrame(buffer)
                 // Activation funnel: the first camera frame EVER means the
                 // user reached a live AR view (permissions granted, session

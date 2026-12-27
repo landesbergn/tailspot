@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "rank": 1,
+      "handle": "contract_bob",
+      "points": 300,
+      "catches": 1
+    },
+    {
+      "rank": 2,
+      "handle": "contract_ace",
+      "points": 202,
+      "catches": 2
+    }
+  ],
+  "totalCatchers": 2,
+  "me": null,
+  "window": "all",
+  "resetsAt": null,
+  "champions": null,
+  "monthlyChampions": null
+}

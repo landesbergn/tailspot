@@ -316,11 +316,53 @@ xcrun xcresulttool get log --path R.xcresult --type action --compact | grep -o '
 For true per-test cost, run with `-parallel-testing-enabled NO` (Swift Testing
 then runs serially, as CI does).
 
+## Guardrails
+
+Checks for mistakes this repo has already made. They came out of a review of
+every recorded bug (2026-12-26): most bugs already had a test of their own,
+and these cover the kinds a test of one function cannot see. All of them run
+in CI; the first three take seconds and run locally too.
+
+- **`python3 tools/guardrails/check.py`** — source and config rules. One place
+  deletes a catch (`CatchDeletion`), a fixed set of files talks to PostHog, no
+  `print`, no system text colours, the project stays iPhone-only and
+  portrait, required Info.plist keys, no secret-shaped text in a tracked
+  file, workflows pin what they run. Each rule names the bug it comes from.
+  Some rules are ratchets: `tools/guardrails/baseline.json` holds today's
+  count per file, a file may not go above it, and after you remove matches you
+  lower it with `--update-baseline`. To add a match on purpose, edit the
+  baseline by hand so the change shows in review. A new rule needs a `bad`
+  and a `good` sample; `tools/test_guardrails.py` fails a rule that cannot
+  fire.
+- **`python3 -m unittest discover -s tools -p 'test_*.py'`** — catalog
+  invariants over every row of `AircraftTypes.json` and the FAA type map, and
+  the guardrail tests. Known present-day exceptions are listed in the test
+  files; the lists can only shrink.
+- **`contracts/`** — request bodies written by the app's encoders and replies
+  recorded from the backend's routes. `APIContractTests.swift` and
+  `backend/test/contracts.test.ts` both read them, so the phone and the server
+  cannot drift apart while each side's own tests stay green. Re-recording is
+  in `contracts/README.md`.
+- **Warnings are errors in CI** for the app target
+  (`TAILSPOT_STRICT_WARNINGS=YES`, see `Tailspot.xcconfig`). Locally they stay
+  warnings. To see what CI will say:
+  `xcodebuild build … TAILSPOT_STRICT_WARNINGS=YES`.
+- **Backend tests reject a query the production driver cannot send**
+  (`backend/test/helpers/pgliteDb.ts`): a JS `Date` or other object bound into
+  a raw `sql` template passes on the in-process test database and throws in
+  production.
+- **`web/tests/container/`** — builds the nginx image and checks headers,
+  caching, invite links per User-Agent and the www redirect. Needs Docker;
+  CI sets `REQUIRE_DOCKER=1` so it cannot skip there.
+
 ## What runs where
 
-- **GitHub Actions** (`.github/workflows/tests.yml`) — `TailspotTests` on every
-  PR to `main` and on every push to `main`. Free, no secrets.
-  `backend-tests.yml` runs typecheck/lint/test on `backend/**` changes only.
+- **GitHub Actions** (`.github/workflows/tests.yml`) — the guardrails, the
+  catalog tests and `TailspotTests` on every PR to `main` and on every push to
+  `main`. Free, no secrets. `backend-tests.yml` runs typecheck/lint/test on
+  the same two. `web-container.yml` builds the site's nginx image and checks
+  real responses on PRs that touch `web/` and on every push to `main`. See
+  "Guardrails" above.
   Four more workflows, each described in the comment atop its file:
   - `web-preview.yml` — deploys any PR that touches `web/` to the standing
     preview app `tailspot-www-preview`; scaled to zero when the PR closes.

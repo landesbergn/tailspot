@@ -1,0 +1,17 @@
+{
+  "handle": "contract_bob",
+  "catches": [
+    {
+      "aircraft": "Unknown aircraft",
+      "rarity": null,
+      "points": 10,
+      "caughtAt": "2026-09-15T12:09:00.000Z"
+    },
+    {
+      "aircraft": "Boeing 737-800",
+      "rarity": "rare",
+      "points": 50,
+      "caughtAt": "2026-09-15T12:08:00.000Z"
+    }
+  ]
+}

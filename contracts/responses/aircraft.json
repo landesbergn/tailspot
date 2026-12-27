@@ -1,0 +1,48 @@
+{
+  "fetchedAt": 1789473600,
+  "aircraft": [
+    {
+      "icao24": "a1b2c3",
+      "callsign": "UAL123",
+      "originCountry": "United States",
+      "longitude": -122.35,
+      "latitude": 37.75,
+      "altitudeMeters": 3000,
+      "velocityMps": 200,
+      "trackDeg": 90,
+      "verticalRateMps": -3.5,
+      "onGround": false,
+      "positionTimestamp": 1789473598,
+      "typecode": "B738",
+      "registration": "N12345",
+      "category": "A3",
+      "route": {
+        "originIcao": "KSFO",
+        "destIcao": "EGLL",
+        "originIata": "SFO",
+        "destIata": "LHR",
+        "originName": "San Francisco International Airport",
+        "destName": "London Heathrow Airport",
+        "confidence": "high"
+      },
+      "notable": {
+        "kind": "celebrity",
+        "label": "Celebrity",
+        "name": "Test Person"
+      }
+    },
+    {
+      "icao24": "ae01ce",
+      "callsign": null,
+      "originCountry": null,
+      "longitude": -122.3,
+      "latitude": 37.8,
+      "altitudeMeters": 9000,
+      "velocityMps": null,
+      "trackDeg": null,
+      "onGround": false,
+      "positionTimestamp": null
+    }
+  ],
+  "provider": "contract-stub"
+}

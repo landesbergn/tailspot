@@ -139,22 +139,26 @@ final class HangarReconcileManager {
 
     init(
         defaults: UserDefaults = .standard,
-        client: TailspotAccountClient = TailspotAccountClient(),
+        client: TailspotAccountClient? = nil,
         hasToken: (() -> Bool)? = nil,
         fetchPage: FetchPage? = nil,
-        deletedLedger: @escaping () -> Set<String> = { CatchDeletionSync().deletedSet },
-        sendDeletes: @escaping ([String]) -> Void = { CatchDeletionSync.deleteRemotely($0) },
+        deletedLedger: (() -> Set<String>)? = nil,
+        sendDeletes: (([String]) -> Void)? = nil,
         capture: @escaping (String, [String: AnalyticsValue]) -> Void = { Analytics.capture($0, $1) },
         uploadPending: @escaping (ModelContext) async -> Void = { await CatchUploader().uploadPending(context: $0) }
     ) {
+        // nil means "the real one". They are resolved here, not as default
+        // arguments: a default argument is evaluated outside the main actor,
+        // which the compiler warns about (an error in the Swift 6 mode).
+        let client = client ?? TailspotAccountClient()
         self.defaults = defaults
         self.hasToken = hasToken ?? { client.storedToken != nil }
         self.fetchPage = fetchPage ?? { limit, offset in
             let page = try await client.fetchCatches(limit: limit, offset: offset)
             return (page.catches.map { .init(uuid: $0.catchUuid, caughtAt: $0.caughtAt) }, page.total)
         }
-        self.deletedLedger = deletedLedger
-        self.sendDeletes = sendDeletes
+        self.deletedLedger = deletedLedger ?? { CatchDeletionSync().deletedSet }
+        self.sendDeletes = sendDeletes ?? { CatchDeletionSync.deleteRemotely($0) }
         self.capture = capture
         self.uploadPending = uploadPending
     }

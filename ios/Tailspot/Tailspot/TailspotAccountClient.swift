@@ -100,10 +100,17 @@ nonisolated enum KeychainStore {
 
 // MARK: - Wire DTOs
 
-/// Response from POST /v1/devices.
-nonisolated private struct RegisterDeviceResponse: Decodable {
+/// Response from POST /v1/devices. Internal, not private, so the contract
+/// test can decode the backend's recorded reply with this exact type.
+nonisolated struct RegisterDeviceResponse: Decodable {
     let deviceId: String
     let deviceToken: String
+}
+
+/// Request body for PUT /v1/devices/me/handle. A named type so the contract
+/// test encodes the same body `claimHandle` sends.
+nonisolated struct ClaimHandleRequest: Encodable {
+    let handle: String
 }
 
 /// Response from GET /v1/handles/suggestions.
@@ -631,8 +638,7 @@ nonisolated struct TailspotAccountClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let body = ["handle": handle]
-        request.httpBody = try JSONEncoder().encode(body)
+        request.httpBody = try JSONEncoder().encode(ClaimHandleRequest(handle: handle))
 
         _ = try await perform(request, expectedStatus: 200,
                               on409: .handleTaken, on422: .handleNotAllowed)

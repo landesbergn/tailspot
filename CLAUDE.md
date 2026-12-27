@@ -72,6 +72,11 @@ xcodebuild test \
 ```
 
 - About 6–7 min cold and 4 min warm, so run it in the background.
+- Seconds, so run these before every commit: `python3 tools/guardrails/check.py`
+  and `python3 -m unittest discover -s tools -p 'test_*.py'`. CI also fails on
+  any Swift warning in the app target, and on a phone/server shape change that
+  `contracts/` does not record. What each guardrail is for: CONTRIBUTING.md →
+  Guardrails.
 - Most suites are `@MainActor`, so the main thread is the bottleneck. Never
   block it in a test with `RunLoop.main.run(until:)`; use `try? await
   Task.sleep(for:)`.
