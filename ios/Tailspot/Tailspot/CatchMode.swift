@@ -3,14 +3,17 @@
 //  Tailspot
 //
 //  The catch-rule feature flag. PR #229 (frame-is-the-catch) replaced the
-//  shipped catch interaction wholesale; it ships DARK behind the PostHog
-//  flag `frame-is-the-catch`, with the shipped zones-and-pins model kept
-//  alive as `.legacy` — the default for everyone the flag doesn't target.
+//  shipped catch interaction wholesale; it sits behind the PostHog
+//  flag `frame-is-the-catch` (targeting everyone since 2026-11-15), with
+//  the old zones-and-pins model kept alive as `.legacy` — what runs when
+//  the flag is off or hasn't loaded.
 //  (Began 2026-09-02 as a Debug-only A/B; became a remote flag 2026-10-25
 //  so #229 can merge to main and ride trains switched off.)
 //
 //  Resolution (`effective`), one funnel:
-//    1. DEBUG only: a wrench-panel override, if set, wins.
+//    1. DEBUG only: a stored override, if set, wins. Its wrench switch was
+//       removed 2026-12-25; a launch argument
+//       (`-tailspot.debug.catchMode frame`) still sets it.
 //    2. Otherwise the PostHog flag: enabled → `.frame`, anything else
 //       (off, not yet loaded, analytics keyless) → `.legacy`.
 //  Release never reads the override key, so a flipped Debug phone can't
@@ -32,21 +35,21 @@ import PostHog
 nonisolated enum CatchMode: String, CaseIterable, Sendable {
     /// Frame-is-the-catch (PR #229, 2026-08-28): press membership =
     /// bright-tier on-frame planes, size-ranked, capped at
-    /// `maxCatchTargets`; taps assert, never select.
+    /// `maxCatchTargets`; taps assert or skip a plane, never pin one.
     case frame
-    /// The shipped App Store model: tap-to-pin via `LockOnEngine`, the
+    /// The earlier App Store model: tap-to-pin via `LockOnEngine`, the
     /// 100 pt central catch zone, dominance selection, the lone-plane
     /// rule, Gate 5, pre-press detector tracking of the pinned plane.
     case legacy
 
-    /// UserDefaults key for the Debug wrench override. `tailspot.debug.*`
+    /// UserDefaults key for the Debug override. `tailspot.debug.*`
     /// namespace like the gate toggles. Absent = follow the PostHog flag.
     static let storageKey = "tailspot.debug.catchMode"
 
     /// PostHog feature-flag key. Boolean flag; ON = the frame rule.
     static let remoteFlagKey = "frame-is-the-catch"
 
-    /// What runs when the flag is off or unknown: the shipped rule.
+    /// What runs when the flag is off or unknown: the old rule.
     static let `default`: CatchMode = .legacy
 
     /// The mode the PostHog flag alone selects.
@@ -76,7 +79,7 @@ nonisolated enum CatchMode: String, CaseIterable, Sendable {
         #endif
     }
 
-    /// Short label for the debug row / screen badge. (Telemetry uses
+    /// Short label for the mode-change log line. (Telemetry uses
     /// `rawValue`, which stays "frame" / "legacy".)
     var label: String {
         switch self {

@@ -12,7 +12,7 @@
 //       (`emptySkyTapMaxOffsetDeg` = 40) is WIDER than the camera frame
 //       (56° H × 72° V — 28°/36° half-angles), so the plane was pinned and
 //       force-locked while being impossible to project on screen; the capture
-//       button only targets a pin when `onScreenIcaos.contains(pin)`, so the
+//       button only targeted a pin when `onScreenIcaos.contains(pin)`, so the
 //       shutter could never fire on it. (That underlying bug is tracked
 //       separately — this file only repairs the damage it did.)
 //    2. a3bef1 — a Cessna 340 (N340SU), 2026-07-18. A plain upload gap.
@@ -24,9 +24,10 @@
 //
 //  WHY THIS IS NOT A GENERAL "SYNC MISSING CATCHES" FEATURE
 //  --------------------------------------------------------
-//  There is no DELETE endpoint: deleting a catch removes it locally while the
-//  server keeps the row forever. A general merge would therefore resurrect
-//  every catch every user has ever deleted. This repair is double-gated so it
+//  When this was written there was no DELETE endpoint: deleting a catch removed
+//  it locally while the server kept the row (deletes have synced since #295,
+//  2026-09-27; older ones may still be on the server). A general merge would
+//  therefore resurrect catches users have deleted. This repair is double-gated so it
 //  cannot do that:
 //    - it only runs on the ONE device that owns these rows (`repairDeviceID`),
 //      so every other install does no work and makes no network call; and

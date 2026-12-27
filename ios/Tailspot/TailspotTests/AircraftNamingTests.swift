@@ -296,8 +296,8 @@ struct AircraftNamingTests {
 
     // MARK: - Fallback: Boeing customer-code collapse
     // Dirty inputs collapse; clean inputs MUST pass through unchanged
-    // (idempotence) — OpenSky has both since Boeing dropped customer
-    // codes ~2016.
+    // (idempotence) — the registry data has both since Boeing dropped
+    // customer codes ~2016.
 
     @Test(arguments: [
         ("737-8H4", "737-800"),        // letter+digit code (Southwest)

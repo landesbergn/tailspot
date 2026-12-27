@@ -380,7 +380,7 @@ protocol UploadCatchClient {
 
 extension TailspotAccountClient: UploadCatchClient {}
 
-/// A fake client whose behaviour is driven by a `[String: UploadOutcome]`
+/// A fake client whose behaviour is driven by a `[String: Outcome]`
 /// map (keyed on icao24 for simplicity; in practice keyed on catchUuid).
 /// Calls to ensureRegistered always succeed.
 final class FakeUploadClient: UploadCatchClient {
@@ -587,8 +587,9 @@ struct CatchUploaderTests {
     @Test func frozenGuessFieldsReachTheUploadCall() async throws {
         // A row that answered a bonus round carries frozen guessKind/guessValue;
         // the uploader must ship them with the deferred upload untouched.
-        // The local verdict (guessCorrect) deliberately does NOT go on the
-        // wire — the server verifies the value against its own truth.
+        // The local verdict (guessCorrect) rides along as `localCorrect`
+        // (additive 2026-12-12) but is not a claim — the server verifies
+        // the value against its own truth.
         let container = try makeContainer()
         let ctx = ModelContext(container)
         let c = insertCatch(icao24: "aaa010", context: ctx)

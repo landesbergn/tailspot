@@ -44,7 +44,7 @@ struct UnitPreferencesTests {
         #expect(parts.unit == "km/h")
     }
 
-    // MARK: CardPlane honours an explicit unit
+    // MARK: Distance, toast and CardPlane formatters take an explicit unit
 
     @Test func distanceFormatsPerUnit() {
         #expect(DistanceUnit.kilometers.format(meters: 12_000) == "12.0 km")

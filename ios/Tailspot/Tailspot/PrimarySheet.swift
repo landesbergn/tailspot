@@ -2,9 +2,10 @@
 //  PrimarySheet.swift
 //  Tailspot
 //
-//  The three full-height surfaces the catch screen presents over the AR
+//  The full-height surfaces the catch screen presents over the AR
 //  view: Hangar, Profile and (since the Challenges navigation change,
-//  2026-09-15) the Leaderboard. They used to be two independent Bools
+//  2026-09-15) the Leaderboard; the Challenges hub and the weekly recap
+//  were added later (see the enum). The first two used to be two independent Bools
 //  (`showHangar` / `showProfile`), each with its own `.sheet` and
 //  `.onChange` on `ContentView.body` — and that body sits AT the Swift
 //  type-checker's expression budget, so a third pair of chain links for

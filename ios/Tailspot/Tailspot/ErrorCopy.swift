@@ -4,7 +4,7 @@
 //
 //  The one place transport errors become human copy. Every surface that
 //  used to echo `localizedDescription` routes through here instead — the
-//  raw error keeps flowing to logs and the debug panel untouched.
+//  raw error keeps flowing to logs untouched.
 //
 //  Three buckets, because that's the distinction a spotter can act on:
 //  *no connection* ("No internet"), *a connection too weak to finish

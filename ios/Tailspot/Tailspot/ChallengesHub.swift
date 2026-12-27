@@ -21,7 +21,7 @@ struct ChallengesHub: View {
     @Environment(ChallengesModel.self) private var model
 
     /// Where the user came from, for `challenges_hub_viewed`
-    /// (leaders_flag, leaders_strip, profile_tile, reveal_line, deep_link).
+    /// (leaders_flag, profile_tile, deep_link).
     let source: String
 
     @State private var showCreate = false

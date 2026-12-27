@@ -2,7 +2,7 @@
 //  GuessScheduler.swift
 //  Tailspot
 //
-//  Decides whether a freshly-recorded catch gets a pre-reveal ROUTE BONUS
+//  Decides whether a freshly-recorded catch gets an in-card ROUTE BONUS
 //  ROUND ("Where's it coming from?" / "Where's it headed?").
 //
 //  Route-only per Noah 2026-07-09: type guessing was cut, so the scheduler is
@@ -150,7 +150,7 @@ final class GuessScheduler {
 
     /// Decide for one catch event AND advance the persistent counters.
     /// Call exactly once per catch reveal (PR3 wires this into the
-    /// `performCatch` → reveal sequencing).
+    /// `runCatch` → reveal sequencing).
     ///
     /// Counter semantics: duplicates are a pure no-op (no new row was
     /// recorded, so they neither count toward the total nor burn the gap).

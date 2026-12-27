@@ -30,7 +30,7 @@ export const UNKNOWN_RARITY_POINTS = 10;
  * The current scoring REGIME. Stamped onto every catch as `scoringVersion` so a
  * re-score can find rows scored under an older regime and re-derive them.
  *
- * BUMP THIS when the scoring LOGIC changes — the `POINTS` ladder below, the
+ * BUMP THIS when the scoring LOGIC changes — the `POINTS` ladder above, the
  * `UNKNOWN_RARITY_POINTS` floor, a bonus, the Legendary airframe or callsign lists, or the
  * icao24→typecode→rarity resolution chain (`DrizzleCatchStore.resolveRarity`). After bumping, run `npm run rescore`
  * (see catches/rescore.ts) to bring every older-regime catch up to the new one.
@@ -271,9 +271,9 @@ export function guessBonus(base: number, kind: GuessKind, caughtAt: Date): numbe
  * The bound is on WHICH ROWS qualify, not on when the call is made: the check
  * is the row's `created_at` against this instant. After the date passes, a
  * catch inserted later gets 409, but a guess-less catch inserted before it
- * can still be re-credited, at any later time (a late updater's sweep still
- * works). So the exposure is fixed at once per pre-cutover guess-less catch;
- * it does not close on a date. To close the endpoint outright, delete it.
+ * can still be re-credited later (a late updater's sweep still works). So
+ * the exposure is fixed at once per pre-cutover guess-less catch; this bound
+ * does not close on a date. `GUESS_RECREDIT_CLOSES` below closes the endpoint.
  */
 export const GUESS_RECREDIT_CUTOVER = new Date("2026-11-16T00:00:00Z");
 

@@ -1,9 +1,9 @@
 /**
  * ICAO 24-bit address → country derivation.
  *
- * OpenSky's /states/all supplies `origin_country` directly; readsb-based feeds
- * (adsb.lol) do NOT. To populate `originCountry` for the adsb.lol adapter we
- * map the numeric icao24 address into the ITU/ICAO national allocation blocks.
+ * The readsb-based feeds (adsb.fi, adsb.lol) carry no country field. To
+ * populate `originCountry` in their shared normalizer (adsblol.ts) we map the
+ * numeric icao24 address into the ITU/ICAO national allocation blocks.
  *
  * Source: ICAO Annex 10, Volume III, Part I, Chapter 9 (Table 9-1) — the
  * 24-bit aircraft-address national allocations. The concrete range list below

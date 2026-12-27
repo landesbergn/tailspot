@@ -9,7 +9,9 @@
 //  (`.matchedTransitionSource(id:in:)` on a tapped cell) with a
 //  DESTINATION (`.navigationTransition(.zoom(sourceID:in:))` on the
 //  pushed screen) by a shared `Namespace.ID`. In our Hangar the source
-//  cell lives in one view (e.g. `SetDetailView`'s model row) while the
+//  cell lives in one view (a list row; since the type-set detail views
+//  were deleted nothing calls `matchedZoomSource`, so the push is
+//  standard) while the
 //  destination is built by a *different* view — `HangarView`'s
 //  `.navigationDestination(for:)` closure. A `@Namespace` declared in
 //  either one can't reach the other directly, and the route value that

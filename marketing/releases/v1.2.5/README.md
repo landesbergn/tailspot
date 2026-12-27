@@ -1,6 +1,6 @@
 # v1.2.5
 
-**Status:** approved by Noah 2026-11-11 and **uploaded to App Store Connect the same day** (by Claude, through the API, at Noah's request). Version 1.2.5 is not submitted. All seven slides rendered 2026-11-10 at 1206 × 2622; slides 3–7 redrawn as illustrations the same day, then slides 3, 4, 6 and 7 revised on 2026-11-11.
+**Status:** approved by Noah 2026-11-11 and **uploaded to App Store Connect the same day** (by Claude, through the API, at Noah's request). Version 1.2.5 has since gone live with these screenshots (build 120, live by 2026-11-12; see PLAN.md §9 and CHANGELOG.md), so they are locked. All seven slides rendered 2026-11-10 at 1206 × 2622; slides 3–7 redrawn as illustrations the same day, then slides 3, 4, 6 and 7 revised on 2026-11-11.
 
 ## Upload
 
@@ -25,7 +25,7 @@ To do it by hand instead: App Store Connect → 1.2.5 → iPhone screenshots →
 - **Size:** App Store Connect rejected 1284 × 2778 for this slot on 2026-11-10 and
   listed 1206 × 2622, 1179 × 2556 (and landscape) as the accepted sizes. This set is
   1206 × 2622. Earlier sets in this folder are 1284 × 2778.
-- Screenshots lock when 1.2.5 is submitted.
+- Screenshots locked when 1.2.5 was submitted.
 - Creative assets (set in App Store Connect separately from the version's screenshots):
   `creative/header_21x9_3840x1646.png` (product page header),
   `creative/search_3x2_3840x2560.png` (search results) and

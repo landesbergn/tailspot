@@ -2,7 +2,7 @@
 # Scores the aim samples pulled from the phone (see bin/aim-pull).
 #
 # Compiles tools/aim-eval/main.swift together with the app's own
-# AimSample.swift and Geo.swift into a macOS command-line tool, so the
+# AimSample.swift, AimTripod.swift and Geo.swift into a macOS command-line tool, so the
 # scorer always runs the projection code the app ships. Rebuilds only
 # when one of those files changed.
 #

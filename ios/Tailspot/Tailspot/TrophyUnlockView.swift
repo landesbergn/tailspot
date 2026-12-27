@@ -10,8 +10,8 @@
 //  short of its next level.
 //
 //  Mounted once at a root level (ContentView) — see KTD-5. Achievements are
-//  binary now: every unlock is just "UNLOCKED" (or "SECRET UNLOCKED" for a
-//  previously-hidden one), in the brand cyan, not a metal tier.
+//  binary now: every unlock is a "NEW TROPHY" card (a previously-hidden
+//  secret included), in the brand cyan, not a metal tier.
 //
 //  Accessibility + Reduce Motion are first-class: VoiceOver gets a modal
 //  label, a Dismiss action, and an unlock announcement; Reduce Motion swaps

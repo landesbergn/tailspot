@@ -34,7 +34,7 @@ struct ReplayAnalyzerTests {
 
     /// An aircraft directly west of the observer at ~3 km horizontal.
     /// Default altitude 300 m: at 3 km horizontal that's ~4.95° elevation
-    /// (clears the 3° visibility buffer added 2026-05-26) and projects
+    /// (clears the 1° `minVisibleElevationDeg` horizon buffer) and projects
     /// ~59 px above screen center on a 393×852 portrait screen — well
     /// inside the frame, so it's a press-membership candidate.
     private func westAircraft(icao: String = "abc123", altMeters: Double = 300,

@@ -1054,7 +1054,7 @@ struct TrophiesUnearnableFixTests {
         let suite = UserDefaults(suiteName: "test.unearnable.facts.\(UUID().uuidString)")!
         let events = TrophyEventStore(defaults: suite)
         let standing = LeaderboardStandingCache(defaults: suite)
-        // A Hangar that qualifies for all four newly-earnable trophies once
+        // A Hangar that qualifies for all three newly-earnable trophies once
         // the wiring is fixed: a two-plane press + five vintage catches.
         let hangar = [mk(at: press), mk(at: press)]
             + (0..<5).map { i in mk(typecode: "DC3", at: press.addingTimeInterval(Double(i + 1) * 3600)) }

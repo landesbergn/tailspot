@@ -50,7 +50,7 @@ nonisolated enum HangarBackgroundWork {
     /// Everything the notification planners need from the Hangar, as plain
     /// values: which days have a catch, and the recap counts of one week.
     struct ReminderFacts: Sendable, Equatable {
-        /// Real rows only; the wrench override is applied by the reader.
+        /// Real rows only; the debug override (`StreakDebug`) is applied by the reader.
         var realDays: Set<String>
         /// The week the Monday recap would report (`weekStartKey`), or nil
         /// when the caller asked for none.
@@ -105,7 +105,7 @@ nonisolated enum HangarBackgroundWork {
     }
 
     /// `reminderFacts` for the saved Hangar, off the main thread. Fetches
-    /// only the three columns it reads; that is safe HERE because the
+    /// only three columns (`caughtAt`, `caughtDayKey`, `typecode`); that is safe HERE because the
     /// private context shares no row objects with the screens (a partial
     /// fetch on the main context can leave other readers seeing defaults).
     static func reminderFacts(

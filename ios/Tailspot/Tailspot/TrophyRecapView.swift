@@ -6,7 +6,8 @@
 //  the first time the unlock machinery seeds an existing Hangar, presenting
 //  everything the user has ALREADY earned as one moment (instead of a
 //  per-trophy unlock flood; see TrophyUnlockCenter's first-seed path). A
-//  later roster expansion does not use it: those few new grants get the
+//  later roster expansion uses it only when it grants more than three
+//  trophies (`TrophyUnlockCenter.reseedCardLimit`); three or fewer get the
 //  ordinary unlock card.
 //
 //  House style follows the catch reveal (CatchRevealView): the dark RP
@@ -150,7 +151,7 @@ struct TrophyRecapView: View {
     }
 
     private func cell(_ ach: Achievement, idx: Int, t: Double) -> some View {
-        // Stagger the hexes in across the middle of the reveal. Only the
+        // Stagger the badges in across the middle of the reveal. Only the
         // first ~4 rows get individual beats — everything below the fold
         // lands with the last visible row rather than dribbling in unseen.
         let staggered = min(idx, 11)

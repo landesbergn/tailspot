@@ -3,12 +3,14 @@
 //  Tailspot
 //
 //  Thin wrapper around `os.Logger` so the whole app writes through one
-//  subsystem ("com.landesberg.tailspot"), grouped by category. The
-//  bin/log-tail script on the Mac runs `log stream --predicate
-//  'subsystem == "com.landesberg.tailspot"'` against the connected
-//  iPhone — without this stable subsystem, the stream would either be
+//  subsystem ("com.landesberg.tailspot"), grouped by category. Xcode's
+//  console (or a `log stream --predicate
+//  'subsystem == "com.landesberg.tailspot"'`) filters on it — without
+//  this stable subsystem, the stream would either be
 //  unfiltered fire-hose or have to predicate on the bundle ID
-//  (which doesn't work cleanly for system-emitted lines).
+//  (which doesn't work cleanly for system-emitted lines). bin/log-tail
+//  does NOT show these lines: it tails the device syslog, which carries
+//  no `os.Logger` output (see bin/log-start).
 //
 //  Logger calls are async-safe, free to call from any actor, and
 //  zero-cost when the level is filtered out at the unified-logging

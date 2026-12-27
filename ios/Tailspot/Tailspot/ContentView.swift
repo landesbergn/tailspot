@@ -2,9 +2,11 @@
 //  ContentView.swift
 //  Tailspot
 //
-//  Day 2 POC: camera background + sensor readout (top) + scrollable list
-//  of nearby aircraft with their bearing/elevation/distance from us
-//  (bottom). No projected labels yet — that's Day 3.
+//  The AR camera screen and the app's root view: camera background,
+//  projected plane labels and brackets, the catch button and the catch
+//  pipeline (`runCatch`), the Debug wrench panel, and the routes to the
+//  Hangar and the other screens. (Began as the Day 2 POC: camera, sensor
+//  readout and a list of nearby aircraft.)
 //
 
 import SwiftUI
@@ -99,8 +101,8 @@ struct ContentView: View {
     /// difference between "wait for the prompt" and "show Open Settings".
     @State private var cameraDenied = false
     /// Hidden by default. Tap the small wrench glyph in the top-right
-    /// to reveal the sensor readout (top) + nearby-aircraft list
-    /// (bottom). Field-testing UI is intentionally clean; raw sensor
+    /// to reveal the wrench panel (sensor readout, actions,
+    /// switches). Field-testing UI is intentionally clean; raw sensor
     /// dumps are for inspection, not normal use.
     /// Debug builds can open with the wrench panel showing (launch argument
     /// `-tailspotShowDebugPanel`), so the panel can be screenshotted in the
@@ -114,12 +116,13 @@ struct ContentView: View {
         #endif
     }
     #if DEBUG
-    /// Cycles the debug "Simulate catch" preset (tier) on each tap.
+    /// Cycles the debug "Fake a catch" preset (tier) on each tap.
     @State private var simCatchIndex = 0
     #endif
     /// Which full-height surface is up over the AR view: the Hangar (bottom
     /// left), the Leaderboard (bottom right) or the Profile (account button,
-    /// top right). nil = none. One enum instead of one Bool per sheet so a
+    /// top right), plus Challenges and the weekly recap. nil = none. One
+    /// enum instead of one Bool per sheet so a
     /// third surface didn't cost the body another `.sheet` + `.onChange`
     /// chain link — see PrimarySheet.swift for why that matters here.
     @State private var primarySheet: PrimarySheet?
@@ -202,7 +205,7 @@ struct ContentView: View {
     /// The AR view's current size, captured from the GeometryReader so
     /// the 1 Hz asserted-plane prune can project without a body pass.
     @State private var arScreenSize: CGSize = .zero
-    /// Bridges to `PreviewView` so the auto-catch path can grab a
+    /// Bridges to `PreviewView` so the catch path can grab a
     /// still photo. `PreviewView.bridgeCapture(to:)` installs the
     /// capture closure at `makeUIView` time. Held via `@State` (not
     /// `@StateObject`) — it's a one-method mailbox, not a publisher.
@@ -211,8 +214,9 @@ struct ContentView: View {
     /// captureBridge. Wired to the pipeline in the root `.task` below.
     @State private var frameBridge = CameraFrameBridge()
     /// Visual confirmation: detector + tracker behind the camera tap
-    /// (SWIFT-DESIGN.md). Publishes per-icao corrected positions that the
-    /// lock bracket prefers over the geometric prediction.
+    /// (tools/visual-confirmation/SWIFT-DESIGN.md). Publishes per-icao
+    /// corrected positions that legacy mode's lock bracket prefers over the
+    /// geometric prediction; frame mode runs the detector at catch time only.
     @StateObject private var visualConfirm = VisualConfirmationPipeline()
     #if DEBUG
     /// Aim eval tripod mode (wrench switch "Tripod recording").
@@ -220,9 +224,7 @@ struct ContentView: View {
     #endif
     /// Guards re-entry of the capture button while a catch is in
     /// flight. Cleared when the user dismisses the reveal sheet.
-    /// NOTE: T7 un-wired the read at the button site when collapsing
-    /// the multi-button chrome. T8 will re-wire inside the new merged
-    /// `performCatch(mode:)`. Reveal-dismiss callbacks still clear it.
+    /// Read by `performCatch` and `runCatch`, and by the button's spinner.
     @State private var captureInFlight = false
     /// Streak notification pre-prompt, staged by the catch path when the
     /// just-landed catch made the streak worth protecting (eligibility in
@@ -256,8 +258,8 @@ struct ContentView: View {
     /// settles.
     @State private var compassDebounceTask: Task<Void, Never>?
     /// Carries the card-reveal moment data when a catch just landed.
-    /// Non-nil → full-screen reveal sheet is presented. Set inside
-    /// `performCatch(mode:)` via `presentReveal`; cleared by the user
+    /// Non-nil → full-screen reveal sheet is presented. Set by `runCatch`
+    /// (the early shell) or by `presentReveal`; cleared by the user
     /// via the reveal's dismiss buttons.
     @State private var pendingReveal: PendingReveal?
     /// Tailspot Wrapped is open over the camera (YearWrappedOpener).
@@ -304,7 +306,7 @@ struct ContentView: View {
     @State private var captureTapHaptic = 0
     /// Active empty-tap ripple, if any: (tap point, timestamp). Set by
     /// `showEmptyTapRipple` when a tap lands in truly empty sky (no
-    /// plane within the widened 250 px search). Auto-clears after 1.0 s
+    /// plane the tap could act on). Auto-clears after 1.0 s
     /// so the ripple doesn't linger.
     @State private var emptyRipple: (CGPoint, Date)? = nil
     /// The ONE active transient top toast, or nil. Grounded / far-tap /
@@ -500,9 +502,9 @@ struct ContentView: View {
                         ZStack {
                             // Background tap-and-pinch layer. Color.clear +
                             // contentShape makes the whole AR area receive
-                            // gestures; the lock-label's own tap (further
-                            // up the Z-stack) still wins for taps that
-                            // land on it because innermost-first wins.
+                            // gestures; the labels further up the Z-stack
+                            // don't hit-test, so a tap on a label lands
+                            // here too.
                             Color.clear
                                 .contentShape(Rectangle())
                                 .gesture(
@@ -571,9 +573,10 @@ struct ContentView: View {
                                         metadata: metaForPlane
                                     )
                                     // VoiceOver: frame mode reads the plane's
-                                    // details (D7 — activation carries no
-                                    // behavior; a chosen plane says so in the
-                                    // value); legacy mode keeps its pin/unpin
+                                    // details (a chosen plane says so in the
+                                    // value; activating a chosen or skipped
+                                    // plane flips it out of or back into the
+                                    // press); legacy mode keeps its pin/unpin
                                     // action. One bundled modifier so the
                                     // chain length is the same in both.
                                     // Nearest plane reads first via sort
@@ -620,8 +623,8 @@ struct ContentView: View {
                                 .allowsHitTesting(false)
 
                             // Empty-tap ripple. Shown when a tap lands
-                            // on truly empty sky (no plane within the
-                            // widened 250 px search). Brief cyan ring
+                            // on truly empty sky (no plane the tap
+                            // could act on). Brief cyan ring
                             // + NO PLANES HERE text at the tap point;
                             // auto-clears after 1 s.
                             if let (point, since) = emptyRipple {
@@ -631,7 +634,7 @@ struct ContentView: View {
 
                             // The central capture button stays inside the
                             // TimelineView because its appearance and payload
-                            // react to per-frame membership. Hangar/Profile are
+                            // react to per-frame membership. Hangar/Leaders are
                             // rendered once outside this 30 Hz subtree below.
                             // A single always-present capture button with
                             // ONE cause (frame-is-the-catch, D-round 1):
@@ -774,8 +777,8 @@ struct ContentView: View {
         // Restore prompt + streak pre-prompt share one overlay link — body's
         // modifier chain is AT the type-check budget (PR #184), so additions
         // ride existing links instead of adding new ones. The two can't
-        // co-fire: restore needs an EMPTY Hangar, the streak ask a 2-day
-        // catch streak.
+        // co-fire: restore needs an EMPTY Hangar, the streak ask a catch
+        // streak (`StreakReminders.minimumStreak`, one day).
         // Third rider on the same overlay link: the invite-link router.
         // It's a zero-size observer of the app-wide ChallengesModel (and
         // owns its own "too old" alert), so a universal link can reach the
@@ -958,7 +961,7 @@ struct ContentView: View {
         // set (sorted, joined) so it only re-runs when membership
         // actually changes — not on every TimelineView tick. The
         // MetadataCache actor dedupes lookups, so the first sighting
-        // of an icao24 fires a single OpenSky request and every later
+        // of an icao24 fires a single backend request and every later
         // observation is a free in-memory hit.
         // LEGACY catch mode (the engine is idle in frame mode, so both of
         // these no-op there). Re-runs whenever the lock engine switches to
@@ -977,7 +980,7 @@ struct ContentView: View {
         // engine already let go. A revealed plane is only visible *because*
         // it's pinned, so the reveal drops with the pin.
         // Clear the outgoing rule's pins/assertions the moment the rule
-        // changes (flag landed, or a wrench flip), before the next frame.
+        // changes (flag landed, or the Debug override), before the next frame.
         .onChange(of: catchMode) { _, _ in reconcileCatchMode() }
         .onChange(of: lockOn.state.targetIcao24) { _, newIcao in
             if let pin = pinnedIcao, newIcao != pin {
@@ -1009,8 +1012,8 @@ struct ContentView: View {
         ))
         // Card-reveal moment. Replaces the v0 green flash overlay.
         // Presented full-screen so the rarity bloom + holo card fill
-        // the device. Dismiss path either closes the sheet (Keep
-        // spotting) or closes + opens the Hangar (View in Hangar).
+        // the device. Dismiss path either closes the sheet
+        // (Continue) or closes + opens the Hangar (View in Hangar).
         .fullScreenCover(item: $pendingReveal) { reveal in
             CatchRevealView(
                 plane: reveal.plane,
@@ -1034,7 +1037,7 @@ struct ContentView: View {
                 // In-card BONUS ROUND (game-layer PR3; in-card per Noah
                 // 2026-07-10). The round is threaded INTO the reveal — no
                 // separate cover. Telemetry fires here: `shown` when the chips
-                // pop, `answered`/`skipped` on resolve; the ✦ Catch simulator
+                // pop, `answered`/`skipped` on resolve; the "Fake a catch" simulator
                 // keeps its `isSimulated` mute (no telemetry, transient row).
                 guess: reveal.guess,
                 // With an early-shell loader the question can arrive AFTER
@@ -1079,7 +1082,7 @@ struct ContentView: View {
         // (chime+haptic per fresh plane), then a summary card with the
         // run's ledger; duplicates show their own already-caught reveal.
         // T11 routes every (fresh+dup) total ≥ 2 through here from
-        // `presentReveal`.
+        // `presentMultiShell` or `presentReveal`.
         .fullScreenCover(item: $pendingMultiReveal) { multi in
             MultiCatchReveal(
                 entries: multi.entries,
@@ -1638,7 +1641,8 @@ struct ContentView: View {
     }
 
     /// True when an OPAQUE modal fully covers the camera / AR view — the
-    /// standard sheets: Hangar, Profile, and compass calibration. Hangar/Profile join this
+    /// primary sheets (Hangar, Profile, Leaders, Challenges, weekly recap),
+    /// compass calibration and Tailspot Wrapped. The primary sheets join this
     /// set only after their presentation animation settles: their request
     /// flags and content tasks both start before SwiftUI has committed a sheet
     /// frame, and stopping the camera at either earlier point exposes its black
@@ -1745,8 +1749,8 @@ struct ContentView: View {
     /// kept separate from the live Catch so the reveal stays stable
     /// even if SwiftData state churns underneath.
     ///
-    /// `isDuplicate` is set by `performCatch(mode:)` when the icao24
-    /// was already in the user's Hangar → the "ALREADY IN HANGAR" ledger line +
+    /// `isDuplicate` is set by `runCatch` / `presentReveal` when the catch
+    /// is a duplicate (`Catch.isDuplicate`) → the "ALREADY IN HANGAR" ledger line +
     /// quieter chrome.
     ///
     /// `guess`/`row`/`isSimulated` carry the in-card BONUS ROUND (game-layer
@@ -1762,9 +1766,9 @@ struct ContentView: View {
         /// The in-card bonus-round question, or nil for a plain reveal.
         var guess: GuessRoundQuestion? = nil
         /// The fresh row the answer freezes onto (guessKind/Value/Correct). nil
-        /// for a plain reveal or the ✦ Catch simulation's transient row.
+        /// for a plain reveal or the "Fake a catch" simulation's transient row.
         var row: Catch? = nil
-        /// ✦ Catch simulation — the in-card round plays, but no telemetry and no
+        /// "Fake a catch" simulation — the in-card round plays, but no telemetry and no
         /// persistence (transient row).
         var isSimulated: Bool = false
         /// Early-shell conduit (capture-lag work, 2026-08-13): non-nil when the
@@ -1776,7 +1780,7 @@ struct ContentView: View {
         var loader: RevealLoader? = nil
         /// Current day-streak after this catch (nil = below the chip
         /// threshold). On the shell path the value arrives via the loader
-        /// instead; ✦ Catch passes it directly so the line is previewable.
+        /// instead; "Fake a catch" passes it directly so the line is previewable.
         var streakDays: Int? = nil
     }
 
@@ -1949,7 +1953,7 @@ struct ContentView: View {
     // MARK: - Debug toggle
 
     /// Small wrench glyph in the top-trailing corner; tap to toggle
-    /// the sensor readout + aircraft-list overlays. Low-contrast on
+    /// the wrench panel (`debugPanel`). Low-contrast on
     /// purpose so it doesn't compete with the AR view.
     private var debugToggleButton: some View {
         Button {
@@ -2109,16 +2113,16 @@ struct ContentView: View {
 
     /// Snapshot of the catch options visible to the user on the
     /// current frame — used to drive the capture button's appearance
-    /// and payload. Computed inline at 30 Hz inside the TimelineView
-    /// from the visible aircraft set + tap-pin so the button stays
-    /// in sync without any extra plumbing.
+    /// and payload. Computed at 30 Hz inside the TimelineView by
+    /// `resolveFrameSelection` so the button stays in sync without any
+    /// extra plumbing.
     ///
-    /// Spec § 3.2:
-    /// - `.disabled` when no aircraft are visible (button faded).
-    /// - `.single(icao)` for either (a) an explicitly tap-pinned plane
-    ///   that is still visible, or (b) the lone visible plane.
-    /// - `.multi(icaos)` when ≥2 planes are visible and no pin is set;
-    ///   the unified button shows a magenta `×N` corner badge.
+    /// - `.disabled` when a press would catch nothing (button greyed).
+    /// - `.single(icao)` when it would catch one plane.
+    /// - `.multi(icaos)` when it would catch two or more; the button
+    ///   shows a magenta `×N` corner badge.
+    /// Frame mode fills it from the press membership; legacy mode from
+    /// the pin / lone plane / catch zone (`legacyCaptureMode`).
     private enum CaptureMode {
         case disabled
         case single(String)        // icao24
@@ -2284,20 +2288,6 @@ struct ContentView: View {
         }
     }
 
-    /// Merged capture path. Single entry point used by the unified
-    /// capture button regardless of whether the user is catching one
-    /// plane (pin or lone visible) or several (≥2 visible, no pin).
-    ///
-    /// Per-icao dedup gate: `Catch.exists(icao24:in:)` decides whether
-    /// to insert a new row or record the icao as a duplicate. New rows
-    /// share one JPEG (captured once, persisted per row to keep the
-    /// per-row `photoFilename` self-contained — same shape as the
-    /// old `performMultiCatch`). After all rows land, `presentReveal`
-    /// picks the appropriate reveal sheet payload.
-    ///
-    /// Re-entry is guarded by `captureInFlight`; the flag clears in
-    /// the reveal's dismiss callbacks (and on the fall-through where
-    /// no reveal is presented).
     /// Build the capture-time targeting diagnostics blob for one caught plane
     /// (pure debugging — see `CatchCaptureDiagnostics`). Rounds values for a
     /// compact JSON; the caught plane's offset is computed directly from its
@@ -2366,6 +2356,21 @@ struct ContentView: View {
         return diag.jsonString()
     }
 
+    /// Merged capture path. Single entry point used by the unified
+    /// capture button regardless of whether the user is catching one
+    /// plane or several. Runs the silent authenticity gates, then hands
+    /// off to `runCatch`.
+    ///
+    /// Per-icao dedup gate (in `runCatch`): `Catch.isDuplicate` decides
+    /// whether to insert a new row or record the icao as a duplicate. New
+    /// rows share one JPEG (captured once, persisted per row to keep the
+    /// per-row `photoFilename` self-contained — same shape as the
+    /// old `performMultiCatch`). The reveal is the early shell presented
+    /// at the tap, or `presentReveal` picks the payload after the rows land.
+    ///
+    /// Re-entry is guarded by `captureInFlight`; the flag clears in
+    /// the reveal's dismiss callbacks (and on the fall-through where
+    /// no reveal is presented).
     private func performCatch(
         mode: CaptureMode,
         screenSize: CGSize,
@@ -2609,11 +2614,11 @@ struct ContentView: View {
         // cheap local fetches that used to run after the detector for no
         // reason, callsign/typecode/rarity/alt/speed ride the live feed
         // (the route is withheld until pipeline end — see `shellCardPlane`),
-        // and the photo slot holds `SkyPlaceholder` until the pipeline
+        // and the photo slot holds the tap-time viewfinder frame until the pipeline
         // delivers the still through the loader. The reveal's own split-flap
         // settle (~2 s) covers the fill window, so loading reads as the
-        // ceremony, not as waiting. Multi-catches keep the settled flow —
-        // `MultiCatchReveal` is built from finished rows.
+        // ceremony, not as waiting. Multi-catches get their own shell
+        // below (`presentMultiShell`).
         var earlyLoader: RevealLoader? = nil
         if icaos.count == 1, let icao = icaos.first {
             // Narrowed duplicate rule (v1.1, scope R11): same airframe +
@@ -2693,7 +2698,7 @@ struct ContentView: View {
             // fire. Kick the resolve NOW — concurrently with the shutter/detector
             // below — for the single-catch path (the only guess-eligible one),
             // and only when the live feed carried no route to begin with. Awaited
-            // just before the row is built; because it overlaps the ~19-pass
+            // just before the row is built; because it overlaps the ~11-pass
             // detector snap it adds no perceptible latency to the reveal.
             let routeResolve: Task<BackendAircraft.Route?, Never>? = {
                 guard icaos.count == 1, let icao = icaos.first,
@@ -3460,7 +3465,7 @@ struct ContentView: View {
     /// both reveal-close buttons. Lives outside `body` because body is at
     /// the compiler's type-check budget. The shell path's row arrives via the
     /// loader, so read it from there first. A no-op for un-held rows and for
-    /// the ✦ Catch simulation's transient row (never held).
+    /// the "Fake a catch" simulation's transient row (never held).
     private func releaseGuessHold(for reveal: PendingReveal) {
         CatchUploader.releaseGuessHold(for: reveal.loader?.row ?? reveal.row,
                                        context: modelContext)
@@ -3622,8 +3627,8 @@ struct ContentView: View {
         // (C172, and the B-52 with a nil destination + uncurated origin) still
         // preview the plain reveal.
         let question = buildGuessQuestion(row: c)
-        // Carry the streak so ✦ Catch previews the reveal's streak line too —
-        // with the wrench override set, that's the only way to see the line
+        // Carry the streak so "Fake a catch" previews the reveal's streak line too —
+        // with the Debug streak override set, that's the only way to see the line
         // at an arbitrary length without catching for real on N days.
         let streak = Streaks.summary(catches: catches).current
         pendingReveal = PendingReveal(
@@ -4118,8 +4123,7 @@ struct ContentView: View {
     /// Leaderboard button in the bottom bar (was the Profile button until
     /// the 2026-09-15 navigation change). Mirrors the hangar button's
     /// visual weight so the two flank the capture button evenly. The
-    /// glyph is the same `list.number` the Profile's Leaders tile uses, so
-    /// the two entry points read as one destination.
+    /// glyph is `list.number`.
     ///
     /// Carries the Challenges discovery dot until the hub is first opened
     /// (Noah, 2026-09-30). That overrides the spec's "no dots on the AR
@@ -4307,20 +4311,20 @@ struct ContentView: View {
     /// Overlay shown when no aircraft are above the horizon + within
     /// the visibility cap. Restraint-first per the field feedback
     /// (the chat-canvas "scanning screen" with radar pings was
-    /// noisy): faint center reticle + a status pill anchored well
+    /// noisy): no center reticle, just a status pill anchored well
     /// below screen center so it doesn't fight the compass / zoom
     /// pills up top.
     ///
     /// `rawCount` is the count of bbox-level aircraft (pre-visibility
     /// filter). When > 0 we can tell the user "no planes in view ·
     /// N nearby" so they understand traffic IS there, just below
-    /// the horizon or past 30 km.
+    /// the horizon or too far to see.
     private func emptySkyOverlay(rawCount: Int) -> some View {
         // The pill renders the ErrorCopy-mapped message ("NO INTERNET —
         // RETRYING" / "WEAK CONNECTION — RETRYING" / "TAILSPOT
         // UNREACHABLE — RETRYING"), never the raw
-        // transport string — that stays in `lastError` for the debug
-        // aircraft list and logs (error-copy pass, 2026-08-14).
+        // transport string — that stays in `lastError`
+        // (error-copy pass, 2026-08-14).
         let lastErr = adsb.lastErrorUserMessage
         let neverFetched = adsb.lastFetched == nil && lastErr == nil
         let pillText: String = {
@@ -4629,9 +4633,6 @@ struct ContentView: View {
     }
 
     #if DEBUG
-    /// Wrench row: lets Noah see the first-catch steering pill on a phone
-    /// with a real Hangar. Applied at `steeringEligible`, kept out of
-    /// telemetry by `steeringPillTick`.
     #if DEBUG
     private var tripodRow: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -4698,6 +4699,9 @@ struct ContentView: View {
     }
     #endif
 
+    /// Wrench row: lets Noah see the first-catch steering pill on a phone
+    /// with a real Hangar. Applied at `steeringEligible`, kept out of
+    /// telemetry by `steeringPillTick`.
     private var steeringDebugRow: some View {
         debugFlagRow(
             title: "Act like a first-timer",
@@ -4759,8 +4763,8 @@ struct ContentView: View {
         .padding(.vertical, 4)
     }
 
-    /// Tap-to-toggle row for the replay recorder. Idle → "Record
-    /// session"; active → "REC <count>  <basename>" with a red dot.
+    /// Tap-to-toggle row for the replay recorder. Idle → "Record replay
+    /// session"; active → "REC <count> +log  <basename>" with a red dot.
     /// File lands in `Documents/replays/`; retrieve via
     /// `xcrun devicectl device copy from --device <udid>
     /// --domain-type appDataContainer
@@ -4976,7 +4980,7 @@ struct ContentView: View {
     /// Clears the state the outgoing mode owns whenever the effective mode
     /// changes, so nothing leaks across: legacy's pin / reveal / engine
     /// lock / live detector target, frame's assertions. Called from
-    /// `.onChange(of: catchMode)` (flag landed or wrench flip) and the 1 Hz
+    /// `.onChange(of: catchMode)` (flag landed or Debug override) and the 1 Hz
     /// tick, whose first run records the launch mode.
     private func reconcileCatchMode() {
         let mode = catchMode
@@ -5027,12 +5031,14 @@ struct ContentView: View {
     /// ASSERTION, never a selection.
     ///   - Tapped near a faint-tier labeled plane → promote it ("I can
     ///     see it"): bright label, guaranteed press slot.
-    ///   - Tapped near a bright plane → deliberate no-op (D7).
+    ///   - Tapped inside a bright plane's bracket → skip it; tap a
+    ///     skipped plane to restore it (2026-12-12, `resolveLabelTap`).
+    ///     A near miss on a bright plane is a no-op.
     ///   - Tapped empty sky → diagnose: `filtered` / `off-frame` planes
     ///     assert into the frame; grounded / far classes toast; truly
     ///     empty sky ripples.
     ///
-    /// `tapZoneRadius` scales with the current zoom (`100 × zoom`, capped
+    /// `hitRadius` scales with the current zoom (`100 × zoom`, capped
     /// at half the smaller screen dimension). The reason: brackets are
     /// drawn at the geometric projection of each plane, but the compass
     /// heading has real-world error (typically 5–15° in coastal /
@@ -5155,8 +5161,8 @@ struct ContentView: View {
         // plane (ALL tiers, including hidden) and record the miss signal —
         // the frustrated tap is the most honest miss signal we have
         // (2026-06-12, after three field misses). If that nearest plane is one
-        // the tap should REVEAL (`shouldTapReveal`), pin + force-lock it so it
-        // labels and becomes catchable — the explicit tap is the intent the
+        // the tap should REVEAL (`shouldTapReveal`), `revealPlane` makes it
+        // labeled and catchable — the explicit tap is the intent the
         // ambient filter/frame lacks, without loosening the filter for everyone:
         //   - FILTERED (2026-06-19): airborne but hidden by the precision band
         //     (the FDX1268 class, inseparable from the MLAT firehose).
@@ -5347,7 +5353,7 @@ struct ContentView: View {
     }
 }
 
-/// Softens the handoff from the live AR view to the two content-heavy primary
+/// Softens the handoff from the live AR view to the content-heavy primary
 /// sheets. The brand background paints immediately, then the finished sheet
 /// content fades in during the native presentation instead of appearing as a
 /// hard late frame. Kept outside `ContentView.body` because that expression is
@@ -5473,8 +5479,9 @@ let emptySkyTapMaxOffsetDeg: Double = 40
 /// (2026-07-19) were all ≥ 9.6° off; and of the 12 NYC couch taps
 /// (2026-07-12, indoors, nothing visible) 11 were ≥ 5.3° off and one
 /// (N7571P, 45.7 km) was 1.8°. 2.5° admits that single couch tap — an
-/// accepted trade, since a wrongly revealed plane still has to survive the
-/// catch-time gates and the Keep/Discard confirm, whereas a refused real
+/// accepted trade: when this was sized a wrongly revealed plane still had to
+/// survive the catch-time gates and the Keep/Discard confirm (the gates are
+/// silent telemetry now and the confirm is gone), whereas a refused real
 /// sighting is a lost catch with no recourse. Tunable.
 let precisionTapRevealMaxOffsetDeg: Double = 2.5
 
@@ -5666,8 +5673,7 @@ func chooseEmptySkyTapSubject(
 /// anywhere (any direction, not just the tap cone) is within plausible
 /// reveal reach. When one is, the honest response to a far-only tap
 /// direction is the plain empty ripple — asserting "nearest is 52 km"
-/// while a 6 km plane sits in the data (and usually in the debug list the
-/// user is cross-checking) reads as a bug, because it is one.
+/// while a 6 km plane sits in the data reads as a bug, because it is one.
 ///
 /// Returns the DISTANCE-nearest airborne slant (what "nearest" means to a
 /// reader), never the angular winner's — or nil when the toast must not
@@ -5679,10 +5685,10 @@ func farTapToastSlantMeters(
     return airborne.map(\.slantMeters).min()
 }
 
-/// Whether an empty-sky tap should REVEAL its nearest in-data plane — pin +
-/// force-lock so it labels and becomes catchable, the explicit-intent escape
-/// hatch the ambient filter/frame lacks. Two `classifyEmptySkyTapNearest`
-/// reasons qualify:
+/// Whether an empty-sky tap should REVEAL its nearest in-data plane — assert
+/// it (legacy mode: pin + force-lock) so it labels and becomes catchable, the
+/// explicit-intent escape hatch the ambient filter/frame lacks. Three
+/// `classifyEmptySkyTapNearest` reasons qualify:
 ///   - "filtered"  → airborne but hidden by the precision band (FDX1268).
 ///   - "off-frame" → a visible-tier plane projected outside the frame, usually
 ///                   because a compass/heading error (or high zoom) rotated the
@@ -5739,13 +5745,14 @@ nonisolated func resolveAROverlayRarity(
 
 /// Per-plane label rendered above the aircraft's projected screen
 /// position. Every visible plane gets one: faint cyan corner brackets
-/// + a small "CALLSIGN · RARITY" pill. The pinned plane (if any) swaps
-/// to the bright/expanded variant — thicker, larger brackets and an
-/// expanded pill that includes the rarity's base-point award.
+/// + a small "CALLSIGN · RARITY" pill. The planes in the press (legacy
+/// mode: the pinned plane) swap to the bright/expanded variant — thicker,
+/// larger brackets and an expanded pill that includes the rarity's
+/// base-point award.
 ///
 /// `.allowsHitTesting(false)` so taps fall through to the underlying
-/// gesture layer in ContentView (which handles pin/unpin). The
-/// dim/bright pin contrast is the only signal that a tap landed.
+/// gesture layer in ContentView (`handleTap`). The label's change of
+/// style is the only signal that a tap landed.
 ///
 /// A plane the server flags as notable (NotablePlane.swift) gets a small
 /// gold star at the front of its pill, and nothing else: no name and no
@@ -5773,8 +5780,8 @@ struct PlaneLabel: View {
     let position: CGPoint
     let style: Style
     /// Cached metadata for this plane, if available. Drives the
-    /// rarity classification — without metadata the classifier
-    /// falls back to (.common, .narrow).
+    /// rarity classification — without metadata the rarity
+    /// falls back to `.common`.
     let metadata: AircraftMetadata?
 
     var body: some View {
@@ -5862,8 +5869,9 @@ struct PlaneLabel: View {
 /// The plane label's VoiceOver semantics, one modifier for both catch
 /// modes so the label's modifier chain stays the same length either
 /// way (ContentView.body is at the type-check budget).
-///   - frame mode (`legacyPinToggle == nil`): D7 — activation carries no
-///     behavior; a chosen plane says "In the catch." in its value.
+///   - frame mode (`legacyPinToggle == nil`): a chosen plane says "In the
+///     catch." in its value; activating a chosen or skipped plane flips it
+///     out of or back into the press (`frameToggle`).
 ///   - legacy mode: the label is a (selected) button whose action toggles
 ///     the pin, exactly as shipped.
 private struct PlaneLabelAccessibility: ViewModifier {
@@ -6055,8 +6063,8 @@ private struct EmptyPulse: ViewModifier {
 // MARK: - Empty-tap ripple
 
 /// Brief NO PLANES HERE feedback at the tap point. Shown when the
-/// user taps an area with no nearby visible aircraft (after the
-/// widened 250 px search has also come up empty). Expands a thin
+/// user taps an area with no plane the tap could act on (see
+/// `handleTap`). Expands a thin
 /// cyan ring from 20 → 100 pt over ~0.8 s and fades both ring and
 /// caption to zero. `since` is the trigger timestamp — read by the
 /// inner `TimelineView` to drive the animation off the date diff

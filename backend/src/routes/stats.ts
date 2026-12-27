@@ -19,7 +19,7 @@
  *      scrapers) is one `count(*)` per TTL, not one per hit. Postgres never
  *      sees site traffic.
  *
- * `Access-Control-Allow-Origin` echoes the MATCHED origin (there are two
+ * `Access-Control-Allow-Origin` echoes the MATCHED origin (several are
  * allowed, and the header takes exactly one value), with `Vary: Origin` so a
  * shared cache keys on it. A plain GET needs no preflight, so there is no
  * OPTIONS handler and no CORS plugin — the two headers are the whole story.

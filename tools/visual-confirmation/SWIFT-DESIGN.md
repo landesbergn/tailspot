@@ -4,6 +4,19 @@
 `YoloxAirplane_int8.mlpackage` (9.2 MB, see REPORT.md) and
 `AirplaneDetectionDecoder.swift` (pure decode + NMS, 18 tests).
 
+> **As built (checked 2026-12-26).** The text below is the design as written
+> before implementation. What differs in the code today:
+> - The flag is on in every build, Release included, since 2026-06-26
+>   (`defaultEnabled` in `VisualConfirmationPipeline.swift`). The debug toggle
+>   was removed on 2026-12-25.
+> - Live pre-press tracking gets a target only under the legacy catch rule
+>   (`CatchMode.legacy`). Under frame-is-the-catch the detector runs on the
+>   catch photo instead, followed by a sky-speck finder for planes too small
+>   for it (`CatchPhotoSnapper.swift`).
+> - Recording crops go straight into `Documents/replays/frames/` (files
+>   `crop-<stamp>-<icao24>.jpg` and one `frames.jsonl`), with no per-session
+>   folder.
+
 ## The core idea: detect in a crop, not the frame
 
 REPORT.md's size sweep shows COCO-pretrained YOLOX-S loses distant aircraft

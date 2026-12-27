@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  Reusable top bar for child screens pushed inside the Hangar sheet
-//  (SetDetailView, ModelSlotDetailView). Renders a custom chevron-back
+//  (SetDetailScreen, ModelDetailScreen). Renders a custom chevron-back
 //  button + centered title.
 //
 //  We need this because `HangarView` hides the system nav bar entirely

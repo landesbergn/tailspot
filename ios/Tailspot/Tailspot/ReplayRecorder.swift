@@ -51,10 +51,11 @@ import os
 nonisolated enum ReplayEvent: Equatable, Sendable {
     case sessionStart(SessionStart)
     case tick(Tick)
-    /// User explicitly pinned the lock to a specific aircraft via tap.
-    /// Recorded so the analyzer's lock-on path matches what live actually
-    /// did — without these, the analyzer would compute center-driven
-    /// locks and diverge whenever tap-to-ID was used.
+    /// User explicitly pinned (legacy mode) or asserted (frame mode) a
+    /// specific aircraft via tap. Recorded so the analyzer's membership
+    /// simulation matches what live actually did — without these, the
+    /// analyzer would compute the unaided membership and diverge whenever
+    /// tap-to-ID was used.
     case tapPin(TapPin)
     case emptyTap(EmptyTap)
     /// User cleared the pin (tap-same-plane toggle, tap-empty-sky, or
@@ -306,8 +307,8 @@ nonisolated extension ReplayEvent: Codable {
 
 /// Reader for files written by `ReplayRecorder`. Decodes line-by-line
 /// so a partial (crash-truncated) trailing line is silently dropped
-/// instead of failing the whole parse. Used by tests today; future
-/// engine replay will reuse it.
+/// instead of failing the whole parse. Used by
+/// `ReplayAnalyzer.analyze(fileURL:)` and the tests.
 nonisolated enum ReplayJSONL {
     /// Encoder/decoder pair pinned for both directions. ISO8601 dates
     /// keep the wire format human-readable.
@@ -413,8 +414,9 @@ final class ReplayRecorder: ObservableObject {
         writeOrStop(.tick(tick))
     }
 
-    /// Append a tap-pin event. Called from `ContentView.handleTap` when
-    /// the user explicitly pins onto a plane.
+    /// Append a tap-pin event. Called from `ContentView` when the user
+    /// asserts a plane (`assertPlane`) or, in legacy catch mode, pins or
+    /// reveals one (`legacyPin`, `revealPlane`).
     func recordTapPin(icao24: String, at now: Date = Date(), tapPoint: CGPoint? = nil) {
         guard isRecording else { return }
         writeOrStop(.tapPin(.init(
@@ -498,9 +500,7 @@ final class ReplayRecorder: ObservableObject {
     /// Find the most-recently-modified `.jsonl` in the standard
     /// `Documents/replays/` directory. Returns nil if the directory
     /// doesn't exist (no recording made yet) or contains no `.jsonl`
-    /// files. Used by the "Analyze last recording" debug row in
-    /// ContentView so the user can immediately inspect what the
-    /// engine saw without going through a file picker.
+    /// files.
     nonisolated static func mostRecentRecording() -> URL? {
         let fm = FileManager.default
         guard let docs = try? fm.url(

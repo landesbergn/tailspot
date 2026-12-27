@@ -17,7 +17,7 @@
 //
 //  Two contexts share one brand:
 //    - AR view  → clinical pilot HUD (cyan, mono, restraint)
-//    - Hangar   → playful collector cards (carbon-dark base, magenta for rare)
+//    - Hangar   → playful collector cards (carbon-dark base, a tint per rarity tier)
 //
 //  Color tokens are FAA-aligned per 14 CFR 25.1322(e): amber is
 //  reserved for caution only, magenta is the advisory/pinned color,

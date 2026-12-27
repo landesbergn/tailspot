@@ -281,7 +281,7 @@ enum CatchBackfill {
         return distanceKm <= tolKm
     }
 
-    /// FAA-registry fallback for US aircraft OpenSky has no record of.
+    /// FAA-registry fallback for US aircraft the backend has no record of.
     /// Fills make/model/aircraftType/registration (fill-only-if-nil) from
     /// the bundled snapshot. Returns true if it changed anything.
     static func applyFAAFallback(to catches: [Catch], icao24: String) -> Bool {
@@ -448,7 +448,7 @@ enum CatchBackfill {
             let rows = finding.rows.filter { !isGone($0) }
             guard !rows.isEmpty else { continue }
             if let meta = finding.metadata, applyMetadata(meta, to: rows) { changedAny = true }
-            // FAA fallback: if OpenSky gave nothing (typecode + model still
+            // FAA fallback: if the backend gave nothing (typecode + model still
             // nil after the metadata attempt), try the bundled FAA snapshot.
             let needsFAA = rows.contains { $0.typecode == nil && $0.model == nil }
             if needsFAA {
@@ -521,7 +521,7 @@ enum CatchBackfill {
     /// instant (to the millisecond, see `pressKey`), when it is two or more. Every row of one shutter press gets
     /// the same `caughtAt`, and two separate presses can't share one (it is
     /// a sub-millisecond timestamp), so this is exactly the server's rule
-    /// (`reconcilePress` / migration 0012). Distinct airframes, so a restored
+    /// (`reconcilePress` / migration 0013). Distinct airframes, so a restored
     /// duplicate row (same plane, same instant) never reads as a double.
     nonisolated static func pressSizes(
         _ rows: [(caughtAt: Date, icao24: String)]

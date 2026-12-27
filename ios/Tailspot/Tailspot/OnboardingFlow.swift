@@ -40,7 +40,7 @@ enum Onboarding {
 /// screen. Mounting it (even at opacity 0) fires its `.task`
 /// blocks, which kick off camera / location / ADS-B requests —
 /// system permission alerts would pop over the Welcome step and
-/// OpenSky credits would burn before the user finished onboarding.
+/// backend ADS-B polling would start before the user finished onboarding.
 /// The conditional below makes the swap exclusive.
 struct RootView: View {
     @AppStorage(Onboarding.storageKey) private var completed: Bool = false

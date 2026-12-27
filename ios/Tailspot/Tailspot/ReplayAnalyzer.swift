@@ -42,7 +42,7 @@ struct ReplayTickReport: Equatable, Sendable {
     /// distance ascending (matches what ADSBManager publishes).
     let aircraft: [AircraftReport]
     /// Count of aircraft passing the visibility predicate
-    /// (above-horizon + within 30 km).
+    /// (above-horizon + within the elevation-dependent distance band).
     let visibleCount: Int
     /// The simulated press membership at this tick — what the capture
     /// button would catch (frame-is-the-catch: bright on-frame planes +

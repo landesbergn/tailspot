@@ -16,8 +16,8 @@
 //      Missing facts are omitted, never guessed; a section with nothing in
 //      it disappears.
 //   5. The Wikipedia summary, unedited, with its CC BY-SA credit and a
-//      "Read more" link.
-//   6. BACK TO CATCH.
+//      "MORE ›" that opens the full intro in a sheet.
+//   6. BACK TO CATCH (under the card, drawn by `FlipCard`).
 //
 //  Built from the same atoms as the front (RP palette, CatchRarityFrame,
 //  CatchRarityBorder, the mono label/ledger vocabulary) so the two faces
@@ -670,7 +670,7 @@ struct CatchCardBack: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Two-column grid of the known specs, in the front's statCell style.
+    /// The known specs, in the front's statCell style.
     /// All the specs on one row (Noah, 2026-10-26). Each cell keeps its
     /// natural width and the leftover space is shared out between them —
     /// equal columns squeezed "FIRST FLEW" smaller than its neighbours.

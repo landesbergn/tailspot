@@ -111,7 +111,7 @@ export interface NormalizedAircraft {
    * ICAO type designator the upstream DB carries for this airframe (e.g.
    * "A359"). Optional — present only when the feed knows it. Lets a catch
    * resolve make/model/type/rarity at catch time without the per-hex metadata
-   * endpoint (which is FAA-only and blind to foreign tails). Omitted from the
+   * endpoint. Omitted from the
    * JSON when absent, so the iOS client decodes it as nil.
    */
   typecode?: string;

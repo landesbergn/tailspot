@@ -184,9 +184,9 @@ struct LeaderboardScreen: View {
         .background(Brand.Color.bgPrimary.ignoresSafeArea())
         .navigationTitle("Leaderboard")
         .navigationBarTitleDisplayMode(.inline)
-        // Challenges (2026-09-15): the checkered flag is the cold-state
-        // entry; the strip under the switcher is the hot-state one. Both
-        // render nothing when no ChallengesModel is in the environment
+        // Challenges (2026-09-15): the checkered flag is the entry (the
+        // live-challenge strip under the switcher was removed 2026-09-27).
+        // It renders nothing when no ChallengesModel is in the environment
         // (snapshot harness) or the server has the feature off.
         .toolbar {
             // As a root sheet the X owns the top-right corner, so the
@@ -927,7 +927,7 @@ struct LeaderboardScreen: View {
 /// WEEK / MONTH / ALL TIME segmented control — the shared
 /// GlassSegmentedSlider (glass thumb tracks the finger; see that file's
 /// construction notes) restyled to the leaderboard's mono readout voice.
-/// Lives at the top of the List content; the screen keeps its
+/// Lives in the fixed header above the pager; the screen keeps its
 /// stock-but-branded system nav (Leaderboard is a UTILITY screen — see the
 /// Brand chrome rule). The 40 pt segments + 4 pt track padding give a 48 pt
 /// control, clearing the 44 pt HIG target.

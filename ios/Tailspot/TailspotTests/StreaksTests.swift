@@ -282,7 +282,7 @@ struct StreaksTests {
         #expect(reloaded.current == afterCatch.current)
     }
 
-    /// Telemetry must never report a wrench-forced streak: `streak_extended`
+    /// Telemetry must never report a debug-forced streak: `streak_extended`
     /// lands in PostHog permanently. `realDaySet` is the rows-only read the
     /// catch path uses for the event, and it ignores the override by
     /// construction (it is what `daySet` falls through to).

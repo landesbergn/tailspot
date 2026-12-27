@@ -1,6 +1,8 @@
 # Catch authenticity: closing the "point anywhere in dense airspace" hole
 
-**Date:** 2026-06-26 · **Status:** design-complete, pre-implementation (Noah review)
+**Date:** 2026-06-26 · **Status:** built — L1–L3 shipped, L4 shipped in shadow
+(see §10). The hard-block below was superseded by post-catch Keep/Discard on
+2026-07-04; the rest is the original design, kept as written.
 **Decided:** enforcement = **hard-block + "Catch anyway"** (purist; matches
 "make the catch real first"). No two-tier Hangar.
 **North star:** catch-confirmation-rate ("is the catch real?"). This is a direct
