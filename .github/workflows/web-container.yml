@@ -25,10 +25,12 @@ on:
 permissions:
   contents: read
 
-# Cancel older runs for the same PR when a new push arrives. Runs on main are
-# never cancelled, so each merge keeps its own result.
+# Cancel older runs for the same PR when a new push arrives. Each push to main
+# gets its own group (keyed by commit): GitHub cancels a PENDING run in a
+# shared group when a newer one queues, even with cancel-in-progress off, so
+# a shared group would lose a merge's result.
 concurrency:
-  group: web-container-${{ github.head_ref || github.ref }}
+  group: web-container-${{ github.event_name == 'push' && github.sha || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
