@@ -118,6 +118,7 @@ CAUGHT_CSV = Path(__file__).resolve().parent / "data/caught-airframes-by-typecod
 CANONICAL_MAKE = {
     # Major OEMs
     "AIRBUS": "Airbus",
+    "NEW GLASTAR": "Glasair",            # the Sportsman; same company as the GlaStar
     "AIRBUS HELICOPTERS": "Airbus Helicopters",
     "EUROCOPTER": "Airbus Helicopters",  # rebranded to Airbus Helicopters
     "BOEING": "Boeing",
