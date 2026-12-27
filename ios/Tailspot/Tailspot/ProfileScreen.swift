@@ -627,13 +627,15 @@ struct ProfileScreen: View {
                 columns: [GridItem(.flexible()), GridItem(.flexible())],
                 spacing: 14
             ) {
-                statCell(value: stats.uniqueAirframes, label: "Catches")
+                statCell(value: stats.totalCatches, label: "Catches")
+                statCell(value: stats.uniqueAirframes, label: "Unique")
                 statCell(value: earnedTrophies, label: "Trophies")
             }
             .padding(.horizontal, 10)
         } else {
             HStack(spacing: 0) {
-                statCell(value: stats.uniqueAirframes, label: "Catches")
+                statCell(value: stats.totalCatches, label: "Catches")
+                statCell(value: stats.uniqueAirframes, label: "Unique")
                 statCell(value: earnedTrophies, label: "Trophies")
             }
         }
@@ -999,7 +1001,9 @@ struct ProfileScreen: View {
 /// reads everything off the in-memory `[Catch]` slice the @Query
 /// already produced.
 struct ProfileStats {
+    /// Catches, one per plane per day (`Streaks.catchCount`).
     let totalCatches: Int
+    /// Distinct planes (icao24).
     let uniqueAirframes: Int
     let longestSlantKm: Double
     let totalPoints: Int
@@ -1018,7 +1022,7 @@ struct ProfileStats {
             let km = c.slantDistanceMeters / 1000
             if km > longest { longest = km }
         }
-        self.totalCatches = catches.count
+        self.totalCatches = Streaks.catchCount(catches)
         self.uniqueAirframes = unique.count
         self.longestSlantKm = longest
         self.totalPoints = total

@@ -106,12 +106,14 @@ struct WeeklyRecapTests {
             mk("2026-10-15", icao: "aaaaaa", typecode: "B738"),   // known tail, known type
             mk("2026-11-03", icao: "aaaaaa", typecode: "B738"),   // re-catch: not new
             mk("2026-11-04", icao: "bbbbbb", typecode: "A359"),   // new tail, new type
-            mk("2026-11-05", icao: "bbbbbb", typecode: "A359"),   // same tail again
+            mk("2026-11-05", icao: "bbbbbb", typecode: "A359"),   // same tail, another day
+            mk("2026-11-05", hour: 15, icao: "bbbbbb", typecode: "A359"), // and again that day
             mk("2026-11-06", icao: "cccccc", typecode: "A359"),   // new tail, type already new this week
         ]
         let r = WeeklyRecap.lastWeek(catches: rows, now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        // Four catch rows in the week, three planes: bbbbbb twice is one.
-        #expect(r.catchCount == 3)
+        // Five catch rows in the week, four catches: a catch is a plane on
+        // a day, so bbbbbb's two rows on the 5th are one.
+        #expect(r.catchCount == 4)
         #expect(r.newAirframes == 2)
         #expect(r.newTypes == 1)
         #expect(r.subline == "2 new to your Hangar")

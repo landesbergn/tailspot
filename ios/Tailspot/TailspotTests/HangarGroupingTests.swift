@@ -422,6 +422,46 @@ struct HangarGroupingTests {
         #expect(groups[0].rows.count == 3)
     }
 
+    // MARK: - Catches mode: one card per plane per day (2026-12-26)
+
+    @Test func catchesModeMakesOneRowPerPlanePerDay() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let day = 86_400.0
+        let catches = [
+            makeCatch(icao: "aaa", callsign: "SWA1", caughtAt: t0),
+            // Same plane, same day, new flight number: the same card.
+            makeCatch(icao: "aaa", callsign: "SWA2", caughtAt: t0.addingTimeInterval(600)),
+            // Same plane two days on: its own card.
+            makeCatch(icao: "aaa", callsign: "SWA3", caughtAt: t0.addingTimeInterval(2 * day)),
+            makeCatch(icao: "bbb", callsign: "UAL1", caughtAt: t0.addingTimeInterval(day)),
+        ]
+        let rows = HangarGrouping.group(catches, by: .catches)[0].rows
+        // As many cards as the pill says catches.
+        #expect(rows.count == Streaks.catchCount(catches))
+        #expect(rows.count == 3)
+        #expect(rows.map(\.icao24) == ["aaa", "bbb", "aaa"])
+        #expect(Set(rows.map(\.id)).count == 3)
+        // The shared card shows the later of its two records.
+        #expect(rows[2].count == 2)
+        #expect(rows[2].mostRecent.callsign == "SWA2")
+        // The per-plane mode is unchanged: two planes, two rows.
+        #expect(HangarGrouping.group(catches, by: .recent)[0].rows.count == 2)
+    }
+
+    /// In catches mode the first-of-type mark goes to the one card whose
+    /// catch was the first of its type, not to every card of that plane.
+    @Test func firstOfTypeMarksOneCardInCatchesMode() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let catches = [
+            makeCatch(icao: "c1", caughtAt: t0, typecode: "C172"),
+            makeCatch(icao: "c1", caughtAt: t0.addingTimeInterval(2 * 86_400), typecode: "C172"),
+        ]
+        let rows = HangarGrouping.group(catches, by: .catches)[0].rows
+        #expect(rows.count == 2)
+        let ids = HangarGrouping.firstOfTypeRowIDs(rows: rows, allCatches: catches)
+        #expect(ids == [rows[1].id])
+    }
+
     // MARK: - First-of-type row derivation (Recent card sparkle + bonus)
 
     /// The set contains exactly the rows whose DISPLAYED (most recent)

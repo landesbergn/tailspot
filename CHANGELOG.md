@@ -17,14 +17,29 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **CI.** Backend tests run on every PR and every push to `main` (they were limited to `backend/**`, so nothing re-ran them on `main` and a phone-side change could not fail the contract test). The catalog step runs every `tools/test_*.py`.
 - Not added: a Release-configuration build in CI (one past bug, several macOS-runner minutes per PR); tests for the Xcode Cloud scripts (they use macOS `sed`); a dependency audit gate.
 
+## 2026-12-26 — A catch is a plane on a day ([PR #539](https://github.com/landesbergn/tailspot/pull/539))
+
+- Noah noticed the "planes caught so far" line on tailspot.app had fallen from about 42,000 to about 30,000. Nothing was lost: [PR #529](https://github.com/landesbergn/tailspot/pull/529) had switched every catch count to distinct planes per device.
+- His call: a catch is a user + plane + day, everywhere. The same plane on a later day counts again; two records of it on one day count once. This replaces the distinct-plane rule of 2026-12-21.
+- Production on 2026-12-26: 43,617 catch records, 43,051 catches by the new rule, 30,447 by the old one.
+- Server: one definition in `backend/src/catches/catchDay.ts`, used by the leaderboard, the challenge scorer, the weekly and monthly crown inserts and `/v1/stats`. The day is the observer's solar day (`caught_at` shifted by one hour per 15 degrees of longitude), because the server stores no local day and a UTC date would split a California afternoon at 4 pm. No migration, no response-shape change.
+- App: one definition in `Streaks.catchCount`, which uses the frozen day key. The Hangar pill, the camera's Hangar badge, the Profile's Catches stat, the Logbook trophies and the weekly recap use it.
+- The Profile's Unique stat and the Airframes trophy track (Collector 25, World Tour 100, Globe Trotter 300) are back: they were removed only because they equalled the catch count, and they no longer do. The App Store build (1.3.1) never lost them.
+- Not changed: points, stored crowns, `GET /v1/catches` `total`, Tailspot Wrapped (it counts planes), and the wide-body, narrow-body, regional, tier and night trophies (they count records).
+- Cards follow catches (Noah): the Hangar's Catches list shows one card per plane per day. It used to fold every catch of a plane into one card showing the latest, which is why a Hangar with 858 catch records listed 791 cards. Now the list, its search count and the filter sheet's "Show N catches" match the pill. Deleting a card deletes that day's catch. A set's model page still shows one card per plane.
+- Open for Noah: the weekly recap's "N planes caught" now counts a plane once per day.
+- The Map's summary panel counts catches the same way (it arrived with PR #538 on the distinct-plane rule). Its "sightings" line still counts pins, one per record.
+- On Noah's iPhone 2026-12-27: the Hangar reads 892 where the leaderboard reads 825, because the server half is not deployed yet.
+
 ## 2026-12-26 — Docs and comments match the code; Sentry reports lose location ([PR #540](https://github.com/landesbergn/tailspot/pull/540))
 
 - Noah asked for every doc in the repo to be read against the code and each stale line fixed, then the same for code comments. Dated records (this file, `docs/archive/`, eval reports) were left as written.
 - **Docs.** `PLAN.md` §2 and §8 describe what is built (no ARKit, anonymous device token, in-process tile cache, adsb.fi with adsb.lol behind it, the FAA / DOC 8643 / tar1090 registry), and §9 entries whose PRs had merged say so. `backend/README.md` documents every registered route and env var. `docs/legal/` mirrors the hosted pages, and `app-privacy-labels.md` matches the privacy manifest. `CONTRIBUTING.md`, the tools, marketing and web READMEs and the GA drafts got path, flag and status fixes.
 - **Comments.** About 410 corrected in 186 files, text only. The usual causes: OpenSky named as the current metadata source, wrench-panel controls removed on 2026-12-25, adsb.lol named as the primary feed, types that no longer exist, "not built yet" on things that shipped, and old constants.
-- **Hosted pages.** The privacy policy is effective December 26, 2026, with a note at the top: it now covers challenges, the notification token, the phone's direction in a catch record, the handle on analytics, Sentry and Apple push, and per-catch deletion. The attributions page lists adsb.fi as the primary feed and credits plane-alert-db (ODbL), OurAirports and the VRS airline data.
+- **Hosted pages.** The privacy policy is effective December 27, 2026, with a note at the top: it now covers challenges, the notification token, the phone's direction in a catch record, the handle on analytics, Sentry and Apple push, and per-catch deletion. The attributions page lists adsb.fi as the primary feed and credits plane-alert-db (ODbL), OurAirports and the VRS airline data.
 - **Sentry.** Error reports and performance traces no longer carry location. `scrubEvent` already removed the token, the catch `observer` block and SQL parameters; it now also blanks the `/v1/aircraft` box and `/v1/routes` position in the request URL and query string, and the tile coordinates in upstream feed URLs (adsb.fi, adsb.lol, the keyed re-api) wherever breadcrumbs, spans or error text record them. `beforeSendTransaction` runs the same scrub.
-- **Not deployed.** Deploy the backend before the website, since the policy describes the new scrub.
+- **Privacy §2.** The table said catch coordinates were for validation only and never shared, while §4 said Apple's geocoder gets them. It now names the place-name lookup and collection restore, and says the handle is also used in challenges and analytics.
+- **Shipped 2026-12-27.** Backend first (release v85), then the website, since the policy describes the new scrub.
 
 ## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
 

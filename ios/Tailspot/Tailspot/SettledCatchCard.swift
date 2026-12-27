@@ -13,7 +13,7 @@
 //
 //  Differences from the animated reveal, all deliberate:
 //   - No entry number (the historical entry position isn't stored).
-//   - No duplicate branch (the Hangar shows one row per airframe).
+//   - No duplicate branch (a Hangar card is a kept catch, never a duplicate).
 //   - The ledger shows the SERVER'S total once it has answered, with the
 //     breakdown lines fitted to it (`PointsLedger`, ServerScore.swift);
 //     before that, the phone's own derivation. FIRST OF TYPE is the fact

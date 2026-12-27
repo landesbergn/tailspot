@@ -16,6 +16,7 @@
  */
 
 import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { catchDay } from "../catches/catchDay.js";
 import type { Database } from "../db/client.js";
 import { withDbRetry } from "../db/retry.js";
 import { catches } from "../db/schema.js";
@@ -71,7 +72,7 @@ export class PrivatePointsScorer implements ChallengeScorer {
     }
     if (deviceIds.length === 0) return [];
 
-    // One grouped read per (device, plane, rarity); folded in JS. Grouping
+    // One grouped read per (device, plane, day, rarity); folded in JS. Grouping
     // here (rather than a jsonb aggregate) keeps the SQL portable across the
     // PGlite test driver and production postgres-js.
     // Retry only on the scorer's own connection — a transaction must not be
@@ -81,6 +82,7 @@ export class PrivatePointsScorer implements ChallengeScorer {
         .select({
           deviceId: catches.deviceId,
           icao24: catches.icao24,
+          day: catchDay,
           rarity: catches.rarity,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
         })
@@ -93,14 +95,14 @@ export class PrivatePointsScorer implements ChallengeScorer {
             lte(catches.createdAt, window.endsAt),
           ),
         )
-        .groupBy(catches.deviceId, catches.icao24, catches.rarity);
+        .groupBy(catches.deviceId, catches.icao24, catchDay, catches.rarity);
     const rows = exec ? await query() : await withDbRetry(query);
 
-    // A catch is a distinct plane, not a catch row: a plane caught twice in
-    // the window is one catch (the app-wide rule, see `countCatches`), while
-    // its points sum every row. `catches` counts each plane once per device.
-    // The breakdown counts it once per tier, so a plane whose two catches
-    // carry different stored tiers shows in both tiers but is still one catch.
+    // A catch is a plane on a day, not a catch row (catches/catchDay.ts): a
+    // plane caught twice on one day is one catch, while its points sum every
+    // row. The breakdown counts a plane-day once per tier, so one whose two
+    // rows carry different stored tiers shows in both tiers but is still
+    // one catch.
     const planes = new Map<string, Set<string>>();
     for (const r of rows) {
       const entry = byDevice.get(r.deviceId);
@@ -111,7 +113,7 @@ export class PrivatePointsScorer implements ChallengeScorer {
         seen = new Set();
         planes.set(r.deviceId, seen);
       }
-      seen.add(r.icao24);
+      seen.add(`${r.icao24}|${String(r.day)}`);
       entry.catches = seen.size;
       const tier = r.rarity ?? "unknown";
       entry.rarityBreakdown[tier] = (entry.rarityBreakdown[tier] ?? 0) + 1;

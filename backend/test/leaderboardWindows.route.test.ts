@@ -222,12 +222,14 @@ describe("GET /v1/leaderboard windows + weekly/monthly champions", () => {
     expect(all.champions).toBeNull();
   });
 
-  it("a plane caught more than once is one catch; its points still add up", async () => {
+  it("a plane caught twice on one day is one catch; on another day it is a new one", async () => {
     const alice = await register();
     const bob = await register();
     await claim(alice.token, "Alice");
     await claim(bob.token, "Bob");
-    // Alice: the same plane three times this week, and once last week.
+    // seedCatch puts the observer in Oakland, where the day turns over at
+    // about 08:09 UTC. Alice: the same plane last week, then on one day
+    // this week, then twice on the next day.
     await seedCatch(alice.deviceId, 100, utc(2026, 6, 30), "a1b2c3");
     await seedCatch(alice.deviceId, 100, utc(2026, 7, 8), "a1b2c3");
     await seedCatch(alice.deviceId, 100, utc(2026, 7, 9), "a1b2c3");
@@ -236,18 +238,38 @@ describe("GET /v1/leaderboard windows + weekly/monthly champions", () => {
     await seedCatch(bob.deviceId, 50, utc(2026, 7, 9), "a1b2c3");
     await seedCatch(bob.deviceId, 50, utc(2026, 7, 10), "d4e5f6");
 
+    // Points sum every row; catches count a plane once per day.
     const week = await get("/v1/leaderboard?window=week", alice.token);
     expect(week.entries).toEqual([
-      { rank: 1, handle: "Alice", points: 300, catches: 1 },
+      { rank: 1, handle: "Alice", points: 300, catches: 2 },
       { rank: 2, handle: "Bob", points: 100, catches: 2 },
     ]);
     const all = await get("/v1/leaderboard", alice.token);
     expect(all.entries).toEqual([
-      { rank: 1, handle: "Alice", points: 400, catches: 1 },
+      { rank: 1, handle: "Alice", points: 400, catches: 3 },
       { rank: 2, handle: "Bob", points: 100, catches: 2 },
     ]);
-    // The public counter: one per plane per Hangar (Alice 1 + Bob 2).
-    expect(await new DrizzleCatchStore(db).countCatches()).toBe(3);
+    // The public counter is the same rule summed over everyone.
+    expect(await new DrizzleCatchStore(db).countCatches()).toBe(5);
+  });
+
+  it("the public counter counts one per device, plane and local day", async () => {
+    const alice = await register();
+    const bob = await register();
+    const store = new DrizzleCatchStore(db);
+    // seedCatch puts the observer in Oakland (122 W), where the solar day
+    // turns over at about 08:09 UTC. These two straddle UTC midnight but are
+    // the same afternoon there: one card.
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 9, 23), "a1b2c3");
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 10, 1), "a1b2c3");
+    expect(await store.countCatches()).toBe(1);
+    // The same plane the next local day is a new card.
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 10, 20), "a1b2c3");
+    expect(await store.countCatches()).toBe(2);
+    // A different plane that day, and the same plane in another Hangar.
+    await seedCatch(alice.deviceId, 100, utc(2026, 7, 10, 20), "d4e5f6");
+    await seedCatch(bob.deviceId, 100, utc(2026, 7, 10, 20), "a1b2c3");
+    expect(await store.countCatches()).toBe(4);
   });
 
   it("last week's rank excludes catches from before and after that week", async () => {

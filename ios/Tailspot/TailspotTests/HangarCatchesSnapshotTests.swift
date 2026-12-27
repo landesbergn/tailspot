@@ -80,6 +80,30 @@ struct HangarCatchesSnapshotTests {
         }
     }
 
+    /// The same Southwest 737 on three days, plus one other plane: four
+    /// cards, three of them the same tail on different dates.
+    @Test func renderSamePlaneOnThreeDays() async throws {
+        let container = try container(count: 2)
+        for day in 1...2 {
+            let c = Catch(
+                icao24: "a1b2c3", callsign: "SWA\(1200 + day)", model: nil, manufacturer: nil,
+                operatorName: nil,
+                caughtAt: Date(timeIntervalSince1970: 1_783_150_000 - Double(day) * 86_400),
+                observerLat: 37.87, observerLon: -122.27,
+                slantDistanceMeters: 9_800,
+                typecode: "B738"
+            )
+            c.placeName = "Oakland"
+            container.mainContext.insert(c)
+        }
+        await snapshot(screen().modelContainer(container), as: "catches_same_plane_three_days")
+        // The list draws these rows: four cards, three of them the 737.
+        let catches = try container.mainContext.fetch(FetchDescriptor<Catch>())
+        let rows = try #require(HangarGrouping.group(catches, by: .catches).first).rows
+        #expect(rows.count == 4)
+        #expect(rows.filter { $0.icao24 == "a1b2c3" }.count == 3)
+    }
+
     @Test func renderCatchesSearchStates() async throws {
         await snapshot(screen().modelContainer(try container(count: 5)), as: "catches_5_no_search")
         await snapshot(screen().modelContainer(try container(count: 7)), as: "catches_7_search")
