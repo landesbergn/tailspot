@@ -8,6 +8,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 ## 2026-12-27 — 1.3.3 train opened
 
 - 1.3.2 (build 142) is live on the App Store, so its train is closed to new builds. `MARKETING_VERSION` 1.3.2 → 1.3.3 in both config blocks of the app target. Noah's request.
+- The weekly recap says "9 catches" where it said "9 planes caught" (Noah), because the number counts a plane once per day. Changed in the Hangar banner, the recap screen, the share image ("I made 9 catches this week") and message, the Profile card and the Monday notification.
 - What a player can see in it so far, over 1.3.2: the UI audit ([PR #538](https://github.com/landesbergn/tailspot/pull/538)) and a catch as one plane per day ([PR #539](https://github.com/landesbergn/tailspot/pull/539)).
 
 ## 2026-12-26 — A catch is a plane on a day ([PR #539](https://github.com/landesbergn/tailspot/pull/539))
@@ -20,7 +21,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The Profile's Unique stat and the Airframes trophy track (Collector 25, World Tour 100, Globe Trotter 300) are back: they were removed only because they equalled the catch count, and they no longer do. 1.3.2, live since 2026-12-26, shipped without them, so App Store users get them back with 1.3.3.
 - Not changed: points, stored crowns, `GET /v1/catches` `total`, Tailspot Wrapped (it counts planes), and the wide-body, narrow-body, regional, tier and night trophies (they count records).
 - Cards follow catches (Noah): the Hangar's Catches list shows one card per plane per day. It used to fold every catch of a plane into one card showing the latest, which is why a Hangar with 858 catch records listed 791 cards. Now the list, its search count and the filter sheet's "Show N catches" match the pill. Deleting a card deletes that day's catch. A set's model page still shows one card per plane.
-- Open for Noah: the weekly recap's "N planes caught" now counts a plane once per day.
 - The Map's summary panel counts catches the same way (it arrived with PR #538 on the distinct-plane rule). Its "sightings" line still counts pins, one per record.
 - On Noah's iPhone 2026-12-27: the Hangar reads 892 where the leaderboard reads 825, because the server half was not deployed yet.
 - Merged as 28e35bd0 and deployed 2026-12-27 (API v86, no migration; rollback v85). The website went from 30,826 to 43,499 and Noah's all-time leaderboard count from 825 to 892. Until 1.3.3 ships, App Store users on 1.3.2 see distinct planes in the app and plane-days on the leaderboard.
