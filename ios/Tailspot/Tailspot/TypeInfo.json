@@ -988,6 +988,21 @@
       "wikipediaTitle": "Cessna Skymaster",
       "wingspanMeters": 11.63
     },
+    "fc340": {
+      "entryId": "fc340",
+      "firstFlightYear": 1970,
+      "lengthMeters": 10.46,
+      "numberBuilt": 1351,
+      "photo": {
+        "artist": "John Denniger",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/5/5d/340Adoor.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:340Adoor.jpg"
+      },
+      "wikidataId": "Q2530939",
+      "wikipediaTitle": "Cessna 340",
+      "wingspanMeters": 11.6
+    },
     "fc400": {
       "entryId": "fc400",
       "firstFlightYear": 2000,
@@ -1113,6 +1128,19 @@
       "wikidataId": "Q485226",
       "wikipediaTitle": "Hawker 800",
       "wingspanMeters": 15.66
+    },
+    "fcb-hawker4000": {
+      "entryId": "fcb-hawker4000",
+      "firstFlightYear": 2005,
+      "numberBuilt": 180,
+      "photo": {
+        "artist": "Aero Icarus from Zürich, Switzerland",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Untitled_Hawker_Beechcraft_4000%3B_N223AF%40ZRH%3B08.06.2013_%288990249519%29.jpg/960px-Untitled_Hawker_Beechcraft_4000%3B_N223AF%40ZRH%3B08.06.2013_%288990249519%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Untitled_Hawker_Beechcraft_4000;_N223AF@ZRH;08.06.2013_(8990249519).jpg"
+      },
+      "wikidataId": "Q1512252",
+      "wikipediaTitle": "Hawker 4000"
     },
     "fcb-learjet": {
       "entryId": "fcb-learjet",
@@ -1762,6 +1790,21 @@
       "wikidataId": "Q1171993",
       "wikipediaTitle": "Dassault Falcon 7X"
     },
+    "ffk-70-100": {
+      "entryId": "ffk-70-100",
+      "firstFlightYear": 1986,
+      "lengthMeters": 35.53,
+      "numberBuilt": 283,
+      "photo": {
+        "artist": "Arpingstone",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Klm_cityhopper_fokker100_ph-kle_arp.jpg/960px-Klm_cityhopper_fokker100_ph-kle_arp.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Klm_cityhopper_fokker100_ph-kle_arp.jpg"
+      },
+      "wikidataId": "Q257298",
+      "wikipediaTitle": "Fokker 100",
+      "wingspanMeters": 28.08
+    },
     "fg-150": {
       "entryId": "fg-150",
       "photo": {
@@ -2212,6 +2255,18 @@
       },
       "wikidataId": "Q739040",
       "wikipediaTitle": "Sikorsky S-92"
+    },
+    "fh-w3": {
+      "entryId": "fh-w3",
+      "firstFlightYear": 1979,
+      "photo": {
+        "artist": "Voytek S",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/W-3_Sok%C3%B3%C5%82.jpg/960px-W-3_Sok%C3%B3%C5%82.jpg",
+        "license": "CC BY 2.5",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:W-3_Sok%C3%B3%C5%82.jpg"
+      },
+      "wikidataId": "Q764207",
+      "wikipediaTitle": "PZL W-3 Sokół"
     },
     "flj-eclipse": {
       "entryId": "flj-eclipse",
@@ -3176,6 +3231,17 @@
       "wikidataId": "Q30687710",
       "wikipediaTitle": "Game Composites GB1 GameBird"
     },
+    "fsc-glasair": {
+      "entryId": "fsc-glasair",
+      "photo": {
+        "artist": "FlugKerl2",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/GlassairII.jpg/960px-GlassairII.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:GlassairII.jpg"
+      },
+      "wikidataId": "Q7618303",
+      "wikipediaTitle": "Stoddard-Hamilton Glasair II"
+    },
     "fsc-glastar": {
       "entryId": "fsc-glastar",
       "firstFlightYear": 1994,
@@ -3345,6 +3411,21 @@
       "wikidataId": "Q6720301",
       "wikipediaTitle": "MX Aircraft MX2"
     },
+    "fsc-navion": {
+      "entryId": "fsc-navion",
+      "firstFlightYear": 1946,
+      "lengthMeters": 8.38,
+      "numberBuilt": 2634,
+      "photo": {
+        "artist": "USAF",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/North_American_L-17A_USAF.jpg/960px-North_American_L-17A_USAF.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:North_American_L-17A_USAF.jpg"
+      },
+      "wikidataId": "Q1279022",
+      "wikipediaTitle": "Ryan Navion",
+      "wingspanMeters": 10.19
+    },
     "fsc-p68": {
       "entryId": "fsc-p68",
       "firstFlightYear": 1970,
@@ -3371,6 +3452,17 @@
       "wikidataId": "Q4735435",
       "wikipediaTitle": "Alpi Pioneer 300"
     },
+    "fsc-pitts-s1": {
+      "entryId": "fsc-pitts-s1",
+      "photo": {
+        "artist": "Alan Wilson from Peterborough, Cambs, UK",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Pitts_Specials_%E2%80%98G-SWON%E2%80%99_%26_%E2%80%98G-STUI%E2%80%99_%2851547688785%29.jpg/960px-Pitts_Specials_%E2%80%98G-SWON%E2%80%99_%26_%E2%80%98G-STUI%E2%80%99_%2851547688785%29.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Pitts_Specials_%E2%80%98G-SWON%E2%80%99_%26_%E2%80%98G-STUI%E2%80%99_(51547688785).jpg"
+      },
+      "wikidataId": "Q1262007",
+      "wikipediaTitle": "Pitts Special"
+    },
     "fsc-pitts-s2": {
       "entryId": "fsc-pitts-s2",
       "lengthMeters": 4.71,
@@ -3383,6 +3475,17 @@
       "wikidataId": "Q1262007",
       "wikipediaTitle": "Pitts Special",
       "wingspanMeters": 5.28
+    },
+    "fsc-ranger-r7": {
+      "entryId": "fsc-ranger-r7",
+      "photo": {
+        "artist": "ZLEA",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Vashon_Ranger_R7_Redwood_%28N513JG%2C_cn_10143%29_%288-30-2022%29.jpg/960px-Vashon_Ranger_R7_Redwood_%28N513JG%2C_cn_10143%29_%288-30-2022%29.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Vashon_Ranger_R7_Redwood_(N513JG,_cn_10143)_(8-30-2022).jpg"
+      },
+      "wikidataId": "Q54933206",
+      "wikipediaTitle": "Vashon Ranger R7"
     },
     "fsc-remos-g3": {
       "entryId": "fsc-remos-g3",
@@ -3560,6 +3663,39 @@
       "wikidataId": "Q5191903",
       "wikipediaTitle": "CubCrafters CC11-100 Sport Cub S2"
     },
+    "fsc-sportcruiser": {
+      "entryId": "fsc-sportcruiser",
+      "photo": {
+        "artist": "Chris Happel",
+        "imageURL": "https://upload.wikimedia.org/wikipedia/commons/0/00/Sportcruiser.jpg",
+        "license": "CC BY 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Sportcruiser.jpg"
+      },
+      "wikidataId": "Q772639",
+      "wikipediaTitle": "CZAW SportCruiser"
+    },
+    "fsc-sportstar": {
+      "entryId": "fsc-sportstar",
+      "photo": {
+        "artist": "Tomás Del Coro",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/N90MX_Evektor_SportStar.jpg/960px-N90MX_Evektor_SportStar.jpg",
+        "license": "CC BY-SA 2.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:N90MX_Evektor_SportStar.jpg"
+      },
+      "wikidataId": "Q549511",
+      "wikipediaTitle": "Evektor SportStar"
+    },
+    "fsc-stinson108": {
+      "entryId": "fsc-stinson108",
+      "photo": {
+        "artist": "Ahunt at English Wikipedia",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Stinson108-3photo03.jpg/960px-Stinson108-3photo03.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Stinson108-3photo03.jpg"
+      },
+      "wikidataId": "Q7617471",
+      "wikipediaTitle": "Stinson 108"
+    },
     "fsc-tailwind": {
       "entryId": "fsc-tailwind",
       "photo": {
@@ -3595,6 +3731,30 @@
       },
       "wikidataId": "Q4050786",
       "wikipediaTitle": "Tecnam P2002 Sierra"
+    },
+    "fsc-tl96": {
+      "entryId": "fsc-tl96",
+      "firstFlightYear": 1997,
+      "photo": {
+        "artist": "Kacperro",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/TL-96_STAR.jpg/960px-TL-96_STAR.jpg",
+        "license": "CC BY-SA 4.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:TL-96_STAR.jpg"
+      },
+      "wikidataId": "Q608284",
+      "wikipediaTitle": "TL Ultralight TL-96 Star"
+    },
+    "fsc-turbine-legend": {
+      "entryId": "fsc-turbine-legend",
+      "firstFlightYear": 1996,
+      "photo": {
+        "artist": "FlugKerl2",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/TurbineLegend.jpg/960px-TurbineLegend.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:TurbineLegend.jpg"
+      },
+      "wikidataId": "Q6517742",
+      "wikipediaTitle": "Performance Turbine Legend"
     },
     "fsc-ultralight": {
       "entryId": "fsc-ultralight",
@@ -3642,6 +3802,17 @@
       },
       "wikidataId": "Q24284",
       "wikipediaTitle": "Aerospool WT9 Dynamic"
+    },
+    "fsc-xcub": {
+      "entryId": "fsc-xcub",
+      "photo": {
+        "artist": "Richard Eldridge",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/CubCrafters_CC19-180_XCub_N17XC_-_6469552.jpg/960px-CubCrafters_CC19-180_XCub_N17XC_-_6469552.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:CubCrafters_CC19-180_XCub_N17XC_-_6469552.jpg"
+      },
+      "wikidataId": "Q24882714",
+      "wikipediaTitle": "CubCrafters CC19 XCub"
     },
     "fsc-zodiac": {
       "entryId": "fsc-zodiac",
@@ -3941,6 +4112,21 @@
       },
       "wikidataId": "Q1779127",
       "wikipediaTitle": "SOCATA TBM"
+    },
+    "fv-birddog": {
+      "entryId": "fv-birddog",
+      "firstFlightYear": 1949,
+      "lengthMeters": 7.89,
+      "numberBuilt": 3431,
+      "photo": {
+        "artist": "U.S. Army",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Cessna_O-1A_Bird_Dog_US_Army_in_flight.jpg/960px-Cessna_O-1A_Bird_Dog_US_Army_in_flight.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Cessna_O-1A_Bird_Dog_US_Army_in_flight.jpg"
+      },
+      "wikidataId": "Q541116",
+      "wikipediaTitle": "Cessna O-1 Bird Dog",
+      "wingspanMeters": 10.97
     },
     "fv-cj6": {
       "entryId": "fv-cj6",
@@ -8002,6 +8188,21 @@
       "wikidataId": "Q1057203",
       "wikipediaTitle": "Cessna 402"
     },
+    "F70": {
+      "entryId": "",
+      "firstFlightYear": 1993,
+      "lengthMeters": 30.91,
+      "numberBuilt": 48,
+      "photo": {
+        "artist": "Arpingstone",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Klm.fokker70.ph-wxd.bristol.arp.jpg/960px-Klm.fokker70.ph-wxd.bristol.arp.jpg",
+        "license": "Public domain",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Klm.fokker70.ph-wxd.bristol.arp.jpg"
+      },
+      "wikidataId": "Q723397",
+      "wikipediaTitle": "Fokker 70",
+      "wingspanMeters": 28.08
+    },
     "F8": {
       "entryId": "",
       "firstFlightYear": 1955,
@@ -8504,6 +8705,17 @@
       },
       "wikidataId": "Q5566700",
       "wikipediaTitle": "Glasair GlaStar"
+    },
+    "GLSP": {
+      "entryId": "",
+      "photo": {
+        "artist": "Spartan7W",
+        "imageURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Red%26Black_Sportsman.jpg/960px-Red%26Black_Sportsman.jpg",
+        "license": "CC BY-SA 3.0",
+        "pageURL": "https://commons.wikimedia.org/wiki/File:Red%26Black_Sportsman.jpg"
+      },
+      "wikidataId": "Q5566702",
+      "wikipediaTitle": "Glasair Sportsman 2+2"
     },
     "GMGC": {
       "entryId": "",

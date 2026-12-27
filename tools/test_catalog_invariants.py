@@ -46,24 +46,7 @@ AIRLINERS_TYPED_BY_WAKE_CATEGORY = {
 # narrow-body badge, and the military ones are tiered Common instead of Epic.
 # Fix in the generator (MIL set or a pin), then delete the line.
 NOT_AIRLINERS_TYPED_AS_AIRLINERS = {
-    'BER4': 'Beriev A-40 Albatross, military amphibian',
-    'BT7': 'Boeing T-7 Red Hawk trainer',
-    'GJ11': 'Hongdu GJ-11 combat drone',
-    'KAAN': 'TAI Kaan fighter',
-    'KF21': 'KAI KF-21 fighter',
-    'KZLA': 'Baykar Kizilelma combat drone',
-    'LTNG': 'BAC Lightning fighter',
-    'M17': 'Myasishchev M-17 high-altitude reconnaissance',
-    'M55': 'Myasishchev M-55 high-altitude research',
-    'MG44': 'MiG 1.44 fighter prototype',
-    'Q25': 'Boeing MQ-25 tanker drone',
-    'Q4': 'Northrop Grumman MQ-4 Triton drone',
-    'S37': 'Sukhoi Su-47 fighter prototype',
-    'X47B': 'Northrop Grumman X-47B combat drone',
-    'WB57': 'Martin WB-57 research aircraft (tier pinned Legendary, badge narrow)',
-    'X59': 'Lockheed Martin X-59 research aircraft (tier pinned, badge narrow)',
-    'WHK2': 'Scaled White Knight Two carrier aircraft',
-    'SLCH': 'Scaled Stratolaunch carrier aircraft (tier pinned, badge wide)',
+    'SLCH': 'Scaled Stratolaunch carrier aircraft (tier pinned; wide is its real size)',
 }
 
 # Makers whose designators the airliner PREFIX rules may claim. A prefix that
@@ -74,10 +57,7 @@ PREFIX_RULE_MAKES = {
 }
 
 # KNOWN DEFECTS: prefix alternatives that match no catalog row (dead rules).
-PREFIX_ALTERNATIVES_MATCHING_NOTHING = {
-    ('_REGIONAL_RE', 'E70'),   # no E70x designator; the E170 is matched by E17
-    ('_REGIONAL_RE', 'J41'),   # the Jetstream 41 is JS41
-}
+PREFIX_ALTERNATIVES_MATCHING_NOTHING = set()
 
 # One prefix alternative, more than one maker, on purpose.
 PREFIX_FAMILIES_WITH_TWO_MAKERS = {
