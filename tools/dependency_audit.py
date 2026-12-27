@@ -10,7 +10,7 @@ package names and versions are sent. Stdlib only.
 
 Vulnerable pins sat in the backend and the eval tooling until someone looked
 (2026-07-12, and again in the 2026-10-24 audit). Run by
-.github/workflows/dependency-audit.yml, which keeps one issue.
+.github/workflows/dependency-audit.yml on PRs that touch a lockfile.
 
 Prints FINDINGS as its last line when there is something to report. With
 --base, an advisory the base revision already has is not reported, so a pull

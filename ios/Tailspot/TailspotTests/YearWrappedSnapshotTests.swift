@@ -71,6 +71,7 @@ struct YearWrappedSnapshotTests {
 
     private func story(_ planes: Int, photo: String? = nil, units: DisplayUnits = us) async throws -> (WrappedStory, ModelContainer) {
         let container = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        TestContainerRetention.retain(container)
         for row in YearWrappedSample.rows(planes: planes, photo: photo, focus: CGPoint(x: 0.512, y: 0.505)) {
             container.mainContext.insert(row)
         }
@@ -104,6 +105,7 @@ struct YearWrappedSnapshotTests {
     /// they get, and a type whose name needs three lines.
     @Test func barestTag() async throws {
         let container = try ModelContainer(for: Catch.self, configurations: .init(isStoredInMemoryOnly: true))
+        TestContainerRetention.retain(container)
         let c = Catch(icao24: "a1", callsign: nil, model: nil, manufacturer: nil, caughtAt: YearWrappedSample.rows(planes: 1)[0].caughtAt,
                       observerLat: 0, observerLon: 0, slantDistanceMeters: 0, typecode: "DH2T")
         c.caughtDayKey = "2026-08-03"

@@ -382,9 +382,9 @@ in CI; the first three take seconds and run locally too.
     the report. Nothing merges or deploys from it.
   - `registry-drift.yml` — weekly: compares our FAA type lookup with tar1090-db
     and keeps one issue with the disagreements. No branch, no secrets.
-  - `dependency-audit.yml` — weekly: asks osv.dev about every pinned npm and
-    Python version and keeps one issue. A PR that touches a lockfile fails only
-    on a vulnerable version it adds.
+  - `dependency-audit.yml` — on a PR that touches a lockfile: fails on a
+    vulnerable version the PR adds. Versions already on `main` are Dependabot's
+    private alerts.
   - `registry-import.yml` — daily: writes the registry rows that differ from
     the FAA registry and tar1090-db into the production database. Operating
     it: `backend/README.md`, "Daily registry import".

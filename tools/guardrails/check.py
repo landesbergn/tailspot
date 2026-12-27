@@ -754,14 +754,10 @@ UNREACHABLE_VIEWS_KNOWN = {"TagRow", "CatchCardView", "SetsScreen"}
 
 # Test containers created without TestContainerRetention, per file, all older
 # than the rule. CatchBackfillTests keeps its own list, LargeHangarLaunch
-# writes a store file with autosave off; the other four are the real hazard.
-# Shrink only.
+# writes a store file with autosave off. Shrink only.
 UNRETAINED_CONTAINERS_KNOWN = {
     "CatchBackfillTests.swift": 1,
     "LargeHangarLaunchBudgetTests.swift": 1,
-    "MarketingSnapshotTests.swift": 1,
-    "YearWrappedSnapshotTests.swift": 2,
-    "YearWrappedTests.swift": 1,
 }
 
 

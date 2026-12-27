@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Guardrail gaps, part 1: backend, scripts, lint, website (__PR__)
+
+- First of three PRs closing the gaps the 2026-12-26 bug review left open. It closes 36 of its 37; most checks were run on the source from just before the original fix and flag the old line. Skipped: the SwiftUI "publishing during view update" warning, which never appears in the CI log.
+- **Backend.** `everyRoute.test.ts` walks the app's own route table: every route needs a rate limiter or a listed reason, and every GET must survive a dropped database connection. It found one that did not (`/v1/admin/registry-review`), now retried. `dbClient.test.ts` pins the pool options and requires one-shot commands to close the pool; three ingest commands never did and now do. Backend tests a PR changes also run as if it were 400 days later.
+- **Lint.** Eleven more source rules and seven checks that need more than a pattern (a setting that is written and never read, a view nothing opens, a colour set with no colour, an icon button with no label, motion that ignores Reduce Motion, a test database that is not retained).
+- **Scripts.** Both Xcode Cloud hooks are now run in CI on a copy of the project: the build number must be rewritten and the analytics key must arrive. The build-number hook no longer uses the macOS-only form of `sed -i`.
+- **CI.** One iOS test over 90 s fails the run (the slowest today is 28 s). A PR that adds a package version with a known vulnerability fails; what is already on `main` stays with Dependabot's private alerts.
+- **Website.** Button contrast, the hero photo on short phones and Reduce Motion are checked from the CSS.
+- Four test databases that could crash a run at random are now retained.
+
 ## 2026-12-27 — 1.3.3 train opened
 
 - 1.3.2 (build 142) is live on the App Store, so its train is closed to new builds. `MARKETING_VERSION` 1.3.2 → 1.3.3 in both config blocks of the app target. Noah's request.
