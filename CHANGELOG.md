@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-26 — A Sentry alert can start the cloud triage run
+## 2026-12-26 — A Sentry alert can start the cloud triage run ([PR #541](https://github.com/landesbergn/tailspot/pull/541))
 
 - Sentry's free plan notifies by email or by a webhook from an internal integration. The cloud task is started by an HTTP request that needs a bearer token, which Sentry cannot send. The backend now stands between them.
 - **Endpoint.** `POST /v1/hooks/sentry` checks Sentry's signature (HMAC-SHA256 of the raw body, constant-time compare) and sends one fire request to the task. It forwards a short summary only (resource, action, issue id, short id, title cut to 300 characters, level, a `sentry.io` link, rule name), never the webhook body.
