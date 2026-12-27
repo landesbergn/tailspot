@@ -6,11 +6,11 @@ internal and are not on the published page. -->
 
 **Operator:** Noah Landesberg (sole developer)
 **Contact:** privacy@tailspot.app
-**Effective date:** December 26, 2026
+**Effective date:** December 27, 2026
 
 Tailspot is a free plane-spotting game. This policy explains what information the app collects, why, and what happens to it. It is written to be read, not lawyered around.
 
-**What changed on December 26, 2026**: this policy now covers things the app and server already did: challenges and the notification token (§2), the direction your phone was pointing as part of a catch record (§2), your handle as a label on analytics (§3), and two more processors, Apple's push notification service and Sentry, which monitors our server for errors (§4). It also says that deleting a single catch in the app deletes it from our server (§5).
+**What changed on December 27, 2026**: this policy now covers things the app and server already did: challenges and the notification token (§1), the direction your phone was pointing as part of a catch record (§1), your handle as a label on analytics (§3), and two more processors, Apple's push notification service and Sentry, which monitors our server for errors (§4). It also says that deleting a single catch in the app deletes it from our server (§5). It corrects the table in §2: catch coordinates are also used for the place-name lookup and for restoring your collection, and your handle is also used in challenges and analytics.
 
 **What changed on December 13, 2026**: our server's request logs now record the IP address and app or browser name of each request, for security and abuse prevention. These logs are deleted after about three days (see §5).
 
@@ -52,9 +52,9 @@ Tailspot is a free plane-spotting game. This policy explains what information th
 | Data | Used for | NOT used for |
 |---|---|---|
 | Device ID + catches | Your collection, catch validation (were you really under that plane?), leaderboard score, reinstall restore. | Advertising, profiling, sale to anyone. |
-| GPS catch coordinates | Catch validation only — compared against public flight tracks. | Public display, sharing with third parties, location history. |
+| GPS catch coordinates | Catch validation (compared against public flight tracks), looking up the place name for your collection card (through Apple, see §4), and restoring your collection if you reinstall. | Public display, advertising, location history, or sharing with third parties beyond the providers in §4. |
 | Approximate area while open | Fetching the aircraft near you. | Anything else. |
-| Public handle | The leaderboard. | Anything else. |
+| Public handle | Your name on the leaderboard and in challenges, and labelling our analytics (see §3). | Advertising, sale to anyone. |
 | Analytics + replay | Understanding usage, fixing bugs. | Advertising or tracking across apps. |
 
 ---
