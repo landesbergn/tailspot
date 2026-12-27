@@ -1,7 +1,7 @@
 {
   "classifier-without-typecode": {
-    "ios/Tailspot/Tailspot/Catch.swift": 2,
-    "ios/Tailspot/Tailspot/ContentView.swift": 1
+    "ios/Tailspot/Tailspot/CardPlaneShell.swift": 1,
+    "ios/Tailspot/Tailspot/Catch.swift": 2
   },
   "count-next-to-plural-noun": {
     "ios/Tailspot/Tailspot/AimSample.swift": 1,
