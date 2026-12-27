@@ -30,6 +30,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so the last step can list the tests the PR changes.
+          fetch-depth: 0
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -53,3 +56,23 @@ jobs:
       - name: Test
         working-directory: backend
         run: npm test
+
+      # The tests this PR adds or edits, run again as if it were 400 days from
+      # now. A test that pins a date and compares it with the database's clock
+      # passes today and goes red for everyone later (PR #290). Only the
+      # changed files: the whole suite passed this way on 2026-12-27.
+      - name: Changed tests still pass in 400 days
+        if: github.event_name == 'pull_request'
+        working-directory: backend
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TEST_CLOCK_OFFSET_DAYS: "400"
+        run: |
+          changed=$(git diff --name-only --diff-filter=d --relative "$BASE...$HEAD" -- 'test/*.test.ts')
+          if [ -z "$changed" ]; then
+            echo "No backend test changed."
+            exit 0
+          fi
+          # shellcheck disable=SC2086 # one argument per file, no spaces in the names
+          npx vitest run $changed
