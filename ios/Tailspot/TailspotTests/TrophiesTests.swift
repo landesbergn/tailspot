@@ -505,7 +505,11 @@ struct TrophiesExpansionTests {
     @Test func heavyMetalEarnsOnAJumbo() {
         let t = ach("heavymetal")
         #expect(t.secret == false)
+        // Every type the summary names earns it.
+        #expect(t.summary == "Catch a 747, A380 or A340")
         #expect(t.isEarned(inputs: Trophies.inputs(from: [mk(model: "747-8", manufacturer: "Boeing")])))
+        #expect(t.isEarned(inputs: Trophies.inputs(from: [mk(model: "A380-800", manufacturer: "Airbus")])))
+        #expect(t.isEarned(inputs: Trophies.inputs(from: [mk(model: "A340-300", manufacturer: "Airbus")])))
         #expect(t.isEarned(inputs: Trophies.inputs(from: [mk(model: "737-800", manufacturer: "Boeing")])) == false)
     }
 

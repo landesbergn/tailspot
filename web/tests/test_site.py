@@ -172,6 +172,25 @@ SCHEMA_PROPERTIES = {
 }
 
 
+class TierColours(unittest.TestCase):
+    def test_match_the_app(self):
+        """The site's tier colours are the app's Rarity.textTint."""
+        swift = (WEB.parent / "ios/Tailspot/Tailspot/GameSystem.swift").read_text(encoding="utf-8")
+        tint = swift[swift.index("var tint: Color"):swift.index("var textTint: Color")]
+        text = swift[swift.index("var textTint: Color"):swift.index("var basePoints")]
+        css = read("style.css")
+
+        def app(block, tier):
+            return re.search(rf"case \.{tier}:\s+return Color\(hex: 0x(\w{{6}})\)", block).group(1)
+
+        def site(var):
+            return re.search(rf"--{var}:\s+#(\w{{6}});", css).group(1)
+
+        self.assertEqual(site("green"), app(tint, "uncommon"))
+        self.assertEqual(site("violet"), app(text, "epic"))
+        self.assertEqual(site("gold"), app(tint, "legendary"))
+
+
 class HowItWorks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

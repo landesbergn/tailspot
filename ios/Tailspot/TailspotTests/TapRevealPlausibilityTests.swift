@@ -143,6 +143,14 @@ struct TapRevealPlausibilityTests {
         #expect(!obs(slantKm: reachKm + 0.1, elevationDeg: 3.6).isPlausiblyRevealable)
     }
 
+    /// The poll must fetch every plane a tap can reveal, or the outer edge of
+    /// the reveal band is a promise the feed can't keep.
+    @MainActor @Test func theFetchBoxCoversTheRevealReach() {
+        let farthestKm = ObservedAircraft.faintCeilingMeters
+            * ObservedAircraft.revealBandFactor / 1000
+        #expect(ADSBManager().radiusKm >= farthestKm)
+    }
+
     // MARK: - Precision tap (2026-09-05, WGN211: a 747 freighter at 33 km / 18.7°)
     //
     // Six taps landed 0.5–3.5° from a hidden cruise-altitude 747 that sat

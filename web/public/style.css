@@ -15,8 +15,8 @@
   --text-dim2:   #7A8B9C;
   --cyan:        #00D4FF;
   --cyan-dim:    #0090BB;
-  --magenta:     #FF6BE6;
-  --green:       #3DD68C;
+  --violet:      #AB78EA;
+  --green:       #4ECCA3;
   --gold:        #FFC74A;
 
   --mono: "B612 Mono", ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Courier, monospace;
@@ -406,11 +406,11 @@ a.btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 0
   letter-spacing: 0.2em;
   color: var(--text-dim2);
 }
-/* Tier colours mirror Brand.swift, so the site grades a catch the way the
-   app does rather than inventing its own scale. */
+/* Tier colours mirror the app's Rarity.textTint (GameSystem.swift), so the
+   site grades a catch the way the app does. tests/test_site.py pins them. */
 .catch-tier.tier-uncommon { color: var(--green); }
 .catch-tier.tier-rare     { color: var(--cyan); }
-.catch-tier.tier-epic     { color: var(--magenta); }
+.catch-tier.tier-epic     { color: var(--violet); }
 .catch-model {
   font-family: var(--mono);
   font-size: clamp(0.85rem, 2.6vw, 1.02rem);
@@ -664,7 +664,7 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 }
 .tier-name.tier-uncommon  { color: var(--green); }
 .tier-name.tier-rare      { color: var(--cyan); }
-.tier-name.tier-epic      { color: var(--magenta); }
+.tier-name.tier-epic      { color: var(--violet); }
 .tier-name.tier-legendary { color: var(--gold); }
 /* Rarity table: tier | points | examples. Wrapped example text stays in its
    own column instead of running back under the tier name. */

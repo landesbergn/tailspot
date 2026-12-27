@@ -356,6 +356,17 @@ struct YearWrappedTests {
         let photo = CGSize(width: 1728, height: 3072)
         let small = WrappedPhotoCrop.rect(photo: photo, focus: CGPoint(x: 900, y: 1500), plane: CGRect(x: 880, y: 1490, width: 40, height: 20))
         #expect(small.needsBrackets)
+        // The widest clean cut stays inside the strokes the composer burned in
+        // (iPhone 16 screen), so no old corner shows beside the new brackets.
+        let inner = (CatchPhotoComposer.bracketScreenBoxSize
+            - CatchPhotoComposer.bracketScreenLineWidth
+            - 2 * CatchPhotoComposer.bracketScreenHaloWidth)
+            / AspectFillTransform(screenSize: CGSize(width: 393, height: 852), photoSize: photo).scale
+        let empty = WrappedPhotoCrop.rect(photo: photo, focus: CGPoint(x: 900, y: 1500), plane: nil)
+        #expect(empty.rect.width < inner)
+        let wide = WrappedPhotoCrop.rect(photo: photo, focus: CGPoint(x: 900, y: 1500), plane: CGRect(x: 750, y: 1450, width: 280, height: 90))
+        #expect(wide.needsBrackets)
+        #expect(wide.rect.width < inner)
         #expect(abs(small.rect.midX - 900) < 1 && abs(small.rect.midY - 1500) < 1)
         #expect(small.rect.width < 505 * 0.86)
         let corner = WrappedPhotoCrop.rect(photo: photo, focus: CGPoint(x: 5, y: 3070), plane: nil)

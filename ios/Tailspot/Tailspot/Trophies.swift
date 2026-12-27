@@ -618,7 +618,7 @@ nonisolated enum Trophies {
                     progress: { min(1, $0.legendaryTierCatches) }),
 
         // ── Catch-a-kind (visible goals) ──
-        Achievement(id: "heavymetal", title: "Heavy Metal", summary: "Catch a 747 or A380",
+        Achievement(id: "heavymetal", title: "Heavy Metal", summary: "Catch a 747, A380 or A340",
                     tiers: [.init(tier: .gold, at: 1)],
                     progress: { $0.caughtTags.contains("heavymetal") ? 1 : 0 }),
         Achievement(id: "freighter", title: "Heavy Hauler", summary: "Catch a freighter",

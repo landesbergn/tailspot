@@ -30,12 +30,13 @@ nonisolated enum CatchPhotoComposer {
         let screenSize: CGSize
     }
 
-    /// Visual constants matched to the on-screen pinned `LockBrackets`
-    /// in `ContentView` so the drawn-on-photo bracket reads the same
-    /// size as what the user saw in the AR view. Scaled to photo pixels
-    /// by 1 / aspectFillScale inside `compose(...)`.
-    static let bracketScreenBoxSize: CGFloat = 140
-    static let bracketScreenLineWidth: CGFloat = 2.5
+    /// The bracket around a plane that a press will catch, in screen points.
+    /// `PlaneLabel` draws its `.chosen` style from these same constants, so
+    /// the saved photo shows the bracket the user saw. Scaled to photo
+    /// pixels by 1 / aspectFillScale inside `compose(...)`. Photos from
+    /// builds before 2026-12-27 carry a 140 pt, 2.5 pt bracket.
+    static let bracketScreenBoxSize: CGFloat = 110
+    static let bracketScreenLineWidth: CGFloat = 3
 
     /// Cyan from `Brand.Color.cyan` (0x00D4FF). Duplicated here as a
     /// UIColor so the composer is independent of SwiftUI.

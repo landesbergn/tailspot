@@ -105,8 +105,8 @@ nonisolated enum HangarBackgroundWork {
     }
 
     /// `reminderFacts` for the saved Hangar, off the main thread. Fetches
-    /// only three columns (`caughtAt`, `caughtDayKey`, `typecode`); that is safe HERE because the
-    /// private context shares no row objects with the screens (a partial
+    /// only the four columns the facts read (`icao24` through
+    /// `Streaks.catchKey`); that is safe HERE because the private context shares no row objects with the screens (a partial
     /// fetch on the main context can leave other readers seeing defaults).
     static func reminderFacts(
         in container: ModelContainer, weekStartKey: String?, timeZone: TimeZone = .current
@@ -115,7 +115,7 @@ nonisolated enum HangarBackgroundWork {
             let context = ModelContext(container)
             context.autosaveEnabled = false
             var descriptor = FetchDescriptor<Catch>()
-            descriptor.propertiesToFetch = [\.caughtAt, \.caughtDayKey, \.typecode]
+            descriptor.propertiesToFetch = [\.icao24, \.caughtAt, \.caughtDayKey, \.typecode]
             let rows = (try? context.fetch(descriptor)) ?? []
             return reminderFacts(rows: rows, weekStartKey: weekStartKey, timeZone: timeZone)
         }.value
