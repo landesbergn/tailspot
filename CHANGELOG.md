@@ -5,13 +5,18 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-26 — The website counter counts catch cards
+## 2026-12-26 — A catch is a plane on a day ([PR #539](https://github.com/landesbergn/tailspot/pull/539))
 
-- Noah noticed the "planes caught so far" line on tailspot.app had fallen from about 42,000 to about 30,000. Nothing was lost: [PR #529](https://github.com/landesbergn/tailspot/pull/529) had switched `/v1/stats` from catch rows to distinct planes per device.
-- His call: the public number is catch cards, one per device, plane and day. The same plane caught on a later day counts again; two catches of it on one day count once.
-- The server stores no local day, so the day is the observer's solar day: `caught_at` shifted by one hour per 15 degrees of longitude. A UTC date would split a California afternoon at 4 pm.
-- Only the website counter changed. The leaderboard, challenges, crowns and every in-app count stay distinct planes per device.
-- Not deployed yet. The number moves when the API is next deployed.
+- Noah noticed the "planes caught so far" line on tailspot.app had fallen from about 42,000 to about 30,000. Nothing was lost: [PR #529](https://github.com/landesbergn/tailspot/pull/529) had switched every catch count to distinct planes per device.
+- His call: a catch is a user + plane + day, everywhere. The same plane on a later day counts again; two records of it on one day count once. This replaces the distinct-plane rule of 2026-12-21.
+- Production on 2026-12-26: 43,617 catch records, 43,051 catches by the new rule, 30,447 by the old one.
+- Server: one definition in `backend/src/catches/catchDay.ts`, used by the leaderboard, the challenge scorer, the weekly and monthly crown inserts and `/v1/stats`. The day is the observer's solar day (`caught_at` shifted by one hour per 15 degrees of longitude), because the server stores no local day and a UTC date would split a California afternoon at 4 pm. No migration, no response-shape change.
+- App: one definition in `Streaks.catchCount`, which uses the frozen day key. The Hangar pill, the camera's Hangar badge, the Profile's Catches stat, the Logbook trophies and the weekly recap use it.
+- The Profile's Unique stat and the Airframes trophy track (Collector 25, World Tour 100, Globe Trotter 300) are back: they were removed only because they equalled the catch count, and they no longer do. The App Store build (1.3.1) never lost them.
+- Not changed: points, stored crowns, `GET /v1/catches` `total`, Tailspot Wrapped (it counts planes), and the wide-body, narrow-body, regional, tier and night trophies (they count records).
+- Cards follow catches (Noah): the Hangar's Catches list shows one card per plane per day. It used to fold every catch of a plane into one card showing the latest, which is why a Hangar with 858 catch records listed 791 cards. Now the list, its search count and the filter sheet's "Show N catches" match the pill. Deleting a card deletes that day's catch. A set's model page still shows one card per plane.
+- Open for Noah: the weekly recap's "N planes caught" now counts a plane once per day.
+- Not deployed and not on a phone yet.
 
 ## 2026-12-25 — Wrench panel trimmed
 

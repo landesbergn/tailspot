@@ -23,6 +23,7 @@
  */
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { CATCH_DAY_SQL, catchDay } from "../catches/catchDay.js";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
 import { isLegendaryAirframe, isLegendaryCallsign } from "../catches/legendaryAirframes.js";
 import {
@@ -660,10 +661,8 @@ export interface CatchStore {
   recordAlltimeTopper(now: Date): Promise<void>;
   /**
    * The public "planes caught" total for the marketing site (GET /v1/stats):
-   * catch cards, all devices. A card is one plane in one Hangar on one day,
-   * so the same plane caught again on a later day counts again, and two
-   * catches of it on one day count once. This is NOT the leaderboard's rule
-   * (distinct planes per device). Discards after the reveal never reach the
+   * every catch, all devices, by the one rule in catches/catchDay.ts (a
+   * plane, in a Hangar, on a day). Discards after the reveal never reach the
    * server (there is no delete route), so this is kept catches only.
    */
   countCatches(): Promise<number>;
@@ -736,18 +735,10 @@ export class DrizzleCatchStore implements CatchStore {
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      // One per catch card: device + plane + day. The server stores no local
-      // day, so the day is the observer's solar day, `caught_at` shifted by
-      // an hour per 15 degrees of longitude. A plain UTC date would cut the
-      // day at 4 pm in California, in the middle of an afternoon's spotting.
+      // One per catch: device + plane + day (see catches/catchDay.ts).
       this.db
         .select({
-          n: sql<number>`count(distinct (
-            ${catches.deviceId},
-            ${catches.icao24},
-            ((${catches.caughtAt} at time zone 'UTC')
-              + ${catches.observerLon} / 15.0 * interval '1 hour')::date
-          ))::int`,
+          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}, ${catchDay}))::int`,
         })
         .from(catches),
     );
@@ -1257,10 +1248,10 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          // Distinct planes in the window, not catch rows: a plane caught
-          // twice is one catch. Points still sum
-          // every row.
-          catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
+          // Plane-days in the window, not catch rows: a plane caught twice
+          // on one day is one catch (see catches/catchDay.ts). Points still
+          // sum every row.
+          catches: sql<number>`count(distinct (${catches.icao24}, ${catchDay}))`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total
           // counts qualifying devices, not catch rows or just this page.
           totalCatchers: sql<number>`count(*) over ()`,
@@ -1457,7 +1448,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into weekly_champions (week_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${wsIso}::timestamptz and caught_at < ${weIso}::timestamptz
         group by device_id
@@ -1558,7 +1549,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into monthly_champions (month_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${msIso}::timestamptz and caught_at < ${meIso}::timestamptz
         group by device_id

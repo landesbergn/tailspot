@@ -60,12 +60,11 @@ struct HangarView: View {
     @AppStorage(YearWrappedSeason.hiddenKey) private var wrappedHidden = ""
     @AppStorage(YearWrappedSeason.shownKey) private var wrappedShown = ""
 
-    /// The number in the top bar's pill: distinct planes (icao24), which
-    /// is what the Catches list and its filter sheet count, since a plane
-    /// caught twice is one card. It used to be every catch record, so the
-    /// pill and the sheet disagreed by the number of repeat catches.
+    /// The number in the top bar's pill: catches, one per plane per day
+    /// (`Streaks.catchCount`), which is also how many cards the Catches
+    /// list below holds.
     /// Computed with the recap, off the body path, for the same reason.
-    @State private var planeCount: Int?
+    @State private var catchCount: Int?
 
     /// Whether any of the three lists is scrolling. The pages report into
     /// it; the backfill and the pages' re-derivations wait on it, so their
@@ -153,8 +152,8 @@ struct HangarView: View {
                 .tracking(2)
                 .foregroundStyle(Brand.Color.textPrimary)
             Spacer(minLength: 8)
-            if let planeCount, planeCount > 0 {
-                Text(CountCopy.phrase(planeCount, singular: "catch", plural: "catches"))
+            if let catchCount, catchCount > 0 {
+                Text(CountCopy.phrase(catchCount, singular: "catch", plural: "catches"))
                     .font(Brand.Font.mono(size: 11, weight: .bold))
                     .tracking(0.4)
                     .foregroundStyle(Brand.Color.cyan)
@@ -218,7 +217,7 @@ struct HangarView: View {
             }
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
-                planeCount = Set(catches.map(\.icao24)).count
+                catchCount = Streaks.catchCount(catches)
                 // Before the recap, or its banner would show (and count as
                 // shown) for the moment Wrapped takes to load.
                 await loadWrapped()

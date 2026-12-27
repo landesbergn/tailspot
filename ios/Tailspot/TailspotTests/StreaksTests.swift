@@ -233,9 +233,37 @@ struct StreaksTests {
 
     // MARK: - Catch builder (TrophiesTests pattern)
 
-    private func mk(caughtAt: Date) -> Catch {
+    // MARK: - What a catch count counts (2026-12-26)
+
+    @Test func aCatchIsOnePlaneOnOneDay() {
+        let day1 = Self.noonUTC(on: "2026-08-17")
+        let day2 = Self.noonUTC(on: "2026-08-18")
+        let rows = [
+            mk(caughtAt: day1, icao: "aaaaaa"),
+            mk(caughtAt: day1.addingTimeInterval(3600), icao: "AAAAAA"), // same plane, same day
+            mk(caughtAt: day2, icao: "aaaaaa"),                          // same plane, next day
+            mk(caughtAt: day2, icao: "bbbbbb"),                          // another plane
+        ]
+        for r in rows { r.caughtDayKey = Streaks.dayKey(for: r.caughtAt, timeZone: .gmt) }
+        #expect(Streaks.catchCount(rows, timeZone: .gmt) == 3)
+        #expect(Streaks.catchCount([]) == 0)
+    }
+
+    @Test func aCatchKeepsItsFrozenDay() {
+        // Two rows of one plane stamped on the same Bali day stay one
+        // catch when counted from a California calendar.
+        let a = mk(caughtAt: Date(timeIntervalSince1970: 1_786_917_600), icao: "aaaaaa")
+        let b = mk(caughtAt: Date(timeIntervalSince1970: 1_786_939_200), icao: "aaaaaa")
+        a.caughtDayKey = "2026-08-17"
+        b.caughtDayKey = "2026-08-17"
+        #expect(Streaks.catchCount([a, b], timeZone: la) == 1)
+    }
+
+    private func mk(
+        caughtAt: Date, icao: String = UUID().uuidString.prefix(6).lowercased()
+    ) -> Catch {
         Catch(
-            icao24: UUID().uuidString.prefix(6).lowercased(),
+            icao24: icao,
             callsign: nil,
             model: nil,
             manufacturer: nil,

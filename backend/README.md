@@ -404,7 +404,8 @@ response echoes it as `Access-Control-Allow-Origin` with `Vary: Origin`. Any
 other origin, or no origin at all, gets a `404` so the route doesn't advertise
 itself. A forged Origin from curl still works — the number is printed on the
 homepage, so the fence exists to stop other *sites* embedding the endpoint,
-not to hide the value. The `count(*)` is memoised in-process for 60 s and
+not to hide the value. `catches` is one per device, plane and day, the rule
+every catch count follows (`src/catches/catchDay.ts`). The count is memoised in-process for 60 s and
 served with `Cache-Control: public, max-age=300`, so site traffic reaches
 Postgres at most once a minute.
 

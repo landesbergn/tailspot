@@ -3,8 +3,8 @@
  *
  *   GET /v1/stats            (no device auth; browser-origin gated)
  *     → 200 { catches: <int>, asOf: ISO-8601 }
- *       `catches` is catch cards: one per device, plane and day (see
- *       `countCatches`). The in-app counts use distinct planes per device.
+ *       `catches` is one per device, plane and day, the same rule every
+ *       catch count follows (catches/catchDay.ts).
  *     → 404 { error: "not found" }   // Origin absent or not allowlisted
  *
  * This is the shape GitHub uses for star counts: a public integer behind a

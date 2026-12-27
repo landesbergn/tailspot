@@ -136,7 +136,7 @@ describe("Challenges v1 routes", () => {
       createdAt?: Date;
       rarity?: string | null;
       typecode?: string | null;
-      /** Default: a different plane per call (the catch count is distinct planes). */
+      /** Default: a different plane per call (a catch is a plane on a day). */
       icao24?: string;
     } = {},
   ): Promise<string> {
@@ -552,7 +552,7 @@ describe("Challenges v1 routes", () => {
       expect(body.winners).toEqual(["noah"]);
     });
 
-    it("a plane caught twice in the window is one catch; both score", async () => {
+    it("a plane caught twice on one day is one catch; both score", async () => {
       const noah = await register("noah");
       const eli = await register("eli");
       const c = await created(noah, { name: "Repeats", duration: "1h" });
@@ -574,6 +574,28 @@ describe("Challenges v1 routes", () => {
         points: 200,
         catches: 2,
         rarityBreakdown: { rare: 2, common: 1 },
+      });
+    });
+
+    it("the same plane on a later day is another catch", async () => {
+      const noah = await register("noah");
+      const eli = await register("eli");
+      const c = await created(noah, { name: "Days", duration: "7d" });
+      await join(eli, c.challenge.code);
+      const start = nowDate();
+      const DAY_MS = 24 * 3600 * 1000;
+      await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 1000), { icao24: "a1b2c3" });
+      await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 2000), { icao24: "a1b2c3" });
+      await seedCatch(noah.deviceId, 50, new Date(start.getTime() + 2 * DAY_MS), {
+        icao24: "a1b2c3",
+      });
+
+      const body = (await detail(noah, c.challenge.id)).json();
+      expect(body.standings[0]).toMatchObject({
+        handle: "noah",
+        points: 150,
+        catches: 2,
+        rarityBreakdown: { rare: 2 },
       });
     });
 
