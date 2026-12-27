@@ -5,6 +5,7 @@ import { buildApp } from "../src/app.js";
 import { RateLimiter } from "../src/identity/rateLimiter.js";
 import {
   registerSentryHookRoute,
+  startsTriage,
   summariseSentryHook,
   triageFireUrl,
 } from "../src/routes/sentryHook.js";
@@ -17,9 +18,10 @@ import {
  * host, a missing or wrong signature), what is sent (URL, headers, and a body
  * holding the summary and nothing else from the payload), the 10-minute
  * de-dup, the hourly cap, that the answer does not wait for the fire request,
- * a failed fire request (logged, and the next alert relays), the 1 MB body
- * limit on this route alone,
- * and the per-IP limit taken before the signature is looked at.
+ * a failed fire request (logged, and the next alert relays), which resources
+ * and actions start a run, the 1 MB body limit on this route alone and only
+ * while it is on,
+ * and the per-IP limit, taken before the signature and answered with the same 404.
  *
  * Every value here is made up for the test.
  */
@@ -603,20 +605,88 @@ describe("POST /v1/hooks/sentry", () => {
     expect(settled).toEqual([200]);
   });
 
-  it("is capped at 30 per 10 min per IP, counted before the signature is looked at", async () => {
+  it("is capped at 30 per 10 min per IP, before the signature, and answers the cap like an unknown path", async () => {
     const a = await build();
+    const unknown = await unknownPathAnswer(a);
     const ip = "203.0.113.7";
     for (let i = 0; i < 30; i++) {
       const res = await post(a, eventAlert("1"), { ip, signature: i % 2 === 0 ? null : undefined });
       expect(res.statusCode).toBe(i % 2 === 0 ? 404 : 200);
     }
-    const denied = await post(a, eventAlert("1"), { ip });
-    expect(denied.statusCode).toBe(429);
-    expect(denied.json()).toEqual({ error: "rate limited" });
-    expect(Number(denied.headers["retry-after"])).toBeGreaterThan(0);
-    expect((await post(a, eventAlert("1"), { ip, signature: null })).statusCode).toBe(429);
+    // Over the limit, signed or not: the same 404, no 429 and no Retry-After.
+    for (const signature of [undefined, null]) {
+      const denied = await post(a, eventAlert("2"), { ip, signature });
+      expect(denied.statusCode).toBe(404);
+      expect(denied.body).toBe(unknown.body);
+      expect(denied.headers["content-type"]).toBe(unknown.contentType);
+      expect(denied.headers["retry-after"]).toBeUndefined();
+    }
+    expect(fired).toHaveLength(1);
     // Another address has its own bucket.
-    expect((await post(a, eventAlert("1"), { ip: "203.0.113.8" })).statusCode).toBe(200);
+    expect((await post(a, eventAlert("2"), { ip: "203.0.113.8" })).json().relayed).toBe(true);
+  });
+
+  it("relays only what should start a triage run", async () => {
+    const a = await build();
+    const ignored = { ok: true, relayed: false, reason: "ignored" };
+    const issue = (action: string, id: string) => ({ action, data: { issue: { id, title: "t" } } });
+    const metric = (action: string) => ({ action, data: { description_title: `${action}: m` } });
+
+    const quiet: Array<[string, unknown]> = [
+      ["issue", issue("resolved", "1")],
+      ["issue", issue("assigned", "1")],
+      ["issue", issue("archived", "1")],
+      ["issue", { data: { issue: { id: "1" } } }],
+      ["metric_alert", metric("resolved")],
+      ["error", { action: "created", data: { error: { issue_id: "1", title: "t" } } }],
+      ["comment", { action: "created", data: { issue_id: "1" } }],
+      ["seer", { action: "root_cause_completed", data: {} }],
+      ["something_new", { action: "created", data: { issue: { id: "1" } } }],
+    ];
+    for (const [resource, payload] of quiet) {
+      const res = await post(a, payload, { resource });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual(ignored);
+    }
+    expect(fired).toHaveLength(0);
+
+    // Ignored ones left no de-dup entry: issue 1's own alert still relays.
+    const loud: Array<[string, unknown]> = [
+      ["issue", issue("created", "1")],
+      ["issue", issue("unresolved", "2")],
+      ["metric_alert", metric("critical")],
+      ["metric_alert", metric("warning")],
+      ["event_alert", eventAlert("3")],
+    ];
+    for (const [resource, payload] of loud) {
+      const res = await post(a, payload, { resource, ip: "203.0.113.20" });
+      expect(res.json()).toEqual({ ok: true, relayed: true });
+    }
+    expect(fired).toHaveLength(5);
+
+    expect(startsTriage("event_alert", undefined)).toBe(true);
+    expect(startsTriage(undefined, "created")).toBe(false);
+    expect(startsTriage("issue", ["created"])).toBe(false);
+  });
+
+  it("keeps the app's 64 KB body limit while the route is off", async () => {
+    const big = JSON.stringify(eventAlert("1", { padding: "x".repeat(70_000) }));
+    const off = await build({ secret: SECRET, fireUrl: FIRE_URL });
+    const unknownPath = await off.inject({
+      method: "POST",
+      url: "/v1/hooks/nothing-here",
+      headers: { "content-type": "application/json" },
+      payload: big,
+    });
+    const res = await post(off, big);
+    expect(res.statusCode).toBe(413);
+    expect(res.body).toBe(unknownPath.body);
+    // Under the limit it is the usual 404.
+    expect((await post(off, eventAlert("1"))).statusCode).toBe(404);
+
+    // The same body is taken once the route is on.
+    const on = await build();
+    expect((await post(on, big)).json()).toEqual({ ok: true, relayed: true });
   });
 
   it("takes a body up to 1 MB on this route, and leaves other routes as they were", async () => {

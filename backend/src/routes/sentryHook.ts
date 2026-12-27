@@ -5,10 +5,16 @@
  *   Sentry-Hook-Signature: <hex HMAC-SHA256 of the raw body, keyed with SENTRY_HOOK_SECRET>
  *   Sentry-Hook-Resource: event_alert | issue | metric_alert | …
  *     → 200 { ok: true, relayed: true }   // accepted; the fire request runs after the answer
- *     → 200 { ok: true, relayed: false, reason: "duplicate" | "cap" | "installation" }
+ *     → 200 { ok: true, relayed: false, reason: "duplicate" | "cap" | "ignored" | "installation" }
  *     → 400 { error: "invalid body" }   // signed, but not a JSON object
- *     → 404                             // not configured, or missing/wrong signature
- *     → 429 { error: "rate limited" }
+ *     → 404                             // not configured, missing/wrong signature, or rate limited
+ *
+ * WHAT STARTS A RUN (`startsTriage`). Only an alert that says something is
+ * wrong now: `event_alert` (an issue alert rule fired), `issue` when it is
+ * `created` or `unresolved`, `metric_alert` when it is `critical` or
+ * `warning`. Everything else that Sentry can send (an issue resolved,
+ * assigned or archived, a metric alert resolved, `error`, `comment`, `seer`,
+ * anything new) is answered `ignored` and fires nothing.
  *
  * Sentry's free plan notifies by email or by a webhook from an internal
  * integration. The cloud task that triages an alert is started by an HTTP
@@ -19,12 +25,15 @@
  * PRIVATE, like GET /v1/admin/registry-review (see routes/registryReview.ts):
  *
  *   1. Every refusal is the answer an unknown path gets (`callNotFound`):
- *      nothing configured, a missing signature and a wrong one look the same.
+ *      nothing configured, a missing signature, a wrong one and a caller over
+ *      the per-IP limit all look the same (no 429: that would give it away).
  *      Until all three secrets are set the route in effect does not exist.
  *   2. The signature is checked over the RAW body bytes, as Sentry's docs
  *      require. The route has its own content-type parser that keeps the body
  *      as a Buffer; no other route's parsing changes. Its body limit is
- *      1 MB (an issue alert carries the whole event); other routes keep 64 KB.
+ *      1 MB (an issue alert carries the whole event); other routes keep
+ *      64 KB, and so does this one while it is not configured, so a route
+ *      that is off buffers no more than an unknown path does.
  *   3. The compare is constant-time, on two 32-byte digests.
  *   4. The per-IP limiter is taken first, before the signature is looked at.
  *
@@ -181,8 +190,8 @@ function sentryUrl(...candidates: unknown[]): string | undefined {
  *   metric_alert  data.description_title, data.web_url,
  *                 data.metric_alert.alert_rule.name
  *
- * Any other resource is read the same way, taking what is there. Absent
- * fields are left out.
+ * Absent fields are left out. Only these three resources are relayed (see
+ * `startsTriage`); the reading is lenient all the same.
  */
 export function summariseSentryHook(
   resource: string | undefined,
@@ -213,6 +222,17 @@ export function summariseSentryHook(
   };
   // Drop the absent ones, so the forwarded JSON has no nulls.
   return Object.fromEntries(Object.entries(summary).filter(([, v]) => v !== undefined));
+}
+
+/**
+ * Whether this webhook should start a triage run. An allowlist: a resource or
+ * action Sentry adds later is ignored until someone decides it belongs here.
+ */
+export function startsTriage(resource: string | undefined, action: unknown): boolean {
+  if (resource === "event_alert") return true;
+  if (resource === "issue") return action === "created" || action === "unresolved";
+  if (resource === "metric_alert") return action === "critical" || action === "warning";
+  return false;
 }
 
 /** What two deliveries must share to count as the same alert. */
@@ -318,12 +338,14 @@ export function registerSentryHookRoute(app: FastifyInstance, opts: SentryHookRo
       done(null, body);
     });
 
-    scope.post(SENTRY_HOOK_PATH, { bodyLimit: SENTRY_HOOK_BODY_LIMIT }, async (request, reply) => {
-      const rl = ipLimiter.take(ipKey(request));
-      if (!rl.allowed) {
-        reply.header("Retry-After", String(rl.retryAfterSeconds));
-        return reply.code(429).send({ error: "rate limited" });
-      }
+    // The larger limit only once the route is on. While it is off, callers
+    // get the app's own limit, like any path that does not exist.
+    const routeOptions = configured === null ? {} : { bodyLimit: SENTRY_HOOK_BODY_LIMIT };
+
+    scope.post(SENTRY_HOOK_PATH, routeOptions, async (request, reply) => {
+      // Over the limit is answered like everything else that is refused. A
+      // 429 here would tell a prober the path exists.
+      if (!ipLimiter.take(ipKey(request)).allowed) return reply.callNotFound();
 
       const raw = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
       const signature = request.headers["sentry-hook-signature"];
@@ -353,6 +375,9 @@ export function registerSentryHookRoute(app: FastifyInstance, opts: SentryHookRo
         body = undefined;
       }
       if (!isRecord(body)) return reply.code(400).send({ error: "invalid body" });
+      if (!startsTriage(resource, body.action)) {
+        return { ok: true, relayed: false, reason: "ignored" };
+      }
 
       const summary = summariseSentryHook(resource, body);
       const key = dedupKey(summary);

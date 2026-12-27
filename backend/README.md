@@ -496,10 +496,23 @@ unusable, every request gets the 404 an unknown path gets. So does a request
 with a missing or wrong `Sentry-Hook-Signature`. The signature is the hex
 HMAC-SHA256 of the raw body bytes, keyed with the secret, and the compare is
 constant-time. Rate limited at 30 requests per 10 minutes per IP, counted
-before the signature is looked at (`429 { "error": "rate limited" }` with
-`Retry-After`). This route takes a body up to 1 MB, because an issue alert
-carries the whole event with its stack trace. Every other route keeps the
-64 KB limit.
+before the signature is looked at. A caller over the limit gets the same 404,
+not a 429, so the limit does not give the route away. Once the route is on it
+takes a body up to 1 MB, because an issue alert carries the whole event with
+its stack trace. Every other route keeps the 64 KB limit, and so does this one
+while it is off.
+
+Only an alert that says something is wrong now starts a run:
+
+| `Sentry-Hook-Resource` | Relayed when `action` is |
+|---|---|
+| `event_alert` (an issue alert rule fired) | anything |
+| `issue` | `created` or `unresolved` |
+| `metric_alert` | `critical` or `warning` |
+| anything else (`error`, `comment`, `seer`, …) | never |
+
+The rest is answered `ignored`: an issue resolved, assigned or archived, a
+metric alert resolved, and any resource or action not in the table.
 
 The webhook body is never forwarded. It can hold user data and text an attacker
 wrote. The fire request carries one short JSON string, with only the fields
@@ -530,6 +543,7 @@ Answers to a signed request:
 | `200 { "ok": true, "relayed": true }` | The alert passed the checks and the fire request was started. The answer does not wait for it. |
 | `200 { "ok": true, "relayed": false, "reason": "duplicate" }` | The same issue was relayed in the last 10 minutes. Without an issue id, the same title. |
 | `200 { "ok": true, "relayed": false, "reason": "cap" }` | 20 fire requests went out in the last hour. The task allows 30 an hour. |
+| `200 { "ok": true, "relayed": false, "reason": "ignored" }` | A resource or action that does not start a run (see the table above). |
 | `200 { "ok": true, "relayed": false, "reason": "installation" }` | Sentry's notice that the integration was installed or removed. |
 | `400 { "error": "invalid body" }` | The body is signed but is not a JSON object. |
 
