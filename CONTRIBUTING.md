@@ -333,10 +333,13 @@ in CI; the first three take seconds and run locally too.
   lower it with `--update-baseline`. To add a match on purpose, edit the
   baseline by hand so the change shows in review. A new rule needs a `bad`
   and a `good` sample; `tools/test_guardrails.py` fails a rule that cannot
-  fire.
+  fire. The same script also checks what one line cannot show: a `#Preview`
+  that calls Debug-only code, a view nothing opens, an icon button with no
+  VoiceOver label, an endless animation that ignores Reduce Motion, a test
+  `ModelContainer` that is not retained, an empty colour set.
 - **`python3 -m unittest discover -s tools -p 'test_*.py'`** — catalog
-  invariants over every row of `AircraftTypes.json` and the FAA type map, and
-  the guardrail tests. Known present-day exceptions are listed in the test
+  invariants over every row of `AircraftTypes.json` and the FAA type map, the
+  guardrail tests, and both Xcode Cloud hooks run on a copy of the project. Known present-day exceptions are listed in the test
   files; the lists can only shrink.
 - **`contracts/`** — request bodies written by the app's encoders and replies
   recorded from the backend's routes. `APIContractTests.swift` and
@@ -351,6 +354,14 @@ in CI; the first three take seconds and run locally too.
   (`backend/test/helpers/pgliteDb.ts`): a JS `Date` or other object bound into
   a raw `sql` template passes on the in-process test database and throws in
   production.
+- **`backend/test/everyRoute.test.ts`** walks the app's own route table: every
+  route must take a rate limiter first (or be listed as exempt with a reason),
+  and every GET must survive losing its connection on any one statement. A new
+  route is covered without editing the test.
+- **`TEST_CLOCK_OFFSET_DAYS=400 npx vitest run`** (in `backend/`) runs the
+  suite as if it were 400 days from now. CI does it for the test files a PR
+  changes, so a test that only passes until some date is caught on the way in.
+- **One iOS test may take 90 s in CI** (`tools/guardrails/slow_tests.py`).
 - **`web/tests/container/`** — builds the nginx image and checks headers,
   caching, invite links per User-Agent and the www redirect. Needs Docker;
   CI sets `REQUIRE_DOCKER=1` so it cannot skip there.
@@ -363,7 +374,7 @@ in CI; the first three take seconds and run locally too.
   the same two. `web-container.yml` builds the site's nginx image and checks
   real responses on PRs that touch `web/` and on every push to `main`. See
   "Guardrails" above.
-  Four more workflows, each described in the comment atop its file:
+  Five more workflows, each described in the comment atop its file:
   - `web-preview.yml` — deploys any PR that touches `web/` to the standing
     preview app `tailspot-www-preview`; scaled to zero when the PR closes.
   - `notable-refresh.yml` — monthly: regenerates
@@ -371,6 +382,9 @@ in CI; the first three take seconds and run locally too.
     the report. Nothing merges or deploys from it.
   - `registry-drift.yml` — weekly: compares our FAA type lookup with tar1090-db
     and keeps one issue with the disagreements. No branch, no secrets.
+  - `dependency-audit.yml` — weekly: asks osv.dev about every pinned npm and
+    Python version and keeps one issue. A PR that touches a lockfile fails only
+    on a vulnerable version it adds.
   - `registry-import.yml` — daily: writes the registry rows that differ from
     the FAA registry and tar1090-db into the production database. Operating
     it: `backend/README.md`, "Daily registry import".
