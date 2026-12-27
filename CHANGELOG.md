@@ -13,7 +13,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **Sets.** Seventeen caught types filled no slot. Fifteen new slots (Cessna 340, XCub, SportCruiser, SportStar, Glasair, Navion, Pitts S-1, Stinson 108, TL-96 Star, Turbine Legend, Ranger R7, Hawker 4000, W-3 Sokół, Bird Dog, and a new "Fokker jets" set holding the 70 / 100); the Onex joins Sonex and the Sportsman joins GlaStar. All have card-back articles. New slots lower the completion percentage of the sets they join.
 - The Sportsman's maker reads Glasair, not "New Glastar". Two regional prefixes that matched nothing are gone.
 - `generate-type-info.py --only-entries` fetches articles for a few new slots without touching the other records.
-- Still open: eleven registry typecodes with no catalog row. Public type data has `SB39` as the Saab Gripen and `FFLO` / `VFHC` as drones, so some are wrong registry rows, not missing catalog rows; that needs a look at the live registry.
+- The eleven registry typecodes with no catalog row need none. A read-only look at production (2026-12-27) found no catch under any of them. `SB39` and `KODI` are retired codes for the Gripen and the Kodiak, which have rows under their current codes; `FFLO` and `VFHC` are drones; the other seven cover 19 planes.
 
 ## 2026-12-27 — 1.3.3 train opened
 
