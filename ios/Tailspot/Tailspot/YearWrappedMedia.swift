@@ -34,15 +34,15 @@ nonisolated enum WrappedPhotoCrop {
 
     /// Where to cut, in photo pixels, and whether the cut leaves the burned-in
     /// brackets outside. They are 110 pt on a screen the photo's width covers
-    /// about 479 pt of, so 0.23 of the width across, or 0.21 inside the
-    /// strokes. (Photos from builds before 2026-12-27 have wider ones,
-    /// 0.29.)
+    /// 479 pt of on an iPhone 16 and 538 pt on a Pro Max, so inside the
+    /// strokes they leave 0.22 to 0.19 of the width; the cut fits the
+    /// smallest. (Photos from builds before 2026-12-27 have wider ones.)
     static func rect(photo: CGSize, focus: CGPoint, plane: CGRect?) -> (rect: CGRect, needsBrackets: Bool) {
         let ratio = output.height / output.width
-        let inside = photo.width * 0.21
+        let inside = photo.width * 0.19
         // Nothing found: the brackets were put on the plane when it was
         // caught, so stay close to their middle.
-        var width = photo.width * 0.20, center = focus, brackets = true
+        var width = photo.width * 0.18, center = focus, brackets = true
         if let plane {
             center = CGPoint(x: plane.midX, y: plane.midY)
             let wanted = max(plane.width, plane.height / ratio) * 2.6

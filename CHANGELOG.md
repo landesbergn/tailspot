@@ -21,7 +21,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 ## 2026-12-27 — The bugs the comment audit found
 
-- **Saved photo bracket.** The bracket burned into a catch photo was the old pinned one (140 pt, 2.5 pt stroke) while the camera shows 110 pt, 3 pt. `PlaneLabel` and `CatchPhotoComposer` now share one pair of constants. The Tailspot Wrapped photo crop is tighter to match (0.21 of the photo's width, was 0.25), so the burned-in corners stay outside it for old and new photos.
+- **Saved photo bracket.** The bracket burned into a catch photo was the old pinned one (140 pt, 2.5 pt stroke) while the camera shows 110 pt, 3 pt. `PlaneLabel` and `CatchPhotoComposer` now share one pair of constants. The Tailspot Wrapped photo crop is tighter to match (0.19 of the photo's width, was 0.25), so the burned-in corners stay outside it for old and new photos.
 - **Heavy Metal** has always counted the A340; its text now says so ("Catch a 747, A380 or A340"). The text moved, not the rule, so nobody loses an earned trophy.
 - **Tap to reveal** could accept a plane up to 52.5 km away, but the poll asked for a 50 km box. The box is now 53 km.
 - **Streak reminder.** Its background fetch now loads `icao24`, which the weekly count reads, so rows no longer go back to the store one at a time.
