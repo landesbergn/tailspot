@@ -337,6 +337,10 @@ struct CatchShareSheet: View {
                                 RoundedRectangle(cornerRadius: Brand.Radius.row)
                                     .strokeBorder(.white.opacity(0.10), lineWidth: 1)
                             )
+                            // The finished image contains the user's photo,
+                            // and it was rendered with masking off (see
+                            // CatchShare.uiImage), so mask it here.
+                            .catchPhotoReplayMask()
                     } else {
                         ProgressView().tint(Brand.Color.cyan)
                     }

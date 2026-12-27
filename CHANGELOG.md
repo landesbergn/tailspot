@@ -5,6 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
+
+- The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.
+- New rule `photo-mask`: every `Image(uiImage:)` is masked in the same member, or listed with the reason it cannot show a user's photo.
+
 ## 2026-12-27 — Catalog defects: military types, set slots ([PR #548](https://github.com/landesbergn/tailspot/pull/548))
 
 - The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
