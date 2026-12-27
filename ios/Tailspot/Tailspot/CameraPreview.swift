@@ -25,13 +25,13 @@ import os
 /// a still photo without restructuring camera ownership. `PreviewView`
 /// installs its capture closure on this bridge during setup; ContentView
 /// holds the bridge as a `@State` and calls `captureJPEG()` from the
-/// auto-catch path. nil result = capture failed (device gone, session
+/// catch path. nil result = capture failed (device gone, session
 /// not running, encoding error).
 ///
 /// Not an ObservableObject — we don't observe any property, we just use
 /// the class as a mailbox for one function. @MainActor isolation is
 /// explicit so the setter (called from PreviewView.bridgeCapture during
-/// makeUIView) and the caller (ContentView's auto-catch) never race.
+/// makeUIView) and the caller (ContentView's catch path) never race.
 @MainActor
 final class CameraCaptureBridge {
     var captureFunction: ((@escaping (Data?) -> Void) -> Void)?
@@ -287,7 +287,7 @@ final class PreviewView: UIView {
     ///
     /// Delegates accumulate in `pendingCaptureDelegates` for the
     /// lifetime of this PreviewView. Capture rate is ~tens per session
-    /// at most (you have to tap-pin + hold 3s for each), and each
+    /// at most (one per shutter press), and each
     /// delegate is bytes — not worth the closure-capture ceremony of
     /// scrubbing them on completion.
     private func capturePhoto(completion: @escaping (Data?) -> Void) {

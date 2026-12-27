@@ -3,7 +3,7 @@
 
 Serves a click-to-label page over the catch-photo corpus: unchanged
 (fallback) photos first, then the pre-composer ones. Two-stage click for
-precision (full frame -> 4x magnified region -> exact point). Labels are
+precision (full frame -> 3x magnified region -> exact point). Labels are
 POSTed back and saved to labels.json after every action, so closing the
 tab loses nothing.
 

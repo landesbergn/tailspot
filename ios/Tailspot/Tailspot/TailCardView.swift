@@ -8,7 +8,7 @@
 //  variant, which speaks the REVEAL's design language (CatchRevealView,
 //  2026-07-04): cyan callsign · airline, then the make/model promoted to
 //  the hero line (the card's echo of the reveal's split-flap name), then
-//  the reveal's ROUTE vocabulary — mono ICAO codes with a rarity-tinted
+//  the reveal's ROUTE vocabulary — mono airport codes with a rarity-tinted
 //  arrow (HND → SFO) · short date — falling back to the quiet
 //  date · location when the catch carries no route. The trailing readout
 //  is the FULL display total — base plus the first-of-type / correct-guess
@@ -32,7 +32,7 @@ import SwiftUI
 struct TailCard: View {
     let row: HangarRow
     /// Render the rich Recent-feed variant: adds the make/model line and the
-    /// rarity-tinted point value (`basePoints`) as a trailing readout. Off by
+    /// rarity-tinted point value (the full display total) as a trailing readout. Off by
     /// default — the Sets view leaves it off and shows the compact card, since
     /// every catch in a set shares a model and a rarity (both would be redundant).
     var showPoints: Bool = false
@@ -67,7 +67,7 @@ struct TailCard: View {
     /// Switches the rich card to its stacked layout at accessibility sizes.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The reveal's route row, list-sized: mono ICAO codes in secondary ink
+    /// The reveal's route row, list-sized: mono airport codes in secondary ink
     /// with the arrow in the rarity tint (CatchRevealView's `routeCell`
     /// vocabulary). One-sided routes render one code (or `→ CODE` for a
     /// destination-only filing) — never a dangling arrow.

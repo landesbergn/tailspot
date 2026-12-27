@@ -305,7 +305,7 @@ struct NotableSnapshotTests {
     }
 
     @Test func renderHangarRows() {
-        // (name, catch builder, rich, first-of-type)
+        // (name, catch builder, notable, rich, first-of-type)
         typealias Row = (String, (NotablePlane?) -> Catch, NotablePlane, Bool, Bool)
         let rowsToRender: [Row] = [
             ("team", { self.makeCatch(icao: "a1b2c3", callsign: "DAL8935", operatorName: "Delta Air Lines",

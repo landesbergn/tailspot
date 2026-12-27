@@ -17,7 +17,8 @@ struct DetectorGateTests {
     let gate = DetectorGate()
 
     // Comfortably in-envelope reference signals: a big close plane in
-    // daylight (a 34 m narrowbody at 2 km ≈ 121 px on a 4032 px still).
+    // daylight (a 34 m narrowbody at ~1.2 km through a 56° FOV ≈ 121 px on
+    // a 4032 px still).
     let daylight = 0.5
     let bigFootprint = 121.0
 

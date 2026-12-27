@@ -185,8 +185,8 @@ enum CardFlipTeaseStore {
     }
 
     #if DEBUG
-    /// The wrench panel's "Reset card peek": back to a new user's state, so
-    /// the next cards peek again.
+    /// Back to a new user's state, so the next cards peek again. Only the
+    /// tests call it since the wrench panel's "Reset card peek" was removed.
     static func debugReset() {
         UserDefaults.standard.removeObject(forKey: turnedKey)
         UserDefaults.standard.removeObject(forKey: shownKey)
@@ -495,7 +495,7 @@ struct CardTurnRow: View {
     }
 }
 
-/// The full-width text control at the bottom of a card face — mono caps in
+/// The full-width text control under a card — mono caps in
 /// the card's label vocabulary, with a rotate glyph. VoiceOver reads it
 /// as "About this plane, button"; the hit target is at least
 /// 44 pt tall whatever the card scale.

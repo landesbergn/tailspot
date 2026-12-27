@@ -357,7 +357,7 @@ const pct = (n: number, d: number) => `${Math.round((n / d) * 100)}%`;
 
 /** The line the workflow greps for: alone on a line when there is a new wrong-type finding. */
 export const FINDINGS_MARKER = "FINDINGS";
-/** Alone on a line when the baseline has lines waiting for a decision (the weekly issue stays open). */
+/** Alone on a line when the baseline has lines waiting for a decision, or either file has a stale line (the weekly issue stays open). */
 export const WAITING_MARKER = "WAITING";
 
 /**

@@ -3,7 +3,7 @@
 //  TailspotTests
 //
 //  Decode + mapping tests for the api.tailspot.app wire format (WP 1.6).
-//  Same philosophy as the OpenSky decode suite: the wire DTOs and their
+//  Same philosophy as AircraftMetadataDecodingTests: the wire DTOs and their
 //  mapping onto core types are the testable surface; transport stays thin.
 //
 

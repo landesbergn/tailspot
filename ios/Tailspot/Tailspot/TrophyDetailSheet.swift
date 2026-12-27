@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  The detail for one trophy, presented as a sheet from the Trophies tab.
-//  Big badge, display title ("Heavies II"), unit-aware summary, the earned
+//  Big badge, display title ("Heavies Level 2"), unit-aware summary, the earned
 //  date from the achievement-date ledger, and — for a track — the level
 //  ladder with a check + date per earned level and the progress to the
 //  next. A masked secret shows only "???" / "Hidden trophy". Share appears

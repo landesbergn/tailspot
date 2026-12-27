@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Tune the SkyCheck gate thresholds against a labeled image set.
 
-Faithful port of SkyCheck.extract + verdict (same 12x12 grid sampling,
-same "busy AND warm" rule). Point it at a directory of labeled images:
+Port of SkyCheck.extract (same 12x12 grid sampling) scored with the older
+"busy AND warm" rule. SkyCheck.verdict now returns notSky on warm light
+alone and no longer has edgeBusy / varianceBusy. Point it at a directory of
+labeled images:
 
     <dir>/pass-*.jpg   # plane/sky shots that SHOULD be allowed
     <dir>/block-*.jpg  # interiors that SHOULD be blocked
 
 It extracts the 4 features per image, grid-searches edgeBusy / varianceBusy
 / warmThreshold, and prints the trade-off (operating points) + the
-fail-open knee. Used to calibrate Thresholds in SkyCheck.swift —
+fail-open knee. Was used to calibrate Thresholds in SkyCheck.swift —
 see CALIBRATION.md. Requires Pillow.
 
     python3 tune.py /path/to/labeled/images
@@ -39,7 +41,7 @@ def features(path):
     return dict(edge=es / ec, var=var,
                 warmth=(sumR - sumB) / (sumR + sumB) if sumR + sumB else 0, lum=mL)
 
-def blocks(ft, eB, vB, wT, lT=0.30):   # SkyCheck rule: busy AND warm
+def blocks(ft, eB, vB, wT, lT=0.30):   # the older SkyCheck rule: busy AND warm
     # lT default tracks SkyCheck.Thresholds.luminanceForColorTrust
     # (0.12 -> 0.30, 2026-08-27 night false-positive audit).
     return (ft["edge"] >= eB or ft["var"] >= vB) and (ft["lum"] >= lT and ft["warmth"] >= wT)

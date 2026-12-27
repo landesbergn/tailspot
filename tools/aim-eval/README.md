@@ -110,7 +110,10 @@ needs daylight.
   streams. Scoring those needs raw streams recorded around each event.
 - A plane the detector cannot find and the user does not tap.
 - Catches the app did not search the photo for: a multi-plane catch under the
-  old catch rule, or a catch whose photo failed. They write no sample, so the
+  legacy catch rule (what runs when the PostHog flag `frame-is-the-catch` is
+  off; the wrench switch is gone, and a Debug build can still force it with
+  the launch argument `-tailspot.debug.catchMode legacy`), or a catch whose
+  photo failed. They write no sample, so the
   catch count here can be lower than the catches made.
 - Timing. Debug builds run the snap several times slower than Release.
 - Catches made on a TestFlight or App Store build, and catches from before

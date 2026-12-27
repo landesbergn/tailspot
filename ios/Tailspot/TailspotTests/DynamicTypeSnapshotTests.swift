@@ -6,15 +6,11 @@
 //  SnapshotTests pattern). NOT an assertion test: writes PNGs to
 //  /private/tmp/tailspot_snaps and passes — review the images after running.
 //
-//  Two jobs:
-//    1. Prove the Brand token Dynamic Type anchors actually scale: the
-//       same screens render at the default size and at .accessibility2.
-//       If a future change severs an anchor (e.g. a token quietly goes
-//       back to a bare `.system(size:)`), the a11y renders stop differing
-//       from the default ones — compare by eye during the visual pass.
-//    2. Render the populated-Hangar top bar (the new close pill) and the
-//       Sets tiles (the locked-tile contrast fix), which the existing
-//       suites don't cover in a populated state.
+//  The job: prove the Brand token Dynamic Type anchors actually scale: the
+//  same screens render at the default size and at .accessibility2.
+//  If a future change severs an anchor (e.g. a token quietly goes
+//  back to a bare `.system(size:)`), the a11y renders stop differing
+//  from the default ones — compare by eye during the visual pass.
 //
 
 #if DEBUG

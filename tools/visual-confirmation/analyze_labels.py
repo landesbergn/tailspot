@@ -4,7 +4,8 @@
 For each labeled photo with a recoverable bracket, collect ALL detections
 (conf >= 0.05, size-gated) from the shipped search geometry (640 center +
 8-ring around the bracket). Then for each candidate confidence floor,
-replay the policy (nearest gated detection within 700 px) and classify:
+replay the policy (nearest gated detection within 700 px, the radius shipped
+when this was written; the app now uses 300) and classify:
 
   correct-snap — chosen detection lands within MATCH px of Noah's label
   wrong-snap   — chosen detection is somewhere else (worse than shipping!)

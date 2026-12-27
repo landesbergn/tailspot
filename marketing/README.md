@@ -9,6 +9,7 @@ marketing/
 ├─ releases/<version>/      what each App Store version uploaded — START HERE to upload
 ├─ catch-photos/            real catch photos, committed — see its README
 ├─ app-store-creative/      header / search results builder (compose.py)
+├─ app-preview/             App Preview video cuts (masters gitignored) — see its README
 └─ app-store-screenshots/   the Next.js deck editor
    ├─ app-store-screenshots.json      the deck: copy, layout, which file per slide
    ├─ public/screenshots/apple/iphone/en/   the seven source screenshots
@@ -17,7 +18,8 @@ marketing/
 
 **Since v1.2.5 the store set is not made here.** It is rendered by
 `releases/v1.2.5/source/deck.html` (HTML illustrations, no device frames; see that
-folder's README). The editor and the capture pipeline below still work, but
+folder's README); `releases/v1.2.6/source/` is the newest copy, with slide 5
+redrawn. The editor and the capture pipeline below still work, but
 `app-store-screenshots.json` holds the 1.2.2 headlines and layouts, so exporting
 from it reproduces the old set. For the next release, copy the latest
 `releases/<version>/source/` forward and edit it, or port the new look into the
@@ -78,7 +80,7 @@ That used to happen silently; it now fails loudly, and `marketing-collect`
 refuses to leave a slide stale without telling you.
 
 Two capture paths exist, for a reason:
-- **Shots 2, 3, 07** render offscreen — no watcher needed. ImageRenderer
+- **Shots 1, 2, 3, 07** render offscreen — no watcher needed. ImageRenderer
   can't draw them (any photo-bearing card comes out as a yellow "no entry"
   placeholder, because `RevealPhoto` wraps the hero in a UIKit tag view), so
   they go through `writeOffscreen`.
@@ -169,4 +171,5 @@ Sizes live in `src/lib/constants.ts` (`EXPORT_SIZES`).
 (transparent card PNGs) plus the slide 1 HUD screen. See its README.
 
 Listing copy, privacy, and the ASC click-through checklist live in
-`docs/ga/appstore-listing.md`. Current status is PLAN §9 item 8.
+`docs/ga/appstore-listing.md` (gitignored, so not in a fresh checkout).
+Current status is PLAN §9 item 8.

@@ -2,7 +2,7 @@
 //  SettingsScreen.swift
 //  Tailspot
 //
-//  Organised into three sections:
+//  Organised into five sections:
 //    SPOTTER   — the handle row, which opens HandleEditSheet (the only
 //                real identity setting; everything else that once lived
 //                here was a fake affordance and has been removed; see the
@@ -19,8 +19,9 @@
 //                feedback (FeedbackMail.swift), then legal links
 //                (Privacy Policy, Terms, Attributions —
 //                ODbL attribution for adsb.lol data is a licence
-//                obligation), data-source credits, plus the tap-to-copy
-//                version footer.
+//                obligation).
+//    DATA SOURCES — static data-source credits, with the tap-to-copy
+//                version footer underneath.
 //
 
 import SwiftUI
@@ -202,7 +203,7 @@ struct SettingsScreen: View {
             .listRowBackground(Brand.Color.bgElevated)
         }
         .listStyle(.insetGrouped)
-        // Brand the list like SetsScreen/SetDetailView — without this the
+        // Brand the list like SetsScreen — without this the
         // List renders system grouped chrome, which flips white in light
         // mode against the fixed dark Brand palette.
         .scrollContentBackground(.hidden)
@@ -450,7 +451,7 @@ struct SettingsScreen: View {
     // MARK: - Unit row
 
     /// "Altitude   [ ft | m ]" — a label with a trailing segmented picker.
-    /// Generic over the unit enum so both rows share one construction; the
+    /// Generic over the unit enum so all three rows share one construction; the
     /// picker's own label is hidden (the row text is the label) and the
     /// accessibility name is supplied explicitly so VoiceOver still announces
     /// what the control changes.
@@ -617,7 +618,7 @@ struct SettingsScreen: View {
 // MARK: - Reminders row state
 
 /// What Settings → REMINDERS shows, from the OS notification permission and
-/// whether either reminder toggle is on. Pure, so it is unit-tested without
+/// whether any reminder toggle is on. Pure, so it is unit-tested without
 /// touching UNUserNotificationCenter.
 ///
 /// `nonisolated` opts the type out of the target's MainActor default, so
@@ -629,7 +630,7 @@ nonisolated enum RemindersRowState: Equatable, Sendable {
     /// The user said no in iOS: a notice with an Open iOS Settings button
     /// above the greyed-out switches.
     case denied
-    /// The toggles mean what they say: permission is granted, or both
+    /// The toggles mean what they say: permission is granted, or all
     /// toggles are OFF (an OFF toggle is honest, and switching it on still
     /// fires the system prompt).
     case toggles

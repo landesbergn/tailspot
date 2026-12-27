@@ -2002,7 +2002,7 @@ nonisolated enum CardSets {
     }
 
     /// True when the catch's model matches any of the entry's `modelTokens` —
-    /// checked against BOTH the raw OpenSky model string AND the canonical name
+    /// checked against BOTH the raw recorded model string AND the canonical name
     /// (typecode-resolved). Union, not replacement: membership can only gain
     /// from canonicalization, never lose. Single source of truth for Catch →
     /// CardSetEntry. Thin wrapper: builds a one-catch key, then delegates to

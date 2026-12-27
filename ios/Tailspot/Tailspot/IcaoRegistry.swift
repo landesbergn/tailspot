@@ -5,7 +5,7 @@
 //  Deterministic US ICAO 24-bit address <-> N-number conversion.
 //  US civil registrations occupy the hex block A00001..ADF7C7; the
 //  mapping is a fixed positional encoding (no data file needed). Used
-//  to recover a tail number for US aircraft OpenSky has no record of,
+//  to recover a tail number for US aircraft the backend has no record of,
 //  and (separately) the FAA-registry fallback keys on the raw icao24.
 //
 import Foundation

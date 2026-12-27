@@ -186,7 +186,7 @@ nonisolated struct CardBackLoadPlan: Equatable, Sendable {
         case loader
         /// The newest saved catch of this airframe (duplicates, multi-catch).
         case newestByIcao(String)
-        /// No row (the ✦ Catch simulator): the back shows less.
+        /// No row (the "Fake a catch" simulator): the back shows less.
         case none
     }
     let row: RowSource
@@ -212,7 +212,7 @@ let flapPool = Array("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789-")
 
 /// The reveal's palette — the near-black card ground and the neutral
 /// ink/rule tones from the prototype. Tier accent comes from
-/// `Rarity.color` so the reveal matches Hangar/badge tiering.
+/// `Rarity.tint` so the reveal matches Hangar/badge tiering.
 /// INTERNAL (2026-07-05): these tokens — plus FlapRow/wrapName/RevealPhoto/
 /// splitUnit/statCell/ledgerRow — are the shared "reveal vocabulary" that
 /// `SettledCatchCard` (the Hangar detail screen) renders at rest, so the
@@ -832,11 +832,11 @@ struct CatchRevealView: View {
 
     /// The current day-streak AFTER this catch, or nil to render no streak
     /// stamp in the card's entry row (streak below threshold, multi reveals,
-    /// ✦ Catch simulator, snapshots). Duplicates carry it too — a re-catch
+    /// "Fake a catch" simulator, snapshots). Duplicates carry it too — a re-catch
     /// earns no points but still keeps the streak alive, and the stamp says so.
     var streakDays: Int? = nil
 
-    /// The DEBUG ✦ Catch simulated reveal (`PendingReveal.isSimulated`):
+    /// The DEBUG "Fake a catch" simulated reveal (`PendingReveal.isSimulated`):
     /// Share still works, but sends no share analytics.
     var isSimulated: Bool = false
 
@@ -844,7 +844,7 @@ struct CatchRevealView: View {
     /// reveal presented as a loading shell at tap time: the pipeline swaps
     /// in the finished `plane` snapshot (photo, healed route), the persisted
     /// `row`, and any bonus-round `guess` as they land. nil on every settled
-    /// path (multi/duplicate fallbacks, ✦ Catch simulator, snapshots) —
+    /// path (multi/duplicate fallbacks, "Fake a catch" simulator, snapshots) —
     /// then `livePlane`/`liveGuess` collapse to the immutable inputs.
     var loader: RevealLoader? = nil
 
@@ -1258,7 +1258,7 @@ struct CatchRevealView: View {
     /// never before (the reveal has no Hangar query of its own, and nothing
     /// may slow the catch moment). The catch row comes from the loader, else
     /// the newest saved catch of this airframe (duplicates, the multi path);
-    /// the ✦ Catch simulator usually has neither and shows less.
+    /// the "Fake a catch" simulator usually has neither and shows less.
     private func loadBackIfNeeded() {
         guard let plan = CardBackLoadPlan.make(
             turnedOver: cardFlipped, alreadyLoaded: didLoadBack,
@@ -2026,7 +2026,7 @@ struct CatchRevealView: View {
             .reportsCardFrame(.card)
             .modifier(CatchRarityFrame(rarity: livePlane.rarity, scale: scale))
         }
-        // Tier bloom behind the card — modest for rare, cinematic for
+        // Tier bloom behind the card — modest for epic, cinematic for
         // legendary. A background, so it is the card's size: as a flexible
         // sibling in the stack above it would take the whole height the card
         // is offered, including the part the card leaves empty.

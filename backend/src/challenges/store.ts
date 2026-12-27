@@ -280,7 +280,7 @@ export class DrizzleChallengeStore implements ChallengeStore {
         });
         return this.hydrate(created);
       } catch (err) {
-        // A unique-index collision on `code` (≈1 in 8e11 per attempt) → try
+        // A unique-index collision on `code` (≈1 in 9e8 per attempt) → try
         // another code. Anything else is a real failure.
         if (isUniqueViolation(err)) {
           lastError = err;

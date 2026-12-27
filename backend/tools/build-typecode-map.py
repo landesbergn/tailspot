@@ -503,7 +503,7 @@ FAMILY_RULES = [
     ("BEECH", r"^65[\s-]*B?80", "BE80"),       # DOC: 80 Queen Air (65-B80)
     ("BEECH", r"^65(?!\d)", "BE65"),           # DOC: 65 Queen Air
     ("BEECH", r"^F90(?!\d)", "BE9T"),          # FAA characteristics: BE9T is the F90 King Air; DOC: 90 (F90) King Air
-    ("BEECH", r"^[A-Z]?[\s-]?90(?!\d)", "BE9L"),   # DOC: 90 King Air (C90/E90/F90)
+    ("BEECH", r"^[A-Z]?[\s-]?90(?!\d)", "BE9L"),   # DOC: 90 King Air (C90/E90; the F90 is matched above)
     ("BEECH", r"^[A-Z]?[\s-]?100(?!\d)", "BE10"),  # DOC: 100 King Air (A100/B100)
     ("BEECH", r"^[A-Z]?[\s-]?200(?!\d)", "BE20"),  # DOC: 200 Super King Air (B200)
     ("BEECH", r"^B300(?!\d)", "B350"),         # DOC: 350 Super King Air
@@ -748,7 +748,7 @@ FAMILY_RULES = [
     ("AIRBUS HELICOPTERS", r"^EC[\s-]*130", "EC30"),  # DOC: H-130 (EC130)
     ("AIRBUS HELICOPTERS", r"^EC[\s-]*135", "EC35"),  # DOC: H-135 (EC135)
     ("AIRBUS HELICOPTERS", r"^EC[\s-]*145", "EC45"),  # DOC: H-145 (EC145)
-    # Eurocopter is Airbus Helicopters' former brand; canon collapses below.
+    # Eurocopter is Airbus Helicopters' former brand; canon_make collapses it.
     # --- Sikorsky -----------------------------------------------------------
     ("SIKORSKY", r"^(UH[\s-]*60|S[\s-]*70)", "H60"),  # DOC: S-70 (UH-60 Black Hawk)
     ("SIKORSKY", r"^S[\s-]*76", "S76"),  # DOC: Sikorsky S-76
@@ -928,7 +928,8 @@ def compile_family_rules():
 
 
 # ---------------------------------------------------------------------------
-# Pass 4: per-code overrides. mfrMdlCode -> designator. Grounded in the actual
+# Per-code overrides, checked before the passes above (an override always
+# wins). mfrMdlCode -> designator. Grounded in the actual
 # ACFTREF (mfr, model) for that code AND the DOC 8643 ModelFullName. Populated
 # from the tail-weighted miss list this script prints — never from memory.
 # Keep small; prefer fixing/adding a FAMILY rule if a whole family is affected.

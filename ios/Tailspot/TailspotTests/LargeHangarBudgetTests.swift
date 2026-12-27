@@ -419,8 +419,9 @@ struct LargeHangarBudgetTests {
         let now = Date(timeIntervalSince1970: 1_760_000_000)
         let box = DerivedCacheBox<ProfileDerived>()
         var computes = 0
-        // `streakOverride: nil` pins the key against the wrench panel's
-        // UserDefaults.standard override, which a Debug test run could see.
+        // `streakOverride: nil` pins the key against the Debug-only
+        // UserDefaults.standard override (`StreakDebug`), which a Debug test
+        // run could see.
         @discardableResult
         func render(at date: Date) -> ProfileDerived {
             box.value(for: ProfileDerived.token(catches: rows, events: events, standing: standing,

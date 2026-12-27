@@ -2,8 +2,9 @@
 //  CatchBackfillTests.swift
 //  TailspotTests
 //
-//  Unit tests for CatchBackfill.applyMetadata and needsMetadata.
-//  Does NOT test backfillAll (network I/O).
+//  Unit tests for CatchBackfill: applyMetadata, needsMetadata, the FAA
+//  fallback, route fills and repairs, and backfillAll against an injected
+//  source (no network I/O).
 //
 //  Uses in-memory ModelContainer so tests don't touch disk.
 //
@@ -556,11 +557,12 @@ struct CatchBackfillTests {
     }
 }
 
-// MARK: - Per-launch negative cache
+// MARK: - Negative cache
 //
 // backfillAll's metadata path re-fired network lookups on every Hangar open
-// for airframes that can never resolve. The per-launch negative cache stops
-// that. Serialized because the cache is process-static; each test resets it.
+// for airframes that can never resolve. The negative cache (persisted across
+// launches, with a retry window) stops that. Serialized because the cache is
+// process-static; each test resets it.
 // Catches carry no callsign, so the route path (concrete routeClient) never
 // touches the network — only the injected metadata source is exercised.
 

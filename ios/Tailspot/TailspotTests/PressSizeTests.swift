@@ -4,7 +4,7 @@
 //
 //  `CatchBackfill.pressSizes`: which stored rows belong to one shutter press
 //  (scoring v10's multi-catch bonus). Mirrors the server's rule in
-//  `reconcilePress` and migration 0012: distinct airframes sharing an exact
+//  `reconcilePress` and migration 0013: distinct airframes sharing an exact
 //  `caughtAt`.
 //
 

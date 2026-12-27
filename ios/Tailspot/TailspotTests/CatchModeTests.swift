@@ -3,7 +3,7 @@
 //  TailspotTests
 //
 //  The catch-rule feature flag (2026-10-25): the PostHog flag picks the
-//  mode, the shipped rule is the default, and the Debug wrench override
+//  mode, the shipped rule is the default, and the stored Debug override
 //  wins only on DEBUG builds. `resolve(…, honorOverride:)` is the pure
 //  rule, so the Release half (override ignored) is testable here even
 //  though the test target itself builds DEBUG.

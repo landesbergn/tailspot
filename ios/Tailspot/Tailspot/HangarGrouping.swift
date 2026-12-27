@@ -41,12 +41,14 @@ struct HangarRow: Identifiable, Hashable {
     var firstCatch: Catch { allCatches.last ?? mostRecent }
 
     /// Rarity tier from the most-recent catch. Derived live via
-    /// `resolvedRarity` (typecode → activity table → classifier), so the
+    /// `resolvedRarity` (the server's tier once it has answered, else
+    /// typecode → activity table, else common), so the
     /// Hangar re-tiers prior catches on read rather than showing a stored
     /// snapshot (spec 2026-06-08).
     var rarity: Rarity { mostRecent.resolvedRarity }
 
-    /// Snapshotted aircraft type from the most-recent catch.
+    /// Aircraft type of the most-recent catch (`resolvedType`: typecode
+    /// table first, then the stored snapshot).
     var aircraftType: AircraftType { mostRecent.resolvedType }
 
     /// The notable flag (NotablePlane.swift) of the catch the row shows.
@@ -451,8 +453,7 @@ enum HangarGrouping {
     /// Returns the representative catch for a model group — the earliest
     /// first-caught Catch across all tails in the group. "Earliest" is
     /// the collectible-meaningful choice: it's the moment the user first
-    /// encountered this model, and that's what the card at the top of
-    /// `ModelSlotDetailView` commemorates. Ties (same caughtAt on two
+    /// encountered this model. Ties (same caughtAt on two
     /// different rows' firstCatch) are broken by icao24 ascending so the
     /// result is stable across re-renders and test runs.
     ///
@@ -501,15 +502,15 @@ enum HangarGrouping {
     /// Returns model groups for a single `AircraftType`, derived
     /// entirely from the dedup'd `HangarRow` list — no curated entry
     /// list, no enumeration of "possible" planes. Each group bundles
-    /// a model display string (the manufacturer + model concatenation
-    /// produced by `key(for:c:mode:.aircraftType)`) with the rows
+    /// a model display string (the canonical official name
+    /// produced by `key(for:mode:)` in `.aircraftType` mode) with the rows
     /// that share it. Sorted alphabetically (A–Z) by canonical model
     /// name; the Unknown bucket is always pinned last.
     ///
     /// Powers the Hangar Sets surface: tap a type tile → see the
     /// model groups you've actually caught, no locked silhouettes.
     /// The UI grows as the user catches new model strings; we don't
-    /// have to pre-enumerate the OpenSky model space.
+    /// have to pre-enumerate the model space.
     /// Implicitly MainActor for the same reason as `resolveSlots`
     /// above — touches `HangarRow.mostRecent` which is @MainActor.
     static func modelGroups(

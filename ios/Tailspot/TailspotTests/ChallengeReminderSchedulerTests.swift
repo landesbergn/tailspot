@@ -9,7 +9,7 @@
 //  identifiers, a pending `StreakReminders.notificationId` is never touched,
 //  the disabled toggle and unauthorized status both suppress adding (and
 //  the disabled case still cleans up what's already pending), and
-//  `cancel(challengeId:)` removes exactly that challenge's three slots.
+//  `cancel(challengeId:)` removes exactly that challenge's four fixed slots.
 //
 
 import Foundation
@@ -477,7 +477,7 @@ struct ChallengeReminderSchedulerTests {
     }
 
     /// A re-sync (every foreground, every refresh, every create) re-adds the
-    /// same three identifiers as an upsert, and the pending list is
+    /// same four identifiers as an upsert, and the pending list is
     /// unchanged by it — the state half of "nothing new was scheduled".
     /// That the EVENT doesn't fire again is asserted through the analytics
     /// sink in `AnalyticsFacadeTests`

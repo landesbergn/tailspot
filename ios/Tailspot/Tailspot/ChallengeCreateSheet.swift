@@ -70,7 +70,7 @@ struct ChallengeCreateSheet: View {
         self.onCreated = onCreated
         _name = State(initialValue: _debugName ?? ChallengeCopy.suggestedName(for: _debugNow))
         _startMode = State(initialValue: _debugStartMode)
-        // Default schedule: the next whole hour at least 15 minutes out.
+        // Default schedule: the next whole hour at least `minLead` out.
         let next = Self.nextWholeHour(after: _debugNow.addingTimeInterval(Self.minLead))
         _scheduledAt = State(initialValue: _debugScheduledAt ?? next)
     }

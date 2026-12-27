@@ -4,11 +4,11 @@
 // AppIcon.appiconset, in three variants (light / dark / tinted).
 //
 // Why this script: a placeholder app icon is a TestFlight blocker
-// (or at least an embarrassing default). We don't have a designed
-// icon yet, so this generates a workmanlike one from existing brand
+// (or at least an embarrassing default). Before there was a designed
+// icon, this generated a workmanlike one from existing brand
 // elements — the HangarGlyph peaked-roof pentagon on a cyan→navy
-// gradient. Swap in a real designed icon later by replacing the
-// three PNGs in AppIcon.appiconset/.
+// gradient. The three PNGs in AppIcon.appiconset/ are now a different
+// icon (a plane inside lock-on brackets); running this overwrites them.
 //
 // Usage:
 //   swift tools/generate-app-icon.swift

@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  The one claim round-trip behind every "change / pick your handle" surface:
-//  the Profile + Settings edit sheet (HandleEditSheet) and the Challenges
+//  the Profile / Settings / Leaderboard edit sheet (HandleEditSheet) and the Challenges
 //  claim card (HandleClaimCard). Register → PUT handle → persist locally →
 //  identify, with the result mapped to something a view can show.
 //
@@ -64,7 +64,7 @@ struct HandleClaimer {
     var identify: Identify = { Analytics.identify($0, handle: $1) }
 
     /// Claim `raw` (trimmed) for this device. `source` tags `handle_claimed`
-    /// ("profile", "settings", "challenge_join", "challenge_create").
+    /// ("profile", "settings", "leaderboard", "challenge_join", "challenge_create").
     func claim(_ raw: String, source: String) async -> HandleClaimOutcome {
         let handle = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         do {

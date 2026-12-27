@@ -9,7 +9,7 @@
 //    - never run on any device but the targeted one,
 //    - never run twice,
 //    - never insert anything outside the two-uuid allowlist (a general merge
-//      would resurrect locally-deleted catches — there is no DELETE endpoint),
+//      would resurrect locally-deleted catches the server still holds),
 //    - never duplicate a row that is already in the Hangar.
 //
 

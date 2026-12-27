@@ -2,8 +2,8 @@
 //  ModelSlot.swift
 //  Tailspot
 //
-//  View-model wrapping a (CardSetEntry, [HangarRow]) pair. Used by
-//  SetDetailView's slot grid and ModelSlotDetailView's tail list to
+//  View-model wrapping a (CardSetEntry, [HangarRow]) pair. Built by
+//  `HangarGrouping.resolveSlots(for:in:)` (no view uses it now) to
 //  answer "for this entry in the set, how many distinct tails of this
 //  model have I caught and what are they?"
 //
@@ -47,12 +47,12 @@ struct ModelSlot: Identifiable, Hashable {
 /// derived model name (from caught planes, NOT from a curated entry)
 /// with the HangarRows that match. The Hangar's Sets tab is now a
 /// count-per-category view that drills into whatever the user has
-/// actually caught, so additions to the OpenSky model space land in
+/// actually caught, so newly caught models land in
 /// the UI without a curation pass.
 struct ModelGroup: Identifiable, Hashable {
     /// The display string used to bucket catches together — typically
-    /// the manufacturer + model concatenation produced by
-    /// `HangarGrouping.key(for:c:mode:.aircraftType)` (e.g.,
+    /// the canonical model name produced by
+    /// `HangarGrouping.key(for:mode:)` in `.aircraftType` mode (e.g.,
     /// "BOEING 737-800"). Whitespace-trimmed; an empty input falls
     /// into `HangarGrouping.unknownTitle`.
     let model: String

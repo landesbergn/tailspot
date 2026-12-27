@@ -14,8 +14,8 @@
 
 import Foundation
 
-/// What kind of crossing a `TrophyUnlockEvent` represents — drives the
-/// celebration copy ("UNLOCKED" vs "NEW · SILVER").
+/// What kind of crossing a `TrophyUnlockEvent` represents — sent as the
+/// unlock event's `kind` analytics property ("badge" vs "tier_up").
 nonisolated enum TrophyUnlockKind: Sendable, Equatable {
     /// A one-of-one badge went from locked to earned.
     case badgeEarned

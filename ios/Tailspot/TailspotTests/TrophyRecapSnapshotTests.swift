@@ -8,8 +8,8 @@
 //  assertion test: writes PNGs to /private/tmp/tailspot_snaps and passes —
 //  review the images after running.
 //
-//  Window-hosted (drawHierarchy) rather than ImageRenderer because both
-//  views scroll — ImageRenderer sizes a ScrollView to its ideal (unbounded)
+//  Window-hosted (drawHierarchy) rather than ImageRenderer because the
+//  recap scrolls — ImageRenderer sizes a ScrollView to its ideal (unbounded)
 //  content, while a real window lays it out at screen size like the device.
 //  The recap renders through `_snapshotScreen` (the settled t=1 frame) so
 //  the count-up / stagger clock can't leave a half-revealed image.
@@ -29,9 +29,8 @@ struct TrophyRecapSnapshotTests {
     private static let snapDir = URL(fileURLWithPath: "/private/tmp/tailspot_snaps", isDirectory: true)
 
     /// Host `view` in a real window and snapshot via drawHierarchy. `height`
-    /// is parameterized so the full Hangar trophy list (taller than a phone)
-    /// can be captured in one image — including the below-the-fold masked
-    /// secret rows.
+    /// is parameterized for captures taller than a phone; every call here
+    /// uses the default (the full trophy list is in TrophiesTabSnapshotTests).
     private func snapshot<V: View>(_ view: V, as name: String, height: CGFloat = 852) async {
         try? FileManager.default.createDirectory(at: Self.snapDir, withIntermediateDirectories: true)
         let bounds = CGRect(x: 0, y: 0, width: 393, height: height)

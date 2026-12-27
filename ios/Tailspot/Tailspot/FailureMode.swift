@@ -5,7 +5,7 @@
 //  The catch-engine failure taxonomy and its offline scoring. A recorded
 //  session carries tap-pin ground truth (the plane the observer actually
 //  saw); scoring compares that against what the app's projection /
-//  visibility / lock-on did, and classifies each divergence into one of
+//  visibility / press membership did, and classifies each divergence into one of
 //  the eight failure modes. This is the measurement half of the
 //  regression bench — it does not change the engine.
 //
@@ -43,8 +43,8 @@ nonisolated struct FailureModeFinding: Equatable, Sendable {
     /// The aircraft involved: the pinned plane for missed/offset/lag, the
     /// wrongly-targeted plane for mis-association/phantom.
     let icao24: String?
-    /// Human-readable ground-truth delta ("78 px off pin"; "locked abc,
-    /// expected def") — the locating detail a diagnosis surfaces.
+    /// Human-readable ground-truth delta ("78 px off pin"; "ambient
+    /// membership excluded def") — the locating detail a diagnosis surfaces.
     let detail: String
 }
 

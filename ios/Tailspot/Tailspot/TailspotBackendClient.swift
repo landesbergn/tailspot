@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  ADSBSource implementation backed by our own api.tailspot.app proxy
-//  (WP 1.6 of the Track 1 plan). The backend polls adsb.lol server-side
+//  (WP 1.6 of the Track 1 plan). The backend polls adsb.fi server-side, with adsb.lol as the fallback
 //  (MLAT included — GA and helicopters appear), caches per region tile
 //  (10 s TTL — the poll cadence in ADSBManager matches it), and serves a
 //  NAMED-KEY JSON shape in SI units: this file decodes ordinary keyed
@@ -47,13 +47,13 @@ nonisolated struct BackendAircraft: Decodable {
     let verticalRateMps: Double?
     let onGround: Bool
     let positionTimestamp: Double?
-    /// ICAO type designator from adsb.lol's `t` field (e.g. "A359"); nil when
+    /// ICAO type designator from the feed's `t` field (e.g. "A359"); nil when
     /// the feed didn't carry one. Optional in the wire shape — an old backend
     /// build that omits the key decodes as nil. This is what lets a catch
     /// resolve make/model for a foreign airframe the FAA-only metadata endpoint
     /// can't see.
     let typecode: String?
-    /// Registration / tail (e.g. "9V-SMH") from adsb.lol's `r` field; nil if none.
+    /// Registration / tail (e.g. "9V-SMH") from the feed's `r` field; nil if none.
     let registration: String?
     /// ADS-B emitter category (e.g. "A5" heavy, "A7" rotorcraft), uppercased by
     /// the backend; nil when the feed didn't carry one. Same optional/back-compat
