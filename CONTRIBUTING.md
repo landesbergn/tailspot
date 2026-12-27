@@ -351,6 +351,14 @@ in CI; the first three take seconds and run locally too.
   (`backend/test/helpers/pgliteDb.ts`): a JS `Date` or other object bound into
   a raw `sql` template passes on the in-process test database and throws in
   production.
+- **Layout checks on live screens** (`TailspotTests/HostedScreen.swift`) —
+  hosts a real screen at SE size and up to the largest text size, and reads
+  every label, frame and button from the VoiceOver tree. `SmallScreenLayoutTests`
+  (does it fit, is every button 44 pt), `ARScreenLayoutTests` (nothing covers
+  anything on the camera), `SessionReplayMaskTests` (photos and the map are
+  masked in session replay) and `ScreenContentTests` use it. A new screen with
+  buttons goes in `TapTargetScreen`; a new place that draws a catch photo goes
+  in `PhotoSite`.
 - **`web/tests/container/`** — builds the nginx image and checks headers,
   caching, invite links per User-Agent and the www redirect. Needs Docker;
   CI sets `REQUIRE_DOCKER=1` so it cannot skip there.

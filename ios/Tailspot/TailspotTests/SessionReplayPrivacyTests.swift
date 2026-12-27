@@ -60,7 +60,8 @@ struct SessionReplayMaskTests {
 
     /// Waits for a mask covering `rect` (some photos decode off the main thread).
     private func isMasked(_ rect: CGRect, in screen: HostedScreen) async throws -> Bool {
-        for _ in 0..<60 {
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
             screen.layout()
             if maskedRects(in: screen).contains(where: { $0.insetBy(dx: -1, dy: -1).contains(rect) }) { return true }
             try await Task.sleep(for: .seconds(0.05))

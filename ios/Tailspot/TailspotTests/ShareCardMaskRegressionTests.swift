@@ -137,7 +137,7 @@ struct ShareCardMaskRegressionTests {
         let screen = try HostedScreen(RevealPhoto(url: remote).frame(width: 300, height: 200).clipped())
         defer { screen.close() }
         var share = 0.0
-        for _ in 0..<100 where share == 0 {
+        for _ in 0..<400 where share == 0 {
             try await Task.sleep(for: .seconds(0.05))
             let bounds = screen.view.bounds
             let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in

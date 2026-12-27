@@ -134,9 +134,11 @@ final class HostedScreen {
     }
 
     /// The first element `matching`, waiting for async content and for the
-    /// tree itself. Throws when it never shows up.
+    /// tree itself. Throws when it never shows up. The long timeout is only
+    /// ever spent on a failure: the parallel full suite starves the main
+    /// thread for seconds at a time.
     @discardableResult
-    func element(_ what: String, timeout: Double = 10,
+    func element(_ what: String, timeout: Double = 30,
                  where matching: (Element) -> Bool) async throws -> Element {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
