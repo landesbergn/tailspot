@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  Join a challenge (spec §4.3, the "Preflight"): either type a code, or
-//  arrive with one (typed on the hub, or later from a tailspot.app/c/CODE
+//  arrive with one (typed on the hub, or from a tailspot.app/c/CODE
 //  link) and see the preview — who, when, the rule in one card — then Join.
 //  Terminal states replace the button (Full, Ended, Cancelled, Already in,
 //  Not found, unavailable). A device without a handle claims one inline,

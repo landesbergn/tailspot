@@ -1006,7 +1006,7 @@ describe("route confidence on the wire (enrich / resolve)", () => {
 
   it("candidates() does not widen when a track was given and the pick is still undecided", async () => {
     const svc = await warm(UAL1375_ROW);
-    // Next to SFO, tracking due north: points cleanly at neither leg.
+    // Next to SFO, tracking due south: points cleanly at neither leg.
     expect(
       await svc.candidates("UAL1375", { latitude: 37.5, longitude: -121.96, trackDeg: 180 }),
     ).toEqual([]);

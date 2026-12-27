@@ -114,7 +114,7 @@ nonisolated enum Geo {
 
     // MARK: - Pinhole projection (3D)
     //
-    // The separable `screenPosition` above treats screen-x and screen-y as
+    // The old separable `screenPosition` treated screen-x and screen-y as
     // independent functions of bearing-delta and elevation-delta. A real
     // camera is a pinhole and couples them; the error grows off-axis and
     // with camera elevation. These types/functions model the camera as a

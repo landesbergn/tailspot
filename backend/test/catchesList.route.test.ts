@@ -30,7 +30,7 @@ function catchBody(icao24: string, catchUuid: string, caughtAtOffset = 0) {
       elevationDeg: null,
       headingAccuracyDeg: null,
     },
-    aircraft: null, // matches the real iOS uploader (always sends null)
+    aircraft: null, // what the iOS uploader sends for a catch with no stored aircraft fix
   };
 }
 
@@ -132,7 +132,7 @@ describe("GET /v1/catches", () => {
       caughtAt: NOW,
       observerLat: OBS.lat,
       observerLon: OBS.lon,
-      aircraftAltitudeMeters: null, // the uploader sends aircraft: null
+      aircraftAltitudeMeters: null, // this body sends aircraft: null
       registration: "N12345", // joined from registry
       manufacturer: "Boeing", // joined from typecodes (clean DOC 8643 names)
       model: "737-800",

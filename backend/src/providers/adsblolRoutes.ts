@@ -16,9 +16,9 @@ import type { AircraftRoute, NormalizedAircraft } from "./types.js";
  * tically* and NEVER blocks the position response:
  *
  *   - `enrich(aircraft)` attaches `route` to any aircraft whose callsign is
- *     already cached (a synchronous map read), and fires a background routeset
+ *     already cached (a synchronous map read), and fires a background route
  *     lookup for the rest. The current response ships immediately; the route
- *     rides along on a subsequent poll (~20 s later) once the cache is warm.
+ *     rides along on a subsequent poll (~10 s later) once the cache is warm.
  *   - Routes are cached by callsign (positive + negative), so the per-callsign
  *     GET rate is bounded by *distinct active callsigns per TTL*, not volume.
  *   - A lookup failure NEVER throws and NEVER caches — a missing route is the
@@ -151,7 +151,8 @@ interface RoutesetAirport {
   lon?: number;
 }
 
-/** One row of the `/api/0/routeset` response — only the fields we consume. */
+/** One route object from the per-callsign route GET (the shape a
+ *  `/api/0/routeset` row had) — only the fields we consume. */
 interface RoutesetRow {
   callsign?: string;
   /** ICAO airport codes, "-"-joined (e.g. "KSFO-EGLL"); "unknown" if no route. */
@@ -320,9 +321,10 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
       if (!cs) continue; // no callsign → no route to resolve
       const hit = this.lookupCache(cs);
       if (hit !== undefined) {
-        // Fresh hit → resolve a direction for THIS plane (a round trip picks
-        // its leg from the plane's track; a fixed route ignores it). null = no
-        // route (or an ambiguous round trip) → attach nothing.
+        // Fresh hit → resolve a direction for THIS plane (a multi-leg filing
+        // picks its leg from the plane's position and track; a fixed route is
+        // corridor-gated). null = no route, an off-corridor plane or an
+        // ambiguous leg pick → attach nothing.
         const route = resolveDirection(hit, a);
         if (route) a.route = route;
         continue;
@@ -337,7 +339,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
   }
 
   /**
-   * POST the callsigns to `/api/0/routeset` and populate the cache. Public and
+   * Look up the callsigns (per-callsign GETs, see `fetchBatch`) and populate the cache. Public and
    * awaitable so tests are deterministic; in production `enrich` calls it as a
    * detached background task. NEVER throws — a failed lookup leaves the callsign
    * uncached for a later retry (it does NOT negative-cache transport errors).
@@ -391,7 +393,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
         this.store(p.callsign, {
           parsed,
           // A `none` uses the shorter negative TTL (data may sync in); a real
-          // route (fixed or round trip) is static for the flight's life.
+          // route (fixed or multi-leg) is static for the flight's life.
           expiresAt: parsed.kind === "none" ? negExpiry : posExpiry,
         });
         // Settle per callsign, not per batch: a waiter in `resolve` should
@@ -523,7 +525,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
     return this.cache.size;
   }
 
-  /** Fresh cache value: the parsed candidates (`fixed`/`roundTrip`/`none`), or
+  /** Fresh cache value: the parsed candidates (`fixed`/`legs`/`none`), or
    *  `undefined` when absent/expired → needs a lookup. */
   private lookupCache(callsign: string): ParsedRoute | undefined {
     const e = this.cache.get(callsign);

@@ -10,7 +10,7 @@
 //                                   meaning, so the series stays comparable):
 //                                   the detail pill, or the reveal's Share
 //    catch_share_format_selected    preview moved to a shape: format + via
-//                                   (swipe / chip / destination)
+//                                   (swipe / chip / size / destination)
 //    catch_share_destination_tapped a destination button: destination + format
 //    catch_share_completed          the share really happened: + method
 //    catch_share_cancelled          system sheet / composer closed unsent
@@ -43,7 +43,7 @@ struct CatchShareAnalytics {
     let rarity: String
     let hasPhoto: Bool
     let source: Source
-    /// true sends nothing: the DEBUG ✦ Catch simulated reveal can still
+    /// true sends nothing: the DEBUG "Fake a catch" simulated reveal can still
     /// open the share sheet, but it's documented as no telemetry.
     let muted: Bool
 

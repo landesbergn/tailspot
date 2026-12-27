@@ -53,7 +53,7 @@ struct ScoringBonusesParityTests {
             [String: Double].self, from: try Data(contentsOf: url)
         )
 
-        // The canonical file carries the three bonus fractions plus the
+        // The canonical file carries the six bonus fractions plus the
         // route re-balance pair (legacy fraction + cutover instant, unix
         // seconds — the 2026-08-13 +10% → +25% change is going-forward only);
         // every iOS constant matches it. The backend's points.parity.test.ts

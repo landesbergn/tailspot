@@ -443,7 +443,7 @@ struct NotablePlaneTests {
         #expect(HangarRecentView.emptyMessage(query: "zzz") == "No catches match \u{201C}zzz\u{201D}")
     }
 
-    // MARK: Wrench test switch (Debug only)
+    // MARK: Debug test flag (Debug only)
 
     #if DEBUG
     @Test func debugSwitchStampsOnlyOrdinaryPlanesAndOnlyWhenOn() throws {

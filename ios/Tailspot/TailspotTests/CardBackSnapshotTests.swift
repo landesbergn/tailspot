@@ -5,7 +5,7 @@
 //  The card back (2026-10-25): formatting decisions pinned as plain unit
 //  tests, plus a visual pass — the back in its three shapes (airframe photo
 //  with everything, a GA type with the Commons fallback and fewer facts,
-//  and the bare minimum) and five frames of the 3D flip from a real
+//  and the bare minimum) and seven frames of the 3D flip from a real
 //  SettledCatchCard front. Hosted in a UIWindow and captured with
 //  drawHierarchy (ImageRenderer can't render the flip's 3D transforms
 //  faithfully); PNGs land in /private/tmp/tailspot_snaps. The snapshot

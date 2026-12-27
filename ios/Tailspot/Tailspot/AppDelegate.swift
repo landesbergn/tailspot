@@ -24,10 +24,9 @@
 //  Why remote notifications at all, when challenge reminders are local: a
 //  local reminder can only know what this phone knows. "Someone just passed
 //  you in Weekend Flyoff" is a fact only the server has, so the `overtaken`
-//  moment is a push. The backend half of this is being built in parallel —
-//  the contract it implements is written down in
-//  `ChallengeNotificationRouting`, and nothing here should change without
-//  changing that.
+//  moment is a push. The contract the backend half implements is written
+//  down in `ChallengeNotificationRouting`, and nothing here should change
+//  without changing that.
 //
 
 import Foundation

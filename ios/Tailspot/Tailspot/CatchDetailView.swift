@@ -49,11 +49,12 @@ struct CatchDetailView: View {
     /// overlay at this screen's root renders the morph + open viewer.
     @State private var heroZoom = HeroZoomModel()
 
-    /// Planespotters lookup, only consulted when the catch has no
-    /// user-captured photo of its own. nil = not loaded yet OR none
-    /// available; we don't need to distinguish for the card (it falls
-    /// through to its placeholder either way), but we DO need the
-    /// distinction for the attribution chip — hence `didFetchPhoto`.
+    /// Planespotters lookup. The front hero only consults it when the
+    /// catch has no user-captured photo of its own; the back's closeup
+    /// always does. nil = not loaded yet OR none available; the front
+    /// doesn't need to distinguish (it falls through to its placeholder
+    /// either way), the back does — hence `planespottersResolved`.
+    /// `didFetchPhoto` only stops a second fetch.
     @State private var planespottersPhoto: PlanePhoto? = nil
     @State private var didFetchPhoto = false
     /// True once the Planespotters lookup has ANSWERED (hit or miss) — the
@@ -68,9 +69,9 @@ struct CatchDetailView: View {
     /// A turn to the back made before the Planespotters lookup answered;
     /// reported once the closeup resolves (`CardTurnAnalytics.sendsImmediately`).
     @State private var pendingTurnReport = false
-    /// Bundled type facts + "you and this type", computed once on appear
-    /// (after the backfill, which can fill a missing typecode) rather than
-    /// in `body` — TypeHistory walks the whole Hangar.
+    /// Bundled type facts + "you and this type", computed on appear (and
+    /// again after the backfill, when it filled a field they read) rather
+    /// than in `body` — TypeHistory walks the whole Hangar.
     @State private var typeInfo: TypeInfo? = nil
     @State private var typeHistory: TypeHistory? = nil
     /// The live Wikipedia summary, fetched on the first turn-over.
@@ -422,7 +423,7 @@ struct CatchDetailView: View {
             if let meta = (try? await CatchBackfill.client.aircraftMetadata(icao24: shown.icao24)) ?? nil {
                 if CatchBackfill.applyMetadata(meta, to: row.allCatches) { dirty = true }
             }
-            // FAA fallback: if OpenSky gave nothing (typecode + model still
+            // FAA fallback: if the backend gave nothing (typecode + model still
             // nil), try the bundled FAA snapshot for US-registered aircraft.
             if shown.typecode == nil && shown.model == nil {
                 if CatchBackfill.applyFAAFallback(to: row.allCatches, icao24: shown.icao24) { dirty = true }

@@ -103,8 +103,7 @@ enum BadgeSize {
 // MARK: - Combined dual-badge
 
 /// Common pattern: render the rarity badge directly followed by the
-/// type badge with a small gap. Falls back to a wrapping HStack so
-/// extremely narrow containers don't clip the second pill.
+/// type badge with a small gap.
 struct TagRow: View {
     let rarity: Rarity
     let type: AircraftType

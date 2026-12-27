@@ -18,7 +18,7 @@
  *
  *   POST /v1/catches   (auth required)
  *     body { catchUuid, icao24, callsign|null, caughtAt, observer{…}, aircraft{…},
- *            guess?: { kind: "route"|"type", value: string },
+ *            guess?: { kind: "route"|"type", value: string, localCorrect?: boolean },
  *            notableClaim?: true }
  *     → 201 { catchId, points, rarity, typecode, firstOfType, guessCorrect, pressSize,
  *             notable, duplicate:false }
@@ -59,7 +59,8 @@
  * we never trust client scoring.
  *
  * The optional `guess` block (game-layer PR1) carries the bonus-round guess
- * VALUE — the ICAO airport ident or typecode the user picked — never a verdict.
+ * VALUE — the ICAO airport ident or typecode the user picked — never a verdict
+ * the server scores (an optional `localCorrect` is logged only).
  * The server verifies it against its OWN truth ("type" → the registry-resolved
  * typecode for the icao24, the same resolution the scorer uses; "route" → the
  * RouteResolver behind GET /v1/routes/:callsign, correct iff the value matches
@@ -126,7 +127,7 @@ export interface CatchesRouteOptions {
    */
   listLimiter: RateLimiter;
   /**
-   * Per-IP limiter for BOTH bearer routes here, applied before the token
+   * Per-IP limiter for EVERY bearer route here, applied before the token
    * lookup — the same shared instance the handle route uses. Meters
    * unauthenticated probing, which otherwise costs the prober nothing and costs
    * us a DB round-trip per attempt.
@@ -221,7 +222,7 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
   const nowSeconds = opts.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
 
   /**
-   * The pre-auth meter both routes below share: per-IP, taken BEFORE the token
+   * The pre-auth meter every route below shares: per-IP, taken BEFORE the token
    * lookup. Returns true when it answered the request (429 already sent).
    * Ordering matters — a limiter behind the auth check only ever meters
    * requests that already paid for a DB read.
@@ -266,7 +267,8 @@ export function registerCatchesRoute(app: FastifyInstance, opts: CatchesRouteOpt
   // on a Hangar restore. Idempotent: 204 whether or not a row was removed
   // (a retry after a lost reply, or a catch that never finished uploading,
   // is not an error). Scoped by the bearer token like every catches route.
-  // Metered with the upload limiter: a delete is a write.
+  // Metered per device with `deleteLimiter` (the upload limiter when none is
+  // passed).
   app.delete("/v1/catches/:catchUuid", async (request, reply) => {
     if (ipLimited(request, reply)) return reply;
 

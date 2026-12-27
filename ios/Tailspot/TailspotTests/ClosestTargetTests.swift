@@ -23,8 +23,8 @@ struct ClosestTargetTests {
     private let screenSize = CGSize(width: 393, height: 852)
 
     /// Build a synthetic ObservedAircraft at the given bearing /
-    /// elevation. Slant distance is well below the 30 km visibility
-    /// cap so all fixtures pass `isLikelyVisibleToObserver`. The
+    /// elevation. Slant distance is below the elevation-dependent
+    /// visibility cap so all fixtures pass `isLikelyVisibleToObserver`. The
     /// underlying Aircraft's lat/lon don't matter — projection reads
     /// bearing/elevation directly off the ObservedAircraft.
     private func obs(icao: String, bearingDeg: Double, elevationDeg: Double = 5.0) -> ObservedAircraft {

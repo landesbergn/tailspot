@@ -3,8 +3,8 @@
 //  Tailspot
 //
 //  Catch-lifecycle analytics for the catch-confirmation-rate north-star
-//  (STRATEGY.md). The catch path lives deep inside ContentView and the
-//  delete path inside CatchDetailView — both untestable in isolation — so
+//  (STRATEGY.md). The catch path lives deep inside ContentView (untestable
+//  in isolation) and the delete path in `CatchDeletion`, so
 //  the *logic* (which event, which properties) is factored out here as
 //  pure builders that unit tests can pin, with thin `@MainActor` wrappers
 //  that read a `Catch` and hand off to `Analytics.capture`.
@@ -35,8 +35,9 @@
 //                         A notable plane adds notable_kind, notable_name
 //                         (when the server names it), notable_claimed and
 //                         notable_confirmed.
-//    - catch_deleted    — fires once per delete action (a HangarRow may
-//                         group N icao rows; `count` records how many).
+//    - catch_deleted    — fires once per deleted catch (`count` is 1: since
+//                         2026-11-05 a delete removes one catch, not every
+//                         catch a HangarRow groups).
 //
 //  Authenticity gates are shadow telemetry: they never block a catch or ask
 //  the user to validate one. A strong whole-frame not-sky verdict is also
@@ -47,9 +48,9 @@
 //  against production event streams, 2026-08-31 — keep new instrumentation
 //  consistent with this shape):
 //
-//    catch_local_gate            gate telemetry, once per tap
+//    catch_local_gate            gate telemetry, once per target
 //      ├─ catch_blocked_outdoors  gate 1 (indoor) raised suspicion
-//      ├─ catch_blocked_size      gate 3 (angular size) raised suspicion
+//      ├─ catch_blocked_size      gate 2 (angular size) raised suspicion
 //      └─ catch_uncertain_aim     aim confidence was low
 //           ↓
 //    catch_detector_gate         L4 detector verdict (shadow), once per searched plane
@@ -126,7 +127,7 @@ nonisolated enum CatchTelemetry {
     static let suspectKeptEvent = "catch_suspect_kept"
     static let suspectDiscardedEvent = "catch_suspect_discarded"
     // Bonus-round engagement funnel (game-layer PR3). `guess_round_shown`
-    // fires when the pre-reveal guess cover appears; `_answered` carries the
+    // fires when the reveal's in-card guess chips pop in; `_answered` carries the
     // kind + local verdict (the per-device accuracy stream that watches for
     // 100%-correct cheat outliers — plan §A4) + elapsed ms; `_skipped` records
     // the quiet opt-out. Together they feed the catches-per-spotter analysis of
@@ -468,13 +469,13 @@ nonisolated enum CatchTelemetry {
     enum DeleteSource: String {
         /// Historical post-catch review discard; no longer emitted.
         case suspectDiscard = "suspect_discard"
-        /// The user deleted a row from the Hangar. Housekeeping, not a verdict
-        /// on trustworthiness — may group N catches (`count`).
+        /// The user deleted a catch from the Hangar. Housekeeping, not a verdict
+        /// on trustworthiness.
         case hangarDelete = "hangar_delete"
     }
 
-    /// Properties for a delete. `count` is the number of underlying `Catch`
-    /// rows the deleted Hangar row grouped (≥1). `rarity` is omitted when
+    /// Properties for a delete. `count` is the number of `Catch` rows
+    /// deleted (the one caller, `CatchDeletion`, passes 1). `rarity` is omitted when
     /// unknown rather than sent as a placeholder.
     ///
     /// `source` (2026-08-31) separates the two callers — see `DeleteSource`.
@@ -495,9 +496,9 @@ nonisolated enum CatchTelemetry {
         return props
     }
 
-    /// Properties for the v1 authenticity gate events (block + override):
-    /// the verdict + raw scene signals, so the false-block rate can be
-    /// watched and the corpus re-scored.
+    /// Properties for the v1 whole-frame gate events (`catch_blocked_outdoors`,
+    /// `indoor_hint_shown`): the verdict + raw scene signals, so the
+    /// false-positive rate can be watched and the corpus re-scored.
     static func outdoorGateProperties(
         verdict: SkyVerdict,
         features: SkyFeatures?,
@@ -516,9 +517,9 @@ nonisolated enum CatchTelemetry {
         return props
     }
 
-    /// Properties for the angular-size-floor events (Lever 3 block + override):
-    /// the blocked target's apparent size + slant, so the floor can be tuned
-    /// from real blocks and the override (false-block) rate watched.
+    /// Properties for the angular-size-floor event (Lever 3, `catch_blocked_size`):
+    /// the flagged target's apparent size + slant, so the floor can be tuned
+    /// from real flags.
     static func sizeGateProperties(
         arcmin: Double, slantKm: Double, blockedCount: Int = 1
     ) -> [String: AnalyticsValue] {
@@ -945,7 +946,7 @@ nonisolated enum CatchTelemetry {
 
     // MARK: - Bonus-round fire wrappers
 
-    /// Fired when the pre-reveal guess cover appears (ContentView presents it).
+    /// Fired when the reveal's in-card guess chips pop in (ContentView's `onGuessShown`).
     @MainActor static func fireGuessRoundShown(kind: GuessKind, route: GuessRouteContext? = nil) {
         Analytics.capture(guessRoundShownEvent, guessRoundShownProperties(kind: kind, route: route))
     }

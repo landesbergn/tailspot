@@ -5,7 +5,7 @@
 //  The gamification hub, reorganized 2026-07-08 ("Direction A" of the
 //  profile layout exploration — docs/reviews). Hierarchy, in priority
 //  order: identity + server-authoritative standing (points/rank hero),
-//  ONE quiet collection-stat strip, then navigation (Sets/Map/Leaders +
+//  ONE quiet collection-stat strip, then navigation (Map/Challenges +
 //  reference/settings links). The four loud stat tiles and the rarity
 //  breakdown strip were removed — the census detail lives in the Hangar
 //  and the references; the strip was also data-dishonest (equal segments
@@ -23,7 +23,7 @@
 //  leaderboard always show the SAME number — points are scored server-side and
 //  re-derivable (see backend catches/rescore.ts), not a local recompute that
 //  can drift. They fall back to the on-device Hangar total when offline / before
-//  the fetch lands. The rest of the stats (counts, rarity breakdown, medals)
+//  the fetch lands. The rest of the stats (counts, trophies)
 //  stay local — they're collection visuals, not the competitive score.
 //
 
@@ -312,7 +312,7 @@ struct ProfileScreen: View {
     /// header must not render the "spotter_42" placeholder as if it were a
     /// claimed identity — unclaimed is an honest designed state (Noah,
     /// 2026-07-10 polish sweep) with a CLAIM YOUR HANDLE affordance that
-    /// routes to the Settings SPOTTER section.
+    /// opens the handle sheet.
     private var isHandleClaimed: Bool {
         AnalyticsIdentity.isClaimedHandle(handle, placeholder: SpotterHandle.defaultPlaceholder)
     }
@@ -876,8 +876,7 @@ struct ProfileScreen: View {
     /// The Map tile shows only once there is a catch to put on it.
     private var quickLinks: some View {
         // `fixedSize(vertical:)` + `maxHeight: .infinity` on each tile makes
-        // both as tall as the taller one, so Map doesn't sit short next to
-        // a Challenges tile with a subtitle.
+        // both as tall as the taller one.
         HStack(spacing: 10) {
             if showsMapTile {
                 quickLink(label: "Map", glyph: "map") { MapScreen() }
@@ -900,7 +899,7 @@ struct ProfileScreen: View {
     private var hasQuickLinks: Bool { showsMapTile || showsChallengesTile }
 
     /// Optional: nil in the snapshot harness and previews (nothing injects
-    /// it there), so the tile renders its cold-state copy instead of crashing.
+    /// it there), so the Challenges tile is left out instead of crashing.
     @Environment(ChallengesModel.self) private var challenges: ChallengesModel?
 
     private func quickLink<Dest: View>(label: String, glyph: String,
@@ -1050,7 +1049,7 @@ struct ProfileDerived {
         stats = ProfileStats(catches: catches)
         self.inputs = inputs ?? Trophies.inputs(from: catches, events: events, standing: standing)
         // Standard defaults go through the shared funnel (which also knows
-        // about the wrench override); an injected store is read directly.
+        // about the debug streak override); an injected store is read directly.
         streak = Streaks.summary(
             catches: catches, asOf: now,
             covered: coverDefaults === UserDefaults.standard
@@ -1067,7 +1066,7 @@ struct ProfileDerived {
     /// day it is, so today's key is folded in: the first render after
     /// midnight recomputes instead of showing yesterday's streak state.
     ///
-    /// In DEBUG builds the wrench panel's forced streak (`StreakDebug`) is
+    /// In DEBUG builds the forced debug streak (`StreakDebug`) is
     /// folded in too: `Streaks.summary` honours it, so toggling it must
     /// recompute, or Profile keeps the real streak while the reveal shows
     /// the forced one (the two-streaks bug the override's funnel exists to
@@ -1106,7 +1105,7 @@ struct ProfileDerived {
         return hasher.finalize()
     }
 
-    /// The wrench panel's streak override in DEBUG; nil in release, where
+    /// The debug streak override in DEBUG; nil in release, where
     /// `StreakDebug` doesn't exist.
     static var debugStreakOverride: Streaks.Summary? {
         #if DEBUG

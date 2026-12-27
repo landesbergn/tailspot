@@ -92,7 +92,7 @@ export type Theme = {
   /// to a subtle bg-derived gradient when absent.
   bgGradient?: string;
   /// Optional decorative motif for non-inverted slides ("aviation" swaps
-  /// the accent blobs for distant twin contrails).
+  /// the two accent blobs for a single fainter one).
   decor?: "aviation";
 };
 

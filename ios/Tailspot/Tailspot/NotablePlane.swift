@@ -55,14 +55,14 @@ nonisolated struct NotablePlane: Equatable, Hashable, Sendable {
         return t
     }
 
-    /// The gold plate's headline: "NOTABLE · TEAM PLANE".
-    /// The kind the Debug wrench switch stamps (`NotableDebug`). Declared
+    /// The kind the Debug test flag stamps (`NotableDebug`). Declared
     /// in every build so a test flag left on a catch by a Debug build is
     /// inert in a Release build installed over it: never shown, never
     /// claimed, never counted toward a trophy.
     static let testKind = "test"
     var isDebugTest: Bool { kind == Self.testKind }
 
+    /// The gold plate's headline: "NOTABLE · TEAM PLANE".
     var plateTitle: String { "NOTABLE · \(label.uppercased())" }
 
     /// One line for secondary text (Hangar row, card back): the name when
@@ -156,7 +156,9 @@ nonisolated extension KeyedDecodingContainer {
 }
 
 #if DEBUG
-/// Wrench-panel test switch (Debug builds only; Release never compiles it).
+/// Debug test flag (Debug builds only; Release never compiles it). Its
+/// wrench-panel switch ("Every plane is notable") was removed 2026-12-25;
+/// a launch argument (`-tailspot.debug.notable.forceAll YES`) still sets it.
 /// When on, every plane the feed returns that is not already notable is
 /// stamped with a clearly fake entry, so the star, the plate, the ledger
 /// row, the Hangar row and Star Sighting can be seen without waiting for a
@@ -165,7 +167,8 @@ nonisolated extension KeyedDecodingContainer {
 ///
 /// The server never confirms these (the airframes are not on its list), so
 /// the leaderboard pays nothing. `Catch.applyNotable` keeps a test flag
-/// through that "no", and turning the switch off clears every test flag.
+/// through that "no"; `clearTestFlags` takes them off (it ran once when the
+/// switch was retired, see `RetiredDebugSwitches`).
 nonisolated enum NotableDebug {
     static let forceKey = "tailspot.debug.notable.forceAll"
     /// Marks a fake entry. Never sent by the server.
@@ -184,9 +187,9 @@ nonisolated enum NotableDebug {
         }
     }
 
-    /// What a new catch records: the test stamp only while the switch is
+    /// What a new catch records: the test stamp only while the flag is
     /// on. The feed keeps stamped planes until its next poll, so a catch
-    /// made just after switching off must not pick one up.
+    /// made just after it goes off must not pick one up.
     static func catchFlag(_ plane: NotablePlane?) -> NotablePlane? {
         guard let plane, plane.isDebugTest, !isForced else { return plane }
         return nil

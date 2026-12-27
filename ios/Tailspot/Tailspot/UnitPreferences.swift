@@ -9,7 +9,7 @@
 //  the preference only changes how a value is FORMATTED, at the chokepoints
 //  every card goes through (`CardPlane.altText` / `speedText` / `distText`),
 //  plus the few loose strings that quote a distance (the AR overlay's
-//  VoiceOver label, the beyond-eyeshot toast, the Debug aircraft list) and
+//  VoiceOver label, the beyond-eyeshot toast, the first-catch steering pill) and
 //  the trophies whose copy quotes a value.
 //
 //  Explain-as-we-go: `UnitPreferences` is an `@Observable` class — the

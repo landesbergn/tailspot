@@ -46,8 +46,8 @@ final class LocationManager: NSObject, ObservableObject {
 
 extension LocationManager {
     /// Snapshot the current GPS state as a CLLocation, or nil if we
-    /// don't have a fix yet. Used by ADSBManager to know the bbox to
-    /// query OpenSky with.
+    /// don't have a fix yet. Used by ADSBManager to know where to
+    /// query the backend around.
     var cllocation: CLLocation? {
         guard let lat = latitude, let lon = longitude else { return nil }
         return CLLocation(

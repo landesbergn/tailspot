@@ -23,8 +23,9 @@
  *
  * Neither operation re-scores anything: the caller (the importer) runs
  * `rescoreCatches(db, { icao24s, refreezeFirstOfType })` afterwards, for
- * corrections only. A change needs no rescore (catches before it already
- * resolve to the old entry; catches after it were scored by the new one).
+ * corrections and for changes dated in the past. A change dated now needs no
+ * rescore (catches before it already resolve to the old entry; catches after
+ * it were scored by the new one).
  */
 
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";

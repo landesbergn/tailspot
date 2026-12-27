@@ -45,7 +45,8 @@ final class VisualConfirmationPipeline: ObservableObject {
     /// It gates the live pre-press tracking (legacy catch mode) and the
     /// `visual_confirm_enabled` telemetry property — the catch-time snap runs
     /// regardless. Wrench row: "Live plane tracking" (removed 2026-09-05,
-    /// back 2026-10-25 when the flag made legacy the default again).
+    /// back 2026-10-25 when the flag made legacy the default again, removed
+    /// again 2026-12-25 — see `RetiredDebugSwitches`).
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? Self.defaultEnabled }
         set {

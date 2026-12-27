@@ -30,8 +30,9 @@ import {
  *                                        // each aircraft may carry `notable`
  *                                        // { kind, label, name? } — additive
  *                                        // 2026-11-21, absent when not notable
- *                                        // provider = "adsbfi" | "adsblol" — the
- *                                        // feed that produced it; additive 2026-10-20,
+ *                                        // provider = "adsbfi" | "adsblol" |
+ *                                        // "adsblolreapi" — the feed that
+ *                                        // produced it; additive 2026-10-20,
  *                                        // old clients ignore the key
  *   400 { error }                        // missing/invalid/oversized/inverted bbox
  *   429 { error: "rate limited" }        // per-IP flood control (+ Retry-After)
@@ -61,7 +62,7 @@ export interface AircraftRouteOptions {
    * Opportunistic origin → destination enricher. When supplied, every served
    * snapshot is passed through it so each aircraft with a *cached* route gets a
    * `route` field on `/v1/aircraft` (additive — old clients ignore it). It never
-   * blocks: cache misses trigger a background routeset lookup that surfaces on a
+   * blocks: cache misses trigger a background route lookup that surfaces on a
    * later poll. Omitted (route tests, non-adsblol provider) → no `route` field.
    */
   routeEnricher?: RouteEnricher;

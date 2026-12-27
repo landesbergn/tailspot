@@ -243,7 +243,8 @@ extension StandardDefaultsSnapshotSuites {
         /// `_notifStatusOverride` seam. `.notDetermined` is the state a user is
         /// left in after tapping "Not now" on the in-camera pre-prompt: the
         /// section must offer a way to turn reminders on, not show ON toggles
-        /// that never fire. Both toggles are forced ON (the default) so the
+        /// that never fire. The streak and challenge toggles are forced ON
+        /// (the default; weekly recap is left as stored) so the
         /// render matches what those users actually see.
         @Test func renderReminderPermissionStates() async throws {
             let defaults = UserDefaults.standard
@@ -343,7 +344,7 @@ struct RemindersRowStateTests {
         #expect(RemindersRowState.resolve(authorization: .notDetermined, anyToggleOn: true) == .needsPermission)
     }
 
-    /// Both toggles OFF: the user muted reminders. OFF toggles are honest,
+    /// Every toggle OFF: the user muted reminders. OFF toggles are honest,
     /// and flipping one on already fires the system prompt, so no button.
     @Test func notDeterminedWithTogglesOffKeepsToggles() {
         #expect(RemindersRowState.resolve(authorization: .notDetermined, anyToggleOn: false) == .toggles)

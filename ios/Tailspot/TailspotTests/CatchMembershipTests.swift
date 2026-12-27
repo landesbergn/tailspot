@@ -6,7 +6,7 @@
 //  `chooseCatchMembers` (membership + ranking + cap) and
 //  `resolveSnapConflicts` (catch-time unique bracket assignment).
 //  The membership scenarios mirror the worked examples signed off in
-//  the decision record (docs/plans/2026-08-28-frame-is-the-catch.md).
+//  the decision record (docs/plans/2026-08-28-feat-frame-is-the-catch.md).
 //
 
 import Testing

@@ -74,7 +74,7 @@ nonisolated enum Streaks {
     /// never disagree about what "consecutive days" means.
     /// The day set from rows ONLY, never the debug override. Telemetry uses
     /// this: `streak_extended` is a fact about the user that lands in
-    /// PostHog forever, and a wrench-forced streak must not be able to
+    /// PostHog forever, and a debug-forced streak must not be able to
     /// write one.
     static func realDaySet(
         catches: [Catch],
@@ -90,7 +90,7 @@ nonisolated enum Streaks {
         timeZone: TimeZone = .current
     ) -> Set<String> {
         #if DEBUG
-        // The wrench panel's streak override (see `StreakDebug`). It is
+        // The Debug streak override (see `StreakDebug`). It is
         // applied HERE, at the one funnel every display reader shares, and
         // not inside `summary` — that is the bug from 2026-08-21: the
         // Profile went through `summary` and saw the forced 12, the catch
@@ -106,7 +106,7 @@ nonisolated enum Streaks {
 
     /// The same funnel for a caller that already has the real day set
     /// (computed off the main thread, see `HangarBackgroundWork`): the
-    /// wrench override still wins, so a forced streak reaches the reminder
+    /// debug override still wins, so a forced streak reaches the reminder
     /// planner whichever way the days were gathered.
     static func daySet(realDays: Set<String>, timeZone: TimeZone = .current) -> Set<String> {
         #if DEBUG
@@ -204,7 +204,7 @@ nonisolated enum Streaks {
 
     /// The covered-day set every DISPLAY reader shares, for the same reason
     /// `daySet` is one funnel: two readers bridging different days would
-    /// show two different streaks. A wrench-forced streak is synthetic, so
+    /// show two different streaks. A debug-forced streak is synthetic, so
     /// nothing real bridges it.
     static func coveredDays() -> Set<String> {
         #if DEBUG
@@ -266,8 +266,7 @@ nonisolated enum StreakTelemetry {
     /// reminder — the reminder's effectiveness signal.
     static let reminderOpenedEvent = "streak_reminder_opened"
     /// Fired when the notification pre-prompt card presents. Real
-    /// promotions only — the wrench's forced card stays out of telemetry
-    /// (the debug-seam rule).
+    /// promotions only (the debug-seam rule).
     static let askShownEvent = "streak_ask_shown"
     /// The card's resolution. `accepted` true = "Notify me", which hands
     /// off to the system dialog (whose result is `permission_outcome`);
@@ -369,12 +368,13 @@ nonisolated enum StreakTelemetry {
 
 #if DEBUG
 
-// MARK: - Debug override (wrench panel only)
+// MARK: - Debug override (launch arguments only)
 
 /// Forces `Streaks.summary` to a chosen value so the streak surfaces can
-/// be exercised on-device without waiting out real days. DEBUG-only — the
-/// whole wrench panel is `#if DEBUG`, so none of this exists in the
-/// TestFlight or App Store builds.
+/// be exercised without waiting out real days. DEBUG-only (`#if DEBUG`),
+/// so none of this exists in the TestFlight or App Store builds. The
+/// wrench panel's streak tools were removed 2026-12-25; a launch argument
+/// (`-tailspot.debug.streakDays 5`) still sets the stored value.
 nonisolated enum StreakDebug {
     /// UserDefaults-backed so it survives the relaunch that a notification
     /// test usually involves (background the app, wait for delivery, tap).
@@ -459,7 +459,7 @@ nonisolated enum StreakDebug {
         return days
     }
 
-    /// One-line panel readout, amber whenever the override is live.
+    /// One-line readout of the override (its wrench-panel row is gone).
     static var label: String {
         guard let o = override else { return "off" }
         return "\(o.current)d best \(o.longest) \(o.caughtToday ? "safe" : "at-risk")"
