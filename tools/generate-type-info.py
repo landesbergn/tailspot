@@ -53,6 +53,8 @@ Re-running
         # slots group, and merge them into the existing file. Every other
         # record stays byte-for-byte as it was (a full run re-reads Wikidata
         # and Commons for all of them, and those drift). Takes --dry-run.
+    ... --only-entries fc340,fh-w3 [--only-typecodes ONEX,GLSP]
+        # The same for a few new slots in existing families.
 
 Stdlib only; needs network. It is polite: batched requests, ~1 s apart, with an
 identifying User-Agent. Re-run whenever families are added to Sets.swift, then
@@ -120,6 +122,22 @@ FAMILY_MAKER = {
 # followed), or None to leave the entry without an article on purpose.
 # Add to this after reading the report.
 OVERRIDES = {
+    # Slots added 2026-12-27.
+    "ffk-70-100": "Fokker 100",
+    "fsc-xcub": "CubCrafters CC19-180 XCub",
+    "fsc-sportcruiser": "CZAW SportCruiser",
+    "fsc-sportstar": "Evektor SportStar",
+    "fsc-glasair": "Stoddard-Hamilton Glasair II",
+    "fsc-navion": "North American Navion",
+    "fsc-pitts-s1": "Pitts Special",
+    "fsc-stinson108": "Stinson 108",
+    "fsc-tl96": "TL Ultralight TL-96 Star",
+    "fsc-turbine-legend": "Turbine Legend",
+    "fsc-ranger-r7": "Vashon Ranger R7",
+    "fcb-hawker4000": "Hawker 4000",
+    "fh-w3": "PZL W-3 Sokół",
+    "fv-birddog": "Cessna O-1 Bird Dog",
+    "fc340": "Cessna 340",
     # Boeing 737: variants live in generation articles.
     "f737-classic": "Boeing 737 Classic",
     "f737-600": "Boeing 737 Next Generation",
@@ -397,6 +415,8 @@ OVERRIDES = {
 # (redirects followed). For a type whose article the search heuristic misses;
 # the title is taken as given, so read the report's mapping after adding one.
 TYPECODE_OVERRIDES = {
+    "GLSP": "Glasair Sportsman 2+2",
+    "F70": "Fokker 70",
     # Sailplanes grouped into a shared Sets slot.
     "A33E": "Schleicher AS 33",
     "A33P": "Schleicher AS 33",
@@ -1022,6 +1042,16 @@ def main():
             raise SystemExit(f"--only-family: no family '{only}' in Sets.swift")
         existing = json.loads(OUT_JSON.read_text())
         print(f"Only {only}: {len(entries)} entries")
+    only_tcs = GROUPED_TYPECODES.get(only, ()) if only else ()
+    if "--only-entries" in sys.argv:
+        only = sys.argv[sys.argv.index("--only-entries") + 1]
+        ids = set(only.split(","))
+        entries = [e for e in entries if e[2] in ids]
+        if ids - {e[2] for e in entries}:
+            raise SystemExit(f"--only-entries: not in Sets.swift: {sorted(ids - {e[2] for e in entries})}")
+        if "--only-typecodes" in sys.argv:
+            only_tcs = sys.argv[sys.argv.index("--only-typecodes") + 1].split(",")
+        existing = json.loads(OUT_JSON.read_text())
 
     wanted = {}
     for fam_id, _title, entry_id, canonical, _tc in entries:
@@ -1038,7 +1068,7 @@ def main():
     # and Wikidata passes below cover them.
     types = json.loads(AIRCRAFT_TYPES.read_text())
     if only:
-        wanted_tcs = {tc.upper() for tc in GROUPED_TYPECODES.get(only, ())}
+        wanted_tcs = {tc.upper() for tc in only_tcs}
         types = {tc: rec for tc, rec in types.items() if tc.upper() in wanted_tcs}
     family_tcs = {tc.upper() for *_rest, tc in entries if tc} \
         | {tc.upper() for tc in EXACT_TYPECODES}

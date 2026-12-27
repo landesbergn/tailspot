@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Catalog defects: military types, set slots ([PR #548](https://github.com/landesbergn/tailspot/pull/548))
+
+- The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
+- **Types.** Fifteen rows the generator's medium-wake fallback called narrow-body airliners are military (A-40, T-7, GJ-11, Kaan, KF-21, Kizilelma, Lightning, M-17, M-55, MiG 1.44, MQ-25, MQ-4, Su-47, X-47B, WB-57). Ten go from Common to Epic; the Kaan, KF-21, Su-47 and MiG 1.44 go to Legendary like the other current fighters and one-off prototypes; the WB-57 was already Legendary. The X-59 and White Knight Two are no longer airliners, and White Knight Two is Legendary like its successor Stratolaunch.
+- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server learns the new rows at the next `ingest:doc8643`.
+- **Sets.** Seventeen caught types filled no slot. Fifteen new slots (Cessna 340, XCub, SportCruiser, SportStar, Glasair, Navion, Pitts S-1, Stinson 108, TL-96 Star, Turbine Legend, Ranger R7, Hawker 4000, W-3 Sokół, Bird Dog, and a new "Fokker jets" set holding the 70 / 100); the Onex joins Sonex and the Sportsman joins GlaStar. All have card-back articles. New slots lower the completion percentage of the sets they join.
+- The Sportsman's maker reads Glasair, not "New Glastar". Two regional prefixes that matched nothing are gone.
+- `generate-type-info.py --only-entries` fetches articles for a few new slots without touching the other records.
+- The eleven registry typecodes with no catalog row need none. A read-only look at production (2026-12-27) found no catch under any of them. `SB39` and `KODI` are retired codes for the Gripen and the Kodiak, which have rows under their current codes; `FFLO` and `VFHC` are drones; the other seven cover 19 planes.
+
 ## 2026-12-27 — Guardrail gaps, part 1: backend, scripts, lint, website ([PR #546](https://github.com/landesbergn/tailspot/pull/546))
 
 - First of three PRs closing the gaps the 2026-12-26 bug review left open. It closes 36 of its 37; most checks were run on the source from just before the original fix and flag the old line. Skipped: the SwiftUI "publishing during view update" warning, which never appears in the CI log.

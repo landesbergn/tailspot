@@ -46,24 +46,7 @@ AIRLINERS_TYPED_BY_WAKE_CATEGORY = {
 # narrow-body badge, and the military ones are tiered Common instead of Epic.
 # Fix in the generator (MIL set or a pin), then delete the line.
 NOT_AIRLINERS_TYPED_AS_AIRLINERS = {
-    'BER4': 'Beriev A-40 Albatross, military amphibian',
-    'BT7': 'Boeing T-7 Red Hawk trainer',
-    'GJ11': 'Hongdu GJ-11 combat drone',
-    'KAAN': 'TAI Kaan fighter',
-    'KF21': 'KAI KF-21 fighter',
-    'KZLA': 'Baykar Kizilelma combat drone',
-    'LTNG': 'BAC Lightning fighter',
-    'M17': 'Myasishchev M-17 high-altitude reconnaissance',
-    'M55': 'Myasishchev M-55 high-altitude research',
-    'MG44': 'MiG 1.44 fighter prototype',
-    'Q25': 'Boeing MQ-25 tanker drone',
-    'Q4': 'Northrop Grumman MQ-4 Triton drone',
-    'S37': 'Sukhoi Su-47 fighter prototype',
-    'X47B': 'Northrop Grumman X-47B combat drone',
-    'WB57': 'Martin WB-57 research aircraft (tier pinned Legendary, badge narrow)',
-    'X59': 'Lockheed Martin X-59 research aircraft (tier pinned, badge narrow)',
-    'WHK2': 'Scaled White Knight Two carrier aircraft',
-    'SLCH': 'Scaled Stratolaunch carrier aircraft (tier pinned, badge wide)',
+    'SLCH': 'Scaled Stratolaunch carrier aircraft (tier pinned; wide is its real size)',
 }
 
 # Makers whose designators the airliner PREFIX rules may claim. A prefix that
@@ -74,10 +57,7 @@ PREFIX_RULE_MAKES = {
 }
 
 # KNOWN DEFECTS: prefix alternatives that match no catalog row (dead rules).
-PREFIX_ALTERNATIVES_MATCHING_NOTHING = {
-    ('_REGIONAL_RE', 'E70'),   # no E70x designator; the E170 is matched by E17
-    ('_REGIONAL_RE', 'J41'),   # the Jetstream 41 is JS41
-}
+PREFIX_ALTERNATIVES_MATCHING_NOTHING = set()
 
 # One prefix alternative, more than one maker, on purpose.
 PREFIX_FAMILIES_WITH_TWO_MAKERS = {
@@ -106,18 +86,19 @@ FLEET_ROW_FLOOR = 10
 
 # KNOWN DEFECTS: typecodes the registry emits that have no catalog row, so
 # their catches score as an unknown type (10 points, Common).
+# Looked up in the live registry on 2026-12-27: none of them had a catch.
 TYPECODES_WITH_NO_ROW = {
-    'S10S': 'Stemme S10 motor glider, 84 US planes',
-    'FFLO': 'not identified, 72 US planes',
-    'VFHC': 'not identified, 60 US planes',
-    'PITA': 'Pitts, 39 US planes',
-    'PK20': 'not identified, 36 US planes',
-    'SB39': 'not identified, 35 US planes',
-    'LAE1': 'not identified, 25 US planes',
-    'KODI': 'Kodiak under its old designator (the row is K100), 21 US planes',
-    'PITE': 'Pitts, 11 US planes',
-    'QINT': 'not identified, 10 US planes',
-    'BSC3': 'caught once; looks like a registry typo for BCS3 (A220-300)',
+    'SB39': 'retired code for the Saab Gripen (rows SGCD, SGEF); 37 planes, none in the US',
+    'KODI': 'retired code for the Kodiak 100 (row K100); 21 US planes',
+    'FFLO': 'drones and test aircraft of several makers; 75 airframes',
+    'VFHC': 'delivery and survey drones, Amazon MK30 among them; 63 airframes',
+    'S10S': 'Stemme S10 motor glider; 7 planes',
+    'PITA': 'five planes, type not confirmed',
+    'PITE': 'one plane, type not confirmed',
+    'PK20': 'four planes, type not confirmed',
+    'LAE1': 'one plane, type not confirmed',
+    'QINT': 'one plane, type not confirmed',
+    'BSC3': 'in the caught census once; no longer in the registry or the catches',
 }
 
 CORPORATE_MAKE = re.compile(

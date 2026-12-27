@@ -2622,8 +2622,8 @@
  "BER4": {
   "make": "Beriev",
   "model": "A-40 Albatross",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "BETA": {
   "make": "Rollason",
@@ -2900,8 +2900,8 @@
  "BT7": {
   "make": "Boeing",
   "model": "BTX-1",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "BTB2": {
   "make": "Baykar",
@@ -7238,8 +7238,8 @@
  "GJ11": {
   "make": "Hongdu",
   "model": "GJ-11 Sharp Sword",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "GL5T": {
   "lengthFt": 96.8,
@@ -7318,7 +7318,7 @@
   "wingspanFt": 99.7
  },
  "GLSP": {
-  "make": "New Glastar",
+  "make": "Glasair",
   "model": "Sportsman 2+2",
   "rarity": "rare",
   "type": "ga"
@@ -8666,8 +8666,8 @@
  "KAAN": {
   "make": "Tai",
   "model": "TF Kaan",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "legendary",
+  "type": "mil"
  },
  "KAK1": {
   "make": "Kieger",
@@ -8750,8 +8750,8 @@
  "KF21": {
   "make": "Korea Aerospace",
   "model": "KF-21 Boramae",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "legendary",
+  "type": "mil"
  },
  "KFAB": {
   "make": "Kitplanes For Africa",
@@ -8984,8 +8984,8 @@
  "KZLA": {
   "make": "Baykar",
   "model": "Bayraktar Kızılelma",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "L10": {
   "make": "Lockheed",
@@ -9588,8 +9588,8 @@
  "LTNG": {
   "make": "Bac",
   "model": "Lightning",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "LUL5": {
   "make": "Lucas",
@@ -9702,8 +9702,8 @@
  "M17": {
   "make": "Myasishchev",
   "model": "M-17 Stratosfera",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "M18": {
   "make": "Aii",
@@ -9846,8 +9846,8 @@
  "M55": {
   "make": "Myasishchev",
   "model": "M-55 Geophysica",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "M6": {
   "make": "Maule",
@@ -10232,8 +10232,8 @@
  "MG44": {
   "make": "Mikoyan",
   "model": "MiG 1-44",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "legendary",
+  "type": "mil"
  },
  "MGIC": {
   "make": "Kaiser",
@@ -12280,8 +12280,8 @@
  "Q25": {
   "make": "Boeing",
   "model": "MQ-25 Stingray",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "Q28": {
   "make": "Boeing Australia",
@@ -12292,8 +12292,8 @@
  "Q4": {
   "make": "Northrop Grumman",
   "model": "MQ-4 Triton",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "Q5": {
   "make": "Hongdu",
@@ -13062,8 +13062,8 @@
  "S37": {
   "make": "Sukhoi",
   "model": "S-37 Berkut",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "legendary",
+  "type": "mil"
  },
  "S38": {
   "make": "Sikorsky",
@@ -16115,7 +16115,7 @@
   "make": "Martin",
   "model": "272",
   "rarity": "legendary",
-  "type": "narrow"
+  "type": "mil"
  },
  "WBOO": {
   "make": "Dean-Wilson",
@@ -16192,8 +16192,8 @@
  "WHK2": {
   "make": "Rutan",
   "model": "348 White Knight Two",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "legendary",
+  "type": "ga"
  },
  "WICH": {
   "make": "Javelin",
@@ -16344,8 +16344,8 @@
  "X47B": {
   "make": "Northrop Grumman",
   "model": "X-47B",
-  "rarity": "common",
-  "type": "narrow"
+  "rarity": "epic",
+  "type": "mil"
  },
  "X49": {
   "make": "Piasecki",
@@ -16357,7 +16357,7 @@
   "make": "Lockheed Martin",
   "model": "X-59 QueSST",
   "rarity": "legendary",
-  "type": "narrow"
+  "type": "ga"
  },
  "XA41": {
   "make": "Xtremeair",

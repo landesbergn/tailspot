@@ -64,26 +64,6 @@ struct CatalogSetInvariantsTests {
         "RV6": "Van's RV-6 and the AIEP Air Beetle share the code",
         "T18": "Thorp T-18 and the Sunderland S-18 share the code",
         "FOX": "Denney Kitfox catches carry the Skyfox CA-25's code",
-        // KNOWN GAPS, found 2026-12-26 and not fixed here: types players
-        // have caught that fill no family slot. Add a slot (or a token to
-        // an existing one), then delete the line.
-        "C340": "Cessna 340",
-        "CC19": "CubCrafters XCub",
-        "CRUZ": "CSA PiperSport / SportCruiser",
-        "EVSS": "Evektor SportStar",
-        "F70": "Fokker 70",
-        "GLAS": "Glasair",
-        "GLSP": "Glastar Sportsman 2+2",
-        "HA4T": "Hawker 4000",
-        "NAVI": "Navion",
-        "O1": "Cessna O-1 Bird Dog",
-        "ONEX": "Sonex Onex",
-        "PTS1": "Pitts S-1 Special",
-        "S108": "Stinson 108",
-        "TL20": "TL Ultralight TL-96 Star",
-        "TLEG": "Turbine Legend",
-        "VR7": "Vashon Ranger R7",
-        "W3": "PZL W-3 Sokol",
     ]
 
     /// Census codes that are not aircraft rows at all (generic buckets, a
@@ -190,15 +170,7 @@ struct CatalogSetInvariantsTests {
         // KNOWN GAPS, found 2026-12-26 and not fixed here: caught types
         // whose card back shows no description. Most also have no slot
         // (see caughtTypesWithNoSlot). Delete the line when it has one.
-        "C340": "Cessna 340",
-        "CC19": "CubCrafters XCub",
-        "CRUZ": "CSA PiperSport / SportCruiser",
-        "F70": "Fokker 70",
-        "GLSP": "Glastar Sportsman 2+2",
         "HROC": "Harmon Rocket",
-        "NAVI": "Navion",
-        "O1": "Cessna O-1 Bird Dog",
-        "PTS1": "Pitts S-1 Special",
     ]
 
     // Past bug: card backs for types outside the family sets had no
