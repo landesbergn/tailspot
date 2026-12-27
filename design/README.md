@@ -1,6 +1,6 @@
 # Tailspot design canvas
 
-HTML/JSX prototype handoff from Claude Design covering 33 artboards across 10 sections (splash, onboarding, AR home + states, catch flow, detail, hangar, sets, gamification, public surfaces, profile/settings/notifs). Source for the iOS visual direction — not production code.
+HTML/JSX prototype handoff from Claude Design covering 36 artboards across 11 sections (splash, onboarding, AR home, AR home states, catch flow, detail, hangar, sets, gamification, public surfaces, profile/settings/notifs). Source for the iOS visual direction — not production code.
 
 ## Open it
 
@@ -26,7 +26,7 @@ Babel-standalone will recompile the JSX on every load — first paint is slow (~
 
 ## Tweaks panel
 
-Top-right of the canvas. Drives accent color, density, card holo intensity, copy tone (pilot/casual/avgeek), and per-section variants (onboarding A/B, AR home clinical/instruments, detail photo-led/spec-sheet, hangar list/grid). Changes propagate live across every artboard.
+Bottom-right of the canvas. Drives accent color, density, card holo intensity, copy tone (pilot/casual/avgeek), and per-section variants (onboarding A/B, AR home clinical/instruments, detail photo-led/spec-sheet, hangar list/grid). Changes propagate live across every artboard.
 
 ## Porting to SwiftUI
 

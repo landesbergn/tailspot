@@ -67,8 +67,18 @@
       </tr>
       <tr>
         <td><strong>Catch records</strong></td>
-        <td>Each catch stores: the aircraft's ICAO 24-bit address (a public radio identifier), callsign, timestamp, your GPS coordinates at the moment of the catch, and — if you played the bonus round — the answer you picked.</td>
+        <td>Each catch stores: the aircraft's ICAO 24-bit address (a public radio identifier), callsign, timestamp, your GPS coordinates and the direction your phone was pointing (compass heading and tilt) at the moment of the catch, and — if you played the bonus round — the answer you picked.</td>
         <td>Our backend, for catch validation, the leaderboard, and so we can restore your collection if you reinstall (see §5).</td>
+      </tr>
+      <tr>
+        <td><strong>Challenges</strong> (optional)</td>
+        <td>If you create or join a challenge: the name typed for the challenge, who joined, and each participant's standing. Other participants in the same challenge can see your handle, your standing, and a list of the catches you made during it (aircraft, points and time — never your coordinates).</td>
+        <td>Our backend.</td>
+      </tr>
+      <tr>
+        <td><strong>Notification token</strong> (only if you allow notifications)</td>
+        <td>An address Apple gives the app so our server can send it a notification, for example when someone passes you in a challenge.</td>
+        <td>Our backend, and Apple when a notification is sent (see §4).</td>
       </tr>
       <tr>
         <td><strong>Your approximate area, while the app is open</strong></td>
@@ -146,7 +156,7 @@
 
   <h2>3. Analytics, session replay, and diagnostics</h2>
 
-  <p>The app embeds the <strong>PostHog SDK</strong> (posthog.com), our analytics processor. It collects, keyed to the anonymous device ID:</p>
+  <p>The app embeds the <strong>PostHog SDK</strong> (posthog.com), our analytics processor. It collects, keyed to the anonymous device ID (and labelled with your handle, if you claimed one):</p>
 
   <ul>
     <li><strong>Product events</strong> — things like "app opened," "catch uploaded," "trophy unlocked." Catch events include the aircraft's identity (a public fact) and a coarse place name like "Berkeley, US" — never your GPS coordinates.</li>
@@ -170,7 +180,8 @@
   <ul>
     <li><strong>Fly.io</strong> — backend hosting (US).</li>
     <li><strong>PostHog</strong> — analytics and session replay (see §3).</li>
-    <li><strong>Apple</strong> — (a) opt-in crash reporting; (b) when you catch a plane, the catch coordinates are sent to Apple's geocoding service to turn them into a place name ("Oakland, US") for your collection card.</li>
+    <li><strong>Apple</strong> — (a) opt-in crash reporting; (b) when you catch a plane, the catch coordinates are sent to Apple's geocoding service to turn them into a place name ("Oakland, US") for your collection card; (c) if you allow notifications, our server sends them to your phone through Apple's push notification service.</li>
+    <li><strong>Sentry</strong> (sentry.io) — error monitoring for our server. When the server hits an error, a report of the failed request goes to Sentry. Your login token and your catch coordinates are removed before the report leaves our server, and your IP address is not attached.</li>
     <li><strong>Planespotters.net</strong> — when your collection shows a stock photo of an aircraft, the image loads directly from Planespotters' servers, which necessarily see your IP address (like any image on any website). The request identifies the aircraft, not you. The back of a catch card also loads the photo of that exact aircraft from Planespotters when one exists.</li>
     <li><strong>Wikipedia and Wikimedia Commons</strong> (Wikimedia Foundation) — when you turn a catch card over, the app fetches a short summary of the aircraft type from Wikipedia. The back of the card may also load a photo of the type from Wikimedia Commons; on a catch's detail screen in your collection that photo can load when the screen opens, before the card is turned. These requests go directly from your phone to Wikimedia's servers, which see your IP address. They name the aircraft type (e.g. "Boeing 737"), not you, and carry no account or device identifier. The facts shown under SPECS ship inside the app (from Wikidata) and need no request.</li>
   </ul>
@@ -185,7 +196,7 @@
 
   <p><strong>Server logs:</strong> our server logs each request it receives: the time, the address requested, your IP address, and the app or browser name your device sends. We use these logs only for security, abuse prevention, and fixing problems. Location values in a request (such as the area the app asks about) are blanked out before a request is logged. We can search these logs for only about three days; Fly.io, our host, then removes them. Some log lines also note the device ID a request came from, so a log can connect an IP address to a device ID. IP addresses are never saved in our database with your catches or device ID.</p>
 
-  <p><strong>Deletion:</strong> email <a href="mailto:privacy@tailspot.app">privacy@tailspot.app</a> with subject "Data deletion request." We will delete your device ID, handle, and all associated catch records within 30 days and confirm by reply. There is currently no in-app deletion flow for backend data; we plan to add one. Analytics deletion requests are forwarded to PostHog for the same device ID.</p>
+  <p><strong>Deletion:</strong> email <a href="mailto:privacy@tailspot.app">privacy@tailspot.app</a> with subject "Data deletion request." We will delete your device ID, handle, and all associated catch records within 30 days and confirm by reply. Deleting a single catch in the app also deletes it from our server. There is currently no in-app flow to delete everything; we plan to add one. Analytics deletion requests are forwarded to PostHog for the same device ID.</p>
 
   <hr class="rule">
 

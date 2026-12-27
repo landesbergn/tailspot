@@ -1,6 +1,6 @@
 # v1.2.6
 
-**Status:** slide 5 redrawn 2026-11-19 and picked by Noah the same day (option B of two). **Uploaded to App Store Connect 2026-11-19** (by Claude, through the API, at Noah's request): slide 5 replaced in both screenshot sets of version 1.2.6, in position 5, both processed. Version 1.2.6 was submitted to App Review on 2026-11-19 with these screenshots, so they are locked.
+**Status:** slide 5 redrawn 2026-11-19 and picked by Noah the same day (option B of two). **Uploaded to App Store Connect 2026-11-19** (by Claude, through the API, at Noah's request): slide 5 replaced in both screenshot sets of version 1.2.6, in position 5, both processed. Version 1.2.6 was submitted to App Review on 2026-11-19 with these screenshots, so they are locked. It went live on 2026-11-20 with build 124 (PLAN.md §9).
 
 ## What changed from v1.2.5
 

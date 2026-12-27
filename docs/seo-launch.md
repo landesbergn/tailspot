@@ -76,7 +76,8 @@ alternative trades it for "ID", aimed at people searching "identify plane".
 ### Keyword field (100 chars max)
 
 The live keyword field isn't public. The value below is the one recorded at
-the v1.0 submission in `docs/ga/appstore-listing.md`. **Check App Store
+the v1.0 submission in `docs/ga/appstore-listing.md` (gitignored, so not in
+a fresh checkout). **Check App Store
 Connect for the real current value before replacing it.**
 
 | | Value | Chars |

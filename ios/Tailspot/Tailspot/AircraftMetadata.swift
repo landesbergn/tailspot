@@ -2,15 +2,16 @@
 //  AircraftMetadata.swift
 //  Tailspot
 //
-//  Per-aircraft metadata from OpenSky's
-//  /api/metadata/aircraft/icao/{icao24} endpoint. Decoded once per
-//  unique icao24 that the user taps, cached in MetadataCache.
+//  Per-aircraft metadata from the Tailspot backend's
+//  GET /v1/metadata/{icao24} endpoint (TailspotBackendClient), fetched
+//  through `ADSBSource.aircraftMetadata` and cached in MetadataCache.
+//  (The shape dates from the OpenSky metadata endpoint it first decoded.)
 //
-//  Almost every field is optional — OpenSky's DB has plenty of holes,
+//  Almost every field is optional — the registry has plenty of holes,
 //  especially for non-US GA. icao24 is the only field we require.
 //
 //  `nonisolated` + `Sendable` per the repo convention: this is a pure
-//  value type that flows from the OpenSky client (any actor) to
+//  value type that flows from the backend client (any actor) to
 //  ADSBManager (@MainActor) to the detail view.
 //
 

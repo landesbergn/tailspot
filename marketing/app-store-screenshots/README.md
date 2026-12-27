@@ -10,8 +10,8 @@ A pre-built Next.js + ShadCN editor for generating App Store and Google Play scr
 ## Quick start
 
 ```bash
-bun install   # or pnpm / yarn / npm
-bun dev       # http://localhost:3000
+npm install   # this folder ships package-lock.json
+npm run dev   # http://localhost:3000
 ```
 
 ## What's inside

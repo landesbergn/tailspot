@@ -10,7 +10,9 @@
 //  so #229 can merge to main and ride trains switched off.)
 //
 //  Resolution (`effective`), one funnel:
-//    1. DEBUG only: a wrench-panel override, if set, wins.
+//    1. DEBUG only: a stored override, if set, wins. Its wrench switch was
+//       removed 2026-12-25; a launch argument
+//       (`-tailspot.debug.catchMode frame`) still sets it.
 //    2. Otherwise the PostHog flag: enabled → `.frame`, anything else
 //       (off, not yet loaded, analytics keyless) → `.legacy`.
 //  Release never reads the override key, so a flipped Debug phone can't
@@ -39,7 +41,7 @@ nonisolated enum CatchMode: String, CaseIterable, Sendable {
     /// rule, Gate 5, pre-press detector tracking of the pinned plane.
     case legacy
 
-    /// UserDefaults key for the Debug wrench override. `tailspot.debug.*`
+    /// UserDefaults key for the Debug override. `tailspot.debug.*`
     /// namespace like the gate toggles. Absent = follow the PostHog flag.
     static let storageKey = "tailspot.debug.catchMode"
 

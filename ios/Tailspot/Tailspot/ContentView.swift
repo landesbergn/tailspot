@@ -2,9 +2,11 @@
 //  ContentView.swift
 //  Tailspot
 //
-//  Day 2 POC: camera background + sensor readout (top) + scrollable list
-//  of nearby aircraft with their bearing/elevation/distance from us
-//  (bottom). No projected labels yet — that's Day 3.
+//  The AR camera screen and the app's root view: camera background,
+//  projected plane labels and brackets, the catch button and the catch
+//  pipeline (`runCatch`), the Debug wrench panel, and the routes to the
+//  Hangar and the other screens. (Began as the Day 2 POC: camera, sensor
+//  readout and a list of nearby aircraft.)
 //
 
 import SwiftUI
