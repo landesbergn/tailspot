@@ -24,7 +24,8 @@ import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
  * Retry-After): 300 an hour and 1,000 a day as of 2026-12-09. They live in
  * REAPI_LIMITS (backupQuota.ts), which keeps every request under them, and
  * they are far too small for a primary.
- * Route lookups (AdsbLolRouteService) still go to the public api.adsb.lol.
+ * Route lookups (AdsbLolRouteService) do not use the key: they read
+ * vrs-standing-data.adsb.lol, and the public api.adsb.lol on a transport error.
  */
 
 const DEFAULT_BASE_URL = "https://re-api.adsb.lol";

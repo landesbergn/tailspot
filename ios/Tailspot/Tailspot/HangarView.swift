@@ -118,9 +118,10 @@ struct HangarView: View {
                 }
                 .navigationDestination(for: HangarRow.self) { row in
                     CatchDetailView(row: row)
-                        // Zoom the catch card open from whichever cell
-                        // was tapped (Recent grid, a set's tail row, …),
-                        // matched by the row's stable icao24 id.
+                        // Would zoom the catch card open from the tapped
+                        // cell, matched by the row's stable icao24 id. No
+                        // cell is a zoom source now (see `zoomNamespace`),
+                        // so this is a standard push.
                         .zoomTransition(id: row, in: zoomNamespace)
                 }
                 // Tapping a set in the Sets segment pushes its detail. This

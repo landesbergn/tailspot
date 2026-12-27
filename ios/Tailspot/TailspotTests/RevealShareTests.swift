@@ -6,7 +6,7 @@
 //   - `RevealShareGate`: when the single reveal's Share CTA is live.
 //   - `RevealShareButtonMetrics`: the callsign-line button's ≥44 pt target.
 //   - `MultiCatchReveal.tally`: the points a multi-catch shows are what the
-//     server awards (base + first-of-type), with no combo multiplier.
+//     server awards (base + first-of-type + the scoring-v10 multi-catch bonus).
 //   - `MultiCatchReveal.entryNumbers` / `chimeStep`: the run's per-plane
 //     entry numbers and chime ladder.
 //   - `CatchShare` copy + footer shared by the reveal and the detail pill.

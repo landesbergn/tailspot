@@ -1,6 +1,6 @@
 ---
 name: Tailspot
-last_updated: 2026-06-18
+last_updated: 2026-12-26
 ---
 
 # Tailspot Strategy
@@ -25,7 +25,7 @@ Make the catch real first, then make it a game. The foundation is identification
 - **Catches per weekly-active spotter** — use intensity; leading. *PostHog.*
 - **DAU/WAU stickiness ratio** — habit / returning behavior; leading. *PostHog.*
 - **Week-4 retention of activated users** — of those who caught ≥1 plane, the share still spotting a month later; lagging. *PostHog cohort.*
-- **Collection depth per active user** — unique aircraft types / sets advanced over time; can regress if catching stalls. *SwiftData today, backend later.*
+- **Collection depth per active user** — unique aircraft types / sets advanced over time; can regress if catching stalls. *SwiftData on the phone; uploaded catches are also on the backend.*
 
 ## Tracks
 

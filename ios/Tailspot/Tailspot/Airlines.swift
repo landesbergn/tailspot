@@ -4,7 +4,7 @@
 //
 //  ICAO airline-designator → airline-name lookup, used to resolve a catch's
 //  operator from its CALLSIGN when the position/metadata feed didn't provide
-//  one (OpenSky's per-airframe metadata frequently has no operator).
+//  one (the backend's per-airframe metadata frequently has no operator).
 //
 //  An airline callsign is a 3-letter ICAO designator followed by a flight
 //  number ("SWA4244" → Southwest). A general-aviation plane flies under its

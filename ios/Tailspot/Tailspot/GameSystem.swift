@@ -8,9 +8,10 @@
 //
 //  Rarity drives all point math. Type drives set grouping and the
 //  glyph chip rendered on every card. Both are persisted on the
-//  Catch row (as raw strings) so a catch is a frozen moment — once
-//  caught, the tier and type are immutable even if we later refine
-//  the classifier.
+//  Catch row (as raw strings) as the as-caught values, but reads
+//  re-derive them: `Catch.resolvedRarity` (the server's tier, else the
+//  typecode table) and `Catch.resolvedType` (the typecode table, else
+//  the stored string).
 //
 //  Rarity philosophy: tiers reflect SKY PRESENCE — roughly how many of a
 //  type are airborne at any given moment, i.e. how likely you are to see
@@ -19,9 +20,11 @@
 //  global presence, not local hub frequency, so a 747 stays special even at
 //  a hub. See docs/archive/superpowers/specs/2026-06-08-activity-rarity-design.md.
 //
-//  SINGLE RARITY SOURCE: rarity resolves ONLY from the ICAO typecode via
-//  `AircraftNaming.rarity(forTypecode:)` (the generated AircraftTypes.json
-//  carries a per-typecode `rarity`). When there is NO typecode, rarity
+//  SINGLE RARITY SOURCE: on the phone, rarity resolves ONLY from the ICAO
+//  typecode via `AircraftNaming.rarity(forTypecode:)` (the generated
+//  AircraftTypes.json carries a per-typecode `rarity`), plus the legendary
+//  airframe/callsign lists beside it; once the server has answered for a
+//  catch its tier wins (`Catch.resolvedRarity`). When there is NO typecode, rarity
 //  resolves to a single conservative default (`.common`) — the string table
 //  below is NOT a second rarity source. The classifier survives only as the
 //  no-typecode TYPE source (narrow/wide/biz/mil/ga/…); the `rarity` on each
@@ -259,7 +262,7 @@ nonisolated enum AircraftType: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// Short descriptive copy shown on the Types reference screen.
+    /// Short descriptive copy. No screen shows it now.
     var summary: String {
         switch self {
         case .narrow:   return "Single-aisle airliners"

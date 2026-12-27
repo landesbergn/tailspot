@@ -7,8 +7,9 @@
 //  (frame-is-the-catch, 2026-08-28) and restored on 2026-09-02 so the two
 //  models can be A/B'd on one build from the wrench panel. Nothing here
 //  runs while `CatchMode.frame` is live; the frame mode's rules are in
-//  `CatchMembership.swift`. Delete this file (and its tests) again once
-//  the comparison is decided — see `CatchMode.swift`.
+//  `CatchMembership.swift`. The comparison ended 2026-11-15 and frame won;
+//  delete this file (and its tests) again after the watch period — see
+//  `CatchMode.swift` and ios/CLAUDE.md.
 //
 //  State machine for the AR pin interaction. Per the Task 4 redesign,
 //  labels for visible planes are ambient — every visible plane carries
@@ -142,8 +143,9 @@ final class LockOnEngine: ObservableObject {
 /// `zoneRadius` around `point` (defaulting to screen center).
 ///
 /// Companion to `closestTargetIcao24` — same geometry, different
-/// fan-out. Used by the multi-catch mechanic to find every plane
-/// inside a wider "capture frame" centered on the viewfinder.
+/// fan-out. Finds every plane inside a wider "capture frame" centered
+/// on the viewfinder. Only tests call it now; the legacy catch path
+/// uses `catchCandidates` below.
 /// `zoneRadius` is in pixels, not angular degrees, so it scales
 /// the same way as `lockZoneRadius` (a UI affordance, not a
 /// tolerance).
@@ -282,7 +284,8 @@ nonisolated func dominantAimTarget(
 /// crosshair tolerance here is FIXED (`reticleToleranceDeg`) and a poor compass
 /// lowers confidence outright (`compassTrust`), because for the flag an
 /// unreliable reticle makes *any* center catch less certain. Drives the
-/// post-catch `uncertainAim` question; an explicit tap is exempt.
+/// silent `uncertainAim` shadow signal (Gate 5: it records, never blocks
+/// or prompts); an explicit tap is exempt.
 nonisolated func aimConfidence(
     offsetDeg: Double,
     arcmin: Double,

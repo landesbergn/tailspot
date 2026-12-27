@@ -21,7 +21,8 @@
  * writes nothing.
  *
  * `--min-faa-rows N` / `--min-tar1090-rows N` lower the truncated-download
- * guards for small fixture files. They are accepted with `--dry-run` only.
+ * guards for small fixture files. They are accepted with `--dry-run` or
+ * `--plan-only` only.
  */
 
 import { randomUUID } from "node:crypto";

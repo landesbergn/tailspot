@@ -1,5 +1,6 @@
 # Tailspot deploy-loop config.
-# Sourced by bin/deploy, bin/log-start, bin/log-stop, bin/log-tail.
+# Sourced by bin/deploy, bin/log-start, bin/log-stop, bin/log-tail,
+# bin/aim-eval, bin/aim-pull.
 #
 # To override any value locally (e.g. a different device UDID for
 # someone else's clone), copy this file to tools/deploy/config.local.sh

@@ -194,8 +194,7 @@ struct CatchCardView: View {
     /// 0.0 → no holo overlay; 0.45 → subtle; 0.85 → vivid. Has no
     /// effect on common/uncommon cards (which never carry holo).
     var holoIntensity: Double = 0.85
-    /// Rotation in degrees, applied via `.rotationEffect`. Used by
-    /// the multi-catch fan reveal and the onboarding card stack.
+    /// Rotation in degrees, applied via `.rotationEffect`.
     var rotation: Angle = .zero
 
     enum CardSize {

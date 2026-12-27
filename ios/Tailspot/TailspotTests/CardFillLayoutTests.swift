@@ -15,7 +15,7 @@
 //
 //  Two halves:
 //   - `render…` writes PNGs for a person to look at (the NotableSnapshotTests
-//     pattern), both screens × four phones × three cards, to
+//     pattern), both screens × nine phones × four cards, to
 //     /private/tmp/tailspot_snaps/fill_<screen>_<size>_<case>.png. Each PNG
 //     is the WHOLE screen: the layout runs in the phone's safe area and the
 //     status-bar / home-indicator bands are padded back on, so the image's
@@ -68,7 +68,8 @@ struct CardFillLayoutTests {
     // MARK: Cards
 
     /// `plain` is the card Noah reported (SHORT without the notable caption
-    /// and its ledger row): asserted on, and rendered on the iPhone 16 only.
+    /// and its ledger row): asserted on, and rendered on the iPhone 16 and
+    /// the mini only.
     enum Card: String, CaseIterable {
         case plain, short, typical, tall, taller
         static let rendered: [Card] = [.short, .typical, .tall, .taller]
@@ -124,7 +125,7 @@ struct CardFillLayoutTests {
         }
     }
 
-    /// The same three cards as saved catches, for the detail screen. An older
+    /// The same cards as saved catches, for the detail screen. An older
     /// 737-800 catch keeps SHORT and TYPICAL from being first of their type.
     private static func hangar(photoFilename: String?) throws -> (ModelContainer, [Card: Catch]) {
         let container = try ModelContainer(

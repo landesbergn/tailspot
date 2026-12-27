@@ -10,8 +10,8 @@
  * Exit code 0 whenever it ran, findings or not. It prints the line FINDINGS on
  * its own when there is a new wrong-type finding (one in neither the accepted
  * file nor the baseline), and WAITING on its own when the baseline still has
- * lines; the workflow greps for both. Unmapped codes print neither. A failed
- * or truncated download exits non-zero.
+ * lines or either file has a stale line; the workflow greps for both.
+ * Unmapped codes print neither. A failed or truncated download exits non-zero.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";

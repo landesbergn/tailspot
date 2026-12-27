@@ -25,8 +25,8 @@ enum ChallengesAppModel {
     /// DEBUG launch argument that swaps the real client for the fixture
     /// demo world (live challenge with a tie, upcoming, won, lost, No
     /// Contest, cancelled, and a code for every joinability outcome), so
-    /// the whole feature can be toured on a phone before the backend is
-    /// live. Synthetic INPUTS at the one shared funnel, never faked
+    /// the whole feature can be toured on a phone without the backend.
+    /// Synthetic INPUTS at the one shared funnel, never faked
     /// outputs; the hub badges itself DEMO DATA while it is on. Pass it
     /// with `xcrun devicectl device process launch … -- -challengesFixture`.
     static let fixtureLaunchArgument = "-challengesFixture"

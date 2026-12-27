@@ -70,7 +70,7 @@ nonisolated enum StreakReminders {
     /// migrated earlier decliners, who declined on some earlier build.
     static let permissionDeclinedDayKey = "tailspot.streak.permissionDeclinedDay"
     /// The one re-offer has been shown. Latched at presentation, never
-    /// cleared (outside the wrench Reset), so it can't repeat.
+    /// cleared, so it can't repeat.
     static let reofferUsedKey = "tailspot.streak.reofferUsed"
     /// When the re-offer was shown (a Date), for the 20-second separation
     /// from the App Store review ask.
@@ -89,7 +89,8 @@ nonisolated enum StreakReminders {
     /// more to act on the nudge before the evening swallows it.
     static let reminderHour = 17
     #if DEBUG
-    /// `userInfo` marker set only by the wrench panel's 🔔 Fire, so the
+    /// `userInfo` marker set only by `debugFireReminder` (the wrench panel's
+    /// 🔔 Fire until that button was removed 2026-12-25), so the
     /// delegate can present it even on the camera. Never set on the real
     /// scheduled request.
     static let debugBypassKey = "tailspot.debug.bypassForegroundRule"
@@ -367,7 +368,7 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         await reportBackgroundDeliveryIfNeeded(center: center)
         let settings = await center.notificationSettings()
         let authorized = settings.authorizationStatus == .authorized
-        // `daySet` is the one funnel the wrench override is applied at, so
+        // `daySet` is the one funnel the debug streak override is applied at, so
         // the planner sees a forced streak without needing to know it exists.
         let days = Streaks.daySet(realDays: facts.realDays)
         let decision = StreakReminders.decision(
@@ -518,7 +519,7 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
             return [.banner, .sound]
         }
         #if DEBUG
-        // The wrench's 🔔 Fire lives ON the camera, which is the one place
+        // The debug fire was a wrench button ON the camera, which is the one place
         // the rule below deliberately shows nothing — so a debug fire that
         // obeyed it would look exactly like a broken notification. Debug
         // requests carry a marker and always present; the real scheduled
@@ -555,7 +556,7 @@ final class StreakReminderCenter: NSObject, UNUserNotificationCenterDelegate {
 
     #if DEBUG
     /// What the delegate did with the most recent foreground delivery, for
-    /// the wrench panel's readout.
+    /// `debugStatusLine`.
     @MainActor static var lastForegroundDecision: String?
     #endif
 
@@ -635,7 +636,7 @@ extension StreakReminderCenter {
     /// Deliver the REAL reminder in `after` seconds. Same identifier, same
     /// content builder, same delegate — only the trigger differs, plus a
     /// `userInfo` marker that lets it through the camera-silence rule (the
-    /// button is ON the camera; obeying the rule would make a working
+    /// button was ON the camera; obeying the rule would make a working
     /// notification look broken).
     ///
     /// Ten seconds, not the reflexive two: it has to be long enough to
@@ -684,7 +685,7 @@ extension StreakReminderCenter {
         }
     }
 
-    /// Panel readout: permission state, banner style, what's queued, and
+    /// Debug readout: permission state, banner style, what's queued, and
     /// what the delegate did with the last foreground delivery. Every one
     /// of those can silently eat a notification, so all four are printed.
     func debugStatusLine() async -> String {

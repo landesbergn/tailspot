@@ -1,5 +1,7 @@
 # Runbook — Collection-economy leaderboard rollout
 
+> **Note (2026-12-26):** this rollout is done, and the numbers below are from 2026-07-01. `CURRENT_SCORING_VERSION` is now 17 (`backend/src/catches/points.ts`) and `AircraftTypes.json` has 2,653 entries.
+
 **Date:** 2026-07-01
 **Owner:** Noah (all prod steps are Noah-gated — see the ⚠️ markers).
 **What it does:** makes the already-merged economy re-balance *live on prod* so the

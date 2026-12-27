@@ -48,8 +48,7 @@ nonisolated enum ReverseGeocode {
     }
 
     /// Reverse-geocode to a stable COUNTRY key — ISO code preferred (e.g.
-    /// "US"), else the country display name. nil on failure. Used by the
-    /// detail-view backfill to fill `Catch.country` on its own.
+    /// "US"), else the country display name. nil on failure.
     @MainActor
     static func country(lat: Double, lon: Double) async -> String? {
         await placeAndCountry(lat: lat, lon: lon).country

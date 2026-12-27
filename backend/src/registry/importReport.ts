@@ -1,8 +1,9 @@
 /**
  * The Markdown report of a registry import run: what was written per rule,
  * the points effect of the re-score, the review list and the decisions.
- * It goes to the job summary and, when there is a review list, to the
- * "Registry review list" issue. Pure: plan + apply result in, text out.
+ * It goes to a file (`--report`); the daily workflow publishes only its count
+ * tables in the job summary and opens no issue. Pure: plan + apply result in,
+ * text out.
  */
 
 import { table } from "../reportText.js";

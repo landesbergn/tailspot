@@ -120,7 +120,7 @@ jobs:
           node dist/tools/seed-registry-import-fixture.js
 
       # Small fixture files, so the download guards are lowered (allowed with
-      # --dry-run only). The fixture has a review list on purpose.
+      # --dry-run or --plan-only only). The fixture has a review list on purpose.
       - name: Import (dry run)
         working-directory: backend
         run: |

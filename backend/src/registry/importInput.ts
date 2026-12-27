@@ -143,10 +143,10 @@ export async function downloadTar1090File(): Promise<string> {
 /**
  * Model-code disagreements already reviewed at code level: every line of
  * `registry-drift-accepted.json`, and of `registry-drift-baseline.json` when
- * that file exists. The baseline is read defensively (its format is still
- * being settled): an object keyed by model code, or an array of objects with
- * a `code`; a line with `ours`/`theirs` covers only those types, a line
- * without them covers the whole code. Comment keys ("_...") are skipped.
+ * that file exists. The baseline is read defensively: an object keyed by
+ * model code, or an array of objects with a `code`; a line with
+ * `ours`/`theirs` covers only those types, a line without them covers the
+ * whole code. Comment keys ("_...") are skipped.
  */
 export function loadDriftCoverage(acceptedPath: string, baselinePath: string): DriftCoverage {
   const lines = new Map<string, { ours?: string | null; theirs?: string }[]>();

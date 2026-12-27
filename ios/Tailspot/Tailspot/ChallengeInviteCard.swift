@@ -15,7 +15,8 @@
 //  image. When that is supplied, the share sheet header and the Messages
 //  rich-link bubble use it instead of fetching the page, so the recipient
 //  sees this card. Apps that fetch the link on their own (WhatsApp, Slack)
-//  still follow the redirect; this covers iMessage, where invites mostly go.
+//  get the website's generic invite preview (invite.html, web/nginx.conf);
+//  this covers iMessage, where invites mostly go.
 //
 //  The card is drawn with SwiftUI and stamped to a bitmap with
 //  `ImageRenderer`, the same approach as `CatchShareCard`.

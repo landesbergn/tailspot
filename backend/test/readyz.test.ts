@@ -9,8 +9,9 @@ import { DEFAULT_CANARY_BBOX, type FeedProbeResult } from "../src/routes/feedPro
 /**
  * /readyz is the ONE URL the external uptime monitor watches, so it has to
  * answer for the database AND the position feed. Every case here injects a
- * stub provider: without one, buildApp() selects the real adsb.lol client and
- * the canary would hit the network from the test suite.
+ * stub provider: without one, buildApp() selects the real feed clients (adsb.fi
+ * with adsb.lol behind it) and the canary would hit the network from the test
+ * suite.
  */
 
 interface ReadyBody {

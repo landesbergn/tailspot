@@ -113,7 +113,8 @@ describe("dated registry entries", () => {
     });
 
     it("prefers the smallest valid_to when several history rows cover `at`", async () => {
-      // Two legacy rows with unknown starts both cover T0; the earlier end wins.
+      // Two legacy rows with unknown starts both cover any time before T1; the
+      // earlier end wins.
       await db.insert(registryHistory).values([
         { icao24: HMO, typecode: "BCS3", source: "x", validTo: T2, endedReason: "manual" },
         { icao24: HMO, typecode: "E75L", source: "x", validTo: T1, endedReason: "manual" },

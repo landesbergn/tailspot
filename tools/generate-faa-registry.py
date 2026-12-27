@@ -11,12 +11,13 @@ Source: FAA Releasable Aircraft Database
   - ACFTREF.txt  : MFR MDL CODE -> manufacturer, model, TYPE-ACFT,
                    TYPE-ENG.
 
-Why this exists: OpenSky's crowd-sourced aircraft DB 404s on a real
-slice of US traffic (verified: Cirrus SR20 a9eefa, Embraer E175
-a8d71c). The community aggregators (hexdb.io, adsbdb) 404 too — they
-share OpenSky's data lineage. The FAA registry is the authoritative
-source for every US tail, so it's the fallback when OpenSky has
-nothing. US-only by construction (foreign registries aren't covered).
+Why this exists: OpenSky's crowd-sourced aircraft DB, the app's metadata
+source when this was written, 404'd on a real slice of US traffic
+(verified: Cirrus SR20 a9eefa, Embraer E175 a8d71c). The community
+aggregators (hexdb.io, adsbdb) 404'd too — they share OpenSky's data
+lineage. The FAA registry is the authoritative source for every US tail,
+so it's the fallback when the metadata lookup (now the Tailspot backend)
+has nothing. US-only by construction (foreign registries aren't covered).
 
 Compact format (so the bundle stays ~3.5 MB, not 14 MB of JSON):
   faa-aircraft.bin : big-endian (UInt32 icao24, UInt16 modelIndex)
@@ -91,7 +92,7 @@ def aircraft_type(make, model, type_acft, type_eng):
     # 9=gyroplane, H=hybrid lift, 1=glider 2=balloon 3=blimp 7=weight-shift
     # 8=powered-parachute O=other. TYPE-ENG: 4=turbojet 5=turbofan.
     if type_acft in ("6", "9", "H"):
-        return "ga"  # rotorcraft live in the GA set (PokeSets puts R44 there)
+        return "ga"  # rotorcraft live in the GA set (Sets.swift puts R44 there)
     if type_acft in ("1", "2", "3", "7", "8", "O"):
         return "ga"
     if _BIZ.search(model) or _BIZ.search(make):

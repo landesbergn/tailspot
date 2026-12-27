@@ -411,8 +411,8 @@ nonisolated enum TrophyChases {
         var chosenFeats = Set<String>()
         var result: [TrophyChase] = []
 
-        /// Highest fraction wins; `max(by:)` keeps the FIRST of equals, which
-        /// is `TrophyTracks.all` order.
+        /// Highest fraction wins; the strict `>` keeps the FIRST of equals,
+        /// which is `TrophyTracks.all` order.
         func best(_ candidates: [TrophyTrackState]) -> TrophyTrackState? {
             var winner: TrophyTrackState?
             for c in candidates where winner == nil || c.fraction > winner!.fraction { winner = c }

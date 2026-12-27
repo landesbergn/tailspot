@@ -4,7 +4,7 @@
 //
 //  Builds the 4-chip option set for the ROUTE bonus round (game-layer PR2,
 //  plan 2026-07-09-001 §A5/§B; route-only per Noah 2026-07-09). Pure value
-//  logic — no UI, no state; the guess-round screen (PR3) renders whatever
+//  logic — no UI, no state; the reveal card's bonus round renders whatever
 //  this emits.
 //
 //  ROUTE — "Where's it coming from?" / "Where's it headed?":

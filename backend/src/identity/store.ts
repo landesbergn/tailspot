@@ -15,9 +15,10 @@
  * `withDbRetry` (same policy as `DrizzleMetadataStore`), so a pooled connection
  * dropped mid-query — a Fly `.flycast` recycle, a brief DB restart — self-heals
  * on a fresh connection instead of 500ing (Sentry BROKEN-DARKNESS-5055-7 hit the
- * leaderboard reads, which had no retry). Only reads and ON CONFLICT DO NOTHING
- * writes are wrapped; the two non-idempotent writes — `createDevice`'s plain
- * INSERT and `claimHandle`'s UPDATE — are NOT, because a retried lost-ack could
+ * leaderboard reads, which had no retry). Reads, ON CONFLICT DO NOTHING writes,
+ * the catch delete and the guarded catch UPDATEs are wrapped; the
+ * non-idempotent writes — `createDevice`'s plain INSERT, `claimHandle`'s UPDATE
+ * and the push-token writes — are NOT, because a retried lost-ack could
  * double-apply. Retry can't paper over a multi-second outage (that's a DB-
  * capacity problem); it covers the sub-second blip.
  */
@@ -515,8 +516,9 @@ export interface CatchStore {
   resolveRarity(icao24: string, at?: Date): Promise<RarityResolution>;
   /**
    * The single canonical scorer: resolve an icao24's airframe and award points
-   * under the CURRENT scoring regime. Both the catch-upload path AND the
-   * re-score job call THIS (never `resolveRarity` + `pointsForRarity` inline),
+   * under the CURRENT scoring regime. The catch-upload path calls THIS and the
+   * re-score job calls its arithmetic, `scoreResolved`, over rows it resolved
+   * in bulk (never `resolveRarity` + `pointsForRarity` inline),
    * so scoring lives in exactly one place and a re-score reproduces an upload's
    * result identically.
    *
@@ -660,8 +662,8 @@ export interface CatchStore {
   recordAlltimeTopper(now: Date): Promise<void>;
   /**
    * Every catch ever synced, all devices — the public "planes caught" total
-   * for the marketing site (GET /v1/stats). Discards after the reveal never
-   * reach the server (there is no delete route), so this is kept catches only.
+   * for the marketing site (GET /v1/stats). A catch the user deletes is
+   * removed from this table (`deleteCatch`), so this is kept catches only.
    */
   countCatches(): Promise<number>;
 }
@@ -846,8 +848,8 @@ export class DrizzleCatchStore implements CatchStore {
       // press and re-score every row in it, this one included. Best-effort: a
       // failure here must not fail an insert that already landed (the client
       // would retry into the replay path and never reconcile); the row keeps
-      // its lone-catch score, and the next rescore --all does not repair it
-      // (press_size is only ever counted here), so the miss is logged loudly.
+      // its lone-catch score until a rescore re-counts the press (see
+      // catches/rescore.ts), so the miss is logged loudly.
       let points = row.points;
       let pressSize = 1;
       try {

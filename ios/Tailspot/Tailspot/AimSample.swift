@@ -18,7 +18,8 @@
 //
 //  `AimEval` is pure maths over samples. It builds with the app (tests) and
 //  on its own as a macOS command-line tool (`bin/aim-eval`, which compiles
-//  this file and Geo.swift), so the scorer always runs the app's projection.
+//  this file, AimTripod.swift and Geo.swift), so the scorer always runs the
+//  app's projection.
 //
 
 #if DEBUG

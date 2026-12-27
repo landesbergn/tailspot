@@ -14,8 +14,8 @@
  *      is reworked and `CURRENT_SCORING_VERSION` is bumped. Older-regime rows are
  *      found by `scoringVersion < CURRENT_SCORING_VERSION`.
  *
- * `rescoreCatches` re-runs the ONE canonical scorer (`CatchStore.scoreCatch`,
- * the same call the upload path uses) over the affected rows and rewrites their
+ * `rescoreCatches` re-runs the ONE canonical scorer (`scoreResolved`, the
+ * arithmetic behind the upload path's `CatchStore.scoreCatch`) over the affected rows and rewrites their
  * projection, stamping the current regime. It is:
  *   - IDEMPOTENT — a second run over settled data changes nothing.
  *   - DRY-RUNNABLE — `{ dryRun: true }` computes the full delta and writes nothing,
@@ -145,7 +145,7 @@ export interface RescoreReport {
   /** Catches considered (the stale set, all, or the targeted hexes; plus any
    *  other catch whose first-of-type flag the refreeze moved). */
   scanned: number;
-  /** Distinct airframes (icao24s) resolved — one scorer call each. */
+  /** Distinct airframes (icao24s) among the scanned catches. */
   distinctIcaos: number;
   /** Catches whose typecode/rarity/points actually changed. */
   changed: number;
@@ -369,8 +369,8 @@ export async function rescoreCatches(
     coveringHistory(history.get(row.icao24), row.caughtAt)?.id ?? "current";
 
   // Resolve+score each distinct (airframe, entry, first-of-type, guess, era) variant ONCE.
-  // The expensive part — the registry→typecode join — depends only on the
-  // icao24, but the FINAL points also depend on the row's FROZEN `firstOfType`
+  // The resolution (hex → typecode → rarity) depends only on the icao24 and
+  // its covering entry, but the FINAL points also depend on the row's FROZEN `firstOfType`
   // flag and its FROZEN guess verdict (`guess_kind`/`guess_correct`) — both
   // bonuses float with the re-derived base while the VERDICTS stay frozen
   // (re-score reads the flags, it never recomputes them: a deleted earlier

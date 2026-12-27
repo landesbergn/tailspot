@@ -577,7 +577,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // 120/min per IP across ALL bearer routes, taken BEFORE the token lookup so
   // unauthenticated probing is metered — previously a bad token cost the
   // attacker one request and cost us a database round-trip, unbounded. Shared
-  // by PUT /v1/devices/me/handle and every /v1/catches route; the
+  // by the bearer routes in devices.ts, catches.ts and challenges.ts; the
   // per-device limiters still apply after auth.
   const bearerIpLimiter = new RateLimiter({ capacity: 120, windowMs: 60_000 }, rlNow);
   // Challenges (spec §10.3). Per-device limits are abuse ceilings, not product
@@ -586,7 +586,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const challengeReadLimiter = new RateLimiter({ capacity: 120, windowMs: 60_000 }, rlNow); // 120/min per device
   const challengeMutateLimiter = new RateLimiter({ capacity: 30, windowMs: 3_600_000 }, rlNow); // 30/h per device
   // Invite-code lookups: per IP, BEFORE any token or DB read — this limiter is
-  // what makes a 40-bit code unguessable in practice.
+  // what makes a ~30-bit code unguessable in practice.
   const inviteIpLimiter = new RateLimiter({ capacity: 30, windowMs: 60_000 }, rlNow); // 30/min per IP
   const challengeConfigIpLimiter = new RateLimiter({ capacity: 60, windowMs: 60_000 }, rlNow); // 60/min per IP
   // Push-token registration: 30/h per device, the same ceiling as the other
@@ -671,7 +671,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         })
       : undefined;
   // Opportunistic origin → destination enrichment: adsb.lol carries route only
-  // via a separate routeset POST, so each served snapshot is passed through a
+  // via a separate per-callsign GET, so each served snapshot is passed through a
   // per-callsign-cached lookup that attaches `route` without blocking the
   // position response (see AdsbLolRouteService). Enabled whenever adsb.lol is
   // anywhere in the provider chain — the composite's name is the members

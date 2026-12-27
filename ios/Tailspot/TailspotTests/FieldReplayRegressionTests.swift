@@ -75,7 +75,7 @@ struct FieldReplayRegressionTests {
     /// precision tradeoff (it also contradicts the ghost data: 8.1 km @ 12°
     /// was a confirmed ghost). The fixture stays; the assertion is inverted
     /// to PIN the intended behavior, not to bless the miss. Recall for this
-    /// far class is a planned tap-to-reveal affordance.
+    /// far class is the tap-to-reveal affordance (`shouldTapReveal`).
     @Test func skw5480FarPlaneNotAutoLabeledUnderPrecisionPolicy() throws {
         let report = try analyze("replay-2026-06-13T001130Z")
         let sightings = report.ticks.flatMap(\.aircraft).filter { $0.icao24 == "a04f49" }

@@ -16,7 +16,7 @@ import {
  * all come out of the same 500-a-day quota.
  *
  * States:
- *   - CLOSED: requests pass through. A 429 or 403 opens the circuit at once
+ *   - CLOSED: requests pass through. A 429, 403 or 401 opens the circuit at once
  *     (the upstream has said "stop"); any other failure opens it after
  *     `failureThreshold` failures in a row.
  *   - OPEN: requests fail immediately with CircuitOpenError, no network. The
@@ -48,7 +48,7 @@ import {
  */
 
 export interface CircuitBreakerOptions {
-  /** Consecutive non-429/403 failures that open the circuit. Default 3. */
+  /** Consecutive non-429/403/401 failures that open the circuit. Default 3. */
   failureThreshold?: number;
   /** First cooldown after opening, when the upstream gave no Retry-After. Default 30 s. */
   baseCooldownMs?: number;
@@ -72,7 +72,7 @@ export interface CircuitOpenEvent {
   cooldownMs: number;
   /** The failure that opened it. */
   error: unknown;
-  /** True when the upstream itself said stop (HTTP 429 or 403). */
+  /** True when the upstream itself said stop (HTTP 429, 403 or 401). */
   rejected: boolean;
 }
 

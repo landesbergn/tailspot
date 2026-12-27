@@ -17,6 +17,12 @@
 rule = **busy AND warm**) and grid-searches ~30k threshold combinations,
 scoring pass-recall (planes allowed) and block-recall (interiors blocked).
 
+> **Current state.** This describes the first calibration. `SkyCheck.verdict`
+> no longer uses "busy AND warm": since the 2026-06-25 field test (below) it
+> returns `notSky` on warmth alone (`warmth >= warmThreshold` with
+> `meanLuminance >= luminanceForColorTrust`). `edgeSmooth` / `varianceSmooth`
+> only separate `sky` from `uncertain`. `tune.py` still scores the old rule.
+
 ## Result — the trade-off
 
 | config | (edge, var, warm) | balanced | planes pass | interiors blocked |
@@ -53,8 +59,12 @@ classifier (backlogged) is the real fix.
 
 ## Re-tune
 
-`python3 tune.py <dir-of-pass-*.jpg-and-block-*.jpg>` → operating points;
-copy the chosen `(edge, var, warm)` into `SkyCheck.Thresholds`.
+`python3 tune.py <dir-of-pass-*.jpg-and-block-*.jpg>` → operating points as
+`(edge, var, warm)`. Only `warm` maps to the shipped gate: copy it into
+`SkyCheck.Thresholds.warmThreshold`. `SkyCheck.Thresholds` has no busy
+thresholds any more (its fields are `edgeSmooth`, `varianceSmooth`,
+`warmThreshold`, `luminanceForColorTrust`), and `tune.py` still requires
+"busy AND warm" to block, so its block rates understate a warmth-only gate.
 
 ## Update — telemetry retune (2026-07-20, GA moderation)
 

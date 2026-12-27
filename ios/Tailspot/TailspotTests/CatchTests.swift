@@ -244,8 +244,8 @@ struct CatchTests {
 
     @Test func nilOptionalFieldsAreAllowed() throws {
         // Some metadata fields aren't always available (callsign nil
-        // for radar-only contacts; model/manufacturer nil if OpenSky
-        // has no record).
+        // for radar-only contacts; model/manufacturer nil if the
+        // metadata lookup has no record).
         let container = try makeContainer()
         let context = ModelContext(container)
 

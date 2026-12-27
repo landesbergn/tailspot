@@ -7,7 +7,7 @@
 //  filtering, broken sort order) would land here.
 //
 //  We inject a `FixedSource` test fixture in place of the live
-//  OpenSky client so the tests are fast, deterministic, and don't
+//  backend client so the tests are fast, deterministic, and don't
 //  require the network.
 //
 //  ADSBManager is @MainActor (so its @Published mutations are main-

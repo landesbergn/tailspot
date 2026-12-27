@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  The frame-is-the-catch selection rules (2026-08-28 redesign; decision
-//  record in docs/plans/2026-08-28-frame-is-the-catch.md). Pointing the
+//  record in docs/plans/2026-08-28-feat-frame-is-the-catch.md). Pointing the
 //  camera IS the aim: there is no catch zone, no lock zone, and no pin —
 //  a press catches the planes the user can plausibly see on frame,
 //  capped at `maxCatchTargets`.
@@ -154,7 +154,7 @@ final class PressHold {
         return result
     }
 
-    /// Forget everything (catch-mode switch, a pin, the AR view covered).
+    /// Forget everything (catch-mode switch, a pin).
     func reset() { lastChosen.removeAll(); current = [] }
 }
 
@@ -341,8 +341,8 @@ func frameDiagCandidates(
 /// Nil otherwise.
 ///
 /// Survives the frame-is-the-catch redesign as the TAP hit-test (which
-/// labeled plane is under the finger) and the replay analyzer's
-/// projection helper; it no longer participates in catch targeting.
+/// labeled plane is under the finger); only the legacy catch rule still
+/// uses it for targeting (the plane nearest screen center).
 ///
 /// `hfovDeg` / `vfovDeg` should reflect the camera's *effective* FOV —
 /// i.e., base FOV / current zoom factor — so the projection math

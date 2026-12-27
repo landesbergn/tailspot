@@ -1,6 +1,6 @@
 # tailspot-www
 
-Static site for tailspot.app — landing page, privacy policy, terms of service, and attributions.
+Static site for tailspot.app — landing page, How it works, support, privacy policy, terms of service, and attributions.
 
 ## Structure
 
@@ -8,10 +8,14 @@ Static site for tailspot.app — landing page, privacy policy, terms of service,
 web/
   public/          # hand-written HTML + CSS (no build step)
     index.html
+    how-it-works.html
     privacy.html
     terms.html
     attributions.html
     support.html
+    invite.html    # challenge invite page (see "Challenge invite links")
+    404.html
+    .well-known/   # apple-app-site-association
     style.css
     analytics.js   # PostHog, cookieless (see "Analytics" below)
     robots.txt     # allow all + sitemap (the preview overwrites it)
@@ -23,15 +27,16 @@ web/
   deploy           # production deploy + IndexNow ping
   Dockerfile       # nginx:alpine serving public/ on :8080
   nginx.conf       # port 8080, gzip, cache headers
+  security_headers.conf  # included by nginx.conf
   fly.toml         # Fly.io config — app: tailspot-www, region: sjc
+  fly.preview.toml # the PR preview app's config (no `app =` line)
 ```
 
 ## Analytics
 
 `public/analytics.js` loads PostHog in cookieless mode (no cookies or browser
-storage, so no consent banner) and is included in the `<head>` of every page
-people see. `invite.html` is left out because nginx serves it only to
-link-preview bots. Events go to the same PostHog project as the app; filter on
+storage, so no consent banner) and is included in the `<head>` of every page,
+`404.html` and `invite.html` included. Events go to the same PostHog project as the app; filter on
 `$lib = 'web'` to see only the website.
 
 Cookieless events are dropped unless the PostHog project setting "cookieless
@@ -258,7 +263,7 @@ web/deploy            # or --dry-run first to see what it will do
 ```
 
 It regenerates `sitemap.xml`, runs `flyctl deploy --remote-only` from
-`web/`, then sends IndexNow the URLs whose `lastmod` changed (see below).
+`web/`, then sends IndexNow the URLs whose `lastmod` changed (see IndexNow above).
 It also warns if the JSON-LD rating has drifted from the App Store listing.
 If `sitemap.xml` changed, commit the refresh afterwards. Plain
 `cd web && flyctl deploy --remote-only` still works; it just skips the
