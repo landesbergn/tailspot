@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-27 — Guardrail gaps, part 3: layout checks on live screens (__PR__)
+## 2026-12-27 — Guardrail gaps, part 3: layout checks on live screens ([PR #549](https://github.com/landesbergn/tailspot/pull/549))
 
 - Last of three PRs closing the gaps the 2026-12-26 bug review left open; all 29 of its entries.
 - **`HostedScreen.swift`** (tests) hosts a real screen in a phone-sized window and reads every label, frame and button from the VoiceOver tree. On top of it: screens fit an SE and the largest text size, buttons are 44 pt, camera overlays do not cover each other, photos and the map are masked in session replay, a list row shows the total the reveal celebrated, taps go where they should, and a Profile render makes one pass over the Hangar.
