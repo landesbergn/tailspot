@@ -12,6 +12,7 @@ import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
+import SwiftUI
 import Testing
 @testable import Tailspot
 
@@ -214,6 +215,46 @@ struct EvalSessionTests {
         )
         #expect(EvalSession.summary(of: manifest)
                 == "2:00, 180 MB, 90 MB a minute, battery 80% to 77%, heat warm, 2 frames dropped, stopped by disk")
+    }
+    /// The catch-screen record button: the timer date exists exactly while a
+    /// session runs, and both looks render (PNGs in /private/tmp/tailspot_snaps).
+    @Test func theRecordButtonShowsRecordingOnlyWhileASessionRuns() async throws {
+        let root = try tempRoot()
+        EvalSession.directoryOverride = root
+        defer { EvalSession.directoryOverride = nil; EvalTaps.install(nil) }
+
+        let session = EvalSession()
+        #expect(session.startedAt == nil)
+
+        func render(_ name: String) throws -> CGSize {
+            let view = VStack(alignment: .trailing, spacing: TopStripLayout.controlSpacing) {
+                Circle().fill(.gray).frame(width: 44, height: 44)
+                Image(systemName: "wrench")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(width: 32, height: 32)
+                    .background(.black.opacity(0.2), in: .circle)
+                EvalRecordButton(session: session, start: {})
+            }
+            .padding(12)
+            .frame(width: 200, alignment: .trailing)
+            .background(Color(red: 0.35, green: 0.55, blue: 0.8))
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 3
+            let image = try #require(renderer.uiImage)
+            let dir = URL(fileURLWithPath: "/private/tmp/tailspot_snaps", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? image.pngData()?.write(to: dir.appendingPathComponent("eval-rec-\(name).png"))
+            return ImageRenderer(content: EvalRecordButton(session: session, start: {})).uiImage?.size ?? .zero
+        }
+
+        let idle = try render("idle")
+        #expect(session.start(view: Self.view) != nil)
+        #expect(session.startedAt != nil)
+        let recording = try render("recording")
+        #expect(recording.width > idle.width, "the recording look is a wider labelled capsule")
+        await session.stop()
+        #expect(session.startedAt == nil)
     }
 }
 

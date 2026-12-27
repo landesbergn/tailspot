@@ -61,7 +61,7 @@ last few confirmed catches. Add one by adding an `AimEval.Variant`.
 
 ## Eval sessions (raw recording)
 
-The wrench switch **Eval session** records everything the app takes in, so a
+The record button under the wrench on the catch screen (or the wrench switch **Eval session**) records everything the app takes in, so a
 session can later be replayed against changed catch code. It is the start of
 a replacement for the samples and tripod frames on this page; the replay tool
 and the upload are not built yet.

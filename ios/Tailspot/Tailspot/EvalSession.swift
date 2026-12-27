@@ -39,6 +39,7 @@ import CoreLocation
 import CoreMotion
 import Foundation
 import QuartzCore
+import SwiftUI
 import UIKit
 import os
 
@@ -424,6 +425,8 @@ final class EvalSession: ObservableObject {
 
     @Published private(set) var isRunning = false
     @Published private(set) var elapsed: TimeInterval = 0
+    /// When the running session began; drives the on-screen REC timer.
+    @Published private(set) var startedAt: Date?
     @Published private(set) var bytes = 0
     /// One line about the session that just ended, for the wrench panel.
     @Published private(set) var lastSummary: String?
@@ -490,6 +493,7 @@ final class EvalSession: ObservableObject {
         elapsed = 0
         bytes = 0
         lastSummary = nil
+        startedAt = Date()
         isRunning = true
         EvalTaps.install(sink)
         EvalTaps.event("zoom", value: view.zoom)
@@ -527,6 +531,7 @@ final class EvalSession: ObservableObject {
     func stop(reason: String = "switch") async {
         guard isRunning, let directory, var manifest, let sink else { return }
         isRunning = false
+        startedAt = nil
         statusTask?.cancel()
         statusTask = nil
         if let backgroundObserver {
@@ -682,5 +687,50 @@ final class EvalSession: ObservableObject {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 }
+
+/// The record control on the catch screen, under the wrench. A dim disc
+/// with a red dot when idle; a red "REC 0:42" capsule while a session
+/// runs, so a recording can't be left on unnoticed. Tap starts or stops.
+struct EvalRecordButton: View {
+    @ObservedObject var session: EvalSession
+    let start: () -> Void
+
+    var body: some View {
+        Button {
+            if session.isRunning {
+                Task { await session.stop() }
+            } else {
+                start()
+            }
+        } label: {
+            Group {
+                if let startedAt = session.startedAt, session.isRunning {
+                    HStack(spacing: 6) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("REC")
+                        Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
+                            .monospacedDigit()
+                    }
+                    .font(Brand.Font.mono(size: 13).weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .frame(height: TopStripLayout.wrenchDiameter)
+                    .background(Color.red, in: .capsule)
+                } else {
+                    Image(systemName: "record.circle")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.red.opacity(0.85))
+                        .frame(width: TopStripLayout.wrenchDiameter, height: TopStripLayout.wrenchDiameter)
+                        .background(Brand.Color.bgPrimary.opacity(0.20), in: .circle)
+                }
+            }
+            .shadow(color: .black.opacity(0.5), radius: 2)
+            .contentShape(Rectangle().inset(by: -TopStripLayout.wrenchHitInset))
+        }
+        .accessibilityLabel(session.isRunning ? "Stop eval recording" : "Start eval recording")
+    }
+}
+
 
 #endif

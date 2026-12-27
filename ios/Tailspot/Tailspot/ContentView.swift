@@ -1944,6 +1944,7 @@ struct ContentView: View {
             accountButton
             #if DEBUG
             debugToggleButton
+            EvalRecordButton(session: evalSession, start: startEvalSession)
             #endif
         }
     }
