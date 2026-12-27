@@ -188,9 +188,9 @@ struct WeeklyRecap {
 
     // MARK: - Copy
 
-    /// "9 planes caught".
+    /// "9 catches".
     var headline: String {
-        "\(CountCopy.phrase(catchCount, singular: "plane")) caught"
+        CountCopy.phrase(catchCount, singular: "catch", plural: "catches")
     }
 
     /// The line under the headline.

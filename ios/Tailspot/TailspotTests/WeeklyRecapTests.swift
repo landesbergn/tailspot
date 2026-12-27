@@ -223,7 +223,7 @@ struct WeeklyRecapTests {
 
     @Test func headlineAndRangeLabel() {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        #expect(r.headline == "1 plane caught")
+        #expect(r.headline == "1 catch")
         let en = Locale(identifier: "en_US")
         #expect(r.rangeLabel(locale: en) == "NOV 2 – 8")
         let spanning = WeeklyRecap.week(startingAt: "2026-10-26", catches: [mk("2026-10-27")], timeZone: .gmt)!
@@ -235,7 +235,7 @@ struct WeeklyRecapTests {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
         let message = WeeklyRecapShareImage.message(r)
         #expect(message.contains("ct=Weekly%20Recap"))
-        #expect(message.contains("1 plane caught"))
+        #expect(message.contains("1 catch"))
     }
 
     @Test func podiumPlaceOnlyForTheTopThree() {
@@ -251,7 +251,7 @@ struct WeeklyRecapTests {
 
     @Test func podiumShareMessageLeadsWithTheFinish() {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        #expect(WeeklyRecapShareImage.message(r, place: .first).hasPrefix("I won the week on Tailspot: 1 plane caught"))
+        #expect(WeeklyRecapShareImage.message(r, place: .first).hasPrefix("I won the week on Tailspot: 1 catch"))
         #expect(WeeklyRecapShareImage.message(r, place: .third).hasPrefix("I took 3rd place on Tailspot this week:"))
         #expect(WeeklyRecapShareImage.message(r, place: .second).contains("ct=Weekly%20Recap"))
     }
