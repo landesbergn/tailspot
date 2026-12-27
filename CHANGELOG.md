@@ -23,6 +23,11 @@ Git history + PLAN.md §9 remain the authoritative record.
 - `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
 - **Found, not fixed, Noah's calls:** the Quintet trophy needs 5 planes in a press and a press is capped at 3, so nobody can earn it. The create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
 
+## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
+
+- The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.
+- New rule `photo-mask`: every `Image(uiImage:)` is masked in the same member, or listed with the reason it cannot show a user's photo.
+
 ## 2026-12-27 — Catalog defects: military types, set slots ([PR #548](https://github.com/landesbergn/tailspot/pull/548))
 
 - The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
