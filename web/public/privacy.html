@@ -27,10 +27,12 @@
   <div class="meta">
     <p><strong>Operator:</strong> Noah Landesberg (sole developer)</p>
     <p><strong>Contact:</strong> <a href="mailto:privacy@tailspot.app">privacy@tailspot.app</a></p>
-    <p><strong>Effective date:</strong> December 13, 2026</p>
+    <p><strong>Effective date:</strong> December 26, 2026</p>
   </div>
 
   <p>Tailspot is a free plane-spotting game. This policy explains what information the app collects, why, and what happens to it. It is written to be read, not lawyered around.</p>
+
+  <p><strong>What changed on December 26, 2026</strong>: this policy now covers things the app and server already did: challenges and the notification token (§2), the direction your phone was pointing as part of a catch record (§2), your handle as a label on analytics (§3), and two more processors, Apple's push notification service and Sentry, which monitors our server for errors (§4). It also says that deleting a single catch in the app deletes it from our server (§5).</p>
 
   <p><strong>What changed on December 13, 2026</strong>: our server's request logs now record the IP address and app or browser name of each request, for security and abuse prevention. These logs are deleted after about three days (see §5).</p>
 
@@ -181,7 +183,7 @@
     <li><strong>Fly.io</strong> — backend hosting (US).</li>
     <li><strong>PostHog</strong> — analytics and session replay (see §3).</li>
     <li><strong>Apple</strong> — (a) opt-in crash reporting; (b) when you catch a plane, the catch coordinates are sent to Apple's geocoding service to turn them into a place name ("Oakland, US") for your collection card; (c) if you allow notifications, our server sends them to your phone through Apple's push notification service.</li>
-    <li><strong>Sentry</strong> (sentry.io) — error monitoring for our server. When the server hits an error, a report of the failed request goes to Sentry. Your login token and your catch coordinates are removed before the report leaves our server, and your IP address is not attached.</li>
+    <li><strong>Sentry</strong> (sentry.io) — error monitoring for our server. When the server hits an error, a report of the failed request goes to Sentry. Your login token, your catch coordinates and the location values in the request are removed before the report leaves our server, and your IP address is not attached.</li>
     <li><strong>Planespotters.net</strong> — when your collection shows a stock photo of an aircraft, the image loads directly from Planespotters' servers, which necessarily see your IP address (like any image on any website). The request identifies the aircraft, not you. The back of a catch card also loads the photo of that exact aircraft from Planespotters when one exists.</li>
     <li><strong>Wikipedia and Wikimedia Commons</strong> (Wikimedia Foundation) — when you turn a catch card over, the app fetches a short summary of the aircraft type from Wikipedia. The back of the card may also load a photo of the type from Wikimedia Commons; on a catch's detail screen in your collection that photo can load when the screen opens, before the card is turned. These requests go directly from your phone to Wikimedia's servers, which see your IP address. They name the aircraft type (e.g. "Boeing 737"), not you, and carry no account or device identifier. The facts shown under SPECS ship inside the app (from Wikidata) and need no request.</li>
   </ul>

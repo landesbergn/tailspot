@@ -811,7 +811,7 @@ stub session.
 | `PORT` | `8080` | Port the server listens on (host is always `0.0.0.0`). |
 | `CANARY_BBOX` | the Bay Area | `lamin,lomin,lamax,lomax` for the `/readyz` feed canary. A malformed value fails the boot. |
 | `DATABASE_URL` | — | Postgres connection string. Required for every route that stores or reads data (devices, handles, catches, leaderboard, metadata, challenges, stats, streak forgiveness, the registry review, the `/readyz` DB check) and for the ingest, import and operator scripts. Read lazily, on first use: `/healthz`, `/v1/aircraft` and `/v1/routes` answer without it. |
-| `SENTRY_DSN` | — (Sentry off) | Fly secret. Unset: Sentry is a no-op and the boot log says `Sentry: disabled (no SENTRY_DSN)`. |
+| `SENTRY_DSN` | — (Sentry off) | Fly secret. Unset: Sentry is a no-op and the boot log says `Sentry: disabled (no SENTRY_DSN)`. Before an event leaves the process `src/instrument.ts` removes the bearer token, a catch's observer block, SQL parameters, and location in URLs (our own query values and upstream feed coordinates). |
 | `SENTRY_ENVIRONMENT` | `NODE_ENV`, else `production` | The environment name on Sentry events. |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0.1` | Share of requests traced. |
 | `NODE_ENV` | — | `production` in the Docker image. `test` turns off the request log and the route lookups. |

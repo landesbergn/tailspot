@@ -3,17 +3,16 @@
 > **Draft status.** This was the GA-gate revision of the policy hosted at
 > `https://tailspot.app/privacy.html` (source in `web/public/privacy.html`).
 > The five changes listed below have all been ported: the hosted policy, now
-> effective December 13, 2026, carries them. The hosted page is the published
+> effective December 26, 2026, carries them. The hosted page is the published
 > text. It has also gained two things this draft does not repeat: server
 > request logs (December 13, 2026) and cookieless visit counting on the website
 > (November 1, 2026).
 >
-> **Update 2026-12-26:** this draft was re-checked against the code. It now
-> also describes four things the hosted policy does not mention yet: the push
-> notification token, Challenges data, Sentry error reports from our server,
-> and the handle stored on the PostHog profile. Porting those into
-> `web/public/privacy.html` (with a new effective date and a note at the top,
-> per §10) is still to do. What changed since the June 11 policy:
+> **Update 2026-12-26:** this draft was re-checked against the code. It also
+> describes the push notification token, Challenges data, Sentry error reports
+> from our server, and the handle stored on the PostHog profile; the hosted
+> policy gained all four the same day, with a new effective date and a note at
+> the top. What changed since the June 11 policy:
 >
 > 1. **PostHog is now an embedded SDK with session replay** (screen recordings of
 >    the app's UI). The June 11 policy said "No third-party tracking or analytics
