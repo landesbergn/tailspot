@@ -5,6 +5,12 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-28 — The Map clusters its pins
+
+- A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
+- The screen is now `MKMapView` with MapKit's clustering. Nearby dots merge into a numbered bubble tinted by the rarest catch. Tapping it zooms in, or lists the catches when zooming can't separate them, so a stack at one spot can be opened.
+- Pins are plain values read off the main thread (`MapPin`).
+
 ## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
 
 - The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.

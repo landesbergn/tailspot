@@ -426,7 +426,7 @@ final class Catch {
     /// server tier is what the server scored as "unknown" (10 points), so
     /// it reads as `.common`. The live table lookup below is the fallback
     /// only until the first reply lands.
-    var resolvedRarity: Rarity {
+    nonisolated var resolvedRarity: Rarity {
         if serverSyncedAt != nil {
             return serverRarity.flatMap { Rarity(rawValue: $0.lowercased()) } ?? .common
         }

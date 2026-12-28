@@ -104,6 +104,8 @@ extension StandardDefaultsSnapshotSuites {
             prefs.speed = savedSpd
             prefs.distance = savedDist
             await snapshot(NavigationStack { RarityReferenceScreen() }, as: "reference_rarity")
+            // The Map reads off the main thread, which sees saved rows only.
+            try container.mainContext.save()
             await snapshot(NavigationStack { MapScreen() }.modelContainer(container), as: "map")
             #expect(true)
         }
