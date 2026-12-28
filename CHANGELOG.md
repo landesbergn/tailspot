@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-28 — The Map clusters its pins
+## 2026-12-28 — The Map clusters its pins ([PR #551](https://github.com/landesbergn/tailspot/pull/551))
 
 - A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
 - The screen is now `MKMapView` with MapKit's clustering. Nearby dots merge into a numbered bubble tinted by the rarest catch. Tapping it zooms in, or lists the catches when zooming can't separate them, so a stack at one spot can be opened.
