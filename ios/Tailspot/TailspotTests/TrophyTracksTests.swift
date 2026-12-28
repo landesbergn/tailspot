@@ -148,6 +148,14 @@ struct TrophyTracksTests {
         }
     }
 
+    /// Tracks and feats share one screen, so a repeated symbol reads as the
+    /// same badge twice.
+    @Test func noTwoBadgesShareASymbol() {
+        let symbols = TrophyTracks.all.map(\.symbol) + TrophyTracks.featSymbols.values
+        let repeated = Dictionary(grouping: symbols, by: { $0 }).filter { $0.value.count > 1 }.keys
+        #expect(repeated.isEmpty, "shared: \(repeated.sorted())")
+    }
+
     @Test func preexistingIdsAndThresholdsAreUnchanged() {
         for (id, threshold) in Self.preexisting {
             guard let a = roster.first(where: { $0.id == id }) else {
