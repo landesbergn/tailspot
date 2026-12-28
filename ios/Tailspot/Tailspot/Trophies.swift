@@ -149,9 +149,9 @@ nonisolated struct TrophyProgressInputs: Sendable {
     let rarePlusUnique: Int         // unique icao24 at .rare or higher
     let longestSlantKm: Double
     /// Most distinct airframes caught in ONE press (Constellation at 2,
-    /// Triplet at 3, the most one press can catch). Multi-catch writes every row of a press with the same
-    /// `caughtAt`, so this is the largest group of distinct icao24 sharing
-    /// an identical timestamp. Only NEW rows count: a same-day duplicate in
+    /// Triplet at 3, the most one press can catch). Multi-catch writes every
+    /// row of a press with the same `caughtAt`, so this is the largest group
+    /// of distinct icao24 sharing an identical timestamp. Only NEW rows count: a same-day duplicate in
     /// the press writes no row, matching `catch_performed.multi_n`.
     let bestMultiCatchCount: Int
     /// Caught between civil dusk and civil dawn (placeholder — v1

@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-27 — Triplet replaces Quintet
+## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
 
 - Quintet asked for five planes in one frame, but a press catches at most three, so it could not be earned. Analytics show no unlock of it and no press larger than three. Noah's call: a three-plane trophy instead.
 - Triplet ("Catch 3 planes in one frame") is secret and gold, like Quintet and Constellation. The roster version goes to 8, so the 26 people who have already caught three at once get it on the first launch after updating.
