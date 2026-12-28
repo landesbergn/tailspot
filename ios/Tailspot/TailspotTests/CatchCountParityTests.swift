@@ -103,14 +103,9 @@ struct CatchCountParityTests {
         #expect(comparisons(600) == small)
     }
 
-    /// Trophies nobody can earn today, each with the reason.
-    private static let unearnable = [
-        // KNOWN GAP, found 2026-12-27: a press catches at most
-        // `maxCatchTargets` (3) planes under the live catch rule, and the
-        // trophy asks for 5. Raising the cap or changing the trophy is a
-        // product decision; delete this line when it is made.
-        "quintet": "needs 5 planes in one press, the press is capped at 3",
-    ]
+    /// Trophies nobody can earn today, each with the reason. Empty since
+    /// Triplet replaced Quintet (PR #552); keep it that way.
+    private static let unearnable: [String: String] = [:]
 
     // Past bugs (PRs #355-#370): Heritage, Living History, Full Deck and
     // Constellation shipped unearnable, because nothing in the real data ever

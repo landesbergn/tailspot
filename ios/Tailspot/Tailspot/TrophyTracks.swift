@@ -276,7 +276,7 @@ nonisolated enum TrophyTracks {
         "streak": "flame",
         "longshot": "scope",
         "multi": "viewfinder",
-        "quintet": "5.circle",
+        "triplet": "point.3.connected.trianglepath.dotted",
         "military": "star",
         "helicopter": "fanblades",
         "sailplane": "paperplane",

@@ -21,7 +21,13 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
 - **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
 - `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
-- **Found, not fixed, Noah's calls:** the Quintet trophy needs 5 planes in a press and a press is capped at 3, so nobody can earn it. The create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
+- **Found, not fixed, Noah's calls** (a third, the Quintet trophy nobody could earn, is fixed in PR #552): the create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
+
+## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
+
+- Quintet asked for five planes in one frame, but a press catches at most three, so it could not be earned. Analytics show no unlock of it and no press larger than three. Noah's call: a three-plane trophy instead.
+- Triplet ("Catch 3 planes in one frame") is secret and gold, like Quintet and Constellation. The roster version goes to 8, so the 26 people who have already caught three at once get it on the first launch after updating.
+- A test makes the largest press the camera allows and requires it to earn every one-frame trophy, so a threshold above the cap fails CI.
 
 ## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
 
