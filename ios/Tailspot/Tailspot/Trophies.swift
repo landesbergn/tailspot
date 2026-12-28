@@ -149,7 +149,7 @@ nonisolated struct TrophyProgressInputs: Sendable {
     let rarePlusUnique: Int         // unique icao24 at .rare or higher
     let longestSlantKm: Double
     /// Most distinct airframes caught in ONE press (Constellation at 2,
-    /// Quintet at 5). Multi-catch writes every row of a press with the same
+    /// Triplet at 3, the most one press can catch). Multi-catch writes every row of a press with the same
     /// `caughtAt`, so this is the largest group of distinct icao24 sharing
     /// an identical timestamp. Only NEW rows count: a same-day duplicate in
     /// the press writes no row, matching `catch_performed.multi_n`.
@@ -368,7 +368,8 @@ nonisolated enum Trophies {
     /// 6: endless generated levels for the volume tracks.
     /// 7: sailplanes (2026-12): the secret Silent Flight and the three
     /// Sailplanes levels.
-    static let rosterVersion = 7
+    /// 8: Triplet (three planes in one press) replaced Quintet (five).
+    static let rosterVersion = 8
 
     /// The whole roster: the hand-authored achievements, then the generated
     /// levels of the endless tracks (`TrophyTracks.endlessTops`). A
@@ -668,9 +669,11 @@ nonisolated enum Trophies {
         Achievement(id: "multi", title: "Constellation", summary: "Catch 2+ planes in one frame",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.bestMultiCatchCount >= 2 ? 1 : 0 }),
-        Achievement(id: "quintet", title: "Quintet", summary: "Catch 5 planes in one frame",
+        // Replaced Quintet (five in one frame) on 2026-12-27: a press catches
+        // at most `maxCatchTargets` planes, so five was out of reach.
+        Achievement(id: "triplet", title: "Triplet", summary: "Catch 3 planes in one frame",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
-                    progress: { $0.bestMultiCatchCount >= 5 ? 1 : 0 }),
+                    progress: { $0.bestMultiCatchCount >= 3 ? 1 : 0 }),
         Achievement(id: "military", title: "Brass Hat", summary: "Catch a military aircraft",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.caughtTags.contains("military") ? 1 : 0 }),

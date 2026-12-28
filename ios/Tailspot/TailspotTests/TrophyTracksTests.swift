@@ -72,7 +72,7 @@ struct TrophyTracksTests {
         "streak": 1,
         "longshot": 5,
         "multi": 1,
-        "quintet": 1,
+        "triplet": 1,
         "military": 1,
         "helicopter": 1,
         "milehigh": 1,
