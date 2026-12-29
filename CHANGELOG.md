@@ -5,11 +5,11 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-29 — One bracket size: 140 pt on the camera and in the photo
+## 2026-12-29 — One bracket size: 125 pt on the camera and in the photo
 
-- PR #545 made the saved photo match the camera by shrinking the photo's bracket to 110 pt. Noah saw it on his phone and chose the bigger one for both, so a plane in the press now has a 140 pt bracket on the camera, and the photo is back to 140 pt. Both keep the camera's 3 pt line.
-- Faint and skipped planes keep their 96 pt bracket. The tap that skips a plane already reached 70 pt from its centre, which is now the bracket's edge.
-- The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the smaller bracket.
+- PR #545 made the saved photo match the camera by shrinking the photo's bracket from 140 pt to the camera's 110 pt. Noah tried both sizes on his phone: 110 too small, 140 "a bit too big". A plane in the press now has a 125 pt bracket in both places, with the camera's 3 pt line.
+- Faint and skipped planes keep their 96 pt bracket. The tap that skips a plane still reaches 70 pt from its centre, just outside the bracket.
+- The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the 110 pt bracket.
 
 ## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
 

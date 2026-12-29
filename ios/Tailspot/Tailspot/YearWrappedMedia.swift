@@ -37,7 +37,7 @@ nonisolated enum WrappedPhotoCrop {
     /// 110 pt, from test builds of 2026-12-27 to 29, on a screen the photo's
     /// width covers 479 pt of on an iPhone 16 and 538 pt on a Pro Max. Inside
     /// the strokes those leave 0.22 to 0.19 of the width. Every other photo
-    /// has 140 pt brackets, which fall further out.
+    /// has 125 or 140 pt brackets, which fall further out.
     static func rect(photo: CGSize, focus: CGPoint, plane: CGRect?) -> (rect: CGRect, needsBrackets: Bool) {
         let ratio = output.height / output.width
         let inside = photo.width * 0.19

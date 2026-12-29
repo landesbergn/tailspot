@@ -33,11 +33,11 @@ nonisolated enum CatchPhotoComposer {
     /// The bracket around a plane that a press will catch, in screen points.
     /// `PlaneLabel` draws its `.chosen` style from these same constants, so
     /// the saved photo shows the bracket the user saw. Scaled to photo
-    /// pixels by 1 / aspectFillScale inside `compose(...)`. 140 pt is Noah's
-    /// pick for both (2026-12-29). Photos from store builds before 1.3.3 have
-    /// the same box with a 2.5 pt stroke; a few from test builds of
-    /// 2026-12-27 to 29 carry a 110 pt one.
-    static let bracketScreenBoxSize: CGFloat = 140
+    /// pixels by 1 / aspectFillScale inside `compose(...)`. 125 pt is between
+    /// the two sizes Noah tried on his phone (2026-12-29): 110 and 140.
+    /// Photos from store builds before 1.3.3 carry a 140 pt, 2.5 pt bracket;
+    /// a few from test builds of 2026-12-27 to 29 carry a 110 pt one.
+    static let bracketScreenBoxSize: CGFloat = 125
     static let bracketScreenLineWidth: CGFloat = 3
 
     /// Cyan from `Brand.Color.cyan` (0x00D4FF). Duplicated here as a
