@@ -5770,7 +5770,7 @@ struct PlaneLabel: View {
     ///   `faint`  — beyond-confidence tier (2026-06-12 doctrine): in the
     ///              data, not in the press. Tap to promote.
     ///   `pinned` — LEGACY catch mode only: the tap-pinned plane, at the
-    ///              shipped weight (larger than `chosen`: 140 pt box,
+    ///              shipped weight (heavier than `chosen`: same box,
     ///              3.5 pt strokes) with the expanded points label.
     ///   `skipped` — the user tapped this plane out of the press: grey
     ///              brackets, struck callsign, SKIPPED. Tap to restore.
@@ -5796,8 +5796,7 @@ struct PlaneLabel: View {
             .nonEmpty
             ?? aircraft.aircraft.icao24.uppercased()
         let isChosen = style == .chosen || style == .pinned
-        let bracketBoxSize: CGFloat = style == .pinned
-            ? 140 : (isChosen ? CatchPhotoComposer.bracketScreenBoxSize : 96)
+        let bracketBoxSize: CGFloat = isChosen ? CatchPhotoComposer.bracketScreenBoxSize : 96
         // Wider cyan strokes so the blue reads as the focus. The dark
         // halo in `LockBrackets` is drawn at `lineWidth + 2 * haloWidth`,
         // so a ~1.5 px black outline still rings the thicker blue and
