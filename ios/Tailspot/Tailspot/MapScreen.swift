@@ -3,10 +3,11 @@
 //  Tailspot
 //
 //  Geographic map of every catch's observer location, with one
-//  rarity-tinted dot per Catch. Nearby dots merge into a numbered
-//  cluster (MapKit's own clustering, see ClusteredMapView); tapping a
-//  cluster zooms in, or lists its catches when zooming can't separate
-//  them. Tapping a dot opens its CatchDetailView.
+//  rarity-tinted dot per Catch. Catches at one spot are one numbered
+//  bubble (MapSpot), and nearby spots merge into one too (MapKit's own
+//  clustering, see ClusteredMapView); tapping a bubble zooms in, or
+//  lists its catches when zooming can't separate them. Tapping a dot
+//  opens its CatchDetailView.
 //
 //  Pins are plain values read off the main thread (MapPin): a Hangar
 //  of thousands was watchdog-killed here when the map drew one SwiftUI
@@ -26,6 +27,7 @@ struct MapScreen: View {
     /// The pins the filter lets through, and their summary. Recomputed
     /// only when the pins or the filter change, never per body pass.
     @State private var visible: [MapPin] = []
+    @State private var spots: [MapSpot] = []
     @State private var summary = MapSummary(sightings: 0, catches: 0, oldest: nil, newest: nil)
     /// Bumped to ask the map to fit the visible pins.
     @State private var fitRequest = 0
@@ -38,11 +40,12 @@ struct MapScreen: View {
     var body: some View {
         ZStack {
             ClusteredMapView(
-                pins: visible,
+                spots: spots,
                 fitRequest: fitRequest,
                 onSelect: { selection = $0 }
             )
-            .ignoresSafeArea(edges: .horizontal)
+            // Runs behind the navigation bar and home indicator.
+            .ignoresSafeArea()
             // Every pin sits where the USER stood for that catch, so the map
             // is effectively a home/work heat map. PostHog redacts by painting
             // the masked view's rect over the flat screenshot, and this map
@@ -105,6 +108,7 @@ struct MapScreen: View {
 
     private func applyFilter() {
         visible = MapPin.filtered(pins ?? [], minimum: minRarityFilter)
+        spots = MapSpot.spots(from: visible)
         summary = MapSummary(visible)
     }
 
@@ -307,7 +311,7 @@ private struct MapStackList: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List(pins.sorted { $0.caughtAt > $1.caughtAt }) { pin in
+        List(pins) { pin in
             NavigationLink {
                 MapCatchDetail(id: pin.id)
                     .onDisappear(perform: onDetailClosed)

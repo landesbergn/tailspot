@@ -3,18 +3,17 @@
 //  Tailspot
 //
 //  `MKMapView` with MapKit's built-in annotation clustering, which the
-//  SwiftUI `Map` does not offer. MapKit makes a view only for what is on
-//  screen and merges dots that would overlap, so the number of views stays
-//  small however many catches there are.
+//  SwiftUI `Map` does not offer. MapKit makes a view for every annotation in
+//  view and then merges the ones that overlap, so it is given spots
+//  (`MapSpot`, capped), never one annotation per catch.
 //
 
 import MapKit
 import SwiftUI
-import SwiftData
 
 struct ClusteredMapView: UIViewRepresentable {
-    let pins: [MapPin]
-    /// The map fits the pins each time this changes.
+    let spots: [MapSpot]
+    /// The map fits the spots each time this changes.
     let fitRequest: Int
     let onSelect: (MapSelection) -> Void
 
@@ -37,46 +36,45 @@ struct ClusteredMapView: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onSelect = onSelect
-        coordinator.show(pins, on: map)
-        if coordinator.fitRequest != fitRequest, let region = MapPin.region(fitting: pins) {
+        coordinator.show(spots, on: map)
+        if coordinator.fitRequest != fitRequest {
             coordinator.fitRequest = fitRequest
-            map.setRegion(region, animated: false)
+            if let region = MapPin.region(fitting: spots.flatMap(\.pins)) {
+                map.setRegion(region, animated: false)
+            }
         }
     }
 
     final class Coordinator: NSObject, MKMapViewDelegate {
         var onSelect: (MapSelection) -> Void = { _ in }
         var fitRequest = 0
-        private var shown: [PersistentIdentifier: CatchAnnotation] = [:]
-        private var lastPins: [MapPin] = []
+        private var shown: [CatchAnnotation] = []
 
-        /// Add and remove only what changed, so closing a sheet or changing
-        /// the filter doesn't rebuild thousands of annotations.
-        func show(_ pins: [MapPin], on map: MKMapView) {
-            guard pins != lastPins else { return }
-            lastPins = pins
-            var next: [PersistentIdentifier: CatchAnnotation] = [:]
-            next.reserveCapacity(pins.count)
+        /// Add and remove only what changed, so closing a sheet leaves the
+        /// map alone.
+        func show(_ spots: [MapSpot], on map: MKMapView) {
+            guard spots != shown.map(\.spot) else { return }
+            // A catch is in one spot, so a spot's first catch identifies it.
+            var old = Dictionary(uniqueKeysWithValues: shown.map { ($0.spot.pins[0].id, $0) })
             var added: [CatchAnnotation] = []
-            for pin in pins {
-                if let existing = shown[pin.id], existing.pin == pin {
-                    next[pin.id] = existing
-                } else {
-                    let annotation = CatchAnnotation(pin: pin)
-                    next[pin.id] = annotation
-                    added.append(annotation)
+            shown = spots.map { spot in
+                if let same = old[spot.pins[0].id], same.spot == spot {
+                    old[spot.pins[0].id] = nil
+                    return same
                 }
+                let annotation = CatchAnnotation(spot: spot)
+                added.append(annotation)
+                return annotation
             }
-            let removed = shown.filter { next[$0.key] !== $0.value }.map(\.value)
-            shown = next
-            map.removeAnnotations(removed)
+            map.removeAnnotations(Array(old.values))
             map.addAnnotations(added)
         }
 
         func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {
             if let dot = annotation as? CatchAnnotation {
                 mapView.deselectAnnotation(annotation, animated: false)
-                onSelect(.single(dot.pin.id))
+                let pins = dot.spot.pins
+                onSelect(pins.count == 1 ? .single(pins[0].id) : .stack(Set(pins.map(\.id))))
             } else if let cluster = annotation as? MKClusterAnnotation {
                 mapView.deselectAnnotation(annotation, animated: false)
                 open(cluster, on: mapView)
@@ -84,7 +82,7 @@ struct ClusteredMapView: UIViewRepresentable {
         }
 
         private func open(_ cluster: MKClusterAnnotation, on map: MKMapView) {
-            let pins = cluster.memberAnnotations.compactMap { ($0 as? CatchAnnotation)?.pin }
+            let pins = cluster.pins
             let metersPerPoint = MKMetersPerMapPointAtLatitude(map.centerCoordinate.latitude)
             if MapPin.clusterOpensList(
                 spreadMeters: MapPin.spreadMeters(pins),
@@ -97,28 +95,37 @@ struct ClusteredMapView: UIViewRepresentable {
                 rect.union(MKMapRect(origin: MKMapPoint(pin.coordinate),
                                      size: MKMapSize(width: 1, height: 1)))
             }
+            let fitted = map.mapRectThatFits(
+                rect, edgePadding: UIEdgeInsets(top: 100, left: 60, bottom: 140, right: 60))
+            guard let biggest = cluster.spots.max(by: { $0.pins.count < $1.pins.count }) else { return }
             map.setVisibleMapRect(
-                rect,
-                edgePadding: UIEdgeInsets(top: 100, left: 60, bottom: 140, right: 60),
+                MapSpot.zoomTarget(fitted: fitted, visible: map.visibleMapRect,
+                                   biggest: MKMapPoint(biggest.coordinate)),
                 animated: !UIAccessibility.isReduceMotionEnabled
             )
         }
     }
 }
 
-/// One catch on the map.
+/// One spot on the map: a single catch, or a stack of them.
 nonisolated final class CatchAnnotation: NSObject, MKAnnotation {
-    let pin: MapPin
+    let spot: MapSpot
     let coordinate: CLLocationCoordinate2D
 
-    init(pin: MapPin) {
-        self.pin = pin
-        self.coordinate = pin.coordinate
+    init(spot: MapSpot) {
+        self.spot = spot
+        self.coordinate = spot.coordinate
         super.init()
     }
 }
 
-/// A rarity-tinted dot, with a halo for legendary.
+private extension MKClusterAnnotation {
+    var spots: [MapSpot] { memberAnnotations.compactMap { ($0 as? CatchAnnotation)?.spot } }
+    var pins: [MapPin] { spots.flatMap(\.pins) }
+}
+
+/// A rarity-tinted dot for one catch, with a halo for legendary; the numbered
+/// bubble for a stack.
 final class CatchDotView: MKAnnotationView {
     private static var images: [Rarity: UIImage] = [:]
 
@@ -138,7 +145,11 @@ final class CatchDotView: MKAnnotationView {
         // Set on every reuse: without it MapKit stops clustering the view.
         clusteringIdentifier = "catch"
         displayPriority = .defaultHigh
-        guard let pin = (annotation as? CatchAnnotation)?.pin else { return }
+        guard let pins = (annotation as? CatchAnnotation)?.spot.pins, let pin = pins.first else { return }
+        guard pins.count == 1 else {
+            CatchBubble.dress(self, for: pins)
+            return
+        }
         image = Self.image(for: pin.rarity)
         isAccessibilityElement = true
         accessibilityLabel = "\(pin.title), \(pin.rarity.label)"
@@ -171,7 +182,7 @@ final class CatchDotView: MKAnnotationView {
     }
 }
 
-/// A numbered bubble for dots that would overlap, tinted by the rarest.
+/// The bubble for spots that would overlap.
 final class CatchClusterView: MKAnnotationView {
     override var annotation: (any MKAnnotation)? {
         didSet { configure() }
@@ -188,13 +199,19 @@ final class CatchClusterView: MKAnnotationView {
     private func configure() {
         displayPriority = .required
         guard let cluster = annotation as? MKClusterAnnotation else { return }
-        let pins = cluster.memberAnnotations.compactMap { ($0 as? CatchAnnotation)?.pin }
-        let count = MapSummary(pins).catches
+        CatchBubble.dress(self, for: cluster.pins)
+    }
+}
+
+/// The numbered bubble, tinted by the rarest catch inside.
+private enum CatchBubble {
+    static func dress(_ view: MKAnnotationView, for pins: [MapPin]) {
+        let count = Set(pins.map(\.catchKey)).count
         let rarest = pins.map(\.rarity).max { $0.ordinal < $1.ordinal } ?? .common
-        image = Self.image(count: count, tint: UIColor(rarest.tint))
-        isAccessibilityElement = true
-        accessibilityLabel = "\(CountCopy.phrase(count, singular: "catch", plural: "catches")), rarest \(rarest.label)"
-        accessibilityTraits = .button
+        view.image = image(count: count, tint: UIColor(rarest.tint))
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "\(CountCopy.phrase(count, singular: "catch", plural: "catches")), rarest \(rarest.label)"
+        view.accessibilityTraits = .button
     }
 
     private static func image(count: Int, tint: UIColor) -> UIImage {

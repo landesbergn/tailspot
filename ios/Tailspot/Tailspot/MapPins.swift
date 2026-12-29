@@ -41,8 +41,11 @@ nonisolated struct MapPin: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Every catch, newest first, so the stack list needs no sort of its own.
     static func load(in container: ModelContainer) async -> [MapPin] {
-        await HangarBackgroundWork.withAllCatches(in: container) { pins(from: $0) }
+        await HangarBackgroundWork.withAllCatches(in: container) { rows in
+            pins(from: rows).sorted { $0.caughtAt > $1.caughtAt }
+        }
     }
 
     /// `pins` at `minimum` rarity or above; all of them when nil.
@@ -93,10 +96,64 @@ nonisolated struct MapPin: Identifiable, Equatable, Sendable {
     }
 
     /// Whether tapping a cluster lists its catches instead of zooming: they
-    /// sit on top of each other, or the map is already as close as is useful.
+    /// are all within 100 m, about how far GPS scatters catches made at one
+    /// place, or the map is already as close as is useful.
     /// Without this a stack at one spot could never be opened.
     static func clusterOpensList(spreadMeters: Double, visibleWidthMeters: Double) -> Bool {
-        spreadMeters < 25 || visibleWidthMeters < 150
+        spreadMeters < 100 || visibleWidthMeters < 150
+    }
+}
+
+/// Catches made at about the same place, drawn as one annotation. MapKit makes
+/// a view for every annotation in view *before* it clusters them (measured:
+/// 15,000 catches made 15,000 views), so the stacking has to happen first.
+nonisolated struct MapSpot: Equatable, Sendable {
+    /// Never empty.
+    let pins: [MapPin]
+
+    var coordinate: CLLocationCoordinate2D { pins[0].coordinate }
+
+    /// The most annotations the map is ever given.
+    static let limit = 1_000
+
+    /// Pins grouped on a grid of about 20 m, coarser only when that would
+    /// leave more than `limit` spots.
+    static func spots(from pins: [MapPin], limit: Int = limit) -> [MapSpot] {
+        var cell = 0.0002 // degrees of latitude, about 22 m
+        while true {
+            let spots = grouped(pins, cell: cell)
+            if spots.count <= max(limit, 1) || cell > 360 { return spots }
+            cell *= 2
+        }
+    }
+
+    /// Where a tapped cluster zooms to: `fitted`, the view that shows all of
+    /// it, when that is at least twice as close as now. Otherwise four times
+    /// closer around its biggest spot, because MapKit can keep a cluster whole
+    /// at the zoom that fits it, and the tap would then do nothing.
+    static func zoomTarget(fitted: MKMapRect, visible: MKMapRect, biggest: MKMapPoint) -> MKMapRect {
+        if fitted.width <= visible.width / 2 { return fitted }
+        let size = MKMapSize(width: visible.width / 4, height: visible.height / 4)
+        return MKMapRect(
+            origin: MKMapPoint(x: biggest.x - size.width / 2, y: biggest.y - size.height / 2),
+            size: size)
+    }
+
+    private struct Cell: Hashable {
+        let x: Int
+        let y: Int
+    }
+
+    private static func grouped(_ pins: [MapPin], cell: Double) -> [MapSpot] {
+        var order: [Cell] = []
+        var members: [Cell: [MapPin]] = [:]
+        for pin in pins {
+            let key = Cell(x: Int((pin.longitude / cell).rounded(.down)),
+                           y: Int((pin.latitude / cell).rounded(.down)))
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(pin)
+        }
+        return order.compactMap { members[$0].map(MapSpot.init(pins:)) }
     }
 }
 
