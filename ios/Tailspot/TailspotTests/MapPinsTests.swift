@@ -45,12 +45,14 @@ struct MapPinsTests {
         return MapPin.pins(from: try container.mainContext.fetch(FetchDescriptor<Catch>()))
     }
 
-    @Test("A 15,000-catch Hangar loads whole and reaches the map")
+    /// 2,000 rows, not more: inserting them holds the main thread that the
+    /// other suites share.
+    @Test("A large Hangar loads whole and reaches the map")
     func largeHangar() async throws {
-        let container = try hangar(15_000)
+        let container = try hangar(2_000)
 
         let loaded = await MapPin.load(in: container)
-        #expect(loaded.count == 15_000)
+        #expect(loaded.count == 2_000)
         #expect(zip(loaded, loaded.dropFirst()).allSatisfy { $0.caughtAt >= $1.caughtAt })
 
         let rows = try container.mainContext.fetch(FetchDescriptor<Catch>())

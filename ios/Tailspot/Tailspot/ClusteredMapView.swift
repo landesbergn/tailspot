@@ -124,10 +124,13 @@ private extension MKClusterAnnotation {
     var pins: [MapPin] { spots.flatMap(\.pins) }
 }
 
-/// A rarity-tinted dot for one catch, with a halo for legendary; the numbered
-/// bubble for a stack.
+/// A rarity-tinted dot over its callsign for one catch, with a halo for
+/// legendary; the numbered bubble for a stack.
 final class CatchDotView: MKAnnotationView {
     private static var images: [Rarity: UIImage] = [:]
+    /// Hangs below the dot, outside the view's bounds, so it takes no taps
+    /// and does not count when MapKit decides what overlaps.
+    private let callsign = UILabel()
 
     override var annotation: (any MKAnnotation)? {
         didSet { configure() }
@@ -136,6 +139,14 @@ final class CatchDotView: MKAnnotationView {
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         collisionMode = .circle
+        callsign.font = .systemFont(ofSize: 11, weight: .semibold)
+        callsign.textColor = .white
+        callsign.layer.shadowColor = UIColor.black.cgColor
+        callsign.layer.shadowOpacity = 0.9
+        callsign.layer.shadowRadius = 1.5
+        callsign.layer.shadowOffset = .zero
+        callsign.isAccessibilityElement = false
+        addSubview(callsign)
         configure()
     }
 
@@ -146,11 +157,15 @@ final class CatchDotView: MKAnnotationView {
         clusteringIdentifier = "catch"
         displayPriority = .defaultHigh
         guard let pins = (annotation as? CatchAnnotation)?.spot.pins, let pin = pins.first else { return }
+        callsign.isHidden = pins.count > 1
         guard pins.count == 1 else {
             CatchBubble.dress(self, for: pins)
             return
         }
         image = Self.image(for: pin.rarity)
+        callsign.text = pin.title
+        callsign.sizeToFit()
+        callsign.center = CGPoint(x: 22, y: 40)
         isAccessibilityElement = true
         accessibilityLabel = "\(pin.title), \(pin.rarity.label)"
         accessibilityTraits = .button

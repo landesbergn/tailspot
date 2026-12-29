@@ -8,7 +8,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 ## 2026-12-28 — The Map clusters its pins ([PR #551](https://github.com/landesbergn/tailspot/pull/551))
 
 - A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
-- Catches within about 20 m share one spot (`MapSpot`, at most 1,000 on the map), and `MKMapView`'s clustering merges spots that would overlap. MapKit makes a view for every annotation before it clusters, so clustering alone still built 15,000 views. In the simulator the old map froze for 10 to 13 s opening 3,000 catches; the new one opens 15,000 with 215 views and froze for 0.15 to 0.5 s once MapKit was warm.
+- Catches within about 20 m share one spot (`MapSpot`, at most 1,000 on the map), and `MKMapView`'s clustering merges spots that would overlap. MapKit makes a view for every annotation before it clusters, so clustering alone still built 15,000 views. In the simulator the old map froze for 10 to 13 s opening 3,000 catches; the new one opens 15,000 with 215 views and froze for 0.15 to 0.5 s once MapKit was warm, and for up to 2 s on the first map after launch.
 - A numbered bubble is tinted by the rarest catch. Tapping it zooms in at least twice as close, or lists the catches when they are all within 100 m.
 - Pins are plain values read off the main thread (`MapPin`).
 
