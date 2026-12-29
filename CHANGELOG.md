@@ -12,6 +12,12 @@ Git history + PLAN.md §9 remain the authoritative record.
 - A numbered bubble is tinted by the rarest catch. Tapping it zooms in at least twice as close, or lists the catches when they are all within 100 m.
 - Pins are plain values read off the main thread (`MapPin`).
 
+## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
+
+- Quintet asked for five planes in one frame, but a press catches at most three, so it could not be earned. Analytics show no unlock of it and no press larger than three. Noah's call: a three-plane trophy instead.
+- Triplet ("Catch 3 planes in one frame") is secret and gold, like Quintet and Constellation. The roster version goes to 8, so the 26 people who have already caught three at once get it on the first launch after updating.
+- A test makes the largest press the camera allows and requires it to earn every one-frame trophy, so a threshold above the cap fails CI.
+
 ## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
 
 - The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.

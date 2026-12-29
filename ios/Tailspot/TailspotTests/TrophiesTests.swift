@@ -382,24 +382,24 @@ struct TrophiesHiddenAndMetricsTests {
         #expect(trophy.isEarned(inputs: Trophies.inputs(from: (0..<5).map { _ in mk(slantKm: 26) })))
     }
 
-    @Test func constellationAndQuintetAreSecretAndPressGated() {
+    @Test func constellationAndTripletAreSecretAndPressGated() {
         // Ten catches seconds apart: plenty of planes, but never two in one
         // press, so neither multi-catch trophy can unlock.
         let apart = (0..<10).map { mk(at: date(hour: 12).addingTimeInterval(Double($0) * 5)) }
-        for id in ["multi", "quintet"] {
+        for id in ["multi", "triplet"] {
             let trophy = ach(id)
             #expect(trophy.secret)
             #expect(trophy.isEarned(inputs: Trophies.inputs(from: apart)) == false)
         }
         // Two distinct airframes in ONE press (shared caughtAt) earn
-        // Constellation; Quintet still needs five.
+        // Constellation; Triplet still needs a third.
         let pair = [mk(at: date(hour: 12)), mk(at: date(hour: 12))]
         #expect(ach("multi").isEarned(inputs: Trophies.inputs(from: pair)))
-        #expect(ach("quintet").isEarned(inputs: Trophies.inputs(from: pair)) == false)
+        #expect(ach("triplet").isEarned(inputs: Trophies.inputs(from: pair)) == false)
     }
 
     @Test func allSecretAchievementsAreFlaggedSecretAndBinary() {
-        let secrets = ["mrworldwide", "hattrick", "redeye", "repeat", "streak", "longshot", "multi", "quintet"]
+        let secrets = ["mrworldwide", "hattrick", "redeye", "repeat", "streak", "longshot", "multi", "triplet"]
         for id in secrets {
             let trophy = ach(id)
             #expect(trophy.secret, "\(id) should be secret")
@@ -741,13 +741,13 @@ struct TrophyRosterExpansionTests {
 
     // MARK: Roster generation
 
-    @Test func rosterVersionIsStampedAtSeven() {
+    @Test func rosterVersionIsStampedAtEight() {
         // The 2026-11 trophies rebuild (13 new track levels, then the endless
-        // generated levels), then the 2026-12 sailplane trophies. Bumping this
+        // generated levels), the 2026-12 sailplane trophies, then Triplet. Bumping this
         // constant is what triggers the reseed (cards, or the recap past three
         // grants) on devices stamped behind it — pin it so an accidental edit
         // is loud.
-        #expect(Trophies.rosterVersion == 7)
+        #expect(Trophies.rosterVersion == 8)
     }
 
     @Test func newIdsPresentExactlyOnce() {
@@ -886,7 +886,7 @@ struct TrophiesWinnerTests {
 
 // MARK: - Unearnable-trophies fix (2026-10-21)
 
-/// Constellation / Quintet read `bestMultiCatchCount` (was hard-coded 0) and
+/// Constellation / Triplet read `bestMultiCatchCount` (was hard-coded 0) and
 /// Heritage / Living History / Full Deck read heritage catches (no typecode
 /// resolves to `.heritage`, so they were 0 for everyone). Both now derive
 /// from the Hangar; these pin the new derivations.
@@ -930,13 +930,26 @@ struct TrophiesUnearnableFixTests {
         #expect(Trophies.inputs(from: catches).bestMultiCatchCount == 1)
     }
 
-    @Test func constellationAtTwoQuintetStillLockedAtThree() {
-        let three = (0..<3).map { _ in mk(at: press) }
-        let inputs = Trophies.inputs(from: three)
-        #expect(ach("multi").isEarned(inputs: inputs))
-        #expect(ach("quintet").isEarned(inputs: inputs) == false)
-        let five = (0..<5).map { _ in mk(at: press) }
-        #expect(ach("quintet").isEarned(inputs: Trophies.inputs(from: five)))
+    @Test func constellationAtTwoTripletAtThree() {
+        let two = Trophies.inputs(from: (0..<2).map { _ in mk(at: press) })
+        #expect(ach("multi").isEarned(inputs: two))
+        #expect(ach("triplet").isEarned(inputs: two) == false)
+        let three = Trophies.inputs(from: (0..<3).map { _ in mk(at: press) })
+        #expect(ach("triplet").isEarned(inputs: three))
+    }
+
+    /// Quintet asked for five planes in a press that catches at most three,
+    /// so nobody could earn it. The largest press the camera allows has to
+    /// unlock every trophy that a press of any size would.
+    @Test func theLargestAllowedPressEarnsEveryMultiCatchTrophy() {
+        func earned(_ count: Int) -> Set<String> {
+            let inputs = Trophies.inputs(from: (0..<count).map { _ in mk(at: press) })
+            return Set(Trophies.roster.filter {
+                $0.summary.contains("in one frame") && $0.isEarned(inputs: inputs)
+            }.map(\.id))
+        }
+        #expect(earned(50) == ["multi", "triplet"])
+        #expect(earned(maxCatchTargets) == earned(50))
     }
 
     // MARK: Heritage

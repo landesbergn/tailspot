@@ -72,7 +72,7 @@ struct TrophyTracksTests {
         "streak": 1,
         "longshot": 5,
         "multi": 1,
-        "quintet": 1,
+        "triplet": 1,
         "military": 1,
         "helicopter": 1,
         "milehigh": 1,
@@ -146,6 +146,14 @@ struct TrophyTracksTests {
             #expect(UIImage(systemName: TrophyTracks.featSymbol(for: f.id)) != nil,
                     "feat symbol for \(f.id)")
         }
+    }
+
+    /// Tracks and feats share one screen, so a repeated symbol reads as the
+    /// same badge twice.
+    @Test func noTwoBadgesShareASymbol() {
+        let symbols = TrophyTracks.all.map(\.symbol) + TrophyTracks.featSymbols.values
+        let repeated = Dictionary(grouping: symbols, by: { $0 }).filter { $0.value.count > 1 }.keys
+        #expect(repeated.isEmpty, "shared: \(repeated.sorted())")
     }
 
     @Test func preexistingIdsAndThresholdsAreUnchanged() {

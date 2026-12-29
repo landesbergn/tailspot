@@ -44,7 +44,7 @@ struct TrophiesTabSnapshotTests {
         TrophyProgressInputs(
             totalCatches: 640, uniqueAirframes: 410, wideBodyCatches: 190, regionalCatches: 160,
             heritageCatches: 6, rareTierCatches: 40, epicTierCatches: 9, legendaryTierCatches: 2,
-            rarePlusUnique: 55, longestSlantKm: 61, bestMultiCatchCount: 5, nightCatches: 120,
+            rarePlusUnique: 55, longestSlantKm: 61, bestMultiCatchCount: 3, nightCatches: 120,
             narrowBodyCatches: 420, uniqueOperators: 110, uniquePlaces: 60, completedSets: 17,
             distinctDays: 120, distinctCountries: 4, farCatchCount: 30, redEyeCatches: 4,
             bestBurstWithinTenMin: 6, hasRepeatAirframeAcrossDays: true, longestDayStreak: 12,
@@ -142,6 +142,12 @@ struct TrophiesTabSnapshotTests {
         try await capture(detail("heavymetal", heavy), as: "detail_feat_earned")
         try await capture(detail("firstrare", .zero), as: "detail_feat_locked_progress")
         try await capture(detail("hattrick", .zero), as: "detail_secret_masked")
+        let press = Date(timeIntervalSince1970: 1_764_000_000)
+        let three = Trophies.inputs(from: ["aaa001", "aaa002", "aaa003"].map {
+            Catch(icao24: $0, callsign: nil, model: nil, manufacturer: nil, caughtAt: press,
+                  observerLat: 0, observerLon: 0, slantDistanceMeters: 1000)
+        })
+        try await capture(detail("triplet", three), as: "detail_triplet_earned")
         try await capture(detail("heavy", mid).dynamicTypeSize(.accessibility3), as: "detail_a11y_size",
                           scrollTo: [800])
     }
