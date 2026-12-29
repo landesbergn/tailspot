@@ -7,7 +7,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 ## 2026-12-29 — One bracket size: 125 pt on the camera and in the photo
 
-- PR #545 made the saved photo match the camera by shrinking the photo's bracket from 140 pt to the camera's 110 pt. Noah tried both sizes on his phone: 110 too small, 140 "a bit too big". A plane in the press now has a 125 pt bracket in both places, with the camera's 3 pt line.
+- PR #545 made the saved photo match the camera by shrinking the photo's bracket from 140 pt to the camera's 110 pt. Noah wanted it bigger than 110, tried 140 on his phone and found that "a bit too big". A plane in the press now has a 125 pt bracket in both places, with the camera's 3 pt line.
 - Faint and skipped planes keep their 96 pt bracket. The tap that skips a plane still reaches 70 pt from its centre, just outside the bracket.
 - The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the 110 pt bracket.
 
