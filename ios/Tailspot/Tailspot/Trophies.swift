@@ -756,6 +756,12 @@ nonisolated enum Trophies {
 
     // MARK: - Evaluation
 
+    #if DEBUG
+    /// Full-Hangar passes that ran on the main thread, for the test that
+    /// counts what one Profile render costs. Only touched on main.
+    nonisolated(unsafe) static var mainThreadInputsPasses = 0
+    #endif
+
     /// Compute the input totals from a flat list of catches, plus the
     /// event-based inputs from `events` and the server-fact inputs from
     /// `standing` (both defaulted to their standard-defaults stores so the
@@ -767,6 +773,9 @@ nonisolated enum Trophies {
         events: TrophyEventStore = TrophyEventStore(),
         standing: LeaderboardStandingCache = LeaderboardStandingCache()
     ) -> TrophyProgressInputs {
+        #if DEBUG
+        if Thread.isMainThread { mainThreadInputsPasses += 1 }
+        #endif
         var unique = Set<String>()
         var rarePlusUnique = Set<String>()
         var operators = Set<String>()

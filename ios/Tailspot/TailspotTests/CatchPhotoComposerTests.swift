@@ -104,9 +104,9 @@ struct CatchPhotoComposerTests {
     // MARK: compose() smoke
 
     /// The saved photo shows the bracket the camera showed: `PlaneLabel`'s
-    /// `.chosen` box, 110 pt with a 3 pt stroke, scaled into photo pixels.
+    /// `.chosen` box, 125 pt with a 3 pt stroke, scaled into photo pixels.
     @Test func burnedInBracketIsTheOnScreenSize() throws {
-        #expect(CatchPhotoComposer.bracketScreenBoxSize == 110)
+        #expect(CatchPhotoComposer.bracketScreenBoxSize == 125)
         #expect(CatchPhotoComposer.bracketScreenLineWidth == 3)
         // 400 pt of screen on a 1600 px photo: 4 px per point.
         let result = try #require(CatchPhotoComposer.compose(
@@ -128,7 +128,7 @@ struct CatchPhotoComposerTests {
             minX = min(minX, x); maxX = max(maxX, x)
         } }
         // Outer edge to outer edge: the box plus half a stroke each side.
-        #expect(abs(Double(maxX - minX + 1) / pxPerPoint - 113) < 1)
+        #expect(abs(Double(maxX - minX + 1) / pxPerPoint - 128) < 1)
     }
 
     /// End-to-end: feed a generated JPEG through `compose` and make sure

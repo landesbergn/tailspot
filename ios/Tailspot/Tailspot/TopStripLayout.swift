@@ -8,9 +8,8 @@
 //  lays out with — a test that declares its own copy of "44" and "60" goes
 //  green even if the view stops using them.
 //
-//  These pin the CONSTANTS, not the rendered frames: nothing here knows
-//  that SwiftUI honoured them. The render in
-//  `TopStripLayoutSnapshotTests` is what shows the result.
+//  These pin the CONSTANTS, not the rendered frames. `ARScreenLayoutTests`
+//  measures the frames the real stacks (ARScreenLayout.swift) end up with.
 //
 //  `nonisolated` — pure numbers, no UI, no state.
 //

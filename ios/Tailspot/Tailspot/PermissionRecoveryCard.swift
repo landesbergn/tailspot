@@ -16,6 +16,22 @@
 
 import SwiftUI
 import UIKit
+import AVFoundation
+import CoreLocation
+
+/// Which authorization answers show the recovery card. Restricted (Screen
+/// Time, a managed phone) counts: iOS will not prompt for it either, so
+/// without the card it is the same silent dead end as a denial.
+/// `.notDetermined` does not: the prompt may still be on its way.
+nonisolated enum PermissionDenial {
+    static func isDenied(_ status: AVAuthorizationStatus) -> Bool {
+        status == .denied || status == .restricted
+    }
+
+    static func isDenied(_ status: CLAuthorizationStatus) -> Bool {
+        status == .denied || status == .restricted
+    }
+}
 
 struct PermissionRecoveryCard: View {
     let cameraDenied: Bool

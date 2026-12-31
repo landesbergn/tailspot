@@ -365,7 +365,8 @@ struct YearWrappedTests {
         #expect(wide.needsBrackets)
         for screen in [CGSize(width: 375, height: 812), CGSize(width: 393, height: 852),
                        CGSize(width: 420, height: 912), CGSize(width: 440, height: 956)] {
-            let inner = (CatchPhotoComposer.bracketScreenBoxSize
+            // 110: the smallest bracket any photo carries (see `rect`).
+            let inner = (min(110, CatchPhotoComposer.bracketScreenBoxSize)
                 - CatchPhotoComposer.bracketScreenLineWidth
                 - 2 * CatchPhotoComposer.bracketScreenHaloWidth)
                 / AspectFillTransform(screenSize: screen, photoSize: photo).scale

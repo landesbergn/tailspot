@@ -629,41 +629,14 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
                 // Top-center floating surfaces share one layout owner so
-                // SwiftUI can stack their measured heights. The transient
-                // toast used to be a separate root overlay with a fixed 60 pt
-                // top offset; a tall compass warning therefore overlapped it
-                // instead of pushing it down.
-                VStack(spacing: 8) {
-                    VStack(spacing: 8) {
-                        cautionBadge
-                        zoomPill
-                        wrappedBanner
-                    }
-                    // Keep the loud compass banner off the screen edges
-                    // without narrowing the notice/toast region below it.
-                    // Asymmetric since the account button took the top
-                    // right corner (2026-09-15): the badge was ~307 pt wide
-                    // at default type with its old mono subtitle, so a symmetric
-                    // 60 would wrap it on every phone, and a symmetric 16
-                    // slides it 13 pt under the button. 16 + 60 leaves
-                    // 317 pt: fits on a 393 pt screen, clears the button,
-                    // and the 22 pt off-centre is invisible in practice.
-                    // The numbers live in `TopStripLayout` so the overlap
-                    // test reads the same ones this view lays out with.
-                    .padding(.leading, TopStripLayout.bannerLeading)
-                    .padding(.trailing, TopStripLayout.bannerTrailing)
-                    // Preserve the notices' 60 pt resting offset when no
-                    // compass/zoom affordance is showing: 8 outer padding
-                    // (shared with the account button, so the banner's top
-                    // lines up with it) + 44 reserved here + 8 stack
-                    // spacing = 60. When an affordance is taller, its
-                    // measured height wins.
-                    .frame(minHeight: 44, alignment: .top)
-
+                // SwiftUI can stack their measured heights (ARScreenLayout.swift).
+                TopCenterStack {
+                    cautionBadge
+                    zoomPill
+                    wrappedBanner
+                } toast: {
                     topToastBanner
-                    Spacer()
                 }
-                .padding(.top, TopStripLayout.bannerTopPadding)
                 .animation(.easeInOut(duration: 0.2), value: isHeadingAccuracyBad)
                 .animation(.easeInOut(duration: 0.2), value: zoom > 1.01)
                 // One-shot warning haptic the moment the compass latches
@@ -689,15 +662,7 @@ struct ContentView: View {
                 // that was two taps deep, and the Profile — identity,
                 // settings, share — reads as "account", which lives top
                 // right on most iOS surfaces.
-                VStack {
-                    HStack {
-                        Spacer()
-                        topTrailingControls
-                    }
-                    .padding(.top, TopStripLayout.controlsTopPadding)
-                    .padding(.trailing, TopStripLayout.controlsTrailingPadding)
-                    Spacer()
-                }
+                topTrailingControls
             }
 
             PrimarySheetBackdrop(isOpaque: primarySheetBackdropOpaque)
@@ -1612,25 +1577,16 @@ struct ContentView: View {
 
     // MARK: - Top-trailing controls
 
-    /// The account button, and in DEBUG the wrench BELOW it rather than
-    /// beside it.
-    ///
-    /// Why the column: the compass banner's region is 16 leading / 60
-    /// trailing, sized for the account button alone (~307 pt of badge in
-    /// 317 pt of room on a 393 pt phone). A wrench beside the button put a
-    /// 44 pt hit region at roughly x 295–327 — on top of the banner's right
-    /// end, where it silently ate "tap to calibrate" taps in every Debug
-    /// build, which is every build Noah field-tests. Stacking keeps the top
-    /// row one button wide, so the Release layout and the banner's width
-    /// are untouched and the DEBUG build stops stealing the tap.
+    /// The account button, and in DEBUG the wrench below it
+    /// (`TopTrailingControls` has the reason).
     ///
     /// `#if DEBUG` keeps the wrench (and the panels it toggles) out of
     /// TestFlight / App Store builds — testers see a clean AR view, not the
-    /// sensor readout. `#if` inside a view builder is legal Swift: the
-    /// VStack simply has one fewer child in Release.
+    /// sensor readout.
     private var topTrailingControls: some View {
-        VStack(alignment: .trailing, spacing: TopStripLayout.controlSpacing) {
+        TopTrailingControls {
             accountButton
+        } wrench: {
             #if DEBUG
             debugToggleButton
             #endif
@@ -3169,20 +3125,6 @@ struct ContentView: View {
     /// `MultiCatchReveal.runFirstOfType`).
     private func cardPlane(from row: Catch, observed: ObservedAircraft?,
                            firstOfType: Bool? = nil) -> CardPlane {
-        let canonical = AircraftNaming.canonical(
-            typecode: row.typecode,
-            manufacturer: row.manufacturer,
-            model: row.model
-        )
-        let distMeters = observed?.slantDistanceMeters ?? row.slantDistanceMeters
-        // Route, when the catch captured one (adsb.lol doesn't carry it for
-        // every plane). Display codes prefer IATA ("HND") over ICAO ("RJTT")
-        // per source — live observation first, then the stored row; names
-        // are the optional human-readable airport/city labels.
-        let origin = observed.flatMap { $0.aircraft.originIata ?? $0.aircraft.originIcao }
-            ?? row.displayOrigin
-        let dest = observed.flatMap { $0.aircraft.destIata ?? $0.aircraft.destIcao }
-            ?? row.displayDest
         // First-of-type: no *other* Hangar row shares this typecode. Display
         // only — the reveal ledger mirrors what the backend awards.
         // Server first (ServerScore.swift): at the reveal the reply hasn't
@@ -3191,44 +3133,15 @@ struct ContentView: View {
         let isFirstOfType = row.firstOfTypeShown(local: firstOfType ?? row.typecode.map { tc in
             !catches.contains { $0 !== row && $0.typecode == tc }
         } ?? false)
-        // Guess bonus (game-layer PR3; route-only per Noah 2026-07-09): a
-        // "25% ROUTE BONUS +N" line only for a CORRECT call (wrong/skipped/
-        // no-round → nil kind → no line). The amount derives off the row's
-        // tier and its own caughtAt (the fraction era), like firstOfType.
-        let guessKind = row.creditedGuessKind
-        let guessBonusPoints = row.creditedGuessBonus
-        return CardPlane(
-            callsign: Callsign.cardIdentifier(callsign: row.callsign, registration: row.registration),
-            model: canonical.displayName ?? row.model,
-            // Same derivation as CatchDetailView's card: recorded operator,
-            // else the callsign-prefix airline, else Private/unknown — so the
-            // reveal's identity row matches the Hangar detail's exactly.
-            carrier: Airlines.operatorLabel(operatorName: row.operatorName,
-                                            callsign: row.callsign),
-            rarity: row.resolvedRarity,
-            type: row.resolvedType,
-            altText: CardPlane.altText(fromMeters: observed?.aircraft.altitudeMeters ?? row.altitudeMeters),
-            speedText: CardPlane.speedText(fromMps: observed?.aircraft.velocityMps ?? row.velocityMps),
-            distText: CardPlane.distText(fromMeters: distMeters),
+        // The same builder as the Hangar detail's card, so the two screens
+        // can't name one catch differently. The live observation only
+        // refines the readouts and the route.
+        return CardPlane.settled(
+            row,
             photoURL: row.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) },
             photoFocus: row.photoFocus,
-            originIcao: origin,
-            destIcao: dest,
-            originName: observed?.aircraft.originName ?? row.originName,
-            destName: observed?.aircraft.destName ?? row.destName,
-            isFirstOfType: isFirstOfType,
-            guessKind: guessKind,
-            guessBonusPoints: guessBonusPoints,
-            pressSize: row.scoredPressSize,
-            // The row's own flag only, never the live feed: a catch that
-            // was not recorded (or not paid) as notable shows no plate.
-            notable: row.notableInfo,
-            icao24: row.icao24,
-            serverPoints: row.syncedServerPoints,
-            caughtAt: row.caughtAt,
-            multiCatchConfirmed: row.multiCatchConfirmed,
-            registration: row.registration,
-            placeName: row.placeName
+            rarity: row.resolvedRarity, type: row.resolvedType,
+            isFirstOfType: isFirstOfType, observed: observed
         )
     }
 
@@ -3432,13 +3345,7 @@ struct ContentView: View {
     private func captureA11y(mode: CaptureMode) -> String {
         switch mode {
         case .disabled:         return "Catch (no planes in view)"
-        case .single(let icao):
-            // Spoken by callsign, then registration: the ICAO hex means
-            // nothing read aloud.
-            let plane = adsb.observed.first { $0.aircraft.icao24 == icao }?.aircraft
-            let name = [plane?.callsign, plane?.registration]
-                .compactMap { $0 }.first { !$0.isEmpty }
-            return "Catch \(name ?? "plane")"
+        case .single(let icao): return CatchButtonLabel.single(icao24: icao, observed: adsb.observed)
         case .multi(let icaos): return "Catch \(icaos.count) planes"
         }
     }
@@ -3673,33 +3580,11 @@ struct ContentView: View {
 
     /// Places a status pill low and centred over the AR view.
     private func statusPillOverlay(_ pill: HUDStatusPill) -> some View {
-        GeometryReader { geo in
-            ZStack {
-                // No centered reticle box here by design: the camera
-                // opens clean and a reticle only appears once a plane
-                // is in view (the per-plane brackets in `PlaneLabel`).
-                // Only the low status pill remains so the user still
-                // knows whether we're scanning / out of range / errored.
-                //
-                // `maxWidth: .infinity` is load-bearing: it makes this
-                // VStack fill the GeometryReader's width so the pill
-                // centers horizontally. (GeometryReader pins content to
-                // .topLeading, so without it the pill jams against the
-                // left edge.) The pill used to rely on a sibling
-                // `emptyReticle.position(...)` to stretch the ZStack —
-                // removing that reticle (#62) silently un-centered the
-                // pill. Declaring our own width stops that recurring.
-                VStack {
-                    Spacer()
-                    pill
-                        // 16 pt gutter so a wrapped pill (accessibility
-                        // type sizes) never runs edge to edge.
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, geo.size.height * 0.18)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
+        // No centered reticle box here by design: the camera opens clean
+        // and a reticle only appears once a plane is in view (the per-plane
+        // brackets in `PlaneLabel`). Only the low status pill remains so the
+        // user still knows whether we're scanning / out of range / errored.
+        LowStatusPill { pill }
     }
 
     // MARK: - Top: sensor readout
@@ -3751,58 +3636,39 @@ struct ContentView: View {
     /// so it reads over a bright camera frame, with every control inside it
     /// under a plain section title.
     private var debugPanel: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
-                // Readouts first, inset on the right so the account and
-                // wrench buttons (which float above the panel) cover nothing.
-                sensorReadout
-                    .padding(.trailing, TopStripLayout.controlDiameter + 8)
-                // Buttons before switches: they are short, and the
-                // switch descriptions fill a screen on their own.
-                debugSection("ACTIONS") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        recordingRow
-                            .font(Brand.Font.mono(size: 12))
-                            .foregroundStyle(Brand.Color.textPrimary)
-                        #if DEBUG
-                        debugActionGrid {
-                            debugAction("Fake a catch") { simulateCatch() }
-                        }
-                        #endif
+        WrenchPanelCard {
+            // Readouts first, inset on the right so the account and
+            // wrench buttons (which float above the panel) cover nothing.
+            sensorReadout
+                .padding(.trailing, TopStripLayout.controlDiameter + 8)
+            // Buttons before switches: they are short, and the
+            // switch descriptions fill a screen on their own.
+            debugSection("ACTIONS") {
+                VStack(alignment: .leading, spacing: 8) {
+                    recordingRow
+                        .font(Brand.Font.mono(size: 12))
+                        .foregroundStyle(Brand.Color.textPrimary)
+                    #if DEBUG
+                    debugActionGrid {
+                        debugAction("Fake a catch") { simulateCatch() }
                     }
-                }
-                debugSection("SWITCHES") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        localGateRow
-                        detectorGateRow
-                        #if DEBUG
-                        steeringDebugRow
-                        tripodRow
-                        #endif
-                    }
-                    .font(Brand.Font.mono(size: 12))
-                    .foregroundStyle(Brand.Color.textPrimary)
+                    #endif
                 }
             }
-            .padding(14)
+            debugSection("SWITCHES") {
+                VStack(alignment: .leading, spacing: 10) {
+                    localGateRow
+                    detectorGateRow
+                    #if DEBUG
+                    steeringDebugRow
+                    tripodRow
+                    #endif
+                }
+                .font(Brand.Font.mono(size: 12))
+                .foregroundStyle(Brand.Color.textPrimary)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Brand.Color.bgPrimary.opacity(0.93), in: .rect(cornerRadius: Brand.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Brand.Radius.card)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-        )
-        .clipShape(.rect(cornerRadius: Brand.Radius.card))
-        .padding(.horizontal, 8)
-        .padding(.top, 4)
-        // Ends above the capture button and the bottom bar, which stay
-        // usable while the panel is open.
-        .padding(.bottom, Self.debugPanelBottomInset)
     }
-
-    /// Space the panel leaves at the bottom of the safe area: the 72 pt
-    /// capture button, its inset, and a gap.
-    static let debugPanelBottomInset: CGFloat = 100
 
     /// A titled group in the wrench panel.
     private func debugSection<Content: View>(
@@ -3844,8 +3710,7 @@ struct ContentView: View {
     /// True after an explicit location denial. `.notDetermined` is NOT
     /// denied — the prompt may still be pending from onboarding.
     private var locationDenied: Bool {
-        location.authorizationStatus == .denied
-            || location.authorizationStatus == .restricted
+        PermissionDenial.isDenied(location.authorizationStatus)
     }
 
     private var permissionRecoveryOverlay: some View {
@@ -3853,21 +3718,17 @@ struct ContentView: View {
     }
 
     private func requestCameraPermission() async {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            cameraAuthorized = true
-        case .notDetermined:
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        if status == .notDetermined {
             cameraAuthorized = await AVCaptureDevice.requestAccess(for: .video)
             cameraDenied = !cameraAuthorized
-        case .denied, .restricted:
-            cameraAuthorized = false
-            // An explicit prior "don't allow" — unlike notDetermined, only
-            // the Settings app can undo it, so the recovery overlay shows
-            // an Open Settings path instead of a silent black screen.
-            cameraDenied = true
-        @unknown default:
-            cameraAuthorized = false
+            return
         }
+        cameraAuthorized = status == .authorized
+        // An explicit prior "don't allow" — unlike notDetermined, only
+        // the Settings app can undo it, so the recovery overlay shows
+        // an Open Settings path instead of a silent black screen.
+        if PermissionDenial.isDenied(status) { cameraDenied = true }
     }
 
     // MARK: - Formatting
