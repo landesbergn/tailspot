@@ -48,10 +48,10 @@ nonisolated struct MapPin: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// `pins` at `minimum` rarity or above; all of them when nil.
-    static func filtered(_ pins: [MapPin], minimum: Rarity?) -> [MapPin] {
-        guard let minimum else { return pins }
-        return pins.filter { $0.rarity.ordinal >= minimum.ordinal }
+    /// The pins of exactly `rarity`; all of them when nil.
+    static func filtered(_ pins: [MapPin], to rarity: Rarity?) -> [MapPin] {
+        guard let rarity else { return pins }
+        return pins.filter { $0.rarity == rarity }
     }
 
     /// The region that shows every pin, or nil when there are none.

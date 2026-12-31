@@ -134,6 +134,28 @@ struct MapPinsTests {
         #expect(RarityMix(counts: [:]).slices.isEmpty)
     }
 
+    @Test("A rarity filter keeps only that rarity")
+    func filterIsExact() throws {
+        let container = try ModelContainer(
+            for: Catch.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        TestContainerRetention.retain(container)
+        for (i, typecode) in ["B738", "A388", "B744", "C172", "F22"].enumerated() {
+            container.mainContext.insert(Catch(
+                icao24: "abc12\(i)", callsign: nil, model: nil, manufacturer: nil,
+                caughtAt: Date(timeIntervalSince1970: 1_780_000_000),
+                observerLat: 10, observerLon: 20, slantDistanceMeters: 1_000, typecode: typecode))
+        }
+        try container.mainContext.save()
+        let all = MapPin.pins(from: try container.mainContext.fetch(FetchDescriptor<Catch>()))
+        #expect(Set(all.map(\.rarity)).count > 1)
+        #expect(MapPin.filtered(all, to: nil) == all)
+        let split = Rarity.allCases.map { MapPin.filtered(all, to: $0) }
+        #expect(split.map(\.count).reduce(0, +) == all.count)
+        for (rarity, pins) in zip(Rarity.allCases, split) {
+            #expect(pins.allSatisfy { $0.rarity == rarity })
+        }
+    }
+
     @Test("Fitting pins at opposite ends of the world stays a valid region")
     func regionIsCapped() throws {
         let region = try #require(MapPin.region(fitting: try pins(at: [(-80, -179), (80, 179)])))

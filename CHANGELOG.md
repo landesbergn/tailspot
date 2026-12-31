@@ -17,6 +17,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 - A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
 - Catches within about 20 m share one spot (`MapSpot`, at most 1,000 on the map), and `MKMapView`'s clustering merges spots that would overlap. MapKit makes a view for every annotation before it clusters, so clustering alone still built 15,000 views. In the simulator the old map froze for 10 to 13 s opening 3,000 catches; the new one opens 15,000 with 215 views and froze for 0.15 to 0.5 s once MapKit was warm, and for up to 2 s on the first map after launch.
 - A numbered bubble has a ring split by the rarities inside; each one present gets at least 3% of it, so a single legendary still shows. (Tinting the whole bubble by its rarest catch made 789 catches look legendary; Noah's pick of three options.) Tapping it zooms in at least twice as close, or lists the catches when they are all within 100 m.
+- A rarity filter shows exactly that rarity; it used to show it and everything rarer (Noah, 2026-12-31). The last chip reads LEGENDARY in full.
 - Pins are plain values read off the main thread (`MapPin`).
 
 ## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))

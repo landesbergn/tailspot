@@ -33,9 +33,9 @@ struct MapScreen: View {
     @State private var fitRequest = 0
     @State private var selection: MapSelection?
 
-    /// Filter pinned to a rarity range (`nil` = all). Lets the user
-    /// flip to "show only rare+" — useful at high catch volumes.
-    @State private var minRarityFilter: Rarity? = nil
+    /// Show only this rarity (`nil` = all). Exactly it, not it and rarer
+    /// (Noah, 2026-12-31).
+    @State private var rarityFilter: Rarity?
 
     var body: some View {
         ZStack {
@@ -77,7 +77,7 @@ struct MapScreen: View {
             }
         }
         .task { await reload() }
-        .onChange(of: minRarityFilter) { applyFilter() }
+        .onChange(of: rarityFilter) { applyFilter() }
         .sheet(item: $selection, onDismiss: { Task { await reload() } }) { selected in
             NavigationStack {
                 switch selected {
@@ -107,7 +107,7 @@ struct MapScreen: View {
     }
 
     private func applyFilter() {
-        visible = MapPin.filtered(pins ?? [], minimum: minRarityFilter)
+        visible = MapPin.filtered(pins ?? [], to: rarityFilter)
         spots = MapSpot.spots(from: visible)
         summary = MapSummary(visible)
     }
@@ -119,75 +119,23 @@ struct MapScreen: View {
     // filters past the clipped edge of an indicator-less horizontal scroller.
     private var filterStrip: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 2) {
-                filterChip(
-                    label: "ALL",
-                    accessibilityLabel: "All aircraft",
-                    tint: Brand.Color.textPrimary,
-                    active: minRarityFilter == nil
-                ) {
-                    minRarityFilter = nil
-                }
-                ForEach(Rarity.allCases, id: \.self) { rarity in
-                    filterChip(
-                        label: rarity == .legendary ? "LEGEND" : rarity.label,
-                        accessibilityLabel: rarity.label,
-                        tint: rarity.tint,
-                        active: minRarityFilter == rarity
-                    ) {
-                        minRarityFilter = minRarityFilter == rarity ? nil : rarity
-                    }
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .fixedSize(horizontal: true, vertical: false)
-            .background(.thinMaterial, in: .capsule)
-
+            RarityFilterChips(selection: $rarityFilter)
             filterMenu
         }
-    }
-
-    private func filterChip(
-        label: String,
-        accessibilityLabel: String,
-        tint: Color,
-        active: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(label)
-                // 11 pt is the HIG text floor; these are interactive labels,
-                // not decorative eyebrows.
-                .font(Brand.Font.mono(size: 11, weight: .bold, relativeTo: .caption2))
-                .tracking(0.8)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(active ? .black.opacity(0.85) : tint)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-                .background(active ? tint : .clear, in: .capsule)
-                // The visible capsule stays slim; the frame is the hit area.
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var filterMenu: some View {
         Menu {
             Button {
-                minRarityFilter = nil
+                rarityFilter = nil
             } label: {
-                filterMenuLabel("All aircraft", selected: minRarityFilter == nil)
+                filterMenuLabel("All aircraft", selected: rarityFilter == nil)
             }
             ForEach(Rarity.allCases, id: \.self) { rarity in
                 Button {
-                    minRarityFilter = rarity
+                    rarityFilter = rarity
                 } label: {
-                    filterMenuLabel(rarity.label, selected: minRarityFilter == rarity)
+                    filterMenuLabel(rarity.label, selected: rarityFilter == rarity)
                 }
             }
         } label: {
@@ -195,8 +143,8 @@ struct MapScreen: View {
                 Text("RARITY")
                     .foregroundStyle(Brand.Color.textSecondary)
                 Spacer(minLength: 8)
-                Text(minRarityFilter?.label ?? "ALL")
-                    .foregroundStyle(minRarityFilter?.tint ?? Brand.Color.textPrimary)
+                Text(rarityFilter?.label ?? "ALL")
+                    .foregroundStyle(rarityFilter?.tint ?? Brand.Color.textPrimary)
                 Image(systemName: "chevron.up.chevron.down")
                     .foregroundStyle(Brand.Color.textSecondary)
                     .accessibilityHidden(true)
@@ -210,7 +158,7 @@ struct MapScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Rarity filter")
-        .accessibilityValue(minRarityFilter?.label ?? "All aircraft")
+        .accessibilityValue(rarityFilter?.label ?? "All aircraft")
     }
 
     @ViewBuilder
@@ -269,6 +217,61 @@ struct MapScreen: View {
         let days = Calendar.current.dateComponents([.day], from: oldest, to: newest).day ?? 0
         if days <= 0 { return "today" }
         return "over \(CountCopy.phrase(days + 1, singular: "day"))"
+    }
+}
+
+// MARK: - Filter chips
+
+/// ALL and one chip per rarity, at their natural width.
+struct RarityFilterChips: View {
+    @Binding var selection: Rarity?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            chip("ALL", accessibilityLabel: "All aircraft",
+                 tint: Brand.Color.textPrimary, active: selection == nil) {
+                selection = nil
+            }
+            ForEach(Rarity.allCases, id: \.self) { rarity in
+                chip(rarity.label, accessibilityLabel: rarity.label,
+                     tint: rarity.tint, active: selection == rarity) {
+                    selection = selection == rarity ? nil : rarity
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(.thinMaterial, in: .capsule)
+    }
+
+    private func chip(
+        _ label: String,
+        accessibilityLabel: String,
+        tint: Color,
+        active: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(label)
+                // 11 pt is the HIG text floor; these are interactive labels,
+                // not decorative eyebrows.
+                .font(Brand.Font.mono(size: 11, weight: .bold, relativeTo: .caption2))
+                // Tight enough that all six fit a 375 pt phone.
+                .tracking(0.3)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(active ? .black.opacity(0.85) : tint)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
+                .background(active ? tint : .clear, in: .capsule)
+                // The visible capsule stays slim; the frame is the hit area.
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
