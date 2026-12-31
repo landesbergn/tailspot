@@ -136,7 +136,7 @@ struct NotableSnapshotTests {
                                     manufacturerName: "Boeing", manufacturerIcao: nil,
                                     model: "757-200", typecode: "B752", operatorName: "Delta")
         let styles: [(String, PlaneLabel.Style)] = [
-            ("chosen", .chosen), ("quiet", .quiet), ("faint", .faint), ("pinned", .pinned),
+            ("chosen", .chosen), ("quiet", .quiet), ("faint", .faint),
         ]
         // Bright sky and dark sky: the gold star has to read on both.
         let skies: [(String, [Color])] = [

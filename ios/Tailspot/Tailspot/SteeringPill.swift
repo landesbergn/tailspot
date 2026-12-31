@@ -8,8 +8,8 @@
 //  never catch one. When the only plane is off-frame (often behind them)
 //  the camera shows no label, no pill and no arrow. This pill points them
 //  at it. It is deliberately the small slice of draft PR #225 (the full
-//  guided first catch); the rest waits on the frame-vs-legacy catch-model
-//  verdict (#229), and nothing here depends on which model wins.
+//  guided first catch); the rest waited on the frame-vs-legacy catch-model
+//  verdict (#229; frame won and is the only rule since 2026-12-31).
 //
 //  Rules (Noah, 2026-10-23):
 //   - zero-catch users only, and gone for good after the first catch

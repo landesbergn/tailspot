@@ -192,7 +192,7 @@ struct CatchUploaderBacklogTests {
             for: row.icao24, observed: observed, candidates: [],
             basis: Geo.cameraBasis(headingDeg: 186.7, cameraElevationDeg: 24.5, rollDeg: 1),
             headingDeg: 186.7, headingAccuracyDeg: 12, cameraElevationDeg: 24.5, rollDeg: 1,
-            zoom: 1, wasTapped: false, catchMode: .frame
+            zoom: 1, wasTapped: false
         ).jsonString()
         let server = BucketServer()
 

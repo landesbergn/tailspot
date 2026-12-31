@@ -241,23 +241,21 @@ struct ReplayRecorderTests {
         #expect(r.isRecording == false)
     }
 
-    @Test func recordTapPinAndUnpinAppendLines() throws {
+    @Test func recordTapPinAppendsALine() throws {
         let url = tempFile()
         defer { try? FileManager.default.removeItem(at: url) }
 
         let r = ReplayRecorder()
         _ = try r.start(at: url)
         r.recordTapPin(icao24: "abc", at: Date(timeIntervalSince1970: 1_715_000_010))
-        r.recordUnpin(at: Date(timeIntervalSince1970: 1_715_000_011))
-        #expect(r.eventCount == 3) // session-start + tapPin + unpin
+        #expect(r.eventCount == 2) // session-start + tapPin
         r.stop()
 
         let events = try ReplayJSONL.decode(Data(contentsOf: url))
-        #expect(events.count == 3)
+        #expect(events.count == 2)
         if case .tapPin(let p) = events[1] {
             #expect(p.icao24 == "abc")
         } else { Issue.record("Expected tapPin second; got \(events[1])") }
-        if case .unpin = events[2] {} else { Issue.record("Expected unpin third") }
     }
 
     @Test func recordTapPinWritesTapLocation() throws {
@@ -281,7 +279,6 @@ struct ReplayRecorderTests {
     @Test func recordTapPinWhenNotRecordingIsANoop() {
         let r = ReplayRecorder()
         r.recordTapPin(icao24: "abc")
-        r.recordUnpin()
         #expect(r.eventCount == 0)
         #expect(r.isRecording == false)
     }

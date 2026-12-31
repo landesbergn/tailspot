@@ -5,6 +5,16 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-31 — Frame is the only catch rule ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+
+- Noah called the frame-is-the-catch rollout finished (flag at 100% since 2026-11-15). The old zones-and-pins rule is deleted, so nobody gets it from this build on. Before, a session whose flag had not loaded yet, or a build without an analytics key, still ran the old rule.
+- The yellow "NEW CATCH RULE (flag on)" pill at the top of the camera on Debug builds is gone. Nothing else on screen changes for a user who already had the flag.
+- **Deleted:** `LockOnEngine.swift` (pin state machine, catch zone, dominance and aim-confidence scoring), `CatchMode.swift` (the flag read and the Debug override), the legacy branches in `ContentView` (render funnel, tap handler, Gate 5, diagnostics selector, pinned label style and its VoiceOver action), the `catch_uncertain_aim` event, the replay recorder's unpin writer, and the tests that only covered them. About 1,500 lines.
+- **Kept:** `catch_mode` on `catch_performed` and `catch_pipeline_timing`, always "frame" from this build, because older versions still send both values. Old rows and recordings still decode (`uncertain_aim`, the "prominence-v1" selector, the replay `unpin` event).
+- **The PostHog flag `frame-is-the-catch` is untouched and must stay on.** App Store versions up to 1.3.2 read it and fall back to the old rule when it is off or missing.
+- The stored Debug override (`tailspot.debug.catchMode`) has no reader left; `RetiredDebugSwitches` still clears it.
+- **Lost with the old rule:** the visual-confirmation field test recorded detector crops only while a plane was pinned. Nothing arms the live detector now, so a recording saves no crops until that is rebuilt.
+
 ## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
 
 - Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
