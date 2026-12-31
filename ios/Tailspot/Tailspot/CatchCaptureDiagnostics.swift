@@ -185,7 +185,6 @@ extension CatchCaptureDiagnostics {
         rollDeg: Double,
         zoom: CGFloat,
         wasTapped: Bool,
-        catchMode: CatchMode,
         snap: CatchCaptureDiagnostics.SnapRecord? = nil
     ) -> CatchCaptureDiagnostics {
         func r1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
@@ -216,7 +215,7 @@ extension CatchCaptureDiagnostics {
             wasTapped: wasTapped,
             candidateCount: candidates.count,
             alternatives: alts.isEmpty ? nil : Array(alts),
-            selector: catchMode == .legacy ? "prominence-v1" : "membership-v1",
+            selector: "membership-v1",
             // The caught plane's own ADS-B fix at press time. `observed` is
             // the SHUTTER-PRESS snapshot (`visibleByIcao`), not a live read,
             // so this is the position the reticle was actually drawn from.

@@ -99,23 +99,19 @@ nonisolated func chooseCatchMembers(
 // MARK: - What the frame shows, and what a press would catch
 
 /// The planes that get a label and can be caught: the ambient filter's, plus
-/// a tapped-in plane (`asserted`) and the legacy rule's tap-reveal. Nothing
-/// at all while the camera is confidently not pointed at sky (`suppressed`).
+/// a tapped-in plane (`asserted`). Nothing at all while the camera is confidently not pointed at sky (`suppressed`).
 /// Grounded planes are never let in by a tap. The one owner of this rule:
 /// the labels, the 1 Hz ticks and the metadata prefetch all read it.
 @MainActor
 func interactivePlanes(
     _ observed: [ObservedAircraft],
     suppressed: Bool,
-    asserted: [String: Date] = [:],
-    revealedIcao: String? = nil
+    asserted: [String: Date] = [:]
 ) -> [ObservedAircraft] {
     guard !suppressed else { return [] }
     return observed.filter {
         $0.isLikelyVisibleToObserver
             || (!$0.grounded && asserted[$0.aircraft.icao24] != nil)
-            // Legacy mode's tap-reveal (frame mode never sets it).
-            || (!$0.grounded && $0.aircraft.icao24 == revealedIcao)
     }
 }
 
@@ -155,8 +151,7 @@ func membershipCandidates(
 /// - `.single(icao)` when it would catch one plane.
 /// - `.multi(icaos)` when it would catch two or more; the button
 ///   shows a magenta `×N` corner badge.
-/// Frame mode fills it from the press membership; legacy mode from
-/// the pin / lone plane / catch zone (`legacyCaptureMode`).
+/// Filled from the press membership.
 nonisolated enum CaptureMode: Equatable {
     case disabled
     case single(String)        // icao24
@@ -196,8 +191,8 @@ nonisolated enum CaptureMode: Equatable {
 /// press past `maxCount`. Joining is immediate; only leaving is delayed.
 ///
 /// A reference type on purpose: the selection runs inside the AR
-/// TimelineView body, which must not write @State. Like `LockOnEngine`,
-/// this is a small idempotent state machine ticked from that spot.
+/// TimelineView body, which must not write @State. It is a small
+/// idempotent state machine ticked from that spot.
 final class PressHold {
     static let holdSeconds: TimeInterval = 0.6
 
@@ -441,8 +436,7 @@ func frameDiagCandidates(
 /// Nil otherwise.
 ///
 /// Survives the frame-is-the-catch redesign as the TAP hit-test (which
-/// labeled plane is under the finger); only the legacy catch rule still
-/// uses it for targeting (the plane nearest screen center).
+/// labeled plane is under the finger).
 ///
 /// `hfovDeg` / `vfovDeg` should reflect the camera's *effective* FOV —
 /// i.e., base FOV / current zoom factor — so the projection math
