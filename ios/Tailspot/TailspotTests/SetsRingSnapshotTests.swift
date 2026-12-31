@@ -9,8 +9,8 @@
 //  at bigger text settings "100%" wrapped to "100 / %" inside the fixed
 //  44 pt ring. (Since the 2026-10-31 beauty pass a complete ring draws a
 //  checkmark instead of "100%", so the partial rows carry that check now.)
-//  NOT an assertion test: it writes PNGs to
-//  /private/tmp/tailspot_snaps and passes. Review the PNGs after running.
+//  It writes PNGs to /private/tmp/tailspot_snaps for review; that the
+//  percentage fits its ring is asserted in SmallScreenLayoutTests.
 //
 
 #if DEBUG
@@ -60,12 +60,11 @@ struct SetsRingSnapshotTests {
             let renderer = ImageRenderer(content: view)
             renderer.scale = 3
             guard let ui = renderer.uiImage, let png = ui.pngData() else {
-                Log.ui.error("Sets ring snapshot render failed: \(name, privacy: .public)")
+                Issue.record("render failed for \(name)")
                 continue
             }
             try? png.write(to: dir.appendingPathComponent("sets_ring_\(name).png"))
         }
-        #expect(true)
     }
 }
 #endif

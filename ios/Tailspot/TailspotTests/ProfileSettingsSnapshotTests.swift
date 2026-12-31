@@ -129,7 +129,23 @@ extension StandardDefaultsSnapshotSuites {
             // Settings with an unclaimed handle: the field must show its
             // "handle" prompt, not a prefilled "spotter_42" value.
             await snapshot(NavigationStack { SettingsScreen() }, as: "settings_unclaimed")
-            #expect(true)
+
+            // And in words: nothing on any of them says the placeholder.
+            let screens: [(String, AnyView, String)] = [
+                ("profile", AnyView(ProfileScreen().modelContainer(container)), "Claim your handle"),
+                ("settings", AnyView(NavigationStack { SettingsScreen() }), "handle"),
+                ("handle sheet", AnyView(HandleEditSheet(source: "snapshot")), "handle"),
+            ]
+            for (name, view, expected) in screens {
+                let screen = try HostedScreen(view)
+                defer { screen.close() }
+                try await screen.element(expected) { $0.label.localizedCaseInsensitiveContains(expected) }
+                for element in screen.elements {
+                    let said = "\(element.label) \(element.value)"
+                    #expect(!said.contains(SpotterHandle.defaultPlaceholder), "\(name) says \"\(said)\"")
+                    #expect(element.label != "SP", "\(name) shows the placeholder's initials")
+                }
+            }
         }
 
         /// Streak surfaces (catch-streaks round): the Profile card in its

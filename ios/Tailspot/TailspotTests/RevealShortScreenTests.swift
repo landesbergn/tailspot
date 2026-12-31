@@ -146,6 +146,28 @@ struct RevealShortScreenTests {
         snapshot(hosted.host.view, bounds: bounds, as: "se_live_scrolled")
     }
 
+    /// The streak lives inside the card. As a line of its own between the
+    /// card and the buttons it was squeezed flat by a tall card, so the gap
+    /// there is fixed and holds nothing else.
+    @Test func aTallCardLeavesAirAboveTheButtonsAndTheStreakInside() async throws {
+        var reveal = CatchRevealView(plane: Self.bell206Full, entryNumber: 4, onDismiss: {}, onViewInHangar: {})
+        reveal.streakDays = 12
+        reveal._reduceMotionOverride = true
+        let screen = try HostedScreen(reveal)
+        defer { screen.close() }
+        let button = try await screen.element("Continue", timeout: 30) { $0.isButton && $0.label == "Continue" }
+        let scroll = try #require(firstScrollView(in: screen.view))
+        #expect(scroll.contentSize.height > scroll.bounds.height, "the card is the tall one")
+        let cardBottom = scroll.convert(scroll.bounds, to: nil).maxY
+        // The button's frame is its hit area, 16 pt taller than its text.
+        #expect(button.frame.minY + 16 - cardBottom >= 20, "card ends at \(cardBottom), button starts at \(button.frame.minY)")
+        let streak = screen.elements.filter { $0.label.contains("12 day streak") }
+        #expect(streak.count == 1, "\(streak.map(\.label))")
+        #expect(streak.allSatisfy { $0.label.contains("Bell 206") }, "the streak is read as part of the card")
+        let between = screen.elements.filter { $0.frame.midY > cardBottom && $0.frame.midY < button.frame.minY }
+        #expect(between.isEmpty, "\(between.map(\.label)) between the card and the buttons")
+    }
+
     @Test func tallPhoneRevealDoesNotScroll() async throws {
         // iPhone 16 safe area: 393 × (852 − 59 island − 34 home indicator).
         let size = CGSize(width: 393, height: 759)

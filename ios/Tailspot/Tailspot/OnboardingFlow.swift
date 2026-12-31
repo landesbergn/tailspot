@@ -143,6 +143,46 @@ struct RootView: View {
     }
 }
 
+// MARK: - Permissions
+
+/// The system prompts onboarding fires. The permissions step draws one row
+/// per case and `requestSystemPermissions` asks for each case, so the step
+/// can't promise a prompt that never comes. (It once listed motion, which
+/// iOS never prompts for.)
+nonisolated enum OnboardingPermission: CaseIterable {
+    /// In row order.
+    case location, camera
+
+    /// The Info.plist sentence iOS requires before it will show the prompt.
+    var usageDescriptionKey: String {
+        switch self {
+        case .location: "NSLocationWhenInUseUsageDescription"
+        case .camera:   "NSCameraUsageDescription"
+        }
+    }
+
+    var glyph: String {
+        switch self {
+        case .location: "location.fill"
+        case .camera:   "camera.fill"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .location: "Location, while in use"
+        case .camera:   "Camera"
+        }
+    }
+
+    var reason: String {
+        switch self {
+        case .location: "Finds the planes near you. Not kept as history."
+        case .camera:   "Shows the sky so you can aim. The camera feed is never recorded or sent."
+        }
+    }
+}
+
 // MARK: - Flow
 
 struct OnboardingFlow: View {
@@ -295,16 +335,18 @@ struct OnboardingFlow: View {
             Text("Two permissions to scan the sky")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            // One card, two rows.
+            // One card, a row per permission the app asks for.
             VStack(spacing: 0) {
-                permissionRow(glyph: "location.fill", title: "Location, while in use",
-                              body: "Finds the planes near you. Not kept as history.")
-                Rectangle()
-                    .fill(Brand.Color.textPrimary.opacity(0.08))
-                    .frame(height: 1)
-                    .padding(.leading, 14)
-                permissionRow(glyph: "camera.fill", title: "Camera",
-                              body: "Shows the sky so you can aim. The camera feed is never recorded or sent.")
+                ForEach(OnboardingPermission.allCases, id: \.self) { permission in
+                    if permission != OnboardingPermission.allCases.first {
+                        Rectangle()
+                            .fill(Brand.Color.textPrimary.opacity(0.08))
+                            .frame(height: 1)
+                            .padding(.leading, 14)
+                    }
+                    permissionRow(glyph: permission.glyph, title: permission.title,
+                                  body: permission.reason)
+                }
             }
             .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
             .padding(.top, 4)
@@ -638,12 +680,20 @@ struct OnboardingFlow: View {
     private func requestSystemPermissions() {
         guard !permissionsRequested else { return }
         permissionsRequested = true
-        // The callback runs on an arbitrary queue; Analytics.capture is
-        // nonisolated + thread-safe (the PostHog SDK queues internally).
-        AVCaptureDevice.requestAccess(for: .video) { granted in
-            ActivationTelemetry.firePermissionOutcome(permission: "camera", granted: granted)
+        // Camera first, then location: the reverse of the rows.
+        for permission in OnboardingPermission.allCases.reversed() {
+            switch permission {
+            case .camera:
+                // The callback runs on an arbitrary queue; Analytics.capture
+                // is nonisolated + thread-safe (the PostHog SDK queues
+                // internally).
+                AVCaptureDevice.requestAccess(for: .video) { granted in
+                    ActivationTelemetry.firePermissionOutcome(permission: "camera", granted: granted)
+                }
+            case .location:
+                locationForPermissions.requestPermissionAndStart()
+            }
         }
-        locationForPermissions.requestPermissionAndStart()
     }
 
     // MARK: - Bits
