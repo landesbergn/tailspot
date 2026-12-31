@@ -62,4 +62,16 @@ struct HandleSuggestionsTests {
         #expect(outA == outB)
         #expect(outA.count == 6)
     }
+
+    // Past bug (PR #67): the chips were four fixed names, so every one came
+    // back "taken". The server's free names must be what is offered.
+    @Test func serverSuggestionsAreUsedAndFailuresFallBack() async {
+        struct Offline: Error {}
+        var asked: [Int] = []
+        let free = await HandleSuggestions.fromServer { asked.append($0); return ["kestrel_1", "kestrel_2"] }
+        #expect(free == ["kestrel_1", "kestrel_2"])
+        #expect(asked == [4])
+        #expect(await HandleSuggestions.fromServer { _ in throw Offline() } == nil)
+        #expect(await HandleSuggestions.fromServer { _ in [] } == nil)
+    }
 }

@@ -299,3 +299,55 @@ nonisolated func aimConfidence(
     let resolv = min(1.0, max(arcmin, 0) / 10.0)   // saturate at ~10′ (clearly resolved)
     return compassTrust * centrality * (0.4 + 0.6 * resolv)
 }
+
+/// LEGACY catch mode's capture-button payload (the shipped spec § 3.2
+/// + the 2026-07 refinements): an explicit pin still on screen wins;
+/// else the TIGHT central catch zone (anti-cheat L1 — aim, don't
+/// spray); a lone on-frame plane stays catchable when the zone is
+/// empty (#145); multiple in-zone planes single-catch the visually
+/// dominant one (the A319-class fix) or multi-catch a comparable
+/// cluster.
+@MainActor
+func legacyCaptureMode(
+    visible: [ObservedAircraft],
+    onScreenPositions: [String: CGPoint],
+    pinned: String?,
+    screenSize: CGSize,
+    headingDeg: Double,
+    cameraElevationDeg: Double,
+    rollDeg: Double,
+    hfovDeg: Double,
+    vfovDeg: Double,
+    headingAccuracyDeg: Double?,
+    zoneRadius: CGFloat
+) -> CaptureMode {
+    if let pin = pinned, onScreenPositions[pin] != nil {
+        return .single(pin)
+    }
+    let candidates = catchCandidates(
+        in: visible,
+        phoneHeadingDeg: headingDeg,
+        cameraElevationDeg: cameraElevationDeg,
+        rollDeg: rollDeg,
+        screenSize: screenSize,
+        hfovDeg: hfovDeg,
+        vfovDeg: vfovDeg,
+        zoneRadius: zoneRadius
+    )
+    if candidates.isEmpty {
+        // Central catch zone empty, but a LONE plane anywhere on frame
+        // stays catchable (fix/lone-plane-catchable #145). Two+ on
+        // frame still require aim or a tap.
+        if onScreenPositions.count == 1, let only = onScreenPositions.keys.first {
+            return .single(only)
+        }
+        return .disabled
+    }
+    if candidates.count == 1 {
+        return .single(candidates[0].icao24)
+    }
+    if let dominant = dominantAimTarget(candidates, headingAccuracyDeg: headingAccuracyDeg) {
+        return .single(dominant)
+    }
+    return .multi(candidates.map(\.icao24))
+}
