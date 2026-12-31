@@ -157,6 +157,61 @@ nonisolated struct MapSpot: Equatable, Sendable {
     }
 }
 
+/// How many catches of each rarity a bubble holds, and the ring that shows it.
+nonisolated struct RarityMix: Equatable, Sendable {
+    struct Slice: Equatable, Sendable {
+        let rarity: Rarity
+        /// Fractions of the ring, 0 to 1.
+        let start: Double
+        let end: Double
+    }
+
+    /// Catches per rarity, indexed by `Rarity.allCases`.
+    private let counts: [Int]
+
+    /// Counts catches, not sightings, to agree with the bubble's number.
+    init(_ pins: [MapPin]) {
+        var rarities: [String: Rarity] = [:]
+        for pin in pins { rarities[pin.catchKey] = pin.rarity }
+        self.init(counts: Dictionary(rarities.values.map { ($0, 1) }, uniquingKeysWith: +))
+    }
+
+    init(counts: [Rarity: Int]) {
+        self.counts = Rarity.allCases.map { counts[$0] ?? 0 }
+    }
+
+    var total: Int { counts.reduce(0, +) }
+
+    /// The smallest slice drawn: about 3 pt of ring on the smallest bubble.
+    static let minimumShare = 0.03
+
+    /// Common to legendary. Every rarity inside gets at least `minimumShare`,
+    /// so one legendary among hundreds still shows; the rest split what is
+    /// left by count.
+    var slices: [Slice] {
+        guard total > 0 else { return [] }
+        let floor = Double(total) * Self.minimumShare
+        let small = counts.filter { $0 > 0 && Double($0) < floor }
+        let shared = 1 - Double(small.count) * Self.minimumShare
+        let large = Double(total - small.reduce(0, +))
+        var start = 0.0
+        return zip(Rarity.allCases, counts).compactMap { rarity, count in
+            guard count > 0 else { return nil }
+            let share = Double(count) < floor ? Self.minimumShare : Double(count) / large * shared
+            defer { start += share }
+            return Slice(rarity: rarity, start: start, end: start + share)
+        }
+    }
+
+    /// For VoiceOver, rarest first: "12 catches: 1 epic, 11 common".
+    var spoken: String {
+        let parts = zip(Rarity.allCases, counts).reversed()
+            .filter { $0.1 > 0 }
+            .map { "\($0.1) \($0.0.label.lowercased())" }
+        return "\(CountCopy.phrase(total, singular: "catch", plural: "catches")): \(parts.joined(separator: ", "))"
+    }
+}
+
 /// What the Map's bottom panel says about the pins on screen.
 nonisolated struct MapSummary: Equatable, Sendable {
     let sightings: Int

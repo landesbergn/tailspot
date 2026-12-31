@@ -218,36 +218,48 @@ final class CatchClusterView: MKAnnotationView {
     }
 }
 
-/// The numbered bubble, tinted by the rarest catch inside.
+/// The numbered bubble: a dark disc with a ring split by rarity (`RarityMix`),
+/// so one legendary does not make a whole city look legendary.
 private enum CatchBubble {
     static func dress(_ view: MKAnnotationView, for pins: [MapPin]) {
-        let count = Set(pins.map(\.catchKey)).count
-        let rarest = pins.map(\.rarity).max { $0.ordinal < $1.ordinal } ?? .common
-        view.image = image(count: count, tint: UIColor(rarest.tint))
+        let mix = RarityMix(pins)
+        view.image = image(of: mix)
         view.isAccessibilityElement = true
-        view.accessibilityLabel = "\(CountCopy.phrase(count, singular: "catch", plural: "catches")), rarest \(rarest.label)"
+        view.accessibilityLabel = mix.spoken
         view.accessibilityTraits = .button
     }
 
-    private static func image(count: Int, tint: UIColor) -> UIImage {
-        let text = "\(count)" as NSString
+    private static func image(of mix: RarityMix) -> UIImage {
+        let text = "\(mix.total)" as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: UIFont(name: "B612Mono-Bold", size: 12)
                 ?? UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold),
-            .foregroundColor: UIColor.black.withAlphaComponent(0.85),
+            .foregroundColor: UIColor(Brand.Color.textPrimary),
         ]
         let textSize = text.size(withAttributes: attributes)
-        let diameter = max(30, ceil(textSize.width) + 14)
+        let ring: CGFloat = 4
+        let diameter = max(34, ceil(textSize.width) + 20)
         let side = max(44, diameter + 4)
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
             let cg = context.cgContext
-            let circle = CGRect(x: (side - diameter) / 2, y: (side - diameter) / 2,
-                                width: diameter, height: diameter)
-            tint.setFill()
-            cg.fillEllipse(in: circle)
-            UIColor.white.withAlphaComponent(0.9).setStroke()
-            cg.setLineWidth(2)
-            cg.strokeEllipse(in: circle.insetBy(dx: 1, dy: 1))
+            let center = CGPoint(x: side / 2, y: side / 2)
+            let disc = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2,
+                              width: diameter, height: diameter)
+            // A dark edge outside the ring keeps it clear of pale map tiles.
+            UIColor(Brand.Color.bgSurface).setFill()
+            cg.fillEllipse(in: disc.insetBy(dx: -1, dy: -1))
+            UIColor(Brand.Color.bgElevated).setFill()
+            cg.fillEllipse(in: disc)
+            cg.setLineWidth(ring)
+            for slice in mix.slices {
+                // Clockwise from the top.
+                cg.addArc(center: center, radius: (diameter - ring) / 2,
+                          startAngle: (slice.start * 2 - 0.5) * .pi,
+                          endAngle: (slice.end * 2 - 0.5) * .pi,
+                          clockwise: false)
+                UIColor(slice.rarity.tint).setStroke()
+                cg.strokePath()
+            }
             text.draw(at: CGPoint(x: (side - textSize.width) / 2, y: (side - textSize.height) / 2),
                       withAttributes: attributes)
         }

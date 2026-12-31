@@ -114,6 +114,26 @@ struct MapPinsTests {
         #expect(stuck.midY == biggest.y)
     }
 
+    @Test("A bubble's ring splits by rarity, and one legendary among hundreds still shows")
+    func ringFollowsTheMix() throws {
+        let even = RarityMix(counts: [.common: 3, .rare: 1])
+        #expect(even.slices == [.init(rarity: .common, start: 0, end: 0.75),
+                                .init(rarity: .rare, start: 0.75, end: 1)])
+        #expect(even.spoken == "4 catches: 1 rare, 3 common")
+
+        let mix = RarityMix(counts: [.common: 700, .uncommon: 88, .legendary: 1])
+        #expect(mix.total == 789)
+        let gold = try #require(mix.slices.last)
+        #expect(gold.rarity == .legendary)
+        #expect(abs(gold.end - gold.start - RarityMix.minimumShare) < 1e-9)
+        #expect(abs(gold.end - 1) < 1e-9)
+        let common = mix.slices[0]
+        #expect(common.end - common.start > 0.8)
+
+        #expect(RarityMix(counts: [.epic: 5]).slices == [.init(rarity: .epic, start: 0, end: 1)])
+        #expect(RarityMix(counts: [:]).slices.isEmpty)
+    }
+
     @Test("Fitting pins at opposite ends of the world stays a valid region")
     func regionIsCapped() throws {
         let region = try #require(MapPin.region(fitting: try pins(at: [(-80, -179), (80, 179)])))
