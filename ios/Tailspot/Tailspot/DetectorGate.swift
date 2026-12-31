@@ -87,6 +87,83 @@ nonisolated struct DetectorGate {
         return .noDetection
     }
 
+    /// One plane of a press, as the still search left it.
+    struct PressTarget {
+        let icao24: String
+        let snap: CatchPhotoSnapper.Snap
+        /// False when the search found nothing, or a nearer target claimed
+        /// what it found.
+        let keptSnap: Bool
+        /// A live preview fix existed at the press.
+        let liveFix: Bool
+        let wingspanMeters: Double?
+        let slantMeters: Double?
+    }
+
+    /// The arguments of one `catch_detector_gate` event.
+    struct PressReport: Equatable {
+        let icao24: String
+        let verdict: DetectorGateVerdict
+        let snapHit: Bool
+        let liveFix: Bool
+        let expectedFootprintPx: Double?
+        let snapConflict: Bool
+    }
+
+    /// Judge every searched plane of a press and report each one. A press of
+    /// several planes is judged plane by plane, so those catches carry the
+    /// same evidence as a single catch (they once reported nothing, #429).
+    func judgePress(
+        _ targets: [PressTarget],
+        effectiveHfovDeg: Double,
+        meanLuminance: Double?,
+        enforcing: Bool,
+        targetCount: Int,
+        report: ((PressReport) -> Void)? = nil
+    ) -> [String: DetectorGateVerdict] {
+        var verdicts: [String: DetectorGateVerdict] = [:]
+        for target in targets {
+            let snap = target.snap
+            // Detector hits only: a speck snap fixes the bracket but
+            // isn't the model seeing a plane, so the gate reads it as
+            // "the detector saw nothing", exactly as before.
+            let snapHit = target.keptSnap && snap.detectorSawPlane
+            // Envelope footprint only when the still was actually
+            // searched — an undecodable photo must fail open.
+            var footprintPx: Double?
+            if snap.searched, let wingspan = target.wingspanMeters,
+               let slant = target.slantMeters, let photoWidth = snap.photoWidthPx {
+                footprintPx = Self.expectedFootprintPx(
+                    wingspanMeters: wingspan, slantMeters: slant,
+                    effectiveHfovDeg: effectiveHfovDeg, photoWidthPx: photoWidth
+                )
+            }
+            let result = PressReport(
+                icao24: target.icao24,
+                verdict: verdict(sawPlane: snapHit || target.liveFix,
+                                 expectedFootprintPx: footprintPx,
+                                 meanLuminance: meanLuminance),
+                snapHit: snapHit, liveFix: target.liveFix,
+                expectedFootprintPx: footprintPx,
+                // The search found a plane but a nearer target claimed
+                // it, so this miss is weaker evidence than a clean one.
+                snapConflict: snap.detectorSawPlane && !target.keptSnap
+            )
+            verdicts[target.icao24] = result.verdict
+            if let report {
+                report(result)
+            } else {
+                CatchTelemetry.fireDetectorGate(
+                    verdict: result.verdict, snapHit: result.snapHit, liveFix: result.liveFix,
+                    expectedFootprintPx: footprintPx, meanLuminance: meanLuminance,
+                    enforcing: enforcing, targets: targetCount,
+                    snapConflict: result.snapConflict
+                )
+            }
+        }
+        return verdicts
+    }
+
     /// Whether a verdict joins the catch's combined shadow signal. Only an
     /// in-envelope miss on a single-target catch does, and only while
     /// enforcement is on. A multi-plane press records each plane's verdict

@@ -79,6 +79,13 @@ nonisolated enum CatchMode: String, CaseIterable, Sendable {
         #endif
     }
 
+    /// Whether a press's still photo is searched for its planes (bracket
+    /// snap + detector verdict per plane). The frame rule always does; the
+    /// legacy rule snaps single catches only, as shipped.
+    func snapsStill(targetCount: Int) -> Bool {
+        self == .frame || targetCount == 1
+    }
+
     /// Short label for the mode-change log line. (Telemetry uses
     /// `rawValue`, which stays "frame" / "legacy".)
     var label: String {

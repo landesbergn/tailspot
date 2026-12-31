@@ -207,6 +207,18 @@ final class ReviewPrompter {
         (present ?? request)()
     }
 
+    /// Waits out a dismiss transition (0.8 s) and then says whether the
+    /// screen is still free for the rating sheet. `isBlocked` is read AFTER
+    /// the wait, on purpose: a shutter press or a trophy inside the wait must
+    /// drop the ask before `catchMomentEnded` spends the 120-day stamp.
+    static func screenStaysFree(
+        after wait: () async -> Void = { try? await Task.sleep(for: .milliseconds(800)) },
+        isBlocked: () -> Bool
+    ) async -> Bool {
+        await wait()
+        return !isBlocked()
+    }
+
     /// The real ask: the system rating sheet over the foreground scene.
     /// Display is the OS's call — it may quietly decline (its 3-per-365
     /// budget, or the user disabled in-app rating requests system-wide).

@@ -5,12 +5,28 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-29 — One bracket size: 125 pt on the camera and in the photo ([PR #553](https://github.com/landesbergn/tailspot/pull/553))
+
+- PR #545 made the saved photo match the camera by shrinking the photo's bracket from 140 pt to the camera's 110 pt. Noah wanted it bigger than 110, tried 140 on his phone and found that "a bit too big". A plane in the press now has a 125 pt bracket in both places, with the camera's 3 pt line.
+- Faint and skipped planes keep their 96 pt bracket. The tap that skips a plane still reaches 70 pt from its centre, just outside the bracket.
+- Merged before a real catch at this size (no planes nearby); Noah will adjust it later if it feels wrong.
+- The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the 110 pt bracket.
+
 ## 2026-12-28 — The Map clusters its pins ([PR #551](https://github.com/landesbergn/tailspot/pull/551))
 
 - A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
 - Catches within about 20 m share one spot (`MapSpot`, at most 1,000 on the map), and `MKMapView`'s clustering merges spots that would overlap. MapKit makes a view for every annotation before it clusters, so clustering alone still built 15,000 views. In the simulator the old map froze for 10 to 13 s opening 3,000 catches; the new one opens 15,000 with 215 views and froze for 0.15 to 0.5 s once MapKit was warm, and for up to 2 s on the first map after launch.
 - A numbered bubble has a ring split by the rarities inside; each one present gets at least 3% of it, so a single legendary still shows. (Tinting the whole bubble by its rarest catch made 789 catches look legendary; Noah's pick of three options.) Tapping it zooms in at least twice as close, or lists the catches when they are all within 100 m.
 - Pins are plain values read off the main thread (`MapPin`).
+
+## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
+
+- Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
+- **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
+- **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
+- **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
+- `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
+- **Found, not fixed, Noah's calls** (a third, the Quintet trophy nobody could earn, is fixed in PR #552): the create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
 
 ## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
 
