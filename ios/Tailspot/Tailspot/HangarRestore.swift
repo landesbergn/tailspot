@@ -128,7 +128,10 @@ enum HangarRestore {
     /// rows were actually inserted; a re-run over the same rows returns 0.
     @discardableResult
     static func insertRestored(_ rows: [RestoredCatchRow], into context: ModelContext,
-                               deleted: Set<String> = CatchDeletionSync().deletedSet) -> Int {
+                               deleted: Set<String>? = nil) -> Int {
+        // nil means the device's own ledger. Read here, not as a default
+        // argument, which is evaluated outside the main actor.
+        let deleted = deleted ?? CatchDeletionSync().deletedSet
         // A deleted catch the server still holds (its DELETE is queued, or
         // hasn't landed yet) must not come back: treat it as already present.
         let planned = rowsToInsert(rows, existingServerUuids: existingServerUuids(in: context).union(deleted))

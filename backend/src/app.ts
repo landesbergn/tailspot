@@ -66,6 +66,12 @@ import {
   registerRegistryReviewRoute,
 } from "./routes/registryReview.js";
 import { registerRoutesRoute } from "./routes/routes.js";
+import {
+  MIN_SENTRY_HOOK_SECRET_LENGTH,
+  SENTRY_HOOK_PATH,
+  registerSentryHookRoute,
+  triageFireUrl,
+} from "./routes/sentryHook.js";
 import { registerStatsRoute } from "./routes/stats.js";
 import { registerStreakForgivenessRoute } from "./routes/streakForgiveness.js";
 import {
@@ -198,6 +204,21 @@ export interface BuildAppOptions {
    * than 32 characters means the route answers 404 to everyone.
    */
   registryReviewToken?: string;
+  /**
+   * The three secrets of POST /v1/hooks/sentry. Production reads
+   * `SENTRY_HOOK_SECRET`, `TRIAGE_FIRE_URL` and `TRIAGE_FIRE_TOKEN` once at
+   * build time; passing this object (even empty) wins over the environment.
+   * Any of the three missing or unusable means the route answers 404 to
+   * everyone. `fetchFn` replaces the outgoing request in tests.
+   */
+  sentryHook?: {
+    secret?: string;
+    fireUrl?: string;
+    fireToken?: string;
+    fetchFn?: typeof fetch;
+    /** Called when a background fire request has ended (tests wait on it). */
+    onFireSettled?: (fireStatus: number | null) => void;
+  };
   /** Injectable clock (unix ms) for the rate limiters (tests pass a fake). */
   rateLimitNow?: () => number;
   /**
@@ -317,6 +338,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unmatched";
     if (route === "/readyz" || route === "/healthz") return;
+    // Sentry's own webhook. Counting its failures could raise the 5xx alert
+    // in Sentry, whose webhook lands on this route again.
+    if (route === SENTRY_HOOK_PATH) return;
     errorRateAlerter.record(reply.statusCode, route);
   });
 
@@ -553,7 +577,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // 120/min per IP across ALL bearer routes, taken BEFORE the token lookup so
   // unauthenticated probing is metered — previously a bad token cost the
   // attacker one request and cost us a database round-trip, unbounded. Shared
-  // by PUT /v1/devices/me/handle and every /v1/catches route; the
+  // by the bearer routes in devices.ts, catches.ts and challenges.ts; the
   // per-device limiters still apply after auth.
   const bearerIpLimiter = new RateLimiter({ capacity: 120, windowMs: 60_000 }, rlNow);
   // Challenges (spec §10.3). Per-device limits are abuse ceilings, not product
@@ -562,7 +586,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const challengeReadLimiter = new RateLimiter({ capacity: 120, windowMs: 60_000 }, rlNow); // 120/min per device
   const challengeMutateLimiter = new RateLimiter({ capacity: 30, windowMs: 3_600_000 }, rlNow); // 30/h per device
   // Invite-code lookups: per IP, BEFORE any token or DB read — this limiter is
-  // what makes a 40-bit code unguessable in practice.
+  // what makes a ~30-bit code unguessable in practice.
   const inviteIpLimiter = new RateLimiter({ capacity: 30, windowMs: 60_000 }, rlNow); // 30/min per IP
   const challengeConfigIpLimiter = new RateLimiter({ capacity: 60, windowMs: 60_000 }, rlNow); // 60/min per IP
   // Push-token registration: 30/h per device, the same ceiling as the other
@@ -581,6 +605,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // a wrong-token guesser: about 4,300 tries a day per address per machine
   // against a secret of 128 bits or more.
   const registryReviewLimiter = new RateLimiter({ capacity: 30, windowMs: 600_000 }, rlNow);
+  // POST /v1/hooks/sentry: the same 30 per 10 min per IP, taken before the
+  // signature is looked at. Sentry sends one webhook per alert, and the route
+  // relays at most 20 an hour, so an honest sender stays far under it.
+  const sentryHookLimiter = new RateLimiter({ capacity: 30, windowMs: 600_000 }, rlNow);
 
   // ── Routes ────────────────────────────────────────────────────────────────
 
@@ -643,7 +671,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         })
       : undefined;
   // Opportunistic origin → destination enrichment: adsb.lol carries route only
-  // via a separate routeset POST, so each served snapshot is passed through a
+  // via a separate per-callsign GET, so each served snapshot is passed through a
   // per-callsign-cached lookup that attaches `route` without blocking the
   // position response (see AdsbLolRouteService). Enabled whenever adsb.lol is
   // anywhere in the provider chain — the composite's name is the members
@@ -1122,6 +1150,47 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
     token: registryReviewToken,
     ipLimiter: registryReviewLimiter,
+  });
+
+  // POST /v1/hooks/sentry — a Sentry alert webhook in, one authenticated
+  // request out that starts the cloud triage run. Off (404) until all three
+  // secrets are set.
+  const sentryHook = options.sentryHook ?? {
+    secret: process.env.SENTRY_HOOK_SECRET?.trim() || undefined,
+    fireUrl: process.env.TRIAGE_FIRE_URL?.trim() || undefined,
+    fireToken: process.env.TRIAGE_FIRE_TOKEN?.trim() || undefined,
+  };
+  // Said once, at start-up, and never with a value: the route itself cannot
+  // tell a caller why it answers 404.
+  const sentryHookOff = `POST ${SENTRY_HOOK_PATH} answers 404`;
+  if (sentryHook.secret && sentryHook.secret.length < MIN_SENTRY_HOOK_SECRET_LENGTH) {
+    app.log.warn(
+      { length: sentryHook.secret.length, minLength: MIN_SENTRY_HOOK_SECRET_LENGTH },
+      `SENTRY_HOOK_SECRET is too short and is ignored; ${sentryHookOff}`,
+    );
+  }
+  if (sentryHook.fireUrl && triageFireUrl(sentryHook.fireUrl) === null) {
+    app.log.warn(
+      `TRIAGE_FIRE_URL is not an https://api.anthropic.com address and is ignored; ${sentryHookOff}`,
+    );
+  }
+  const sentryHookSet = [sentryHook.secret, sentryHook.fireUrl, sentryHook.fireToken].filter(
+    (value) => value !== undefined && value !== "",
+  ).length;
+  if (sentryHookSet === 1 || sentryHookSet === 2) {
+    app.log.warn(
+      { set: sentryHookSet, needed: 3 },
+      `SENTRY_HOOK_SECRET, TRIAGE_FIRE_URL and TRIAGE_FIRE_TOKEN are not all set; ${sentryHookOff}`,
+    );
+  }
+  registerSentryHookRoute(app, {
+    secret: sentryHook.secret,
+    fireUrl: sentryHook.fireUrl,
+    fireToken: sentryHook.fireToken,
+    ipLimiter: sentryHookLimiter,
+    fetchFn: sentryHook.fetchFn,
+    onFireSettled: sentryHook.onFireSettled,
+    now: rlNow,
   });
 
   return app;

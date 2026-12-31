@@ -97,9 +97,14 @@ final class MotionManager: ObservableObject {
                 gravityZ: motion.gravity.z
             )
             DispatchQueue.main.async {
-                self.sample = next
+                self.store(next)
             }
         }
+    }
+
+    /// The one write to `sample` (main thread). Must not publish.
+    func store(_ next: MotionSample) {
+        sample = next
     }
 
     func stop() {

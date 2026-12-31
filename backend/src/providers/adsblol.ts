@@ -9,7 +9,7 @@ import {
 } from "./types.js";
 
 /**
- * adsb.lol provider (PRIMARY).
+ * adsb.lol provider (FALLBACK since 2026-10-20; the primary before that).
  *
  * adsb.lol exposes the readsb/ADS-B-Exchange-v2-compatible REST API at
  * https://api.adsb.lol. The only geographic query is point+radius, not bbox:

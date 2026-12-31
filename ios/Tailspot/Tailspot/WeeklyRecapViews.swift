@@ -605,13 +605,13 @@ struct WeeklyRecapShareImage: View {
                 .foregroundStyle(place.tint)
                 .padding(.top, 18)
             }
-            Text("I caught \(CountCopy.phrase(recap.catchCount, singular: "plane")) this week")
+            Text("I made \(CountCopy.phrase(recap.catchCount, singular: "catch", plural: "catches")) this week")
                 .font(.system(size: 30, weight: .bold))
                 .foregroundStyle(Brand.Color.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 // Keep both lines: on the fixed canvas the podium badge
-                // above used to squeeze a big week ("I caught 470 planes
+                // above used to squeeze a big week ("I made 470 catches
                 // this w…") to one; the photo gives up the height instead.
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, place == nil ? 22 : 6)
@@ -714,8 +714,8 @@ struct WeeklyRecapEntryRow: View {
     let recap: WeeklyRecap
     let weeklyRank: Int?
 
-    private var planes: String {
-        recap.catchCount == 1 ? "1 plane" : "\(recap.catchCount) planes"
+    private var catches: String {
+        CountCopy.phrase(recap.catchCount, singular: "catch", plural: "catches")
     }
 
     var body: some View {
@@ -726,7 +726,7 @@ struct WeeklyRecapEntryRow: View {
                     .font(Brand.Font.eyebrow)
                     .tracking(Brand.Font.eyebrowTracking)
                     .foregroundStyle(Brand.Color.textTertiary)
-                Text(weeklyRank.map { "\(planes) · #\($0) on the board" } ?? "\(planes) caught")
+                Text(weeklyRank.map { "\(catches) · #\($0) on the board" } ?? catches)
                     .font(Brand.Font.cardTitle)
                     .foregroundStyle(Brand.Color.textPrimary)
                     .lineLimit(1)

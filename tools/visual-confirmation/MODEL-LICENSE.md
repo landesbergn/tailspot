@@ -32,12 +32,12 @@ Apache-2.0 requires preserving the license and attributing the work:
 - [ ] Commit the full **Apache-2.0 license text** + any upstream
       `NOTICE` alongside the model (this file records the obligation; add
       `LICENSE-YOLOX` here, fetched from the `pixeltable-yolox` repo).
-- [ ] Add **YOLOX (Megvii, Apache-2.0)** to the app's Attributions page
+- [x] Add **YOLOX (Megvii, Apache-2.0)** to the app's Attributions page
       (`tailspot.app/attributions.html`, linked from Settings → About).
 - [ ] If the model is later fine-tuned, record the **training-data
       provenance + license** here before shipping the fine-tuned weights.
 
-_Note (separate from this model): Settings → About still lists
-"OpenSky Network" as the data source; ADS-B now comes from adsb.lol via
-the Tailspot backend, so that attribution string is stale and should be
-corrected on the same Attributions pass._
+_Note (separate from this model): Settings → About no longer lists
+"OpenSky Network" as the data source. It links to the Attributions page,
+which credits adsb.lol and adsb.fi, the sources behind the Tailspot
+backend._

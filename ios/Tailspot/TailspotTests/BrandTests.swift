@@ -43,8 +43,8 @@ struct BrandColorHexTests {
 
 /// WCAG 2.x contrast pins for the small-text inks (a11y pass, 2026-10-22).
 /// AA asks for 4.5:1 for text under 18 pt (14 pt bold). These guard the
-/// two places that used to fall short: the reveal's faint ink (labels,
-/// "tap to continue", SKIP) on its own ground and on the share artboard,
+/// two places that used to fall short: the reveal's faint ink (labels)
+/// on its own ground and on the share artboard,
 /// and the tier text shade on the Hangar card's elevated ground.
 @MainActor
 @Suite("Small-text contrast (WCAG AA)")

@@ -2,10 +2,10 @@
 //  MetadataCacheTests.swift
 //  TailspotTests
 //
-//  The cache is the deduplication layer in front of OpenSky's metadata
+//  The cache is the deduplication layer in front of the backend's metadata
 //  endpoint. Two requirements drive the design:
 //
-//  1. Distinguish "not yet fetched" from "fetched, no record." OpenSky
+//  1. Distinguish "not yet fetched" from "fetched, no record." The backend
 //     returns 404 for a lot of icao24s; we cache the absence as
 //     `.set(icao, nil)` so subsequent taps don't re-fetch the miss.
 //  2. Bound memory growth. 500 entries fits a long Berkeley session.

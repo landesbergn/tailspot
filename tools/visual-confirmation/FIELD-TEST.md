@@ -1,27 +1,35 @@
 # Visual confirmation — field go/no-go loop
 
-The detector + pipeline are merged and live, but feature-flagged: **Debug ON,
-Release OFF** (`tailspot.debug.visualConfirm` in UserDefaults; default set by
-`#if DEBUG` in `VisualConfirmationPipeline.swift`). Before flipping it on for
-Release/TestFlight we need one thing the simulator can't give us: proof that the
-CV box lands on real planes in the sky. This is that loop.
+The detector + pipeline are merged and live. The flag
+(`tailspot.debug.visualConfirm` in UserDefaults) has defaulted **ON in every
+build, Release included**, since the 2026-06-26 go-live (`defaultEnabled` in
+`VisualConfirmationPipeline.swift`); it was turned on to learn from real users
+without the formal field gate. This loop was written for that gate: proof,
+which the simulator can't give, that the CV box lands on real planes in the sky.
 
 ## 1. Record a session (Noah, on the phone)
 
 The Debug build already on the phone has visual confirmation **on** by default.
 
-1. Open Tailspot, tap the **wrench** (debug), confirm the **visual-confirm row**
-   shows it's *available* and *on* (toggle on if not).
-2. Tap **Record session** on.
+1. Open Tailspot and tap the **wrench** (debug). There is no visual-confirm
+   switch any more (removed 2026-12-25); it is on by default.
+2. Tap **Record replay session** on.
 3. Go outside and point at planes. For each: get it **locked** (tap it so the
    bracket acquires), then hold it roughly centered for several seconds. Do a few
    — near and far, clear sky and hazy — including at least one you can clearly see
    with your eye.
-4. Tap **Record session** off.
+4. Tap the same row (now showing **REC**) to stop.
 
 While recording, the app saves ~1 crop/sec to
 `Documents/replays/frames/` (a `crop-*.jpg` per sample + a `frames.jsonl` sidecar
 with the predicted position and the detector's boxes).
+
+Crops are saved only while the live detector has a target. Only the old
+catch rule gave it one (a tapped or locked plane), and that rule was deleted
+on 2026-12-31, so **a recording saves no crops today**. To record them
+again, something has to call `VisualConfirmationPipeline.updateTarget` with
+the plane to track; the last build that could is the commit before that
+deletion.
 
 ## 2. Pull + score (Claude, offline)
 
@@ -47,9 +55,8 @@ python3 tools/visual-confirmation/score_field_session.py ./frames
 ## 3. Decide
 
 Open `montage.jpg`. **GO** = the green box lands on the actual plane in most
-frames where a plane is visible. Then flip the flag: change the `#if DEBUG`
-default in `VisualConfirmationPipeline.swift` (or ship + toggle at runtime) and
-release.
+frames where a plane is visible. The flag to flip is `defaultEnabled` in
+`VisualConfirmationPipeline.swift`, which is already `true` (see the top).
 
 **NO-GO** = boxes miss the plane, or recall is low. That's tuning, not shipping —
 likely levers: confidence threshold (decode, currently 0.30), crop side

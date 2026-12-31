@@ -14,7 +14,7 @@ struct RetiredDebugSwitchesTests {
 
     @Test func clearsEveryStoredValueOnTheFirstRun() {
         let defaults = scratch()
-        defaults.set("legacy", forKey: CatchMode.storageKey)
+        defaults.set("legacy", forKey: RetiredDebugSwitches.catchModeKey)
         defaults.set(false, forKey: VisualConfirmationPipeline.enabledKey)
         defaults.set(true, forKey: NotableDebug.forceKey)
         defaults.set(5, forKey: StreakDebug.daysKey)
@@ -30,9 +30,9 @@ struct RetiredDebugSwitchesTests {
     @Test func aSecondRunTouchesNothing() {
         let defaults = scratch()
         #expect(RetiredDebugSwitches.clearStoredOnce(defaults: defaults))
-        defaults.set("frame", forKey: CatchMode.storageKey)
+        defaults.set("frame", forKey: RetiredDebugSwitches.catchModeKey)
         #expect(!RetiredDebugSwitches.clearStoredOnce(defaults: defaults))
-        #expect(defaults.string(forKey: CatchMode.storageKey) == "frame")
+        #expect(defaults.string(forKey: RetiredDebugSwitches.catchModeKey) == "frame")
     }
 }
 #endif

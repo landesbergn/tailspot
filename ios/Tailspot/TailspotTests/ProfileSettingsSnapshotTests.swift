@@ -129,7 +129,23 @@ extension StandardDefaultsSnapshotSuites {
             // Settings with an unclaimed handle: the field must show its
             // "handle" prompt, not a prefilled "spotter_42" value.
             await snapshot(NavigationStack { SettingsScreen() }, as: "settings_unclaimed")
-            #expect(true)
+
+            // And in words: nothing on any of them says the placeholder.
+            let screens: [(String, AnyView, String)] = [
+                ("profile", AnyView(ProfileScreen().modelContainer(container)), "Claim your handle"),
+                ("settings", AnyView(NavigationStack { SettingsScreen() }), "handle"),
+                ("handle sheet", AnyView(HandleEditSheet(source: "snapshot")), "handle"),
+            ]
+            for (name, view, expected) in screens {
+                let screen = try HostedScreen(view)
+                defer { screen.close() }
+                try await screen.element(expected) { $0.label.localizedCaseInsensitiveContains(expected) }
+                for element in screen.elements {
+                    let said = "\(element.label) \(element.value)"
+                    #expect(!said.contains(SpotterHandle.defaultPlaceholder), "\(name) says \"\(said)\"")
+                    #expect(element.label != "SP", "\(name) shows the placeholder's initials")
+                }
+            }
         }
 
         /// Streak surfaces (catch-streaks round): the Profile card in its
@@ -190,8 +206,8 @@ extension StandardDefaultsSnapshotSuites {
             }
             await snapshot(ProfileScreen().modelContainer(behind), as: "profile_streak_behind_best")
 
-            // Settings: REMINDERS in the permission-denied state (dimmed toggle
-            // + Open Settings escape hatch + explanatory footer).
+            // Settings: REMINDERS in the permission-denied state (notice with
+            // "Open iOS Settings" above the three greyed-out switches).
             var denied = SettingsScreen()
             denied._notifStatusOverride = .denied
             await snapshot(NavigationStack { denied }, as: "settings_reminders_denied")
@@ -243,7 +259,8 @@ extension StandardDefaultsSnapshotSuites {
         /// `_notifStatusOverride` seam. `.notDetermined` is the state a user is
         /// left in after tapping "Not now" on the in-camera pre-prompt: the
         /// section must offer a way to turn reminders on, not show ON toggles
-        /// that never fire. Both toggles are forced ON (the default) so the
+        /// that never fire. The streak and challenge toggles are forced ON
+        /// (the default; weekly recap is left as stored) so the
         /// render matches what those users actually see.
         @Test func renderReminderPermissionStates() async throws {
             let defaults = UserDefaults.standard
@@ -268,7 +285,7 @@ extension StandardDefaultsSnapshotSuites {
             #expect(true)
         }
 
-        /// Empty-Hangar "Go outside." hero + a model-detail empty state — the
+        /// Empty-Hangar "No catches yet" hero + a model-detail empty state — the
         /// two empty-state heads converted to Brand.Font.display (D3).
         @Test func renderEmptyStates() async throws {
             let config = ModelConfiguration(isStoredInMemoryOnly: true)
@@ -343,7 +360,7 @@ struct RemindersRowStateTests {
         #expect(RemindersRowState.resolve(authorization: .notDetermined, anyToggleOn: true) == .needsPermission)
     }
 
-    /// Both toggles OFF: the user muted reminders. OFF toggles are honest,
+    /// Every toggle OFF: the user muted reminders. OFF toggles are honest,
     /// and flipping one on already fires the system prompt, so no button.
     @Test func notDeterminedWithTogglesOffKeepsToggles() {
         #expect(RemindersRowState.resolve(authorization: .notDetermined, anyToggleOn: false) == .toggles)
@@ -373,9 +390,15 @@ struct RemindersRowStateTests {
     @Test func needsPermissionFooterIsHonest() {
         let footer = RemindersRowState.needsPermission.footer
         #expect(footer == "Reminders are off until you allow notifications.")
-        #expect(!footer.contains("Get notified"))
-        #expect(RemindersRowState.toggles.footer.hasPrefix("Get notified"))
-        #expect(RemindersRowState.denied.footer.contains("iOS Settings"))
+        #expect(footer?.contains("Get notified") == false)
+    }
+
+    /// Denied and granted carry no footer: the denied notice says where to
+    /// turn notifications on, and each switch says what it sends on its row.
+    @Test func deniedAndTogglesSayItOnTheRows() {
+        #expect(RemindersRowState.denied.footer == nil)
+        #expect(RemindersRowState.toggles.footer == nil)
+        #expect(RemindersRowState.deniedNotice.contains("iOS Settings"))
     }
 }
 #endif

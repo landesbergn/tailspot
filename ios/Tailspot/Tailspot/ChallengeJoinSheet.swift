@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  Join a challenge (spec §4.3, the "Preflight"): either type a code, or
-//  arrive with one (typed on the hub, or later from a tailspot.app/c/CODE
+//  arrive with one (typed on the hub, or from a tailspot.app/c/CODE
 //  link) and see the preview — who, when, the rule in one card — then Join.
 //  Terminal states replace the button (Full, Ended, Cancelled, Already in,
 //  Not found, unavailable). A device without a handle claims one inline,
@@ -108,12 +108,12 @@ struct ChallengeJoinSheet: View {
 
     private var entry: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Got a code?")
-                .brandDisplayFont()
-                .foregroundStyle(Brand.Color.textPrimary)
-            Text("It's the code at the end of the link a friend sent you, like tailspot.app/c/K7M4QD.")
+            // The field's own accessibility label says the same thing, so
+            // VoiceOver skips the visible one.
+            Text("Invite code")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
+                .accessibilityHidden(true)
             TextField("K7M4QD", text: $codeDraft)
                 .font(Brand.Font.mono(size: 22, weight: .bold, relativeTo: .title3))
                 .foregroundStyle(Brand.Color.cyan)
@@ -136,7 +136,8 @@ struct ChallengeJoinSheet: View {
                     .foregroundStyle(Brand.Color.alertCaution)
             }
             Button { Task { await submitCode() } } label: {
-                primaryLabel("Join now", enabled: !codeDraft.isEmpty)
+                // This only looks the code up; "Join" is the preview's button.
+                primaryLabel("Find challenge", enabled: !codeDraft.isEmpty)
             }
             .buttonStyle(.plain)
             .disabled(codeDraft.isEmpty)
@@ -327,17 +328,33 @@ struct ChallengeJoinSheet: View {
         .background(Brand.Color.bgElevated.opacity(0.75), in: .rect(cornerRadius: Brand.Radius.card))
     }
 
+    /// The failed card's title. Anything but a wrong code names the code
+    /// that was tried, because "Try again" re-runs that same lookup.
+    nonisolated static func failureTitle(_ e: ChallengesError, code: String?) -> String {
+        if e == .notFound { return "No challenge with that code" }
+        guard let code else { return "Couldn't look that up" }
+        return "Couldn't look up \(code)"
+    }
+
     private func failed(_ e: ChallengesError) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(e == .notFound ? "No challenge with that code" : "Couldn't look that up")
+        // A wrong code goes back to the field. Any other failure (network,
+        // rate limit) keeps the code and looks it up again.
+        let retryCode = e == .notFound ? nil : InviteCode.normalize(codeDraft)
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(Self.failureTitle(e, code: retryCode))
                 .font(Brand.Font.cardTitle)
                 .foregroundStyle(Brand.Color.textPrimary)
             Text(ChallengeCopy.message(for: e))
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
             Button {
-                phase = .entry
-            } label: { primaryLabel(e == .notFound ? "Try another code" : "Try again", enabled: true) }
+                if let retryCode {
+                    phase = .lookingUp
+                    Task { await lookUp(retryCode) }
+                } else {
+                    phase = .entry
+                }
+            } label: { primaryLabel(retryCode == nil ? "Try another code" : "Try again", enabled: true) }
             .buttonStyle(.plain)
         }
         .padding(18)

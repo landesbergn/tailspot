@@ -19,9 +19,12 @@
 
 import Foundation
 
-/// One collapsed entry in a Hangar section. Represents every catch
-/// of the same `icao24` (multiple events for the same plane) as a
-/// single row.
+/// One card in a Hangar list.
+///
+/// In the Catches list a card is one CATCH: one plane on one day
+/// (`Streaks.catchKey`, Noah 2026-12-26), so a plane caught on three days
+/// is three cards and `dayKey` is set. In a set's model page a card is one
+/// PLANE (every catch of an `icao24`), and `dayKey` is nil.
 ///
 /// `mostRecent` is the catch used for display (callsign, type,
 /// timestamp). `allCatches` holds the full underlying set so the
@@ -31,8 +34,19 @@ struct HangarRow: Identifiable, Hashable {
     let mostRecent: Catch
     let count: Int
     let allCatches: [Catch]
+    /// The catch's day when this card is one catch; nil when it stands for
+    /// every catch of the plane.
+    let dayKey: String?
 
-    var id: String { icao24 }
+    init(icao24: String, mostRecent: Catch, count: Int, allCatches: [Catch], dayKey: String? = nil) {
+        self.icao24 = icao24
+        self.mostRecent = mostRecent
+        self.count = count
+        self.allCatches = allCatches
+        self.dayKey = dayKey
+    }
+
+    var id: String { dayKey.map { "\(icao24)|\($0)" } ?? icao24 }
 
     /// Earliest catch in the row's history. Re-catching an airframe stores
     /// a new Catch (Southwest flies one 737 under many flight numbers), so
@@ -41,12 +55,14 @@ struct HangarRow: Identifiable, Hashable {
     var firstCatch: Catch { allCatches.last ?? mostRecent }
 
     /// Rarity tier from the most-recent catch. Derived live via
-    /// `resolvedRarity` (typecode → activity table → classifier), so the
+    /// `resolvedRarity` (the server's tier once it has answered, else
+    /// typecode → activity table, else common), so the
     /// Hangar re-tiers prior catches on read rather than showing a stored
     /// snapshot (spec 2026-06-08).
     var rarity: Rarity { mostRecent.resolvedRarity }
 
-    /// Snapshotted aircraft type from the most-recent catch.
+    /// Aircraft type of the most-recent catch (`resolvedType`: typecode
+    /// table first, then the stored snapshot).
     var aircraftType: AircraftType { mostRecent.resolvedType }
 
     /// The notable flag (NotablePlane.swift) of the catch the row shows.
@@ -70,11 +86,14 @@ struct HangarGroup: Identifiable, Hashable {
 enum HangarGrouping {
     case aircraftType
     case airline
-    /// Single flat list of every dedup'd row, sorted by recency.
-    /// Dedupe still applies (catches sharing an icao24 collapse into
-    /// one ×N row); only the section grouping is suppressed. Backs the
-    /// Hangar's Catches segment (the design canvas's "Recent" option).
+    /// Single flat list, newest first, one row per PLANE (catches sharing
+    /// an icao24 collapse into one row). Backs a set's model page, which
+    /// lists the tails caught.
     case recent
+    /// Single flat list, newest first, one row per CATCH: a plane on a day
+    /// (`Streaks.catchKey`). Backs the Hangar's Catches segment, so the
+    /// list has as many cards as the pill says catches.
+    case catches
 
     /// Title shown when a catch has no usable key for the selected
     /// grouping mode (e.g., no manufacturer + model, or no operator).
@@ -94,13 +113,13 @@ enum HangarGrouping {
     static func group(_ catches: [Catch], by mode: HangarGrouping) -> [HangarGroup] {
         // Recent mode skips bucketing entirely: every dedup'd row
         // lands in a single chronological group.
-        if mode == .recent {
+        if mode == .recent || mode == .catches {
             guard !catches.isEmpty else { return [] }
             return [
                 HangarGroup(
                     id: recentTitle,
                     title: recentTitle,
-                    rows: dedupe(catches)
+                    rows: mode == .catches ? perCatch(catches) : dedupe(catches)
                 )
             ]
         }
@@ -385,7 +404,29 @@ enum HangarGrouping {
             .sorted { $0.mostRecent.caughtAt > $1.mostRecent.caughtAt }
     }
 
-    /// icao24s of rows whose DISPLAYED catch (`mostRecent`) was the
+    /// One row per catch: a plane on a day. Two records of one plane on
+    /// one day (it came back under a new flight number) share a row, which
+    /// shows the later one. Newest first.
+    private static func perCatch(_ catches: [Catch]) -> [HangarRow] {
+        var byKey: [String: (day: String, items: [Catch])] = [:]
+        for c in catches {
+            byKey[Streaks.catchKey(for: c), default: (Streaks.dayKey(for: c), [])].items.append(c)
+        }
+        return byKey.values
+            .map { day, items in
+                let sorted = items.sorted { $0.caughtAt > $1.caughtAt }
+                return HangarRow(
+                    icao24: sorted[0].icao24,
+                    mostRecent: sorted[0],
+                    count: sorted.count,
+                    allCatches: sorted,
+                    dayKey: day
+                )
+            }
+            .sorted { $0.mostRecent.caughtAt > $1.mostRecent.caughtAt }
+    }
+
+    /// Ids of rows whose DISPLAYED catch (`mostRecent`) was the
     /// device's first-ever catch of its typecode — i.e. no catch of that
     /// typecode (any airframe, legacy duplicates included) strictly
     /// predates it. Drives the Recent card's first-of-type sparkle and
@@ -411,13 +452,13 @@ enum HangarGrouping {
         for row in rows {
             // The server's flag wins once it has answered (ServerScore.swift).
             if row.mostRecent.hasServerScore, let server = row.mostRecent.serverFirstOfType {
-                if server { ids.insert(row.icao24) }
+                if server { ids.insert(row.id) }
                 continue
             }
             guard let tc = row.mostRecent.typecode?.nonEmpty,
                   let first = earliest[tc], first >= row.mostRecent.caughtAt
             else { continue }
-            ids.insert(row.icao24)
+            ids.insert(row.id)
         }
         return ids
     }
@@ -440,8 +481,8 @@ enum HangarGrouping {
             return c.operatorName?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .nonEmpty ?? unknownTitle
-        case .recent:
-            // Recent mode doesn't bucket — every row goes into one
+        case .recent, .catches:
+            // The flat modes don't bucket — every row goes into one
             // group. Returning `recentTitle` keeps the function total
             // for callers that introspect a single catch's key.
             return recentTitle
@@ -451,8 +492,7 @@ enum HangarGrouping {
     /// Returns the representative catch for a model group — the earliest
     /// first-caught Catch across all tails in the group. "Earliest" is
     /// the collectible-meaningful choice: it's the moment the user first
-    /// encountered this model, and that's what the card at the top of
-    /// `ModelSlotDetailView` commemorates. Ties (same caughtAt on two
+    /// encountered this model. Ties (same caughtAt on two
     /// different rows' firstCatch) are broken by icao24 ascending so the
     /// result is stable across re-renders and test runs.
     ///
@@ -501,15 +541,15 @@ enum HangarGrouping {
     /// Returns model groups for a single `AircraftType`, derived
     /// entirely from the dedup'd `HangarRow` list — no curated entry
     /// list, no enumeration of "possible" planes. Each group bundles
-    /// a model display string (the manufacturer + model concatenation
-    /// produced by `key(for:c:mode:.aircraftType)`) with the rows
+    /// a model display string (the canonical official name
+    /// produced by `key(for:mode:)` in `.aircraftType` mode) with the rows
     /// that share it. Sorted alphabetically (A–Z) by canonical model
     /// name; the Unknown bucket is always pinned last.
     ///
     /// Powers the Hangar Sets surface: tap a type tile → see the
     /// model groups you've actually caught, no locked silhouettes.
     /// The UI grows as the user catches new model strings; we don't
-    /// have to pre-enumerate the OpenSky model space.
+    /// have to pre-enumerate the model space.
     /// Implicitly MainActor for the same reason as `resolveSlots`
     /// above — touches `HangarRow.mostRecent` which is @MainActor.
     static func modelGroups(

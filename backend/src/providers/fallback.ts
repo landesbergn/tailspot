@@ -340,7 +340,8 @@ async function beforeDeadline(
 /**
  * Name the member that answered when it didn't name itself (stubs, a future
  * adapter that forgets). A real adapter's own stamp wins, so the served
- * snapshot always says "adsbfi" or "adsblol" — never "adsbfi+adsblol".
+ * snapshot always says "adsbfi", "adsblol" or "adsblolreapi" — never
+ * "adsbfi+adsblol".
  */
 function stamp(snapshot: ProviderSnapshot, provider: string): ProviderSnapshot {
   return snapshot.provider === undefined ? { ...snapshot, provider } : snapshot;

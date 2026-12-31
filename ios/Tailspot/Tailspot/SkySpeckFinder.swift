@@ -305,8 +305,8 @@ nonisolated enum SkySpeckFinder {
         let nearHalf = max(3, roundInt(p.nearHalfRef * scale))
 
         // The per-pixel passes below run on raw pointers: this is ~1–2 M
-        // pixels on the catch path, and checked array access makes a
-        // Debug build (every `bin/deploy`) take seconds.
+        // pixels on the catch path, and checked array access makes an
+        // unoptimized Debug build (`bin/deploy --no-optimize`) take seconds.
 
         // 1. Contrast against the local background (box mean, box
         //    clamped to the window), and its histogram.

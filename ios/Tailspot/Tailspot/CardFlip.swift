@@ -185,8 +185,8 @@ enum CardFlipTeaseStore {
     }
 
     #if DEBUG
-    /// The wrench panel's "Reset card peek": back to a new user's state, so
-    /// the next cards peek again.
+    /// Back to a new user's state, so the next cards peek again. Only the
+    /// tests call it since the wrench panel's "Reset card peek" was removed.
     static func debugReset() {
         UserDefaults.standard.removeObject(forKey: turnedKey)
         UserDefaults.standard.removeObject(forKey: shownKey)
@@ -237,12 +237,18 @@ extension View {
     }
 }
 
+/// The callback behind `cardTurnDirection`. A named type, because SwiftUI
+/// warns when an environment value is a bare closure.
+struct CardTurnReporter {
+    let report: (CardFlipMath.TurnDirection) -> Void
+}
+
 extension EnvironmentValues {
     /// Set by `FlipCard` on its faces: a turn-over control calls it with the
     /// side it was tapped on just before its action turns the card. nil
     /// outside a FlipCard. `@Entry` declares an environment key and its
     /// default in one line.
-    @Entry var cardTurnDirection: ((CardFlipMath.TurnDirection) -> Void)? = nil
+    @Entry var cardTurnDirection: CardTurnReporter? = nil
     /// Set by `FlipCard` on its faces; nil outside one. See `CardSwipeGuard`.
     @Entry var cardSwipeGuard: CardSwipeGuard? = nil
 }
@@ -333,7 +339,7 @@ struct FlipCard<Front: View, Back: View>: View {
             .accessibilityHidden(!enabled)
             .animation(.easeOut(duration: 0.25), value: enabled)
         }
-        .environment(\.cardTurnDirection) { pendingDirection = $0 }
+        .environment(\.cardTurnDirection, CardTurnReporter { pendingDirection = $0 })
         .environment(\.cardSwipeGuard, swipeGuard)
         // `value: angle` scopes the spring to turns; the peek animates its
         // own `teaseAngle` with `withAnimation`.
@@ -495,7 +501,7 @@ struct CardTurnRow: View {
     }
 }
 
-/// The full-width text control at the bottom of a card face — mono caps in
+/// The full-width text control under a card — mono caps in
 /// the card's label vocabulary, with a rotate glyph. VoiceOver reads it
 /// as "About this plane, button"; the hit target is at least
 /// 44 pt tall whatever the card scale.
@@ -534,7 +540,7 @@ struct CardTurnOverButton: View {
         // the enclosing FlipCard first, then the action turns the card.
         .onTapGesture { location in
             guard swipeGuard?.swallowsTap != true else { return }
-            noteTurnDirection?(CardFlipMath.tapDirection(x: location.x, width: width))
+            noteTurnDirection?.report(CardFlipMath.tapDirection(x: location.x, width: width))
             action()
         }
         // What the Button gave VoiceOver: one element, a button, that acts.

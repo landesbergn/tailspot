@@ -3,7 +3,7 @@
 //  Tailspot
 //
 //  The frame-is-the-catch selection rules (2026-08-28 redesign; decision
-//  record in docs/plans/2026-08-28-frame-is-the-catch.md). Pointing the
+//  record in docs/plans/2026-08-28-feat-frame-is-the-catch.md). Pointing the
 //  camera IS the aim: there is no catch zone, no lock zone, and no pin —
 //  a press catches the planes the user can plausibly see on frame,
 //  capped at `maxCatchTargets`.
@@ -96,6 +96,86 @@ nonisolated func chooseCatchMembers(
     return CatchMembership(chosen: chosen, overflow: overflow)
 }
 
+// MARK: - What the frame shows, and what a press would catch
+
+/// The planes that get a label and can be caught: the ambient filter's, plus
+/// a tapped-in plane (`asserted`). Nothing at all while the camera is confidently not pointed at sky (`suppressed`).
+/// Grounded planes are never let in by a tap. The one owner of this rule:
+/// the labels, the 1 Hz ticks and the metadata prefetch all read it.
+@MainActor
+func interactivePlanes(
+    _ observed: [ObservedAircraft],
+    suppressed: Bool,
+    asserted: [String: Date] = [:]
+) -> [ObservedAircraft] {
+    guard !suppressed else { return [] }
+    return observed.filter {
+        $0.isLikelyVisibleToObserver
+            || (!$0.grounded && asserted[$0.aircraft.icao24] != nil)
+    }
+}
+
+/// The frame rule's candidates: every visible plane that projects onto the
+/// frame. `isOccluded` is asked about a plane's screen point, and never for
+/// an asserted plane (the user said it is there).
+@MainActor
+func membershipCandidates(
+    visible: [ObservedAircraft],
+    onScreenPositions: [String: CGPoint],
+    asserted: [String: Date],
+    skipped: [String: Date],
+    isOccluded: (CGPoint) -> Bool
+) -> [MembershipCandidate] {
+    visible.compactMap { obs in
+        let icao = obs.aircraft.icao24
+        guard let pos = onScreenPositions[icao] else { return nil }
+        let isAsserted = asserted[icao] != nil
+        return MembershipCandidate(
+            icao24: icao,
+            arcmin: obs.apparentSizeArcminutes,
+            isFullTier: obs.visibilityTier == .full,
+            isAsserted: isAsserted,
+            isOccluded: !isAsserted && isOccluded(pos),
+            isSkipped: skipped[icao] != nil
+        )
+    }
+}
+
+/// Snapshot of the catch options visible to the user on the
+/// current frame — used to drive the capture button's appearance
+/// and payload. Computed at 30 Hz inside the TimelineView by
+/// `resolveFrameSelection` so the button stays in sync without any
+/// extra plumbing.
+///
+/// - `.disabled` when a press would catch nothing (button greyed).
+/// - `.single(icao)` when it would catch one plane.
+/// - `.multi(icaos)` when it would catch two or more; the button
+///   shows a magenta `×N` corner badge.
+/// Filled from the press membership.
+nonisolated enum CaptureMode: Equatable {
+    case disabled
+    case single(String)        // icao24
+    case multi([String])       // icao24 list
+
+    /// The mode for a chosen set of planes.
+    init(icaos: [String]) {
+        switch icaos.count {
+        case 0:  self = .disabled
+        case 1:  self = .single(icaos[0])
+        default: self = .multi(icaos)
+        }
+    }
+
+    /// The target icao24 list this mode resolves to (empty when disabled).
+    var icaos: [String] {
+        switch self {
+        case .disabled:        return []
+        case .single(let i):   return [i]
+        case .multi(let list): return list
+        }
+    }
+}
+
 // MARK: - Press hold (button steadiness)
 
 /// Keeps the press from flickering (2026-11-13, Noah's field report: the
@@ -111,8 +191,8 @@ nonisolated func chooseCatchMembers(
 /// press past `maxCount`. Joining is immediate; only leaving is delayed.
 ///
 /// A reference type on purpose: the selection runs inside the AR
-/// TimelineView body, which must not write @State. Like `LockOnEngine`,
-/// this is a small idempotent state machine ticked from that spot.
+/// TimelineView body, which must not write @State. It is a small
+/// idempotent state machine ticked from that spot.
 final class PressHold {
     static let holdSeconds: TimeInterval = 0.6
 
@@ -154,7 +234,7 @@ final class PressHold {
         return result
     }
 
-    /// Forget everything (catch-mode switch, a pin, the AR view covered).
+    /// Forget everything (catch-mode switch, a pin).
     func reset() { lastChosen.removeAll(); current = [] }
 }
 
@@ -282,6 +362,21 @@ nonisolated func resolveSnapConflicts(
     }
 }
 
+/// Where a target's photo bracket goes once snaps are resolved, and the
+/// `catch_photo_snap` outcome. The snap wins; without one the geometric
+/// prediction is used while it is on screen. A prediction outside the frame
+/// gets NO bracket (nil): baking a clipped one at the frame edge points at
+/// nothing and reads as a bug (2026-07-08 ACA708 field photo).
+nonisolated func bracketPlacement(
+    for snap: TargetSnap, screenSize: CGSize
+) -> (position: CGPoint?, outcome: String) {
+    if let snapped = snap.snapped { return (snapped, "snapped") }
+    if CGRect(origin: .zero, size: screenSize).contains(snap.predicted) {
+        return (snap.predicted, "fallback")
+    }
+    return (nil, "offframe")
+}
+
 // MARK: - Capture diagnostics candidates
 
 /// One on-frame plane with the geometry the capture diagnostics record —
@@ -341,8 +436,7 @@ func frameDiagCandidates(
 /// Nil otherwise.
 ///
 /// Survives the frame-is-the-catch redesign as the TAP hit-test (which
-/// labeled plane is under the finger) and the replay analyzer's
-/// projection helper; it no longer participates in catch targeting.
+/// labeled plane is under the finger).
 ///
 /// `hfovDeg` / `vfovDeg` should reflect the camera's *effective* FOV —
 /// i.e., base FOV / current zoom factor — so the projection math

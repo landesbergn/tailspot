@@ -114,6 +114,16 @@ final class DerivedCacheBox<Value> {
     }
 }
 
+#if DEBUG
+/// Reads of any Hangar page's derived data, for the test that proves
+/// scrolling a list makes none (a page reads it once per body, never per
+/// row).
+@MainActor
+enum HangarDerivedReads {
+    static var count = 0
+}
+#endif
+
 // MARK: - Scroll activity
 
 /// Whether any Hangar list is being scrolled right now. Owned by
@@ -255,14 +265,19 @@ final class HangarDerivedStore<Value> {
         extraToken: Int = 0,
         isActive: Bool = true,
         scroll: HangarScrollActivity? = nil,
-        hash: @escaping ([Catch]) -> Int = CatchFingerprint.of,
+        hash: (([Catch]) -> Int)? = nil,
         compute: @escaping ([Catch], Int) -> Value
     ) -> Value {
+        #if DEBUG
+        HangarDerivedReads.count += 1
+        #endif
         _ = deferredRevision
         let becameActive = isActive && !self.isActive
         self.isActive = isActive
         self.scroll = scroll
-        self.hash = hash
+        // nil means the full content fingerprint. Resolved here, not as a
+        // default argument, which is evaluated outside the main actor.
+        self.hash = hash ?? { CatchFingerprint.of($0) }
         self.compute = compute
         observeSavesOnce()
 
@@ -332,7 +347,7 @@ final class HangarDerivedStore<Value> {
             hash(catches)
         } onChange: { [weak self] in
             // Called from the mutating setter, before the new value lands.
-            Task { @MainActor in self?.markStale(generation: generation) }
+            Task { @MainActor [weak self] in self?.markStale(generation: generation) }
         }
     }
 
@@ -399,7 +414,7 @@ final class HangarDerivedStore<Value> {
     private func observeSavesOnce() {
         guard saveObserver == nil else { return }
         saveObserver = NotificationObserver(name: ModelContext.didSave) { [weak self] in
-            Task { @MainActor in self?.markStale() }
+            Task { @MainActor [weak self] in self?.markStale() }
         }
     }
 }

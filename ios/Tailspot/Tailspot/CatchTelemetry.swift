@@ -3,8 +3,8 @@
 //  Tailspot
 //
 //  Catch-lifecycle analytics for the catch-confirmation-rate north-star
-//  (STRATEGY.md). The catch path lives deep inside ContentView and the
-//  delete path inside CatchDetailView — both untestable in isolation — so
+//  (STRATEGY.md). The catch path lives deep inside ContentView (untestable
+//  in isolation) and the delete path in `CatchDeletion`, so
 //  the *logic* (which event, which properties) is factored out here as
 //  pure builders that unit tests can pin, with thin `@MainActor` wrappers
 //  that read a `Catch` and hand off to `Analytics.capture`.
@@ -35,8 +35,9 @@
 //                         A notable plane adds notable_kind, notable_name
 //                         (when the server names it), notable_claimed and
 //                         notable_confirmed.
-//    - catch_deleted    — fires once per delete action (a HangarRow may
-//                         group N icao rows; `count` records how many).
+//    - catch_deleted    — fires once per deleted catch (`count` is 1: since
+//                         2026-11-05 a delete removes one catch, not every
+//                         catch a HangarRow groups).
 //
 //  Authenticity gates are shadow telemetry: they never block a catch or ask
 //  the user to validate one. A strong whole-frame not-sky verdict is also
@@ -47,9 +48,9 @@
 //  against production event streams, 2026-08-31 — keep new instrumentation
 //  consistent with this shape):
 //
-//    catch_local_gate            gate telemetry, once per tap
+//    catch_local_gate            gate telemetry, once per target
 //      ├─ catch_blocked_outdoors  gate 1 (indoor) raised suspicion
-//      ├─ catch_blocked_size      gate 3 (angular size) raised suspicion
+//      ├─ catch_blocked_size      gate 2 (angular size) raised suspicion
 //      └─ catch_uncertain_aim     aim confidence was low
 //           ↓
 //    catch_detector_gate         L4 detector verdict (shadow), once per searched plane
@@ -87,6 +88,14 @@ import Foundation
 nonisolated enum CatchTelemetry {
 
     static let performedEvent = "catch_performed"
+    /// The `catch_mode` value on `catch_performed`, `catch_pipeline_timing`
+    /// and the aim samples. Frame-is-the-catch is the only rule since
+    /// 2026-12-31, so this build always sends "frame". The property stays
+    /// because App Store versions up to 1.3.2 still send "frame" or
+    /// "legacy" (whichever the `frame-is-the-catch` PostHog flag gave
+    /// them), and dashboards split on it. Events from builds before the
+    /// flag (2026-10-25) carry no value and were all the legacy rule.
+    static let catchMode = "frame"
     /// A tap on or near a labeled plane under the frame rule (2026-12-12):
     /// `outcome` is skip / restore / unassert / unassert_skip / promote /
     /// ignored_near_miss / ignored_not_in_press. The skip rate, and how
@@ -105,10 +114,6 @@ nonisolated enum CatchTelemetry {
     static let indoorHintShownEvent = "indoor_hint_shown"
     static let indoorHintClearedEvent = "indoor_hint_cleared"
     static let blockedSizeEvent = "catch_blocked_size"
-    // Uncertain-aim flag (2026-07-13). Fires when a center catch is flagged as
-    // maybe-the-wrong-plane (off-crosshair + small under a poor compass) — the
-    // calibration stream for the confidence floor.
-    static let uncertainAimEvent = "catch_uncertain_aim"
     // Lever 2 (localized sky gate). `catch_local_gate` fires on EVERY catch
     // (shadow + enforce) with the per-target verdict + features — the
     // calibration stream for the on-device texture threshold.
@@ -126,7 +131,7 @@ nonisolated enum CatchTelemetry {
     static let suspectKeptEvent = "catch_suspect_kept"
     static let suspectDiscardedEvent = "catch_suspect_discarded"
     // Bonus-round engagement funnel (game-layer PR3). `guess_round_shown`
-    // fires when the pre-reveal guess cover appears; `_answered` carries the
+    // fires when the reveal's in-card guess chips pop in; `_answered` carries the
     // kind + local verdict (the per-device accuracy stream that watches for
     // 100%-correct cheat outliers — plan §A4) + elapsed ms; `_skipped` records
     // the quiet opt-out. Together they feed the catches-per-spotter analysis of
@@ -189,7 +194,6 @@ nonisolated enum CatchTelemetry {
         category: String? = nil,
         originIcao: String? = nil,
         destIcao: String? = nil,
-        catchMode: CatchMode? = nil,
         catchUuid: String? = nil,
         notableKind: String? = nil,
         notableInView: Int? = nil
@@ -217,7 +221,7 @@ nonisolated enum CatchTelemetry {
         if let c = visualFixConfidence { props["visual_fix_confidence"] = .double(Double(c)) }
         if let a = angularSizeArcmin { props["angular_size_arcmin"] = .double(a) }
         // L4 detector soft-gate verdict for this target; omitted when the
-        // gate didn't run (a legacy zone cluster, no photo) so absent means
+        // gate didn't run (no photo) so absent means
         // "not judged".
         if let v = detectorVerdict { props["detector_verdict"] = .string(v.rawValue) }
         // Whole-frame sky verdict at the exact catch moment. Unlike the
@@ -239,13 +243,8 @@ nonisolated enum CatchTelemetry {
         addNonBlank("category", category, to: &props)
         addNonBlank("origin_icao", originIcao, to: &props)
         addNonBlank("dest_icao", destIcao, to: &props)
-        // Catch-mode A/B (2026-09-02): which interaction produced this catch
-        // — "frame" (frame-is-the-catch, PR #229) or "legacy" (the shipped
-        // zones-and-pins model), so the two streams split in HogQL. Omitted
-        // when the caller didn't say (older call sites / tests). Absent on
-        // every build before the flag (2026-10-25) means the SHIPPED rule —
-        // all pre-flag App Store traffic is legacy, never "frame".
-        if let catchMode { props["catch_mode"] = .string(catchMode.rawValue) }
+        // Always "frame" since the legacy rule was removed (see `catchMode`).
+        props["catch_mode"] = .string(catchMode)
         // The server's notable-airframe category ("team", "government", ...)
         // when the caught plane carried the flag at the press. Absent for an
         // ordinary plane.
@@ -468,13 +467,13 @@ nonisolated enum CatchTelemetry {
     enum DeleteSource: String {
         /// Historical post-catch review discard; no longer emitted.
         case suspectDiscard = "suspect_discard"
-        /// The user deleted a row from the Hangar. Housekeeping, not a verdict
-        /// on trustworthiness — may group N catches (`count`).
+        /// The user deleted a catch from the Hangar. Housekeeping, not a verdict
+        /// on trustworthiness.
         case hangarDelete = "hangar_delete"
     }
 
-    /// Properties for a delete. `count` is the number of underlying `Catch`
-    /// rows the deleted Hangar row grouped (≥1). `rarity` is omitted when
+    /// Properties for a delete. `count` is the number of `Catch` rows
+    /// deleted (the one caller, `CatchDeletion`, passes 1). `rarity` is omitted when
     /// unknown rather than sent as a placeholder.
     ///
     /// `source` (2026-08-31) separates the two callers — see `DeleteSource`.
@@ -495,9 +494,9 @@ nonisolated enum CatchTelemetry {
         return props
     }
 
-    /// Properties for the v1 authenticity gate events (block + override):
-    /// the verdict + raw scene signals, so the false-block rate can be
-    /// watched and the corpus re-scored.
+    /// Properties for the v1 whole-frame gate events (`catch_blocked_outdoors`,
+    /// `indoor_hint_shown`): the verdict + raw scene signals, so the
+    /// false-positive rate can be watched and the corpus re-scored.
     static func outdoorGateProperties(
         verdict: SkyVerdict,
         features: SkyFeatures?,
@@ -516,9 +515,9 @@ nonisolated enum CatchTelemetry {
         return props
     }
 
-    /// Properties for the angular-size-floor events (Lever 3 block + override):
-    /// the blocked target's apparent size + slant, so the floor can be tuned
-    /// from real blocks and the override (false-block) rate watched.
+    /// Properties for the angular-size-floor event (Lever 3, `catch_blocked_size`):
+    /// the flagged target's apparent size + slant, so the floor can be tuned
+    /// from real flags.
     static func sizeGateProperties(
         arcmin: Double, slantKm: Double, blockedCount: Int = 1
     ) -> [String: AnalyticsValue] {
@@ -659,7 +658,6 @@ nonisolated enum CatchTelemetry {
         multiN: Int = 1,
         angularSizeArcmin: Double? = nil,
         detectorVerdict: DetectorGateVerdict? = nil,
-        catchMode: CatchMode? = nil,
         skyVerdict: SkyVerdict? = nil,
         notableInView: Int? = nil
     ) {
@@ -684,7 +682,6 @@ nonisolated enum CatchTelemetry {
             category: row.category,
             originIcao: row.originIcao,
             destIcao: row.destIcao,
-            catchMode: catchMode,
             // Minted by runCatch before the save.
             catchUuid: row.serverUuid,
             notableKind: row.claimsNotable ? row.notableInfo?.kind : nil,
@@ -711,8 +708,7 @@ nonisolated enum CatchTelemetry {
         snapPasses: Int? = nil,
         composeMs: Int?,
         presentMs: Int,
-        totalMs: Int,
-        catchMode: CatchMode? = nil
+        totalMs: Int
     ) {
         var props: [String: AnalyticsValue] = [
             "mode": .string(mode),
@@ -723,9 +719,7 @@ nonisolated enum CatchTelemetry {
         if let snapMs { props["snap_ms"] = .int(snapMs) }
         if let snapPasses { props["snap_passes"] = .int(snapPasses) }
         if let composeMs { props["compose_ms"] = .int(composeMs) }
-        // Catch-mode A/B (2026-09-02) — the D1·2 condition is "timing
-        // unchanged vs. the shipped model", so the two must be separable.
-        if let catchMode { props["catch_mode"] = .string(catchMode.rawValue) }
+        props["catch_mode"] = .string(catchMode)
         Analytics.capture("catch_pipeline_timing", props)
     }
 
@@ -844,20 +838,6 @@ nonisolated enum CatchTelemetry {
         ))
     }
 
-    /// Fired when a center (non-tapped) catch is flagged uncertain-aim: the
-    /// target's crosshair offset, apparent size, compass accuracy, and the
-    /// computed confidence — so the floor can be tuned from real flags.
-    static func fireUncertainAim(
-        offsetDeg: Double, arcmin: Double, headingAccuracyDeg: Double, confidence: Double
-    ) {
-        Analytics.capture(uncertainAimEvent, [
-            "offset_deg": .double(offsetDeg),
-            "angular_size_arcmin": .double(arcmin),
-            "heading_accuracy_deg": .double(headingAccuracyDeg),
-            "confidence": .double(confidence),
-        ])
-    }
-
     /// Properties for the localized-sky-gate events (L2): the verdict + the
     /// patch features + whether it would block and whether enforcement is on,
     /// so the on-device texture threshold can be calibrated from real catches.
@@ -945,7 +925,7 @@ nonisolated enum CatchTelemetry {
 
     // MARK: - Bonus-round fire wrappers
 
-    /// Fired when the pre-reveal guess cover appears (ContentView presents it).
+    /// Fired when the reveal's in-card guess chips pop in (ContentView's `onGuessShown`).
     @MainActor static func fireGuessRoundShown(kind: GuessKind, route: GuessRouteContext? = nil) {
         Analytics.capture(guessRoundShownEvent, guessRoundShownProperties(kind: kind, route: route))
     }
@@ -1008,7 +988,7 @@ nonisolated enum CatchSuspicion: String, Sendable, CaseIterable {
     case occluded            // L2: the patch under the bracket reads building/tree
     case noDetection = "no_detection"  // L4: camera should have seen it, didn't
     case tooFar = "too_far"  // L3: below the angular-size floor
-    case uncertainAim = "uncertain_aim"  // center catch off-crosshair + small under a poor compass → maybe the wrong plane
+    case uncertainAim = "uncertain_aim"  // old catch rule only (removed 2026-12-31); kept so stored rows and history still decode
     case indoor              // whole-frame SkyCheck: not pointed at open sky
 
     /// Precedence when several gates fire on one target — the most specific,

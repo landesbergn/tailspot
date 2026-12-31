@@ -42,8 +42,6 @@
 //      count-weighted p50 / p90 in milliseconds (`launch_p50_ms_v2`, ...).
 //    - App exits: `applicationExitMetrics` foreground/background counts
 //      (`exit_fg_*`, `exit_bg_*`), the only signal for jetsam/watchdog kills.
-//    The pre-v2 fields (`hang_total_s`, `launch_time_ms`) still send for one
-//    release so old and new series don't mix; drop them after 1.2.3.
 //    All histogram properties are non-optional (always present in a non-nil
 //    parent metric object), so no nil-coalescence needed after the outer guard.
 //
@@ -93,43 +91,13 @@ final class MetricsSubscriber: NSObject, MXMetricManagerSubscriber {
     // MARK: - Processing
 
     private nonisolated func processMetricPayload(_ payload: MXMetricPayload) {
-        // ── Hang time (LEGACY field) ───────────────────────────────────
-        // Kept unchanged for one release so the existing PostHog series doesn't
-        // break. It sums bucket END values and ignores how many hangs fell in
-        // each bucket, so it is neither a count nor a duration. Read
-        // `hang_count_v2` / `hang_total_s_v2` instead.
-        let totalHangSeconds: Double = {
-            guard let responsiveness = payload.applicationResponsivenessMetrics else {
-                return 0
-            }
-            var total = 0.0
-            let enumerator = responsiveness.histogrammedApplicationHangTime.bucketEnumerator
-            while let bucket = enumerator.nextObject() as? MXHistogramBucket<UnitDuration> {
-                total += bucket.bucketEnd.converted(to: .seconds).value
-            }
-            return total
-        }()
-
         // ── Peak memory ────────────────────────────────────────────────
         let peakMemoryMB: Double = {
             guard let mem = payload.memoryMetrics else { return 0 }
             return mem.peakMemoryUsage.converted(to: UnitInformationStorage.megabytes).value
         }()
 
-        // ── Launch time (LEGACY field) ─────────────────────────────────
-        // Unweighted median of bucket edges, also kept for one release only.
-        // `launch_p50_ms_v2` / `launch_p90_ms_v2` are count-weighted.
-        let launchTimeMs: Double = {
-            guard let launch = payload.applicationLaunchMetrics else { return 0 }
-            var bucketValues: [Double] = []
-            let enumerator = launch.histogrammedTimeToFirstDraw.bucketEnumerator
-            while let bucket = enumerator.nextObject() as? MXHistogramBucket<UnitDuration> {
-                bucketValues.append(bucket.bucketEnd.converted(to: .milliseconds).value)
-            }
-            return bucketValues.sorted().middle ?? 0
-        }()
-
-        // ── Corrected histograms (v2) ──────────────────────────────────
+        // ── Hang and launch histograms ──────────────────────────────────
         // Read each histogram into plain (start, end, count) buckets; the math
         // lives in MetricKitParser where tests can reach it.
         let hangBuckets = payload.applicationResponsivenessMetrics.map {
@@ -169,15 +137,13 @@ final class MetricsSubscriber: NSObject, MXMetricManagerSubscriber {
         // ── Log summary ────────────────────────────────────────────────
 
         Log.metrics.info(
-            "MetricKit payload: hangTotal=\(totalHangSeconds, privacy: .public)s peakMemory=\(peakMemoryMB, privacy: .public)MB launchTime=\(launchTimeMs, privacy: .public)ms"
+            "MetricKit payload: peakMemory=\(peakMemoryMB, privacy: .public)MB"
         )
 
         // ── Analytics event ────────────────────────────────────────────
 
         var properties: [String: AnalyticsValue] = [
-            "hang_total_s":     .double(totalHangSeconds),
             "peak_memory_mb":   .double(peakMemoryMB),
-            "launch_time_ms":   .double(launchTimeMs),
         ]
         // `merge(_:uniquingKeysWith:)` folds one dictionary into another; the
         // closure picks which value wins on a key clash (none expected here).
@@ -248,15 +214,5 @@ final class MetricsSubscriber: NSObject, MXMetricManagerSubscriber {
             Log.metrics.notice("MetricKit hang: \(seconds, privacy: .public)s")
             Analytics.capture("metrickit_hang", properties)
         }
-    }
-}
-
-// MARK: - Array median helper
-
-private extension Array where Element: Comparable {
-    /// Lower-median element (nil for empty arrays).
-    nonisolated var middle: Element? {
-        guard !isEmpty else { return nil }
-        return sorted()[count / 2]
     }
 }

@@ -70,7 +70,7 @@ struct ChallengeCreateSheet: View {
         self.onCreated = onCreated
         _name = State(initialValue: _debugName ?? ChallengeCopy.suggestedName(for: _debugNow))
         _startMode = State(initialValue: _debugStartMode)
-        // Default schedule: the next whole hour at least 15 minutes out.
+        // Default schedule: the next whole hour at least `minLead` out.
         let next = Self.nextWholeHour(after: _debugNow.addingTimeInterval(Self.minLead))
         _scheduledAt = State(initialValue: _debugScheduledAt ?? next)
     }
@@ -114,6 +114,17 @@ struct ChallengeCreateSheet: View {
     static func clampedStart(_ start: Date, now: Date, calendar: Calendar = .current) -> Date? {
         guard start.timeIntervalSince(now) < minLead else { return nil }
         return nextMinute(after: now.addingTimeInterval(minLead + clampSlack), calendar: calendar)
+    }
+
+    /// Runs `check` now and again every 15 s until the task is cancelled.
+    static func recheck(
+        pause: () async -> Void = { try? await Task.sleep(for: .seconds(15)) },
+        check: () -> Void
+    ) async {
+        while !Task.isCancelled {
+            check()
+            await pause()
+        }
     }
 
     static func autoMovedNote(to date: Date, now: Date, calendar: Calendar = .current) -> String {
@@ -200,10 +211,7 @@ struct ChallengeCreateSheet: View {
             // Re-check every 15 s and move the state to what's on screen.
             .task(id: startMode) {
                 guard startMode == .scheduled else { return }
-                while !Task.isCancelled {
-                    keepScheduledStartValid()
-                    try? await Task.sleep(for: .seconds(15))
-                }
+                await Self.recheck { keepScheduledStartValid() }
             }
             .navigationTitle("New challenge")
             .navigationBarTitleDisplayMode(.inline)

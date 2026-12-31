@@ -22,7 +22,7 @@
 //  off-switch is to not apply the modifier at all.
 //
 //  The environment flag scopes that off-switch to offscreen render trees
-//  (`CatchShare.image`): those pixels never appear on screen, so session
+//  (`CatchShare.uiImage`): those pixels never appear on screen, so session
 //  replay can never capture them — replay privacy is unchanged. Every
 //  on-screen tree keeps the default (`false`) and stays masked.
 //

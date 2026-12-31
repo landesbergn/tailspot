@@ -9,8 +9,8 @@
 //  Two kinds of test here. The hosted-window tests ASSERT: they mount the
 //  sheet in a real UIWindow (the ProfileSettingsSnapshotTests technique —
 //  List/NavigationStack can't render under ImageRenderer) and walk the
-//  UIKit hierarchy for the chrome the root presentation must add (Done)
-//  and the screen it must show (Leaderboard). They also write a PNG to
+//  UIKit hierarchy for the screen it must show (Leaderboard); the close X
+//  the root presentation adds is checked by eye. They also write a PNG to
 //  /private/tmp/tailspot_snaps for the visual pass. The enum test pins the
 //  `Identifiable` contract `.sheet(item:)` depends on.
 //
@@ -50,7 +50,7 @@ struct LeadersSheetSnapshotTests {
 
     /// Every visible string in the hierarchy: UILabel text plus accessibility
     /// labels (SwiftUI toolbar buttons expose their title through the
-    /// latter). Good enough to prove "Done" and "Leaderboard" are on screen
+    /// latter). Good enough to prove "Leaderboard" is on screen
     /// without coupling to SwiftUI's private view classes.
     private func visibleStrings(in view: UIView) -> Set<String> {
         var out = Set<String>()
@@ -70,8 +70,8 @@ struct LeadersSheetSnapshotTests {
         return container
     }
 
-    /// The root-sheet wrapper adds a Done button and shows the Leaderboard
-    /// title above the screen's own content. The screen is seeded through
+    /// The root-sheet wrapper gives the screen its own stack and close X and
+    /// keeps the Leaderboard title above the screen's own content. The screen is seeded through
     /// its DEBUG fixture initializer (the LeaderboardWindowSnapshotTests
     /// seam) so nothing here touches the network.
     @Test func rootSheetShowsDoneAndLeaderboard() async throws {
@@ -97,12 +97,12 @@ struct LeadersSheetSnapshotTests {
             strings = visibleStrings(in: window)
         }
         #expect(strings.contains("Leaderboard"), "the wrapped screen must keep its title: \(strings)")
-        // "Done" is deliberately NOT asserted: on the CI runner's simulator
-        // runtime the toolbar button's title never appears in the UIView
-        // tree (two CI runs found "Leaderboard" but not "Done", while the
-        // local Xcode 26.6 simulator exposes both). The PNG this test
-        // writes is the check for the button; it is there in every local
-        // render.
+        // The close button is deliberately NOT asserted: when it was a
+        // "Done" toolbar button, its title never appeared in the UIView
+        // tree on the CI runner's simulator runtime (two CI runs found
+        // "Leaderboard" but not "Done", while the local Xcode 26.6
+        // simulator exposed both). The PNG this test writes is the check
+        // for the close X.
         // The seeded rows themselves are SwiftUI Text inside a List — not
         // UILabels, and SwiftUI publishes their accessibility through its
         // own node tree rather than UIView.accessibilityLabel — so they are

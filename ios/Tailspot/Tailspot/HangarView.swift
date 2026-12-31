@@ -60,12 +60,11 @@ struct HangarView: View {
     @AppStorage(YearWrappedSeason.hiddenKey) private var wrappedHidden = ""
     @AppStorage(YearWrappedSeason.shownKey) private var wrappedShown = ""
 
-    /// The number in the top bar's pill: distinct planes (icao24), which
-    /// is what the Catches list and its filter sheet count, since a plane
-    /// caught twice is one card. It used to be every catch record, so the
-    /// pill and the sheet disagreed by the number of repeat catches.
+    /// The number in the top bar's pill: catches, one per plane per day
+    /// (`Streaks.catchCount`), which is also how many cards the Catches
+    /// list below holds.
     /// Computed with the recap, off the body path, for the same reason.
-    @State private var planeCount: Int?
+    @State private var catchCount: Int?
 
     /// Whether any of the three lists is scrolling. The pages report into
     /// it; the backfill and the pages' re-derivations wait on it, so their
@@ -118,9 +117,10 @@ struct HangarView: View {
                 }
                 .navigationDestination(for: HangarRow.self) { row in
                     CatchDetailView(row: row)
-                        // Zoom the catch card open from whichever cell
-                        // was tapped (Recent grid, a set's tail row, …),
-                        // matched by the row's stable icao24 id.
+                        // Would zoom the catch card open from the tapped
+                        // cell, matched by the row's stable icao24 id. No
+                        // cell is a zoom source now (see `zoomNamespace`),
+                        // so this is a standard push.
                         .zoomTransition(id: row, in: zoomNamespace)
                 }
                 // Tapping a set in the Sets segment pushes its detail. This
@@ -138,7 +138,7 @@ struct HangarView: View {
 
     // MARK: - Custom top bar
     //
-    // The system nav bar's toolbar items kept clipping the Lockup and
+    // The system nav bar's toolbar items kept clipping the title and
     // truncating the trailing "N catches" pill (iOS's inline-mode auto
     // layout squeezes both leading + trailing items when they fight
     // for space). The canvas design renders a custom top bar inline,
@@ -148,13 +148,15 @@ struct HangarView: View {
         HStack(spacing: 8) {
             HangarGlyph(lineWidth: 2, tint: Brand.Color.cyan)
                 .frame(width: 22, height: 22)
-            Text("TAILSPOT")
-                .font(Brand.Font.mono(size: 13, weight: .bold))
-                .tracking(2)
+            // The screen's name in the system face, like a nav title
+            // (type rule: mono is for instruments, not titles).
+            Text("Hangar")
+                .font(.headline)
                 .foregroundStyle(Brand.Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if let planeCount, planeCount > 0 {
-                Text(CountCopy.phrase(planeCount, singular: "catch", plural: "catches"))
+            if let catchCount, catchCount > 0 {
+                Text(CountCopy.phrase(catchCount, singular: "catch", plural: "catches"))
                     .font(Brand.Font.mono(size: 11, weight: .bold))
                     .tracking(0.4)
                     .foregroundStyle(Brand.Color.cyan)
@@ -218,7 +220,7 @@ struct HangarView: View {
             }
             .background(Brand.Color.bgPrimary)
             .task(id: recapTaskID) {
-                planeCount = Set(catches.map(\.icao24)).count
+                catchCount = Streaks.catchCount(catches)
                 // Before the recap, or its banner would show (and count as
                 // shown) for the moment Wrapped takes to load.
                 await loadWrapped()
@@ -318,8 +320,7 @@ struct HangarView: View {
     // MARK: - Empty state
 
     /// The first-launch empty state — explains the catch loop and
-    /// previews the sets the user has to fill. Matches the design
-    /// canvas's "Go outside." treatment.
+    /// previews the sets the user has to fill.
     ///
     /// Most people who never catch a plane only ever see THIS collection
     /// screen, so the preview must be the same families the Sets tab
@@ -339,26 +340,18 @@ struct HangarView: View {
 
     private var heroBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ZStack {
-                Circle().fill(Brand.Color.cyan.opacity(0.12))
-                Image(systemName: "binoculars")
-                    .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(Brand.Color.cyan)
-            }
-            .frame(width: 64, height: 64)
-            .accessibilityHidden(true)
-            Text("Go outside.")
+            Text("No catches yet")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            Text("Tailspot needs a clear view of the sky. Point your phone up, aim at a plane, then tap to catch it.")
+            Text("Point your phone at a plane in the sky, then tap to catch it.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
             Button {
                 // Hangar is sheet-presented from ContentView, so
-                // dismissing it lands the user back in the AR view.
+                // dismissing it lands the user back on the camera.
                 dismiss()
             } label: {
-                Text("Open AR view")
+                Text("Open camera")
                     // .subheadline == 15 pt at the default setting, but
                     // scales with Dynamic Type (a bare size: 15 doesn't).
                     .font(.subheadline.weight(.bold))

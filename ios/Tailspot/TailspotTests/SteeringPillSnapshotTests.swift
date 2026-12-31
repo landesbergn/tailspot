@@ -68,7 +68,7 @@ struct SteeringPillSnapshotTests {
             write(scene(steering(.right, meters: 800), sky: dusk, type: type), "after_right_dusk_\(typeName)")
             // The empty-sky pill now renders through the same view (plus the
             // centred wrap and 16 pt gutter): compare with its before.
-            let empty = HUDStatusPill(text: "NO AIRCRAFT IN VIEW · 3 NEARBY", tint: Brand.Color.textSecondary, pulsing: false)
+            let empty = HUDStatusPill(text: "NO PLANES IN VIEW · 3 NEARBY", tint: Brand.Color.textSecondary, pulsing: false)
             write(scene(empty, sky: dusk, type: type), "after_emptysky_\(typeName)")
         }
     }

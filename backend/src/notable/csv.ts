@@ -1,6 +1,6 @@
 /**
- * A small RFC 4180 CSV parser (no dependency: the backend's only CSV is the
- * plane-alert-db file, see mapping.ts).
+ * A small RFC 4180 CSV parser (no dependency: the only file the backend reads
+ * with it is the plane-alert-db file, see mapping.ts).
  *
  * Handles what that file can contain: quoted fields, commas and line breaks
  * inside quotes, a doubled quote (`""`) as a literal quote, CRLF or LF line

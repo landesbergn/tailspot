@@ -142,8 +142,9 @@ final class ChallengesModel {
         history.filter { $0.status == .finished && !seenResultIds.contains($0.id) }
     }
 
-    /// The one line the Profile tile and the Leaders strip show (spec §3.4):
-    /// a live challenge wins, then an unseen result, then an upcoming one.
+    /// The one line the Profile tile and the Leaders strip showed (spec §3.4)
+    /// until the count badge replaced both (2026-09-27); no screen reads it
+    /// now. A live challenge wins, then an unseen result, then an upcoming one.
     enum Headline: Equatable {
         case live(ChallengeSummary)
         case resultsReady(ChallengeSummary)
@@ -350,7 +351,7 @@ final class ChallengesModel {
     ///
     /// A live placement exists only inside a fetched `ChallengeDetail` (list
     /// rows carry `myResult` for finished challenges only), so this is
-    /// whatever detail the hub, the Leaders strip or a push tap has already
+    /// whatever detail the hub, a detail screen or a push tap has already
     /// loaded — and it is allowed to be stale. Reminders are re-planned on
     /// every sync (foreground, refresh, create, join), so a placement that
     /// moved is corrected the next time the app is open; a day-old "You're

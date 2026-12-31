@@ -35,6 +35,41 @@ export interface TestDbOptions {
    * that production-only bug is visible from a test.
    */
   onQuery?: (sql: string, params: unknown[]) => void;
+  /**
+   * Called before each statement (or whole transaction) reaches the database;
+   * throw from it and that one fails the way a dropped connection would. The
+   * throw happens inside the driver call, so drizzle wraps it exactly as it
+   * wraps a real driver error.
+   */
+  beforeQuery?: () => void;
+}
+
+/**
+ * Fails any query whose bound parameters production could not send.
+ *
+ * postgres.js has no column type for a value interpolated into a raw `sql`
+ * template, so it cannot serialise a JS `Date` (or any other object) there and
+ * throws at bind time. PGlite serialises them without complaint, so a test
+ * over PGlite passes while the same query is a 500 in production. That has
+ * shipped twice: the weekly leaderboard (PR #134) and the overtaken push
+ * (PR #288). Drizzle's typed query builder is not affected: it maps a `Date`
+ * to a string through the column before the query is logged, so what reaches
+ * this function is exactly what would reach the driver.
+ *
+ * Running in the logger means every test over this database is checked, with
+ * nothing to remember: the throw rejects the query and fails the test. Fix
+ * the query by passing `date.toISOString()` with a `::timestamptz` cast.
+ */
+export function assertDriverSafeParams(query: string, params: unknown[]): void {
+  params.forEach((param, index) => {
+    if (param === null || typeof param !== "object") return;
+    // Bytes are the one object postgres.js binds without a column type.
+    if (param instanceof Uint8Array) return;
+    const kind = param instanceof Date ? "Date" : (param.constructor?.name ?? "object");
+    throw new Error(
+      `Query parameter $${index + 1} is a ${kind}. postgres.js cannot bind it in a raw sql template, so this query throws in production although PGlite accepts it. Pass a string (for a time: toISOString() with a ::timestamptz cast). Query: ${query}`,
+    );
+  });
 }
 
 /** Build a fresh PGlite-backed Drizzle handle with the schema applied. */
@@ -55,11 +90,27 @@ export async function makeTestDb(options: TestDbOptions = {}): Promise<Database>
       if (trimmed !== "") await client.exec(trimmed);
     }
   }
+  const beforeQuery = options.beforeQuery;
+  if (beforeQuery) {
+    for (const method of ["query", "transaction"] as const) {
+      const real = client[method].bind(client) as (...args: unknown[]) => Promise<unknown>;
+      Object.assign(client, {
+        [method]: async (...args: unknown[]) => {
+          beforeQuery();
+          return real(...args);
+        },
+      });
+    }
+  }
   // The Drizzle PGlite driver's type doesn't structurally match the postgres-js
   // `Database` type, but both satisfy the query surface the store/ingest use.
+  // The logger is ALWAYS installed, because it is also the guard below.
   const onQuery = options.onQuery;
-  const logger = onQuery
-    ? { logQuery: (query: string, params: unknown[]) => onQuery(query, params) }
-    : undefined;
+  const logger = {
+    logQuery: (query: string, params: unknown[]) => {
+      assertDriverSafeParams(query, params);
+      onQuery?.(query, params);
+    },
+  };
   return drizzle(client, { schema, logger }) as unknown as Database;
 }

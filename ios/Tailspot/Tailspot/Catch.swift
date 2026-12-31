@@ -19,8 +19,9 @@
 //  @Model classes are reference types (final class) and isolated to
 //  the actor of the ModelContext that holds them. The repo's
 //  MainActor-default isolation under Xcode 26 means Catch instances
-//  are MainActor — which matches reality: the only places we
-//  insert/query catches are SwiftUI views (always MainActor).
+//  are MainActor — which matches reality: every write happens on the
+//  main context. The off-main readers (HangarBackgroundWork,
+//  GuessRecreditReader) use their own contexts and hand back plain values.
 //
 
 import Foundation
@@ -33,14 +34,14 @@ final class Catch {
     var callsign: String?
     var model: String?
     var manufacturer: String?
-    /// Airline / operator name as reported by OpenSky's metadata
+    /// Airline / operator name as reported by the backend's metadata
     /// endpoint at catch time. Added in Hangar v0 so the collection
     /// can group by airline as well as aircraft type. Optional and
     /// nullable — older rows written before this field existed simply
     /// have nil here (SwiftData lightweight migration).
     var operatorName: String?
     /// Filename (not full path) of the camera frame captured at the
-    /// moment of the auto-catch, saved at
+    /// moment of the catch, saved at
     /// `Documents/catches/<filename>.jpg`. Optional — catches written
     /// before auto-catch shipped have nil; catches where the camera
     /// capture failed also have nil. The file-on-disk approach keeps
@@ -71,7 +72,7 @@ final class Catch {
     /// storage strategy as `rarity` — raw string, optional, backfilled
     /// by the classifier when nil.
     var aircraftType: String?
-    /// Tail number (registration) from OpenSky metadata at catch time —
+    /// Tail number (registration) from the live feed or backend metadata at catch time —
     /// or recovered later by the detail view's backfill (registration
     /// is a property of the airframe, not the moment). Added 2026-06,
     /// optional + nil-default for lightweight migration.
@@ -95,8 +96,8 @@ final class Catch {
     /// ICAO airport code (4-letter, e.g. "KSFO") of the flight's ORIGIN at the
     /// catch moment, when the live feed carried a route. Recorded as-observed;
     /// a FULLY-nil route may later heal via `CatchBackfill`'s per-callsign
-    /// lookup (2026-07-04, best-effort current filing — see CLAUDE.md's
-    /// frozen-moment exceptions). nil for the many routeless catches
+    /// lookup (2026-07-04, best-effort current filing — see the
+    /// frozen-moment exceptions in .claude/rules/ios-catch-model.md). nil for the many routeless catches
     /// (GA/military). Added 2026-06 — optional + nil-default for SwiftData
     /// lightweight migration.
     var originIcao: String?
@@ -358,8 +359,8 @@ final class Catch {
         case .unknown: return false
         case .notNotable:
             #if DEBUG
-            // A wrench-panel test flag survives the server's "no", so the
-            // test catch can be looked at. Turning the switch off clears it.
+            // A Debug test flag (`NotableDebug`) survives the server's "no",
+            // so the test catch can be looked at.
             if notableKind == NotableDebug.testKind { return false }
             #endif
             return setNotable(nil)
@@ -565,6 +566,56 @@ nonisolated enum CatchPhotoStore {
         let dir = docs.appendingPathComponent("catches", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
+    }
+
+    /// Bake the bracket at `bracketAt` into the still, save it, and warm the
+    /// reveal's decode cache. Returns the saved filename and where the plane
+    /// sits in the photo (nil when no bracket was drawn).
+    ///
+    /// Runs detached: the 12 MP decode + bracket bake + JPEG re-encode + disk
+    /// write were a synchronous MainActor block (~0.1–0.4 s) that froze the
+    /// camera preview mid-capture. `write` is the save, injectable for tests.
+    static func composeAndSave(
+        _ data: Data, bracketAt position: CGPoint?, screenSize: CGSize,
+        icao24: String, at timestamp: Date,
+        write: @escaping @Sendable (Data, String, Date) -> String? = {
+            CatchPhotoStore.save($0, icao24: $1, at: $2)
+        }
+    ) async -> (filename: String?, focus: CGPoint?) {
+        await Task.detached(priority: .userInitiated) {
+            () -> (filename: String?, focus: CGPoint?) in
+            let toSave: Data
+            var focus: CGPoint? = nil
+            if let position {
+                let overlay = CatchPhotoComposer.BracketOverlay(
+                    screenPosition: position,
+                    screenSize: screenSize
+                )
+                if let composed = CatchPhotoComposer.compose(
+                    jpegData: data, overlay: overlay
+                ) {
+                    toSave = composed.jpegData
+                    focus = composed.normalizedFocus
+                } else {
+                    toSave = data
+                }
+            } else {
+                // No bracket to bake (missing position or off-frame
+                // target) — still normalize orientation and cap the size
+                // so a raw 12 MP sensor still never lands in the Hangar
+                // verbatim.
+                toSave = CatchPhotoComposer.normalizedWithoutBracket(
+                    jpegData: data) ?? data
+            }
+            let filename = write(toSave, icao24, timestamp)
+            // Warm the reveal's decode cache while still off-main
+            // so the early shell's photo swap-in is a cache hit,
+            // not a ~12 MP main-thread decode mid-flap-animation.
+            if let filename, let url = CatchPhotoStore.url(forFilename: filename) {
+                await RevealPhoto.preloadDecoded(url: url)
+            }
+            return (filename, focus)
+        }.value
     }
 
     /// Write `data` to a uniquely-named .jpg in the catches dir and

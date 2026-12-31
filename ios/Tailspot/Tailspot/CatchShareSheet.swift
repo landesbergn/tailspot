@@ -337,6 +337,10 @@ struct CatchShareSheet: View {
                                 RoundedRectangle(cornerRadius: Brand.Radius.row)
                                     .strokeBorder(.white.opacity(0.10), lineWidth: 1)
                             )
+                            // The finished image contains the user's photo,
+                            // and it was rendered with masking off (see
+                            // CatchShare.uiImage), so mask it here.
+                            .catchPhotoReplayMask()
                     } else {
                         ProgressView().tint(Brand.Color.cyan)
                     }
@@ -553,7 +557,7 @@ struct CatchShareSheet: View {
     }
 }
 
-/// What a destination tile shows: an SF Symbol on the app's cyan, or a
+/// What a destination tile shows: an SF Symbol on a neutral disc, or a
 /// destination in its own colours, the way Strava's share row does: the
 /// Instagram glyph on Instagram's gradient, a white bubble on Messages
 /// green. The brand mark is what people scan for in a share row, and

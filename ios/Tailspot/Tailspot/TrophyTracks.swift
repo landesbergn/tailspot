@@ -58,7 +58,7 @@ nonisolated enum TrophyTracks {
     /// heritage, and airlines/places, which depend on where you live) stay
     /// capped.
     static let endlessTops: [String: Int] = [
-        "logbook": 500, "heavies": 150, "narrow": 400, "regional": 150,
+        "logbook": 500, "airframes": 300, "heavies": 150, "narrow": 400, "regional": 150,
         "rare": 75, "days": 100, "night": 100, "calls": 50, "points": 25_000,
     ]
 
@@ -140,9 +140,12 @@ nonisolated enum TrophyTracks {
             goalCopy: { $0 == 1 ? "Catch your first plane" : "Reach \(grouped($0)) catches" },
             remainingCopy: { "\(count($0, "more catch", "more catches")) to go" },
             variety: false),
-        // No Airframes track (retired 2026-12-21, Noah): a catch is a
-        // distinct plane now, so "unique airframes" and the Logbook counted
-        // the same thing and paid out twice at 25 and 100.
+        TrophyTrack(
+            id: "airframes", name: "Airframes", symbol: "number",
+            levelIDs: ["world", "world2", "world3"],
+            goalCopy: { "Catalogue \(grouped($0)) unique airframes" },
+            remainingCopy: { "\(count($0, "new airframe", "new airframes")) to go" },
+            variety: true),
         TrophyTrack(
             id: "airlines", name: "Airlines", symbol: "ticket",
             levelIDs: ["airlines", "airlines2", "airlines3", "airlines4"],
@@ -273,7 +276,7 @@ nonisolated enum TrophyTracks {
         "streak": "flame",
         "longshot": "scope",
         "multi": "viewfinder",
-        "quintet": "5.circle",
+        "triplet": "point.3.connected.trianglepath.dotted",
         "military": "star",
         "helicopter": "fanblades",
         "sailplane": "paperplane",
@@ -411,8 +414,8 @@ nonisolated enum TrophyChases {
         var chosenFeats = Set<String>()
         var result: [TrophyChase] = []
 
-        /// Highest fraction wins; `max(by:)` keeps the FIRST of equals, which
-        /// is `TrophyTracks.all` order.
+        /// Highest fraction wins; the strict `>` keeps the FIRST of equals,
+        /// which is `TrophyTracks.all` order.
         func best(_ candidates: [TrophyTrackState]) -> TrophyTrackState? {
             var winner: TrophyTrackState?
             for c in candidates where winner == nil || c.fraction > winner!.fraction { winner = c }

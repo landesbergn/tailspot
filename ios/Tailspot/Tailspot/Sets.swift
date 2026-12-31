@@ -791,6 +791,13 @@ nonisolated enum CardSets {
                   summary: "Four-engine regional jet developed from the BAe 146-200.",
                   representativeTypecode: "RJ85"),
         ]),
+        .init(id: "fam-fokker", type: .regional, title: "Fokker jets", entries: [
+            .init(id: "ffk-70-100", canonicalName: "Fokker 70 / 100", rarity: .rare,
+                  modelTokens: ["fokker 70", "fokker 100"],
+                  summary: "Dutch T-tail twin with engines at the back. The 70 is the short one.",
+                  groupedTypecodes: ["F70"],
+                  representativeTypecode: "F100"),
+        ]),
     ]
 
     private static let familiesGapB: [CardSet] = [
@@ -868,6 +875,10 @@ nonisolated enum CardSets {
                   modelTokens: ["cessna 320", "320 skyknight"],
                   summary: "Cabin-class piston twin developed from the Cessna 310 line.",
                   representativeTypecode: "C320"),
+            .init(id: "fc340", canonicalName: "Cessna 340", rarity: .uncommon,
+                  modelTokens: ["cessna 340"],
+                  summary: "Pressurized six-seat piston twin, a step up from the 310.",
+                  representativeTypecode: "C340"),
             .init(id: "fc337", canonicalName: "Cessna 337 Super Skymaster", rarity: .common,
                   modelTokens: ["cessna 337", "337 super skymaster", "super skymaster"],
                   summary: "Push-pull twin with one engine in the nose and one behind the cabin.",
@@ -1120,6 +1131,10 @@ nonisolated enum CardSets {
                   modelTokens: ["guimbal cabri", "g-2 cabri", "cabri g2"],
                   summary: "Compact two-seat piston trainer with a fenestron tail.",
                   representativeTypecode: "G2CA"),
+            .init(id: "fh-w3", canonicalName: "PZL W-3 Sokół", rarity: .uncommon,
+                  modelTokens: ["pzl-swidnik w-3"],
+                  summary: "Polish medium twin, at work in rescue, police and firefighting.",
+                  representativeTypecode: "W3"),
         ]),
         // Sailplanes (2026-12-21). ICAO DOC 8643 lists no gliders, so these
         // codes come from the generator's own SAILPLANES table. Every slot
@@ -1478,6 +1493,10 @@ nonisolated enum CardSets {
                   representativeTypecode: "BE40",
                   // "hawker 400" is a prefix of "Hawker 4000", a much larger jet.
                   excludedTypecodes: ["HA4T"]),
+            .init(id: "fcb-hawker4000", canonicalName: "Hawker 4000", rarity: .uncommon,
+                  modelTokens: ["hawker 4000"],
+                  summary: "Super-midsize with a composite fuselage. The last new Hawker.",
+                  representativeTypecode: "HA4T"),
         ]),
         .init(id: "fam-light-jets", type: .biz, title: "Light jets", entries: [
             .init(id: "flj-hondajet", canonicalName: "HondaJet", rarity: .uncommon,
@@ -1561,6 +1580,10 @@ nonisolated enum CardSets {
                   modelTokens: ["p4y", "pb4y"],
                   summary: "WWII Navy patrol bomber, a single-tail B-24. Flew on as a fire tanker.",
                   representativeTypecode: "P4Y"),
+            .init(id: "fv-birddog", canonicalName: "Cessna O-1 Bird Dog", rarity: .uncommon,
+                  modelTokens: ["bird dog"],
+                  summary: "Army observation plane of Korea and Vietnam. High wing, big windows.",
+                  representativeTypecode: "O1"),
         ]),
         .init(id: "fam-sport-classics", type: .ga, title: "Sport & classics", entries: [
             .init(id: "fsc-tailwind", canonicalName: "Wittman Tailwind", rarity: .uncommon,
@@ -1726,6 +1749,7 @@ nonisolated enum CardSets {
             .init(id: "fsc-sonex", canonicalName: "Sonex", rarity: .common,
                   modelTokens: ["sonex sonex"],
                   summary: "Compact amateur-built sport aircraft from Sonex.",
+                  groupedTypecodes: ["ONEX"],
                   representativeTypecode: "SONX"),
             .init(id: "fsc-searey", canonicalName: "Progressive Aerodyne SeaRey", rarity: .common,
                   modelTokens: ["progressive aerodyne searey"],
@@ -1799,9 +1823,10 @@ nonisolated enum CardSets {
                   modelTokens: [],
                   summary: "Ultralight aircraft using ICAO's generic ULAC designator.",
                   exactTypecodes: ["ULAC"]),
-            .init(id: "fsc-glastar", canonicalName: "Glasair GlaStar", rarity: .common,
+            .init(id: "fsc-glastar", canonicalName: "Glasair GlaStar / Sportsman", rarity: .common,
                   modelTokens: ["glasair glastar", "new glastar glastar"],
                   summary: "Two-seat kit-built sport aircraft designed for short-field versatility.",
+                  groupedTypecodes: ["GLSP"],
                   representativeTypecode: "GLST"),
             .init(id: "fsc-c42", canonicalName: "Ikarus C-42", rarity: .common,
                   modelTokens: ["ikarus c-42"],
@@ -1833,6 +1858,46 @@ nonisolated enum CardSets {
                   modelTokens: ["gippsaero ga-8 airvan", "gippsland ga-8 airvan"],
                   summary: "Eight-seat piston utility aircraft designed for short-field operations.",
                   representativeTypecode: "GA8"),
+            .init(id: "fsc-xcub", canonicalName: "CubCrafters XCub", rarity: .uncommon,
+                  modelTokens: ["cc-19 xcub"],
+                  summary: "The fast one from the maker of the Carbon Cub. Backcountry two-seater.",
+                  representativeTypecode: "CC19"),
+            .init(id: "fsc-sportcruiser", canonicalName: "SportCruiser / PiperSport", rarity: .uncommon,
+                  modelTokens: ["pipersport", "sportcruiser"],
+                  summary: "Czech low-wing two-seater, briefly sold by Piper under its own name.",
+                  representativeTypecode: "CRUZ"),
+            .init(id: "fsc-sportstar", canonicalName: "Evektor SportStar", rarity: .uncommon,
+                  modelTokens: ["evektor sportstar"],
+                  summary: "Czech two-seat trainer, among the first certified light-sport aircraft.",
+                  representativeTypecode: "EVSS"),
+            .init(id: "fsc-glasair", canonicalName: "Glasair", rarity: .uncommon,
+                  modelTokens: ["glasair glasair"],
+                  summary: "Fast composite kitplane, molded in fiberglass since 1979.",
+                  representativeTypecode: "GLAS"),
+            .init(id: "fsc-navion", canonicalName: "Navion", rarity: .uncommon,
+                  modelTokens: ["l-17 navion", "ryan navion"],
+                  summary: "Postwar four-seater from the makers of the Mustang. Slide the canopy back.",
+                  representativeTypecode: "NAVI"),
+            .init(id: "fsc-pitts-s1", canonicalName: "Pitts S-1 Special", rarity: .uncommon,
+                  modelTokens: ["pitts s-1 special"],
+                  summary: "Single-seat aerobatic biplane, 17 feet of wingspan.",
+                  representativeTypecode: "PTS1"),
+            .init(id: "fsc-stinson108", canonicalName: "Stinson 108 Voyager", rarity: .uncommon,
+                  modelTokens: ["stinson 108"],
+                  summary: "Fabric-covered four-seater of the late 1940s, built in the thousands.",
+                  representativeTypecode: "S108"),
+            .init(id: "fsc-tl96", canonicalName: "TL-96 Star", rarity: .uncommon,
+                  modelTokens: ["tl-96 star"],
+                  summary: "Sleek Czech composite two-seater, also sold as the StingSport.",
+                  representativeTypecode: "TL20"),
+            .init(id: "fsc-turbine-legend", canonicalName: "Turbine Legend", rarity: .rare,
+                  modelTokens: ["turbine legend"],
+                  summary: "Two-seat turboprop kit that looks and climbs like a warbird.",
+                  representativeTypecode: "TLEG"),
+            .init(id: "fsc-ranger-r7", canonicalName: "Vashon Ranger R7", rarity: .uncommon,
+                  modelTokens: ["vashon ranger"],
+                  summary: "Washington-built two-seater with room to camp in the back.",
+                  representativeTypecode: "VR7"),
             .init(id: "fsc-harmon-rocket", canonicalName: "Harmon Rocket", rarity: .common,
                   modelTokens: ["harmon rocket", "harmon rocket ii"],
                   summary: "High-performance amateur-built sport aircraft from the Harmon Rocket line.",
@@ -2002,7 +2067,7 @@ nonisolated enum CardSets {
     }
 
     /// True when the catch's model matches any of the entry's `modelTokens` —
-    /// checked against BOTH the raw OpenSky model string AND the canonical name
+    /// checked against BOTH the raw recorded model string AND the canonical name
     /// (typecode-resolved). Union, not replacement: membership can only gain
     /// from canonicalization, never lose. Single source of truth for Catch →
     /// CardSetEntry. Thin wrapper: builds a one-catch key, then delegates to
@@ -2011,11 +2076,24 @@ nonisolated enum CardSets {
         matches(key: matchKey(for: c), entry: entry)
     }
 
+    #if DEBUG
+    /// Counts the entry-by-key comparisons the set scans were asked for, so
+    /// a test can pin the work instead of the clock. Set per task by tests.
+    final class MatchWork {
+        private(set) var comparisons = 0
+        func add(_ count: Int) { comparisons += count }
+    }
+    @TaskLocal static var matchWork: MatchWork?
+    #endif
+
     /// Walk a single set's entries against precomputed keys. First matching
     /// key (in key order) fills the slot — same first-match-wins rule as the
     /// `[Catch]` overload, since `matchKeys(for:)` preserves order.
     static func status(of set: CardSet, againstKeys keys: [CatchMatchKey]) -> [(CardSetEntry, SlotStatus)] {
-        set.entries.map { entry in
+        #if DEBUG
+        matchWork?.add(set.entries.count * keys.count)
+        #endif
+        return set.entries.map { entry in
             let hit = keys.first { matches(key: $0, entry: entry) }
             return (entry, hit.map { SlotStatus.caught(catchedExample: $0.source) } ?? .locked)
         }

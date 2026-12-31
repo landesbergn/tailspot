@@ -3,9 +3,9 @@
 //  Tailspot
 //
 //  Bounded LRU cache for AircraftMetadata, keyed by icao24. Stores
-//  Optional<AircraftMetadata>, so a "known miss" (OpenSky returned 404)
+//  Optional<AircraftMetadata>, so a "known miss" (the backend returned 404)
 //  is distinguishable from "we haven't asked yet" — preventing repeated
-//  lookups for icao24s that OpenSky doesn't know about.
+//  lookups for icao24s that the backend doesn't know about.
 //
 //  Implemented as an `actor` so it's safe to share between the
 //  @MainActor ADSBManager and any other context that ends up reading

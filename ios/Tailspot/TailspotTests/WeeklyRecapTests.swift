@@ -106,12 +106,14 @@ struct WeeklyRecapTests {
             mk("2026-10-15", icao: "aaaaaa", typecode: "B738"),   // known tail, known type
             mk("2026-11-03", icao: "aaaaaa", typecode: "B738"),   // re-catch: not new
             mk("2026-11-04", icao: "bbbbbb", typecode: "A359"),   // new tail, new type
-            mk("2026-11-05", icao: "bbbbbb", typecode: "A359"),   // same tail again
+            mk("2026-11-05", icao: "bbbbbb", typecode: "A359"),   // same tail, another day
+            mk("2026-11-05", hour: 15, icao: "bbbbbb", typecode: "A359"), // and again that day
             mk("2026-11-06", icao: "cccccc", typecode: "A359"),   // new tail, type already new this week
         ]
         let r = WeeklyRecap.lastWeek(catches: rows, now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        // Four catch rows in the week, three planes: bbbbbb twice is one.
-        #expect(r.catchCount == 3)
+        // Five catch rows in the week, four catches: a catch is a plane on
+        // a day, so bbbbbb's two rows on the 5th are one.
+        #expect(r.catchCount == 4)
         #expect(r.newAirframes == 2)
         #expect(r.newTypes == 1)
         #expect(r.subline == "2 new to your Hangar")
@@ -221,7 +223,7 @@ struct WeeklyRecapTests {
 
     @Test func headlineAndRangeLabel() {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        #expect(r.headline == "1 plane caught")
+        #expect(r.headline == "1 catch")
         let en = Locale(identifier: "en_US")
         #expect(r.rangeLabel(locale: en) == "NOV 2 – 8")
         let spanning = WeeklyRecap.week(startingAt: "2026-10-26", catches: [mk("2026-10-27")], timeZone: .gmt)!
@@ -233,7 +235,7 @@ struct WeeklyRecapTests {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
         let message = WeeklyRecapShareImage.message(r)
         #expect(message.contains("ct=Weekly%20Recap"))
-        #expect(message.contains("1 plane caught"))
+        #expect(message.contains("1 catch"))
     }
 
     @Test func podiumPlaceOnlyForTheTopThree() {
@@ -249,7 +251,7 @@ struct WeeklyRecapTests {
 
     @Test func podiumShareMessageLeadsWithTheFinish() {
         let r = WeeklyRecap.lastWeek(catches: [mk("2026-11-03")], now: Self.noonUTC("2026-11-09"), timeZone: .gmt)!
-        #expect(WeeklyRecapShareImage.message(r, place: .first).hasPrefix("I won the week on Tailspot: 1 plane caught"))
+        #expect(WeeklyRecapShareImage.message(r, place: .first).hasPrefix("I won the week on Tailspot: 1 catch"))
         #expect(WeeklyRecapShareImage.message(r, place: .third).hasPrefix("I took 3rd place on Tailspot this week:"))
         #expect(WeeklyRecapShareImage.message(r, place: .second).contains("ct=Weekly%20Recap"))
     }

@@ -23,7 +23,7 @@
  *
  * BRAKE: a run that would move points on more than `maxCaught` caught planes
  * (any type change on a caught plane, fills and inserts included, and any
- * change of a caught plane; decisions excluded), or write more than
+ * change of a caught plane; a person's decisions excluded), or write more than
  * `maxRows` rows in all, is refused (nothing written) unless `allowLarge`.
  * A dry run computes the effect anyway and says the real run would be refused.
  *

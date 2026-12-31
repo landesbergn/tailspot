@@ -3,7 +3,7 @@
  *
  * `FallbackProvider` reports EVERY engagement through `onFallback`, and app.ts
  * logs each one. That is the right level of detail for a log, and the wrong
- * level for an alert: adsb.lol blips for a single poll several times a day, and
+ * level for an alert: a feed blips for a single poll several times a day, and
  * an alert per blip is an alert nobody reads. What actually matters is the
  * *sustained* case — the primary has been down long enough that we are serving
  * every user off the backup feed and nobody has noticed.
@@ -13,7 +13,7 @@
  *   - the first engagement after a recovery starts a clock;
  *   - once the fallback has been continuously engaged for `sustainedForMs`
  *     (5 min), ONE alert is emitted;
- *   - `minIntervalMs` (1 h) rate-limits the alerts so a day-long adsb.lol
+ *   - `minIntervalMs` (1 h) rate-limits the alerts so a day-long primary
  *     outage produces roughly one page per hour, not one per poll;
  *   - the clock only resets once the primary has stayed healthy for
  *     `quietMs` (2 min). An isolated blip still ends cleanly, but a FLAPPING
@@ -69,9 +69,9 @@ export interface SustainedFallbackAlerterOptions {
   /** Injectable clock (unix ms) — tests pass a fake; production uses Date.now. */
   now?: () => number;
   /**
-   * Alert sink. Production (src/index.ts) wires this to Sentry.captureMessage;
-   * app.ts leaves it undefined when nothing is wired, so the whole thing is a
-   * no-op in tests and in a DSN-less local run.
+   * Alert sink. app.ts wires this to a log line and `reportToSentry`
+   * (monitoring/report.ts), which sends nothing without SENTRY_DSN, so it
+   * reaches no one in tests and in a DSN-less local run.
    */
   onAlert?: (alert: SustainedFallbackAlert) => void;
 }

@@ -1,7 +1,7 @@
 import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
 
 /**
- * adsb.fi provider (FALLBACK since 2026-10-19).
+ * adsb.fi provider (PRIMARY since 2026-10-20; the fallback from 2026-10-19).
  *
  * adsb.fi's open-data API returns the same readsb per-aircraft rows as
  * adsb.lol (`ac[]` with hex/flight/r/t/category/alt_baro/alt_geom/gs/track/
@@ -29,13 +29,15 @@ import { AdsbLolProvider, type AdsbLolProviderOptions } from "./adsblol.js";
  * adsb.fi median 216 ms / p95 228, airplanes.live 379 / 407, adsb.lol 1925 /
  * 2611 (adsb.lol was slow that night). airplanes.live had +3 Bay Area planes
  * (MLAT) but 23 vs 34 in New York. Good enough to be primary; kept as the
- * fallback because adsb.lol has the route DB and the longer track record.
+ * fallback that night because adsb.lol has the route DB and the longer track
+ * record, and made the primary the next day (see selectProvider).
  *
  * Terms (adsbfi/opendata README): public endpoints are limited to 1 request
  * per second, 4xx responses count toward a temporary IP restriction, "for
  * personal, non-commercial use only", and "You must cite adsb.fi and include a
- * link to our home page". Tailspot is free and this provider is queried only
- * when adsb.lol fails, through the tile cache (≤ 1 fetch per tile per 10 s),
+ * link to our home page". Tailspot is free and this provider is queried
+ * through the tile cache (≤ 1 fetch per tile per 10 s) and the upstream
+ * request budget (UPSTREAM_RPS, default 0.8/s),
  * so the rate holds; the attribution lives next to adsb.lol's.
  */
 

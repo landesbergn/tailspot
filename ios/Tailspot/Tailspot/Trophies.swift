@@ -2,9 +2,11 @@
 //  Trophies.swift
 //  Tailspot
 //
-//  Achievement / trophy system. Each achievement is a multi-tier
+//  Achievement / trophy system. The types model a multi-tier
 //  ladder (bronze / silver / gold / platinum) climbed by hitting
-//  threshold values derived from the user's caught planes. The
+//  threshold values derived from the user's caught planes, but every
+//  achievement in the roster is now BINARY: one `.gold` tier at one
+//  threshold (see `Trophies.handRoster`). The
 //  current tier is the highest threshold whose `at` value the
 //  user's progress equals or exceeds; the next tier is the lowest
 //  threshold strictly above progress.
@@ -72,8 +74,8 @@ nonisolated struct AchievementTier: Equatable, Sendable {
     let at: Int
 }
 
-/// A single achievement family. Most have multiple tiers; some are
-/// one-shots that only unlock at a single threshold + tier.
+/// A single achievement. The type allows multiple tiers, but every one
+/// in the roster unlocks at a single threshold + tier.
 nonisolated struct Achievement: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
@@ -131,7 +133,12 @@ nonisolated struct Achievement: Identifiable, Equatable, Sendable {
 /// All the totals an achievement might want to read, pre-computed
 /// once over the Hangar so each per-achievement evaluation is O(1).
 nonisolated struct TrophyProgressInputs: Sendable {
+    /// Catch RECORDS. TrophyUnlockCenter compares it to `catches.count` and
+    /// watches it grow to notice a new catch. Not what a trophy counts.
     let totalCatches: Int
+    /// Catches as every count shows them: one per plane per day
+    /// (`Streaks.catchCount`). The Logbook trophies read this.
+    let catchCount: Int
     let uniqueAirframes: Int
     let wideBodyCatches: Int
     let regionalCatches: Int
@@ -142,9 +149,9 @@ nonisolated struct TrophyProgressInputs: Sendable {
     let rarePlusUnique: Int         // unique icao24 at .rare or higher
     let longestSlantKm: Double
     /// Most distinct airframes caught in ONE press (Constellation at 2,
-    /// Quintet at 5). Multi-catch writes every row of a press with the same
-    /// `caughtAt`, so this is the largest group of distinct icao24 sharing
-    /// an identical timestamp. Only NEW rows count: a same-day duplicate in
+    /// Triplet at 3, the most one press can catch). Multi-catch writes every
+    /// row of a press with the same `caughtAt`, so this is the largest group
+    /// of distinct icao24 sharing an identical timestamp. Only NEW rows count: a same-day duplicate in
     /// the press writes no row, matching `catch_performed.multi_n`.
     let bestMultiCatchCount: Int
     /// Caught between civil dusk and civil dawn (placeholder — v1
@@ -266,9 +273,12 @@ nonisolated struct TrophyProgressInputs: Sendable {
         weeklyWins: Int = 0,
         everToppedAllTime: Bool = false,
         notableAirframes: Int = 0,
-        sailplaneAirframes: Int = 0
+        sailplaneAirframes: Int = 0,
+        // Defaults to the record count: a Hangar with no same-day repeats.
+        catchCount: Int? = nil
     ) {
         self.totalCatches = totalCatches
+        self.catchCount = catchCount ?? totalCatches
         self.uniqueAirframes = uniqueAirframes
         self.wideBodyCatches = wideBodyCatches
         self.regionalCatches = regionalCatches
@@ -358,7 +368,8 @@ nonisolated enum Trophies {
     /// 6: endless generated levels for the volume tracks.
     /// 7: sailplanes (2026-12): the secret Silent Flight and the three
     /// Sailplanes levels.
-    static let rosterVersion = 7
+    /// 8: Triplet (three planes in one press) replaced Quintet (five).
+    static let rosterVersion = 8
 
     /// The whole roster: the hand-authored achievements, then the generated
     /// levels of the endless tracks (`TrophyTracks.endlessTops`). A
@@ -385,29 +396,28 @@ nonisolated enum Trophies {
     /// The hand-authored roster. Every achievement is BINARY — earned or not,
     /// no tier ramp (the single `.gold` tier only drives the uniform hex
     /// color). Count families are split into separate milestone achievements
-    /// (Noah, 2026-06-20). `secret: true` ones are absent from the list until
+    /// (Noah, 2026-06-20). `secret: true` ones show as a masked `???` until
     /// earned; the rest are always visible so the user can chase them.
     static let handRoster: [Achievement] = [
         // ── Catch count ──
-        // A catch is a distinct plane (icao24), the number the Hangar and
-        // the Profile show, so these read `uniqueAirframes`. A plane caught
-        // three times is one catch. (`totalCatches`, the record count, is
-        // still what TrophyUnlockCenter uses to notice a new catch.)
+        // A catch is one plane on one day (`catchCount`), the number the
+        // Hangar and the Profile show. (`totalCatches`, the record count, is
+        // what TrophyUnlockCenter uses to notice a new catch.)
         Achievement(id: "firstcatch", title: "First Catch", summary: "Catch your first plane",
                     tiers: [.init(tier: .gold, at: 1)],
-                    progress: { $0.uniqueAirframes }),
+                    progress: { $0.catchCount }),
         Achievement(id: "spotter", title: "Plane Spotter", summary: "Reach 5 catches",
                     tiers: [.init(tier: .gold, at: 5)],
-                    progress: { $0.uniqueAirframes }),
+                    progress: { $0.catchCount }),
         Achievement(id: "catcher", title: "Catcher", summary: "Reach 25 catches",
                     tiers: [.init(tier: .gold, at: 25)],
-                    progress: { $0.uniqueAirframes }),
+                    progress: { $0.catchCount }),
         Achievement(id: "centurion", title: "Centurion", summary: "Reach 100 catches",
                     tiers: [.init(tier: .gold, at: 100)],
-                    progress: { $0.uniqueAirframes }),
+                    progress: { $0.catchCount }),
         Achievement(id: "veteran", title: "Sky Veteran", summary: "Reach 500 catches",
                     tiers: [.init(tier: .gold, at: 500)],
-                    progress: { $0.uniqueAirframes }),
+                    progress: { $0.catchCount }),
 
         // ── Lifetime points (2026-07-10 expansion) ──
         // Progress reads the offline approximation (Σ base points — see
@@ -483,6 +493,17 @@ nonisolated enum Trophies {
         Achievement(id: "regional3", title: "Commuter Legend", summary: "Catch 150 regional jets",
                     tiers: [.init(tier: .gold, at: 150)],
                     progress: { $0.regionalCatches }),
+
+        // ── Unique airframes ──
+        Achievement(id: "world", title: "Collector", summary: "Catalogue 25 unique airframes",
+                    tiers: [.init(tier: .gold, at: 25)],
+                    progress: { $0.uniqueAirframes }),
+        Achievement(id: "world2", title: "World Tour", summary: "Catalogue 100 unique airframes",
+                    tiers: [.init(tier: .gold, at: 100)],
+                    progress: { $0.uniqueAirframes }),
+        Achievement(id: "world3", title: "Globe Trotter", summary: "Catalogue 300 unique airframes",
+                    tiers: [.init(tier: .gold, at: 300)],
+                    progress: { $0.uniqueAirframes }),
 
         // ── Airlines ──
         Achievement(id: "airlines", title: "Frequent Flyer", summary: "Collect 10 airlines",
@@ -598,7 +619,7 @@ nonisolated enum Trophies {
                     progress: { min(1, $0.legendaryTierCatches) }),
 
         // ── Catch-a-kind (visible goals) ──
-        Achievement(id: "heavymetal", title: "Heavy Metal", summary: "Catch a 747 or A380",
+        Achievement(id: "heavymetal", title: "Heavy Metal", summary: "Catch a 747, A380 or A340",
                     tiers: [.init(tier: .gold, at: 1)],
                     progress: { $0.caughtTags.contains("heavymetal") ? 1 : 0 }),
         Achievement(id: "freighter", title: "Heavy Hauler", summary: "Catch a freighter",
@@ -622,7 +643,7 @@ nonisolated enum Trophies {
                     tiers: [.init(tier: .gold, at: 10)],
                     progress: { $0.maxCatchesAtOnePlace }),
 
-        // ── Secret — absent from the list until earned, then they appear. ──
+        // ── Secret — a masked "???" in the list until earned. ──
         Achievement(id: "mrworldwide", title: "Mr. Worldwide", summary: "Catch planes in two countries",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.distinctCountries >= 2 ? 1 : 0 }),
@@ -648,9 +669,11 @@ nonisolated enum Trophies {
         Achievement(id: "multi", title: "Constellation", summary: "Catch 2+ planes in one frame",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.bestMultiCatchCount >= 2 ? 1 : 0 }),
-        Achievement(id: "quintet", title: "Quintet", summary: "Catch 5 planes in one frame",
+        // Replaced Quintet (five in one frame) on 2026-12-27: a press catches
+        // at most `maxCatchTargets` planes, so five was out of reach.
+        Achievement(id: "triplet", title: "Triplet", summary: "Catch 3 planes in one frame",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
-                    progress: { $0.bestMultiCatchCount >= 5 ? 1 : 0 }),
+                    progress: { $0.bestMultiCatchCount >= 3 ? 1 : 0 }),
         Achievement(id: "military", title: "Brass Hat", summary: "Catch a military aircraft",
                     tiers: [.init(tier: .gold, at: 1)], secret: true,
                     progress: { $0.caughtTags.contains("military") ? 1 : 0 }),
@@ -717,10 +740,9 @@ nonisolated enum Trophies {
                     progress: { $0.bestGuessStreak >= 3 ? 1 : 0 }),
         // Dynasty (dynamic-leaderboards PR3): three weekly crowns, off the
         // same server-fact input as Top Flight. Secret — masked `???` until
-        // earned, the Hot Streak treatment. Deliberately NO `prerequisite`
-        // chain behind Top Flight: `TrophyBoard.visible` ignores prereqs for
-        // secret achievements (they're always listed, masked), and the 3-win
-        // threshold subsumes the 1-win gate anyway.
+        // earned, the Hot Streak treatment. Deliberately not chained behind
+        // Top Flight: secret achievements are always listed, masked, and the
+        // 3-win threshold subsumes the 1-win gate anyway.
         Achievement(id: "dynasty", title: "Dynasty", summary: "Win 3 weekly leaderboards",
                     tiers: [.init(tier: .gold, at: 3)], secret: true,
                     progress: { $0.weeklyWins }),
@@ -734,6 +756,12 @@ nonisolated enum Trophies {
 
     // MARK: - Evaluation
 
+    #if DEBUG
+    /// Full-Hangar passes that ran on the main thread, for the test that
+    /// counts what one Profile render costs. Only touched on main.
+    nonisolated(unsafe) static var mainThreadInputsPasses = 0
+    #endif
+
     /// Compute the input totals from a flat list of catches, plus the
     /// event-based inputs from `events` and the server-fact inputs from
     /// `standing` (both defaulted to their standard-defaults stores so the
@@ -745,6 +773,9 @@ nonisolated enum Trophies {
         events: TrophyEventStore = TrophyEventStore(),
         standing: LeaderboardStandingCache = LeaderboardStandingCache()
     ) -> TrophyProgressInputs {
+        #if DEBUG
+        if Thread.isMainThread { mainThreadInputsPasses += 1 }
+        #endif
         var unique = Set<String>()
         var rarePlusUnique = Set<String>()
         var operators = Set<String>()
@@ -779,6 +810,7 @@ nonisolated enum Trophies {
         // Per-airframe day set (repeat-customer) and all catch timestamps
         // (burst) — derived after the loop.
         var icaoDays: [String: Set<String>] = [:]
+        var catchKeys = Set<String>()      // plane + day: the catch count
         var timestamps: [Date] = []
         // Rows per exact catch instant. Every row from one press shares
         // `caughtAt`; only instants with 2+ rows get a distinct-airframe set
@@ -843,6 +875,7 @@ nonisolated enum Trophies {
             days.insert(day)
             dayCounts[day, default: 0] += 1
             icaoDays[c.icao24, default: []].insert(day)
+            catchKeys.insert(Streaks.catchKey(for: c))
             timestamps.append(c.caughtAt)
             rowsPerInstant[c.caughtAt, default: 0] += 1
             let key = CardSets.matchKey(for: c)
@@ -988,7 +1021,8 @@ nonisolated enum Trophies {
             weeklyWins: standing.weeklyWins,
             everToppedAllTime: standing.everToppedAllTime,
             notableAirframes: notableAirframes.count,
-            sailplaneAirframes: sailplaneAirframes.count
+            sailplaneAirframes: sailplaneAirframes.count,
+            catchCount: catchKeys.count
         )
     }
 
@@ -1167,7 +1201,7 @@ nonisolated extension Achievement {
         currentProgress(inputs: inputs) >= threshold
     }
 
-    /// A one-shot milestone with no meaningful count to display (threshold 1).
+    /// A single-tier achievement (every one in the roster today).
     var isOneShot: Bool { tiers.count == 1 }
 
     /// Current value of the progress metric.

@@ -2,14 +2,15 @@
 """Score the v1 authenticity (sky) gate against labeled sessions.
 
 The runtime gate (SkyCheck.swift) decides "is the phone pointed at open
-sky?" and, when enforcing, blocks a catch on a confident `notSky`. Before
-we flip enforcement on we have to prove it blocks indoor attempts WITHOUT
-blocking legitimate hard-to-see outdoor catches (night, far/contrail).
-This script is that go/no-go check.
+sky?". This script was the go/no-go check from before the gate went live:
+it had to prove the gate blocks indoor attempts WITHOUT blocking legitimate
+hard-to-see outdoor catches (night, far/contrail). Today a `notSky` verdict
+hides ambient labels and fires `catch_blocked_outdoors`; it never blocks a
+catch.
 
 Input: a JSONL file where each line is one gate observation — the
-properties of an `outdoor_gate_shadow` event (exported from PostHog, or
-emitted locally) plus a `label` for the session it came from:
+properties the shadow-mode `outdoor_gate_shadow` event carried (the app no
+longer sends that event) plus a `label` for the session it came from:
 
     {"verdict": "sky",    "edge_density": 0.03, "warmth": -0.02, "label": "outdoor"}
     {"verdict": "notSky", "edge_density": 0.21, "warmth":  0.30, "label": "indoor"}

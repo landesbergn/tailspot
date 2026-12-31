@@ -16,7 +16,7 @@ import Testing
 @Suite("Challenge invite routing")
 struct ChallengeInviteRouteTests {
 
-    // MARK: - route(verdict:code:) — every verdict
+    // MARK: - inviteRoute(verdict:code:) — every verdict
 
     @Test func noCodeMeansNoRoute() {
         #expect(ChallengesModel.inviteRoute(verdict: .available, code: nil) == nil)

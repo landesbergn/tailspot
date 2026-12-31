@@ -17,8 +17,9 @@
 //  same constants `ContentView` lays the strip out with. It pins THOSE
 //  CONSTANTS, not the frames SwiftUI ends up rendering: nothing here proves
 //  the view honoured them (the two chrome discs are rebuilt locally, since
-//  the real buttons are private to ContentView). The PNGs it writes to
-//  /private/tmp/tailspot_snaps are what show the actual result; the
+//  the real buttons are private to ContentView). ARScreenLayoutTests
+//  measures the rendered frames, and the PNGs this writes to
+//  /private/tmp/tailspot_snaps show the result; the
 //  assertions are what go red if someone puts a second control back on the
 //  banner's row.
 //

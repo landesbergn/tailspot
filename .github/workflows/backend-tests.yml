@@ -1,12 +1,16 @@
 name: Backend tests
 
-# Only runs when backend code changes — iOS/tools changes skip this job,
-# keeping CI focused and fast.  The existing tests.yml handles iOS unit tests
-# on every PR; the two jobs are intentionally independent.
+# Runs on every pull request and on every push to main. It used to run only
+# when backend/** changed, which left two holes: a change to the phone's
+# request and response types can break the contract test in here
+# (backend/test/contracts.test.ts reads contracts/, which the iOS tests also
+# pin), and nothing re-ran the suite on main after a merge. It is a Linux job
+# of a few minutes, so running it always costs little.
 on:
   pull_request:
-    paths:
-      - "backend/**"
+    branches: [main]
+  push:
+    branches: [main]
 
 # Least privilege for GITHUB_TOKEN: without this block the token defaults to
 # the repo-wide setting (write on many scopes), which is more than a checkout
@@ -16,8 +20,8 @@ permissions:
 
 # Cancel older runs for the same PR when a new push arrives.
 concurrency:
-  group: backend-tests-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: backend-tests-${{ github.event_name == 'push' && github.sha || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-tests:
@@ -26,6 +30,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so the last step can list the tests the PR changes.
+          fetch-depth: 0
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -49,3 +56,23 @@ jobs:
       - name: Test
         working-directory: backend
         run: npm test
+
+      # The tests this PR adds or edits, run again as if it were 400 days from
+      # now. A test that pins a date and compares it with the database's clock
+      # passes today and goes red for everyone later (PR #290). Only the
+      # changed files: the whole suite passed this way on 2026-12-27.
+      - name: Changed tests still pass in 400 days
+        if: github.event_name == 'pull_request'
+        working-directory: backend
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TEST_CLOCK_OFFSET_DAYS: "400"
+        run: |
+          changed=$(git diff --name-only --diff-filter=d --relative "$BASE...$HEAD" -- 'test/*.test.ts')
+          if [ -z "$changed" ]; then
+            echo "No backend test changed."
+            exit 0
+          fi
+          # shellcheck disable=SC2086 # one argument per file, no spaces in the names
+          npx vitest run $changed

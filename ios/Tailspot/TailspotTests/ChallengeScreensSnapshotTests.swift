@@ -304,7 +304,7 @@ struct ChallengeScreensSnapshotTests {
     }
 
     /// Right after Create: a live challenge with only you in it. The code
-    /// and Share link sit in the inline INVITE MORE card (no pop-up sheet).
+    /// and Share invite sit in one row under the standings (no pop-up sheet).
     @Test func detailJustCreatedSolo() async {
         var s = ChallengeFixtures.demoState(now: Self.now)
         let solo = ChallengeFixtures.summary(

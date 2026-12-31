@@ -12,9 +12,8 @@
 //
 //  Deliberately does NOT set the center's delegate — `StreakReminderCenter`
 //  already owns the app's single `UNUserNotificationCenterDelegate`
-//  (assigned in `TailspotApp.init`); routing a tapped challenge reminder to
-//  a screen is integration work for whoever wires this scheduler in, not
-//  this pass.
+//  (assigned in `TailspotApp.init`); that delegate routes a tapped challenge
+//  reminder to its screen through `ChallengeNotificationRouting`.
 //
 //  Every identifier this type touches comes from `ChallengeReminders`, whose
 //  prefix (`"tailspot.challenge."`) is chosen specifically so it can never
@@ -28,7 +27,7 @@ import UIKit
 import UserNotifications
 import os
 
-/// The seam over `UNUserNotificationCenter` this scheduler needs — four
+/// The seam over `UNUserNotificationCenter` this scheduler needs — five
 /// methods, none of which the real center exposes with quite this shape
 /// (the async convenience wrappers below adapt its callback/property API).
 /// `@MainActor` because the project's default actor isolation would make it
@@ -338,7 +337,7 @@ final class ChallengeReminderScheduler: ChallengeReminderScheduling {
     /// clear air for the streak slot and anything a later feature wants,
     /// and it is a number we choose rather than a limit we discover by
     /// having reminders vanish.
-    static let requestBudget = 40
+    nonisolated static let requestBudget = 40
 
     /// Trim a plan set to the budget, dropping the least valuable moments
     /// first: the FURTHEST-FUTURE `daily` nudges (a nudge a week out is the

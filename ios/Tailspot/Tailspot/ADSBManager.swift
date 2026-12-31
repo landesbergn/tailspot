@@ -9,7 +9,7 @@
 //
 //  Marked @MainActor so all @Published mutations are main-thread by
 //  construction — no manual DispatchQueue.main.async hops needed.
-//  When we `await client.aircraftInBbox(...)`, the actor suspends and
+//  When we `await source.aircraftInBbox(...)`, the actor suspends and
 //  the network call runs on URLSession's pool; on resume we're back on
 //  main and can assign `self.observed = …` directly.
 //
@@ -184,10 +184,10 @@ extension ObservedAircraft {
     ///      above the user's visual horizon, with a small buffer for
     ///      terrestrial obstructions (hills, buildings, trees).
     ///   2. `slantDistanceMeters < maxVisibleDistance(forElevationDeg:)`
-    ///      — an elevation-DEPENDENT cap: ~12 km near the horizon
-    ///      (haze + clutter band) opening to 35 km by 10° (clean-sky
-    ///      band). See `maxVisibleDistance` for the field data behind
-    ///      the curve.
+    ///      — an elevation-DEPENDENT cap: 4.5 km at the horizon floor
+    ///      (haze + clutter band) opening to 13 km by 30° and 25 km by
+    ///      45° (contrail band). See `maxVisibleDistance` for the field
+    ///      data behind the curve.
     ///
     /// Explicitly does NOT account for weather (clouds, haze vary by
     /// day) or atmospheric scattering. The curve encodes a typical Bay
@@ -259,8 +259,8 @@ extension ObservedAircraft {
     /// (18 km @ 12°) and N21866 (5.8 km @ ~5°, GA) — no longer auto-label.
     /// Both are genuinely marginal: SKW5480 contradicts the ghost data, and
     /// N21866 was itself a confirmed ghost at 6.3 km on another day. Recall
-    /// for that far/marginal class is deferred to a future tap-to-reveal
-    /// affordance. Tunable.
+    /// for that far/marginal class is tap-to-reveal's job (see
+    /// `revealBandFactor`). Tunable.
     static let faintBandFactor: Double = 2.0
 
     /// Absolute outer ceiling on the faint tier, applied alongside the
@@ -474,8 +474,8 @@ extension ObservedAircraft {
 /// Per-cycle counts of where aircraft drop out of the AR overlay:
 /// `fetched → onGround → stale → belowElevation → tooFar → shown`.
 /// Diagnostic instrumentation added 2026-06-01 to localize which filter
-/// clause is pruning genuinely-visible traffic. Surfaced on-screen and via
-/// os_log so a single field session pinpoints the culprit.
+/// clause is pruning genuinely-visible traffic. Surfaced via os_log so a
+/// single field session pinpoints the culprit.
 ///
 /// `belowElevation` and `tooFar` are counted independently — a plane
 /// failing both is tallied in each, so the columns localize blame, they
@@ -498,8 +498,7 @@ final class ADSBManager: ObservableObject {
     /// internal bookkeeping consumed only by the next `reAnnotate`.
     private var shownIcaos: Set<String> = []
     /// Latest visibility-funnel counts (see `VisibilityDiagnostic`). Updated
-    /// every `reAnnotate` tick; drives the temporary on-screen tracked/shown
-    /// readout while we validate the 2026-06-01 visibility re-tune.
+    /// every `reAnnotate` tick and logged when they change.
     @Published var diagnostic = VisibilityDiagnostic()
     /// Last funnel we emitted to os_log — so the 1 Hz reAnnotate loop only
     /// logs when the counts actually change, not 60× a minute.
@@ -507,8 +506,8 @@ final class ADSBManager: ObservableObject {
     @Published var lastError: String?
     /// Human-facing companion to `lastError`, mapped through `ErrorCopy`
     /// (no internet / weak connection / Tailspot unreachable). The AR status
-    /// pill renders THIS; `lastError` keeps the raw transport string for
-    /// the debug aircraft list and logs. Set and cleared in lockstep.
+    /// pill renders THIS; `lastError` keeps the raw transport string, which
+    /// the views only check for nil. Set and cleared in lockstep.
     @Published var lastErrorUserMessage: String?
 
     /// Consecutive `refresh` failures since the last success, and when the
@@ -558,9 +557,10 @@ final class ADSBManager: ObservableObject {
     @Published private(set) var isReconnecting = false
     @Published var lastFetched: Date?
 
-    /// Search radius around the user, in km. 50 km comfortably covers the
-    /// ~30 km visibility cap with margin for planes climbing into view.
-    var radiusKm: Double = 50
+    /// Search radius around the user, in km. Covers the farthest plane a
+    /// tap can reveal: the 35 km faint-tier ceiling times
+    /// `revealBandFactor`, 52.5 km. `TapRevealPlausibilityTests` pins that.
+    var radiusKm: Double = 53
 
     /// Network poll interval. `/v1/aircraft` has no rate limit — the
     /// backend absorbs client polling in a per-region tile cache with a
@@ -596,7 +596,7 @@ final class ADSBManager: ObservableObject {
     private var reAnnotationTask: Task<Void, Never>?
     private var locationProvider: (@MainActor () -> CLLocation?)?
     /// Per-icao24 metadata memoization. Lookups go through here lazily
-    /// when AircraftDetailView appears for a given aircraft.
+    /// via `metadata(for:)`.
     private let metadataCache = MetadataCache()
 
     /// Production uses the real backend (`ADSBManager()`); the `source`
@@ -629,21 +629,7 @@ final class ADSBManager: ObservableObject {
             while !Task.isCancelled {
                 if let loc = self?.locationProvider?() {
                     await self?.refresh(around: loc)
-                    // A failed fetch while the sky is EMPTY retries fast
-                    // instead of sleeping out the full poll interval. After a
-                    // background trip every cached row is stale (dropped by
-                    // `maxPositionAge` on annotate), so until a fetch lands
-                    // the user taps at visible planes and gets "no aircraft"
-                    // — on flaky cellular (the Dumbarton drive, 2026-07-20)
-                    // that window stretched well past one poll. Bounded: fast
-                    // only while failing AND data-starved (`/v1/aircraft` has
-                    // no rate limit; a healthy poll keeps the 10 s cadence).
-                    let starved = self.map {
-                        $0.observed.isEmpty && $0.consecutiveFetchFailures > 0
-                    } ?? false
-                    try? await Task.sleep(for: .seconds(
-                        starved ? 2 : (self?.pollInterval ?? 10)
-                    ))
+                    try? await Task.sleep(for: .seconds(self?.nextPollDelay ?? 10))
                 } else {
                     // Location not yet available — short retry so we
                     // fetch as soon as the first GPS fix arrives.
@@ -653,6 +639,21 @@ final class ADSBManager: ObservableObject {
         }
 
         startReAnnotationLoop()
+    }
+
+    /// How long the poll loop sleeps before the next fetch.
+    ///
+    /// A failed fetch while the sky is EMPTY retries fast
+    /// instead of sleeping out the full poll interval. After a
+    /// background trip every cached row is stale (dropped by
+    /// `maxPositionAge` on annotate), so until a fetch lands
+    /// the user taps at visible planes and gets "no aircraft"
+    /// — on flaky cellular (the Dumbarton drive, 2026-07-20)
+    /// that window stretched well past one poll. Bounded: fast
+    /// only while failing AND data-starved (`/v1/aircraft` has
+    /// no rate limit; a healthy poll keeps the 10 s cadence).
+    var nextPollDelay: TimeInterval {
+        observed.isEmpty && consecutiveFetchFailures > 0 ? 2 : pollInterval
     }
 
     /// (Re)start the 1 Hz smoothness loop, idempotently. Extracted from

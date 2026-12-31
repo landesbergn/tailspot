@@ -18,7 +18,7 @@ read the source and each one's focused test file.
   `MotionManager`, `ADSBManager`, views); pure data/geometry/Sendable types are
   explicitly `nonisolated` (`Aircraft`, `ADSBSource`, `ADSBSourceError`,
   `TailspotBackendClient`, `Geo`). Extensions don't inherit the host's isolation
-  (`nonisolated extension Aircraft: Decodable`). The warning *"main actor-isolated
+  (`nonisolated extension AircraftMetadata: Decodable`). The warning *"main actor-isolated
   conformance … cannot be used in nonisolated context"* almost always means a
   missing `nonisolated` on an extension.
 - **One ADS-B source, no runtime toggle.** An unreachable backend shows an
@@ -46,7 +46,7 @@ read the source and each one's focused test file.
   are reachable by tapping (`shouldTapReveal`, `chooseEmptySkyTapSubject`).
   **Don't loosen the ambient filter to chase one missed plane**; it brings back
   the MLAT clutter (the `FieldReplays` tests pin this).
-- **Frame is the catch (behind the flag below).** Press membership is
+- **Frame is the catch (the only catch rule since 2026-12-31).** Press membership is
   `chooseCatchMembers` (`CatchMembership.swift`): bright (`.full`) tier on frame,
   occlusion-demoted via the live sky grid, asserted planes guaranteed,
   arcmin-ranked, capped at `maxCatchTargets` (3). Three invariants: **bright = in
@@ -61,29 +61,19 @@ read the source and each one's focused test file.
   Don't add a "catch only this plane" pin or any other picker without
   reopening `docs/plans/2026-08-28-feat-frame-is-the-catch.md`. The detector runs at catch
   time only; `VisualConfirmationPipeline.updateTarget` is the kept-but-unarmed
-  live-tracking upgrade path.
-<!-- TEMPORARY: the frame-is-the-catch A/B ended 2026-11-15 and frame won
-(flag at 100%). After the watch period, delete the legacy side together with
-CatchMode.swift, then delete the next bullet and drop the "behind the flag" /
-legacy mentions above. -->
-- **Catch-rule feature flag (PostHog `frame-is-the-catch`).** `CatchMode.swift`:
-  `.frame` (the model above) vs `.legacy` (the zones-and-pins model in
-  `LockOnEngine.swift` and its zone/dominance helpers). The flag has targeted
-  everyone since 2026-11-15, but the code default is still `.legacy`: that is
-  what a user gets when the flag is off or hasn't loaded. Resolution is one funnel,
-  `CatchMode.effective`: a Debug-only stored override (`tailspot.debug.catchMode`,
-  set by launch argument since its wrench switch was removed 2026-12-25;
-  Release never reads it) beats the PostHog value; flag off / not loaded /
-  keyless analytics → `.legacy`. `CatchModeFlag` applies the PostHog value only at
-  session boundaries (cold launch and each return from the background, not
-  inactive→active, which a Control Center pull triggers mid-aim).
-  `reconcileCatchMode` clears the outgoing mode's pins/assertions, and `runCatch`
-  snapshots the mode at the press so one catch never mixes rules. Both modes
-  branch at one render funnel (`resolveFrameSelection` → `FrameSelection`) plus
-  the tap handler, Gate 5 and the diagnostics selector; `catch_performed` /
-  `catch_pipeline_timing` carry `catch_mode`. The frame invariants above hold
-  for `.frame` only. Keep the flag key stable: renaming it silently turns the
-  new rule off for everyone targeted.
+  live-tracking upgrade path. The rule is resolved per frame in one place
+  (`resolveFrameSelection` → `FrameSelection` in `ContentView`).
+- **The old catch rule is gone from the code, but its PostHog flag must stay
+  on.** The zones-and-pins model (`LockOnEngine`, `CatchMode`, the Debug
+  override, Gate 5) was deleted on 2026-12-31; this build never reads the
+  flag `frame-is-the-catch`. App Store versions up to 1.3.2 still read it
+  and fall back to the old rule when it is off, so don't turn it off, rename
+  it or delete it in PostHog until those versions are gone. `catch_performed`
+  / `catch_pipeline_timing` still carry `catch_mode` (always "frame" from
+  this build, `CatchTelemetry.catchMode`) because those versions send both
+  values. Old rows and old replay recordings keep decoding: the
+  `uncertain_aim` suspicion value, the "prominence-v1" diagnostics selector
+  and the replay `unpin` event are read, never written.
 - **The catch pipeline reads the shutter-press snapshot, never live sensors.**
   `runCatch` snapshots pose + observations (`press*`) before its first await, and
   everything downstream uses the snapshot. The shutter can lag the press by
@@ -149,8 +139,8 @@ legacy mentions above. -->
   you want to read (Apple redacts by default). `print` won't appear in the
   deploy-loop logs.
 - **Permission strings** (`NSCameraUsageDescription`,
-  `NSLocationWhenInUseUsageDescription`) live in the target's Info tab in Xcode,
-  not in any tracked file. Adding one is a manual Xcode step Claude can't do;
-  flag it when needed.
+  `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryAddUsageDescription`)
+  live in the tracked `ios/Tailspot/Info.plist` (the app target's
+  `INFOPLIST_FILE`). Add a new one there.
 - **Synchronized folders:** any `*.swift` dropped into `ios/Tailspot/Tailspot/`
   is added to the project automatically; no "Add Files" step.

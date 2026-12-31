@@ -103,6 +103,34 @@ struct CatchPhotoComposerTests {
 
     // MARK: compose() smoke
 
+    /// The saved photo shows the bracket the camera showed: `PlaneLabel`'s
+    /// `.chosen` box, 125 pt with a 3 pt stroke, scaled into photo pixels.
+    @Test func burnedInBracketIsTheOnScreenSize() throws {
+        #expect(CatchPhotoComposer.bracketScreenBoxSize == 125)
+        #expect(CatchPhotoComposer.bracketScreenLineWidth == 3)
+        // 400 pt of screen on a 1600 px photo: 4 px per point.
+        let result = try #require(CatchPhotoComposer.compose(
+            jpegData: makeSolidJPEG(size: CGSize(width: 1600, height: 3200), color: .black),
+            overlay: .init(screenPosition: CGPoint(x: 200, y: 400),
+                           screenSize: CGSize(width: 400, height: 800))))
+        let image = try #require(UIImage(data: result.jpegData)?.cgImage)
+        let w = image.width, h = image.height
+        // The composer caps the long side, so measure in points.
+        let pxPerPoint = Double(w) / 400
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(
+            data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var minX = w, maxX = 0
+        for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 2] > 128 {
+            minX = min(minX, x); maxX = max(maxX, x)
+        } }
+        // Outer edge to outer edge: the box plus half a stroke each side.
+        #expect(abs(Double(maxX - minX + 1) / pxPerPoint - 128) < 1)
+    }
+
     /// End-to-end: feed a generated JPEG through `compose` and make sure
     /// we get JPEG bytes back. Doesn't verify pixel-level output (the
     /// transform tests already pin the math) but exercises the full

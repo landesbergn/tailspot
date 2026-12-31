@@ -15,14 +15,16 @@
  * `withDbRetry` (same policy as `DrizzleMetadataStore`), so a pooled connection
  * dropped mid-query — a Fly `.flycast` recycle, a brief DB restart — self-heals
  * on a fresh connection instead of 500ing (Sentry BROKEN-DARKNESS-5055-7 hit the
- * leaderboard reads, which had no retry). Only reads and ON CONFLICT DO NOTHING
- * writes are wrapped; the two non-idempotent writes — `createDevice`'s plain
- * INSERT and `claimHandle`'s UPDATE — are NOT, because a retried lost-ack could
+ * leaderboard reads, which had no retry). Reads, ON CONFLICT DO NOTHING writes,
+ * the catch delete and the guarded catch UPDATEs are wrapped; the
+ * non-idempotent writes — `createDevice`'s plain INSERT, `claimHandle`'s UPDATE
+ * and the push-token writes — are NOT, because a retried lost-ack could
  * double-apply. Retry can't paper over a multi-second outage (that's a DB-
  * capacity problem); it covers the sub-second blip.
  */
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { CATCH_DAY_SQL, catchDay } from "../catches/catchDay.js";
 import { clampToFloor } from "../catches/caughtAtBounds.js";
 import { isLegendaryAirframe, isLegendaryCallsign } from "../catches/legendaryAirframes.js";
 import {
@@ -515,8 +517,9 @@ export interface CatchStore {
   resolveRarity(icao24: string, at?: Date): Promise<RarityResolution>;
   /**
    * The single canonical scorer: resolve an icao24's airframe and award points
-   * under the CURRENT scoring regime. Both the catch-upload path AND the
-   * re-score job call THIS (never `resolveRarity` + `pointsForRarity` inline),
+   * under the CURRENT scoring regime. The catch-upload path calls THIS and the
+   * re-score job calls its arithmetic, `scoreResolved`, over rows it resolved
+   * in bulk (never `resolveRarity` + `pointsForRarity` inline),
    * so scoring lives in exactly one place and a re-score reproduces an upload's
    * result identically.
    *
@@ -659,9 +662,10 @@ export interface CatchStore {
    */
   recordAlltimeTopper(now: Date): Promise<void>;
   /**
-   * Every catch ever synced, all devices — the public "planes caught" total
-   * for the marketing site (GET /v1/stats). Discards after the reveal never
-   * reach the server (there is no delete route), so this is kept catches only.
+   * The public "planes caught" total for the marketing site (GET /v1/stats):
+   * every catch, all devices, by the one rule in catches/catchDay.ts (a
+   * plane, in a Hangar, on a day). A catch the user deletes is removed from
+   * this table (`deleteCatch`), so this is kept catches only.
    */
   countCatches(): Promise<number>;
 }
@@ -733,12 +737,10 @@ export class DrizzleCatchStore implements CatchStore {
 
   async countCatches(): Promise<number> {
     const rows = await withDbRetry(() =>
-      // A catch is one plane in one Hangar: a device that caught the same
-      // airframe three times has one catch. Every catch count the API
-      // serves follows this rule (leaderboard, champions, challenges).
+      // One per catch: device + plane + day (see catches/catchDay.ts).
       this.db
         .select({
-          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}))::int`,
+          n: sql<number>`count(distinct (${catches.deviceId}, ${catches.icao24}, ${catchDay}))::int`,
         })
         .from(catches),
     );
@@ -846,8 +848,8 @@ export class DrizzleCatchStore implements CatchStore {
       // press and re-score every row in it, this one included. Best-effort: a
       // failure here must not fail an insert that already landed (the client
       // would retry into the replay path and never reconcile); the row keeps
-      // its lone-catch score, and the next rescore --all does not repair it
-      // (press_size is only ever counted here), so the miss is logged loudly.
+      // its lone-catch score until a rescore re-counts the press (see
+      // catches/rescore.ts), so the miss is logged loudly.
       let points = row.points;
       let pressSize = 1;
       try {
@@ -1248,10 +1250,10 @@ export class DrizzleCatchStore implements CatchStore {
         .select({
           handle: devices.handle,
           points: sql<number>`coalesce(sum(${catches.points}), 0)`.as("points"),
-          // Distinct planes in the window, not catch rows: a plane caught
-          // twice is one catch (see `countCatches`). Points still sum
-          // every row.
-          catches: sql<number>`count(distinct ${catches.icao24})`.as("catches"),
+          // Plane-days in the window, not catch rows: a plane caught twice
+          // on one day is one catch (see catches/catchDay.ts). Points still
+          // sum every row.
+          catches: sql<number>`count(distinct (${catches.icao24}, ${catchDay}))`.as("catches"),
           // Window functions run after HAVING and before LIMIT, so the total
           // counts qualifying devices, not catch rows or just this page.
           totalCatchers: sql<number>`count(*) over ()`,
@@ -1448,7 +1450,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into weekly_champions (week_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${wsIso}::timestamptz and caught_at < ${weIso}::timestamptz
         group by device_id
@@ -1549,7 +1551,7 @@ export class DrizzleCatchStore implements CatchStore {
       await withDbRetry(() =>
         this.db.execute(sql`
         insert into monthly_champions (month_start, device_id, points, catches, decided_at)
-        select ${iso}::date, device_id, sum(points)::int, count(distinct icao24)::int, ${now.toISOString()}::timestamptz
+        select ${iso}::date, device_id, sum(points)::int, count(distinct (icao24, ${CATCH_DAY_SQL}))::int, ${now.toISOString()}::timestamptz
         from catches
         where caught_at >= ${msIso}::timestamptz and caught_at < ${meIso}::timestamptz
         group by device_id

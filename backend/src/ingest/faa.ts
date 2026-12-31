@@ -25,7 +25,7 @@
  *
  * TYPECODE ENRICHMENT (WP 1.4b): each MASTER row's "MFR MDL CODE" is looked up
  * in the committed `backend/data/faa-typecode-map.json` (built offline by
- * `tools/build-typecode-map.py`) to attach an ICAO type designator. A code with
+ * `backend/tools/build-typecode-map.py`) to attach an ICAO type designator. A code with
  * no mapping leaves `typecode` null (registration-only, source="faa"). The
  * lookup is a flat Map read — deterministic, no fuzzy matching on the hot path.
  *
@@ -41,7 +41,7 @@ import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Database } from "../db/client.js";
-import { getDb } from "../db/client.js";
+import { closeDb, getDb } from "../db/client.js";
 import { type RegistryInsert, registry } from "../db/schema.js";
 import { upsertRegistry } from "./registryUpsert.js";
 import { type TypecodeMap, loadTypecodeMap } from "./typecodeMap.js";
@@ -105,8 +105,8 @@ export function parseAcftRef(text: string): Map<string, AcftRef> {
 /**
  * Parse the full MASTER text into registry rows, joining each against the
  * ACFTREF map. Pure variant for unit tests. icao24 is normalized to lowercase
- * hex; rows with no hex code, or whose MFR-MDL code isn't in ACFTREF, are
- * dropped (no manufacturer/model to attach).
+ * hex; rows with no valid hex code are dropped. A row whose MFR-MDL code isn't
+ * in ACFTREF is kept, registration-only (no manufacturer/model to attach).
  *
  * `typecode` (WP 1.4b): the MFR-MDL code is looked up in the optional
  * `typecodeMap` (committed `faa-typecode-map.json`). A hit attaches the ICAO
@@ -344,8 +344,11 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  // closeDb: an open pool keeps the process alive after the work is done.
+  main()
+    .finally(closeDb)
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
 }

@@ -5,6 +5,156 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-31 — Frame is the only catch rule ([PR #554](https://github.com/landesbergn/tailspot/pull/554))
+
+- Noah called the frame-is-the-catch rollout finished (flag at 100% since 2026-11-15). The old zones-and-pins rule is deleted, so nobody gets it from this build on. Before, a session whose flag had not loaded yet, or a build without an analytics key, still ran the old rule.
+- The yellow "NEW CATCH RULE (flag on)" pill at the top of the camera on Debug builds is gone. Nothing else on screen changes for a user who already had the flag.
+- **Deleted:** `LockOnEngine.swift` (pin state machine, catch zone, dominance and aim-confidence scoring), `CatchMode.swift` (the flag read and the Debug override), the legacy branches in `ContentView` (render funnel, tap handler, Gate 5, diagnostics selector, pinned label style and its VoiceOver action), the `catch_uncertain_aim` event, the replay recorder's unpin writer, and the tests that only covered them. About 1,500 lines.
+- **Kept:** `catch_mode` on `catch_performed` and `catch_pipeline_timing`, always "frame" from this build, because older versions still send both values. Old rows and recordings still decode (`uncertain_aim`, the "prominence-v1" selector, the replay `unpin` event).
+- **The PostHog flag `frame-is-the-catch` is untouched and must stay on.** App Store versions up to 1.3.2 read it and fall back to the old rule when it is off or missing.
+- The stored Debug override (`tailspot.debug.catchMode`) has no reader left; `RetiredDebugSwitches` still clears it.
+- **Lost with the old rule:** the visual-confirmation field test recorded detector crops only while a plane was pinned. Nothing arms the live detector now, so a recording saves no crops until that is rebuilt.
+
+## 2026-12-29 — One bracket size: 125 pt on the camera and in the photo ([PR #553](https://github.com/landesbergn/tailspot/pull/553))
+
+- PR #545 made the saved photo match the camera by shrinking the photo's bracket from 140 pt to the camera's 110 pt. Noah wanted it bigger than 110, tried 140 on his phone and found that "a bit too big". A plane in the press now has a 125 pt bracket in both places, with the camera's 3 pt line.
+- Faint and skipped planes keep their 96 pt bracket. The tap that skips a plane still reaches 70 pt from its centre, just outside the bracket.
+- Merged before a real catch at this size (no planes nearby); Noah will adjust it later if it feels wrong.
+- The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the 110 pt bracket.
+
+## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
+
+- Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
+- **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
+- **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
+- **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
+- `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
+- **Found, not fixed, Noah's calls** (a third, the Quintet trophy nobody could earn, is fixed in PR #552): the create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
+
+## 2026-12-27 — Guardrail gaps, part 3: layout checks on live screens ([PR #549](https://github.com/landesbergn/tailspot/pull/549))
+
+- Last of three PRs closing the gaps the 2026-12-26 bug review left open; all 29 of its entries.
+- **`HostedScreen.swift`** (tests) hosts a real screen in a phone-sized window and reads every label, frame and button from the VoiceOver tree. On top of it: screens fit an SE and the largest text size, buttons are 44 pt, camera overlays do not cover each other, photos and the map are masked in session replay, a list row shows the total the reveal celebrated, taps go where they should, and a Profile render makes one pass over the Hangar.
+- It needs one private symbol to switch the VoiceOver tree on, in the test target only. If a future iOS drops it, these tests fail rather than pass quietly.
+- **Moved, nothing visible changed:** the camera's floating layout is now containers in `ARScreenLayout.swift`; the reveal and the Hangar detail build their card with the same function; onboarding's permission rows and its prompts come from one list, so it cannot promise a prompt that never comes.
+- Three tests that ended in `#expect(true)` now assert something.
+- **Found, not fixed, both only at accessibility text sizes:** the challenge placement disc does not grow with its label ("10th" from the first accessibility size), and "TROPHIES" on the Profile is cut short at the largest.
+
+
+## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
+
+- Quintet asked for five planes in one frame, but a press catches at most three, so it could not be earned. Analytics show no unlock of it and no press larger than three. Noah's call: a three-plane trophy instead.
+- Triplet ("Catch 3 planes in one frame") is secret and gold, like Quintet and Constellation. The roster version goes to 8, so the 26 people who have already caught three at once get it on the first launch after updating.
+- A test makes the largest press the camera allows and requires it to earn every one-frame trophy, so a threshold above the cap fails CI.
+
+## 2026-12-27 — Share sheet preview is masked in session replay ([PR #550](https://github.com/landesbergn/tailspot/pull/550))
+
+- The share sheet's preview of the finished card now carries the same session-replay mask as every other view that shows a catch photo.
+- New rule `photo-mask`: every `Image(uiImage:)` is masked in the same member, or listed with the reason it cannot show a user's photo.
+
+## 2026-12-27 — Catalog defects: military types, set slots ([PR #548](https://github.com/landesbergn/tailspot/pull/548))
+
+- The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
+- **Types.** Fifteen rows the generator's medium-wake fallback called narrow-body airliners are military (A-40, T-7, GJ-11, Kaan, KF-21, Kizilelma, Lightning, M-17, M-55, MiG 1.44, MQ-25, MQ-4, Su-47, X-47B, WB-57). Ten go from Common to Epic; the Kaan, KF-21, Su-47 and MiG 1.44 go to Legendary like the other current fighters and one-off prototypes; the WB-57 was already Legendary. The X-59 and White Knight Two are no longer airliners, and White Knight Two is Legendary like its successor Stratolaunch.
+- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server learns the new rows at the next `ingest:doc8643`.
+- **Sets.** Seventeen caught types filled no slot. Fifteen new slots (Cessna 340, XCub, SportCruiser, SportStar, Glasair, Navion, Pitts S-1, Stinson 108, TL-96 Star, Turbine Legend, Ranger R7, Hawker 4000, W-3 Sokół, Bird Dog, and a new "Fokker jets" set holding the 70 / 100); the Onex joins Sonex and the Sportsman joins GlaStar. All have card-back articles. New slots lower the completion percentage of the sets they join.
+- The Sportsman's maker reads Glasair, not "New Glastar". Two regional prefixes that matched nothing are gone.
+- `generate-type-info.py --only-entries` fetches articles for a few new slots without touching the other records.
+- The eleven registry typecodes with no catalog row need none. A read-only look at production (2026-12-27) found no catch under any of them. `SB39` and `KODI` are retired codes for the Gripen and the Kodiak, which have rows under their current codes; `FFLO` and `VFHC` are drones; the other seven cover 19 planes.
+
+## 2026-12-27 — Guardrail gaps, part 1: backend, scripts, lint, website ([PR #546](https://github.com/landesbergn/tailspot/pull/546))
+
+- First of three PRs closing the gaps the 2026-12-26 bug review left open. It closes 36 of its 37; most checks were run on the source from just before the original fix and flag the old line. Skipped: the SwiftUI "publishing during view update" warning, which never appears in the CI log.
+- **Backend.** `everyRoute.test.ts` walks the app's own route table: every route needs a rate limiter or a listed reason, and every GET must survive a dropped database connection. It found one that did not (`/v1/admin/registry-review`), now retried. `dbClient.test.ts` pins the pool options and requires one-shot commands to close the pool; three ingest commands never did and now do. Backend tests a PR changes also run as if it were 400 days later.
+- **Lint.** Eleven more source rules and seven checks that need more than a pattern (a setting that is written and never read, a view nothing opens, a colour set with no colour, an icon button with no label, motion that ignores Reduce Motion, a test database that is not retained).
+- **Scripts.** Both Xcode Cloud hooks are now run in CI on a copy of the project: the build number must be rewritten and the analytics key must arrive. The build-number hook no longer uses the macOS-only form of `sed -i`.
+- **CI.** One iOS test over 90 s fails the run (the slowest today is 28 s). A PR that adds a package version with a known vulnerability fails; what is already on `main` stays with Dependabot's private alerts.
+- **Website.** Button contrast, the hero photo on short phones and Reduce Motion are checked from the CSS.
+- Four test databases that could crash a run at random are now retained.
+
+## 2026-12-27 — 1.3.3 train opened
+
+- 1.3.2 (build 142) is live on the App Store, so its train is closed to new builds. `MARKETING_VERSION` 1.3.2 → 1.3.3 in both config blocks of the app target. Noah's request.
+- The weekly recap says "9 catches" where it said "9 planes caught" (Noah), because the number counts a plane once per day. Changed in the Hangar banner, the recap screen, the share image ("I made 9 catches this week") and message, the Profile card and the Monday notification.
+- What a player can see in it so far, over 1.3.2: the UI audit ([PR #538](https://github.com/landesbergn/tailspot/pull/538)) and a catch as one plane per day ([PR #539](https://github.com/landesbergn/tailspot/pull/539)).
+
+## 2026-12-26 — Guardrails from the bug history ([PR #542](https://github.com/landesbergn/tailspot/pull/542))
+
+- Noah asked for CI checks that would have prevented past bugs, preferring simple ones (types, lint rules), and to keep going until they cover 90%. The history was read first: 419 distinct bugs from this file, git history and the lesson notes. Scorers then read the tests to say whether the same mistake would fail a pull request today. Before this change 173 would (41%). With it 241 would (58%, or 71% of the 339 a PR check could catch at all). 98 are still open, and 80 cannot be caught by a PR check (field and sensor behaviour, upstream feeds, production operations, taste). **The 90% target is not met.** The ledger and the list of 98 are in `~/code/tailspot_utils/guardrail-audit-2026-12-26/`. Verdicts came from reading tests, not running them, so the totals are about right and a single row is a good guess.
+- **Warnings are errors in CI** for the app target (`TAILSPOT_STRICT_WARNINGS=YES`, wired through `Tailspot.xcconfig`; local builds are unchanged). Actor-isolation and deprecation warnings had been cleared by hand at least eight times after an Xcode Cloud archive listed them, and one was the streak-reminder crash (PR #230). Fifteen had crept back; they are fixed here with no behaviour change (default arguments that crossed the main actor now resolve inside the function, two environment values hold a named type in place of a bare closure).
+- **`tools/guardrails/check.py`**, on every PR in the Linux job. Source rules keep one place for a job (deleting a catch, talking to PostHog, the replay mask, raw pitch), ban things that broke before (`print`, a nonisolated notification delegate, a hidden back button, system text colours, a fake ADS-B source in the app, retired names in copy), and ratchet patterns that exist in quantity (`try? save()`, fixed font sizes, `@Query` of every catch, paused timelines, a count beside a plural noun, raw error text, and in tests run-loop spins, shared defaults and `#expect(true)`). Config rules cover the project file (iPhone only, build number 1, one marketing version), Info.plist (usage strings, portrait, Game Mode off), the privacy manifest, the shared scheme, secret-shaped text and forbidden paths in tracked files, the workflows (permissions block, pinned actions, numbered macOS image), and the dark lock on the root scene. Sixteen source rules were replayed against the tree before the fix they are named for and fire there; so do the config rules for PRs #87, #317, #514, #189, #141 and #378. Four rules that could not be shown to fire on the original bug were dropped.
+- **The backend test database rejects a query production cannot send.** A JS `Date` bound into a raw `sql` template passes on PGlite and throws in postgres.js; that shipped twice (PR #134, PR #288). The check runs in the test database's query logger, so every test is covered. Putting the PR #134 bug back fails 12 leaderboard tests.
+- **`contracts/`**: 7 request bodies written by the app's encoders and 27 replies recorded from the real routes, read by `APIContractTests.swift` and `backend/test/contracts.test.ts`. Making a nullable field required on either side turns it red. It found no live mismatch. Not covered: requests with no body, URL paths, error bodies.
+- **Catalog invariants** (`tools/test_catalog_invariants.py`, `tools/test_faa_typecode_map.py`, `CatalogSetInvariantsTests.swift`) walk every catalog row and rule. Eleven were replayed and fire on the pre-fix data. They found defects that exist today, listed as exceptions in the tests and not fixed here: 18 non-airliners typed as airliners (14 military or drone types tiered Common), 11 typecodes the registry emits with no catalog row, 17 caught types that fill no set slot, 9 with no card-back article, two regional prefixes that match nothing.
+- **`web/tests/container/`** builds the nginx image and checks security headers, caching, invite links per User-Agent and the www redirect. Docker is not on the Mac, so it runs in CI only, where it passed.
+- **CI.** Backend tests run on every PR and every push to `main` (they were limited to `backend/**`, so nothing re-ran them on `main` and a phone-side change could not fail the contract test). The catalog step runs every `tools/test_*.py`.
+- Not added: a Release-configuration build in CI (one past bug, several macOS-runner minutes per PR); tests for the Xcode Cloud scripts (they use macOS `sed`); a dependency audit gate.
+
+## 2026-12-26 — A catch is a plane on a day ([PR #539](https://github.com/landesbergn/tailspot/pull/539))
+
+- Noah noticed the "planes caught so far" line on tailspot.app had fallen from about 42,000 to about 30,000. Nothing was lost: [PR #529](https://github.com/landesbergn/tailspot/pull/529) had switched every catch count to distinct planes per device.
+- His call: a catch is a user + plane + day, everywhere. The same plane on a later day counts again; two records of it on one day count once. This replaces the distinct-plane rule of 2026-12-21.
+- Production on 2026-12-26: 43,617 catch records, 43,051 catches by the new rule, 30,447 by the old one.
+- Server: one definition in `backend/src/catches/catchDay.ts`, used by the leaderboard, the challenge scorer, the weekly and monthly crown inserts and `/v1/stats`. The day is the observer's solar day (`caught_at` shifted by one hour per 15 degrees of longitude), because the server stores no local day and a UTC date would split a California afternoon at 4 pm. No migration, no response-shape change.
+- App: one definition in `Streaks.catchCount`, which uses the frozen day key. The Hangar pill, the camera's Hangar badge, the Profile's Catches stat, the Logbook trophies and the weekly recap use it.
+- The Profile's Unique stat and the Airframes trophy track (Collector 25, World Tour 100, Globe Trotter 300) are back: they were removed only because they equalled the catch count, and they no longer do. 1.3.2, live since 2026-12-26, shipped without them, so App Store users get them back with 1.3.3.
+- Not changed: points, stored crowns, `GET /v1/catches` `total`, Tailspot Wrapped (it counts planes), and the wide-body, narrow-body, regional, tier and night trophies (they count records).
+- Cards follow catches (Noah): the Hangar's Catches list shows one card per plane per day. It used to fold every catch of a plane into one card showing the latest, which is why a Hangar with 858 catch records listed 791 cards. Now the list, its search count and the filter sheet's "Show N catches" match the pill. Deleting a card deletes that day's catch. A set's model page still shows one card per plane.
+- The Map's summary panel counts catches the same way (it arrived with PR #538 on the distinct-plane rule). Its "sightings" line still counts pins, one per record.
+- On Noah's iPhone 2026-12-27: the Hangar reads 892 where the leaderboard reads 825, because the server half was not deployed yet.
+- Merged as 28e35bd0 and deployed 2026-12-27 (API v86, no migration; rollback v85). The website went from 30,826 to 43,499 and Noah's all-time leaderboard count from 825 to 892. Until 1.3.3 ships, App Store users on 1.3.2 see distinct planes in the app and plane-days on the leaderboard.
+
+## 2026-12-27 — The bugs the comment audit found
+
+- **Saved photo bracket.** The bracket burned into a catch photo was the old pinned one (140 pt, 2.5 pt stroke) while the camera shows 110 pt, 3 pt. `PlaneLabel` and `CatchPhotoComposer` now share one pair of constants. The Tailspot Wrapped photo crop is tighter to match (0.19 of the photo's width, was 0.25), so the burned-in corners stay outside it for old and new photos.
+- **Heavy Metal** has always counted the A340; its text now says so ("Catch a 747, A380 or A340"). The text moved, not the rule, so nobody loses an earned trophy.
+- **Tap to reveal** could accept a plane up to 52.5 km away, but the poll asked for a 50 km box. The box is now 53 km.
+- **Streak reminder.** Its background fetch now loads `icao24`, which the weekly count reads, so rows no longer go back to the store one at a time.
+- **MetricKit.** `hang_total_s` and `launch_time_ms`, due to go after 1.2.3, are no longer sent; no saved PostHog insight used them. Use the `_v2` fields.
+- **Website.** Uncommon and epic use the app's text colours (`#4ECCA3`, `#AB78EA`; epic was pink), pinned by a test. The structured-data rating is rounded to one decimal, 4.8 from 21 ratings, and `web/deploy` compares it that way.
+- **Backend test.** The "open challenges, soonest end first" test gave every challenge the same end, so it passed on tie order. Ends now run against creation order and the whole list is checked.
+
+## 2026-12-26 — Docs and comments match the code; Sentry reports lose location ([PR #540](https://github.com/landesbergn/tailspot/pull/540))
+
+- Noah asked for every doc in the repo to be read against the code and each stale line fixed, then the same for code comments. Dated records (this file, `docs/archive/`, eval reports) were left as written.
+- **Docs.** `PLAN.md` §2 and §8 describe what is built (no ARKit, anonymous device token, in-process tile cache, adsb.fi with adsb.lol behind it, the FAA / DOC 8643 / tar1090 registry), and §9 entries whose PRs had merged say so. `backend/README.md` documents every registered route and env var. `docs/legal/` mirrors the hosted pages, and `app-privacy-labels.md` matches the privacy manifest. `CONTRIBUTING.md`, the tools, marketing and web READMEs and the GA drafts got path, flag and status fixes.
+- **Comments.** About 410 corrected in 186 files, text only. The usual causes: OpenSky named as the current metadata source, wrench-panel controls removed on 2026-12-25, adsb.lol named as the primary feed, types that no longer exist, "not built yet" on things that shipped, and old constants.
+- **Hosted pages.** The privacy policy is effective December 27, 2026, with a note at the top: it now covers challenges, the notification token, the phone's direction in a catch record, the handle on analytics, Sentry and Apple push, and per-catch deletion. The attributions page lists adsb.fi as the primary feed and credits plane-alert-db (ODbL), OurAirports and the VRS airline data.
+- **Sentry.** Error reports and performance traces no longer carry location. `scrubEvent` already removed the token, the catch `observer` block and SQL parameters; it now also blanks the `/v1/aircraft` box and `/v1/routes` position in the request URL and query string, and the tile coordinates in upstream feed URLs (adsb.fi, adsb.lol, the keyed re-api) wherever breadcrumbs, spans or error text record them. `beforeSendTransaction` runs the same scrub.
+- **Privacy §2.** The table said catch coordinates were for validation only and never shared, while §4 said Apple's geocoder gets them. It now names the place-name lookup and collection restore, and says the handle is also used in challenges and analytics.
+- **Shipped 2026-12-27.** Backend first (release v85), then the website, since the policy describes the new scrub.
+
+## 2026-12-26 — A Sentry alert can start the cloud triage run ([PR #541](https://github.com/landesbergn/tailspot/pull/541))
+
+- Sentry's free plan notifies by email or by a webhook from an internal integration. The cloud task is started by an HTTP request that needs a bearer token, which Sentry cannot send. The backend now stands between them.
+- **Endpoint.** `POST /v1/hooks/sentry` checks Sentry's signature (HMAC-SHA256 of the raw body, constant-time compare) and sends one fire request to the task. It forwards a short summary only (resource, action, issue id, short id, title cut to 300 characters, level, a `sentry.io` link, rule name), never the webhook body.
+- **Off until set up.** It needs three Fly secrets: `SENTRY_HOOK_SECRET`, `TRIAGE_FIRE_URL` (must be on `api.anthropic.com`) and `TRIAGE_FIRE_TOKEN`. Until all three are set, and for a missing or wrong signature, it answers the 404 an unknown path gets. 30 requests per 10 minutes per IP; a caller over that gets the same 404, not a 429.
+- **What starts a run.** An issue alert (`event_alert`), an issue `created` or `unresolved`, and a metric alert at `critical` or `warning`. Anything else (resolved, assigned, archived, `error`, `comment`, `seer`) is answered `ignored`.
+- **Limits.** The same issue is relayed once per 10 minutes, and at most 20 fire requests go out per hour. Both are kept in memory, per machine, so two awake machines can relay one alert twice. That is harmless: the triage task claims each issue in its ledger before working on it.
+- **Answers first.** Sentry counts a webhook as failed after 1 second, so the route answers 200 as soon as the checks pass and sends the fire request in the background (8 second timeout). A failed fire request is logged with its status code and the issue is freed, so the next alert for it goes through. Sentry does not see the failure.
+- **Body limit.** Once it is on, this route takes up to 1 MB, because an issue alert carries the whole event. Every other route keeps 64 KB, and so does this one while it is off.
+- **No loop.** A failed fire request is logged, never reported to Sentry, and the route does not count toward the 5xx-rate alert.
+- Going live needs the three secrets, a deploy and the integration on an alert rule; the steps are in `backend/README.md`, "`POST /v1/hooks/sentry`". The API change is additive.
+- Tested: 25 new route tests; backend typecheck, lint and the full unit suite pass. The fire request was tried by hand against the real task and started a run.
+
+## 2026-12-25 — UI audit: labels that match what they do, one word per thing, each fact once ([PR #538](https://github.com/landesbergn/tailspot/pull/538))
+
+- Noah asked for an audit of the UI against a public checklist of UI rules (plain text, less decoration, no repeated facts, no layout shift). The findings went to him as before/after mockups in a Claude Design canvas; he marked each fix yes or no there. This is the yes list. Left alone at his call: the steering pill, the tier on plane labels, the Hangar count badge, the Best Catch colour bar, the first-of-type sparkle and the Map's filter chips.
+- **Words.** The camera button reads CATCH (it said CAPTURE) and VoiceOver reads the callsign, not the hex id. The camera says "plane" everywhere ("NO PLANES IN VIEW", "NO PLANES NEARBY", "NO PLANES HERE"). The Hangar's top bar says "Hangar"; its empty state is "No catches yet" with an "Open camera" button (it was "Go outside." and "Open AR view"). An uncaught model in Sets says "Catch one to add it to your Hangar."
+- **Join a challenge.** The code-entry button is "Find challenge", because it only looks the code up; "Join" is the one button that joins. The heading and explainer are gone and the field has a visible label. After a network failure "Try again" re-runs the lookup.
+- **Challenge detail.** On a live challenge the standings come before the invite, and the invite is one row at the foot (code on the left, an outlined "Share invite" on the right). The upcoming card's button also reads "Share invite". The header is unchanged: an earlier pass replaced it with one plain line and Noah asked for the "IN FLIGHT" header and its stats back.
+- **Catch card ledger.** A duplicate says so once: one row, "ALREADY IN HANGAR +0", and no stamp on the callsign line. TOTAL shows only when there are two or more lines to add up; a single line is drawn at TOTAL's size. The multi-catch summary uses the same phrase.
+- **Leaderboard.** The first frame draws the final layout with placeholder bars, so nothing moves when the board loads. The heading is "18th, 240 pts" and the gap and the reset are two lines; the gap says "pts" too ("10 pts behind @randy98"), so the whole screen uses one short form (Noah's call; VoiceOver still says "points"). The last tab is remembered. A player without a handle gets a "Claim a handle" button that opens the handle sheet there (`handle_claimed` gains the source value `leaderboard`).
+- **Onboarding.** The step labels are gone (the progress bar says the same). The permissions step lists the two permissions iOS asks for; motion was listed and never prompted. Back is top-left, so the primary button no longer moves between steps. A second pass on 2026-12-26, from three more mockups Noah commented on: the welcome heading is "Spot the planes overhead" and its body is his two sentences ending "Tap Catch to add them to your Hangar"; both first steps say "Continue" with no arrow; the cyan and magenta glows behind the flow are gone; the two permissions sit in one card with plain icons and no tinted tiles; the handle step has no "HANDLE" or "SUGGESTIONS" labels and no status pill, and the rule under the field turns amber and says what is wrong ("Too short. Use 3 to 20 letters, numbers or underscores."). The permissions heading is "Two permissions to scan the sky" (Noah's wording). The welcome picture is now two of Noah's real catches (an A220 and a Global Express contrail) with the brackets the app drew and the label the camera showed, cross-fading every four seconds; with Reduce Motion on the first one stays. It replaced two plane symbols drawn on a gradient.
+- **Profile, Hangar rows, Map.** The Rare+ tile is removed. A catch row keeps its chevron beside the score. The Map's panel reads "9 catches" over "12 sightings over 412 days": a catch is a distinct plane (PR #529) and the pins are sightings. An empty filter says "No catches match this filter", and Profile hides the Map tile when there are no catches.
+- **Settings reminders.** Each of the three switches has a line saying what it sends, in place of the section footer. With notifications turned off in iOS the switches stay on screen, greyed out and drawn off, under a notice: "Notifications are off" and a filled "Open iOS Settings" button (it was a quiet "Open Settings" row under dimmed switches). Noah's call, after he turned down a version that hid the switches. The stored choices are untouched and come back when notifications are allowed.
+- Tested: the full unit suite on the iOS 26.5 simulator passes except `RevealStallTests.chipsFinishPoppingAfterAStall`, which times out in a full local run ("the bonus round never popped") on unmodified `main` as well, passes when run alone, and is green in CI on `main`. Not yet checked on a phone; every changed screen needs a look there.
+
+## 2026-12-26 — The registry import tries twice to install flyctl
+
+- The daily run of 2026-12-26 failed before the import started: the flyctl install step asks `api.fly.io` for the latest version, got an error with an empty body, and failed in under a second with no message. Nothing was written. A re-run of the same job succeeded.
+- The workflow now waits 30 seconds and installs flyctl a second time when the first attempt fails, with a warning on the run. Two failures still fail the job.
+
 ## 2026-12-25 — Eval session: record everything the app takes in (Debug only)
 
 - Noah asked for the best design for eval data, "knowing the goal is creating data / replays to improve app and catch performance". The answer was to record raw inputs, so one recording can be replayed against any later change to the catch code. He said yes to building the recorder first and measuring it.

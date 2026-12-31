@@ -190,7 +190,7 @@ nonisolated enum AimTripod {
 
     /// The fixed heading and elevation under which the most detections
     /// land on a plane. Searches ±`searchDeg` around the reported heading
-    /// and ±4° around the reported elevation, then refines to 0.1°. Nil
+    /// and ±4° around the reported elevation, then refines to 0.05°. Nil
     /// when too few detections agree to trust the answer.
     static func solve(
         _ frames: [TripodFrame], variant: AimEval.Variant = .shipped,

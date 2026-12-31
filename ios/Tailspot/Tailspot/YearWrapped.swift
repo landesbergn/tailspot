@@ -16,8 +16,9 @@
 //   - YearWrappedEntry.swift   the season and the ways in
 //
 //  Rules the numbers follow:
-//   - A plane is a distinct icao24, like every catch count in the app
-//     (2026-12-21), so a plane caught three times counts once.
+//   - Wrapped counts PLANES: a plane is a distinct icao24, so a plane
+//     caught three times counts once. (A "catch" elsewhere in the app is
+//     a plane on a day; Wrapped never shows a catch count.)
 //   - A catch's day is its frozen day key (Streaks.swift), so travel can't
 //     move it to another date.
 //   - No `Catch` object is kept: this is built on a background context, and

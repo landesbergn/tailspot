@@ -48,7 +48,7 @@ struct AirlinesTests {
     // The bundled snapshot (airlines.json, ~5,900 designators) is the
     // comprehensive layer beneath the curated table. If this fails the
     // resource fell out of the app bundle — resolution silently degrades
-    // to the curated ~130.
+    // to the curated ~150.
     @Test func bundledDatasetLoadsAndCovers() {
         #expect(Airlines.bundled.count > 5000)
         // Resolves designators the curated table never carried.

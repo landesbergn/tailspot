@@ -12,6 +12,8 @@ preview deploy. What it guards:
     how-it-works.html, which every footer links to
   - robots.txt, sitemap.xml and the IndexNow key are consistent
   - the www -> apex redirect spares /.well-known/ and /c/ (universal links)
+  - every button's text is readable on its background, no phone loses the hero
+    photo, and Reduce Motion keeps the photo rotation
   - the apple-itunes-app tag, Open Graph tags and the invite routes survive
 """
 
@@ -29,6 +31,29 @@ sys.path.insert(0, str(WEB / "tools"))
 import sitemap  # noqa: E402  (web/tools/sitemap.py)
 
 ORIGIN = "https://tailspot.app"
+
+
+class InlineScripts(html.parser.HTMLParser):
+    """The text of every <script> block in a page."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.scripts = []
+        self._inside = False
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self._inside = True
+            self.scripts.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._inside = False
+
+    def handle_data(self, data):
+        if self._inside:
+            self.scripts[-1] += data
 
 
 class Page(html.parser.HTMLParser):
@@ -172,6 +197,25 @@ SCHEMA_PROPERTIES = {
 }
 
 
+class TierColours(unittest.TestCase):
+    def test_match_the_app(self):
+        """The site's tier colours are the app's Rarity.textTint."""
+        swift = (WEB.parent / "ios/Tailspot/Tailspot/GameSystem.swift").read_text(encoding="utf-8")
+        tint = swift[swift.index("var tint: Color"):swift.index("var textTint: Color")]
+        text = swift[swift.index("var textTint: Color"):swift.index("var basePoints")]
+        css = read("style.css")
+
+        def app(block, tier):
+            return re.search(rf"case \.{tier}:\s+return Color\(hex: 0x(\w{{6}})\)", block).group(1)
+
+        def site(var):
+            return re.search(rf"--{var}:\s+#(\w{{6}});", css).group(1)
+
+        self.assertEqual(site("green"), app(tint, "uncommon"))
+        self.assertEqual(site("violet"), app(text, "epic"))
+        self.assertEqual(site("gold"), app(tint, "legendary"))
+
+
 class HowItWorks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -248,6 +292,198 @@ class StructuredData(unittest.TestCase):
         ld = [(q["name"], q["acceptedAnswer"]["text"])
               for q in self.by_type["FAQPage"]["mainEntity"]]
         self.assertEqual(ld, visible)
+
+
+# ── style.css, read as rules ─────────────────────────────────────────────────
+
+def css_rules(text):
+    """[(media query or "", selector, {property: value})] in source order."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    rules = []
+
+    def walk(block, media):
+        i = 0
+        while (open_ := block.find("{", i)) >= 0:
+            head = block[i:open_].split(";")[-1].strip()
+            depth, j = 1, open_ + 1
+            while depth:
+                depth += {"{": 1, "}": -1}.get(block[j], 0)
+                j += 1
+            body = block[open_ + 1:j - 1]
+            if head.startswith("@media"):
+                walk(body, head[len("@media"):].strip())
+            elif not head.startswith("@"):
+                declarations = dict(
+                    (part.strip() for part in line.split(":", 1)) for line in body.split(";") if ":" in line)
+                for selector in head.split(","):
+                    rules.append((media, " ".join(selector.split()), declarations))
+            i = j
+
+    walk(text, "")
+    return rules
+
+
+class Elements(html.parser.HTMLParser):
+    """Every element as its path of (tag, classes, id) from the root."""
+
+    VOID = {"area", "base", "br", "col", "hr", "img", "input", "link", "meta", "path", "source"}
+
+    def __init__(self, text):
+        super().__init__(convert_charrefs=True)
+        self.stack, self.paths = [], []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        self.stack.append((tag, set((a.get("class") or "").split()), a.get("id")))
+        self.paths.append(list(self.stack))
+        if tag in self.VOID:
+            self.stack.pop()
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.VOID:
+            self.stack.pop()
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i:]
+                return
+
+
+def specificity(selector):
+    return (selector.count("#"), len(re.findall(r"[.\[]|(?<!:):(?!:)", selector)),
+            len(re.findall(r"(?:^|\s)[a-z]", selector)))
+
+
+def matches(selector, path):
+    """Does a plain descendant selector match the last element of `path`?
+    Selectors with states, attributes or combinators do not (not needed here)."""
+    if re.search(r"[:\[>+~]", selector):
+        return False
+
+    def one(part, element):
+        tag, classes, id_ = element
+        name = re.match(r"[a-z][a-z0-9]*|\*", part)
+        return ((not name or name.group(0) in ("*", tag))
+                and set(re.findall(r"\.([\w-]+)", part)) <= classes
+                and all(wanted == id_ for wanted in re.findall(r"#([\w-]+)", part)))
+
+    parts = selector.split()
+    if not one(parts[-1], path[-1]):
+        return False
+    rest = parts[:-1]
+    for element in reversed(path[:-1]):
+        if rest and one(rest[-1], element):
+            rest = rest[:-1]
+    return not rest
+
+
+def luminance(hex_color):
+    h = hex_color.lstrip("#")
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h
+    channels = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+class Styles(unittest.TestCase):
+    """Three ways the stylesheet has broken the site. No browser: these read
+    the cascade for the few elements concerned."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = read("style.css")
+
+    def value(self, rules, path, prop):
+        """The colour `prop` ends up with, as #hex, or None."""
+        best = max(((specificity(sel), i, decl[prop]) for i, (media, sel, decl) in enumerate(rules)
+                    if not media and prop in decl and matches(sel, path)), default=None)
+        if best is None:
+            return None
+        named = re.fullmatch(r"var\((--[\w-]+)\)", best[2])
+        if not named:
+            return best[2]
+        return next(d[named.group(1)] for _, sel, d in rules if sel == ":root" and named.group(1) in d)
+
+    def unreadable_buttons(self, css, pages):
+        rules, found, seen = css_rules(css), [], 0
+        for page, source in pages.items():
+            for path in Elements(source).paths:
+                if "btn" not in path[-1][1]:
+                    continue
+                seen += 1
+                text = self.value(rules, path, "color")
+                behind = self.value(rules, path, "background")
+                if behind in (None, "none", "transparent"):   # an outline button sits on the page
+                    behind = self.value(rules, [("body", set(), None)], "background")
+                if contrast(text, behind) < 4.5:
+                    found.append(f"{page}: {sorted(path[-1][1])} is {text} on {behind}")
+        return found, seen
+
+    def test_every_button_is_readable_where_it_sits(self):
+        # `.content a` outranked .btn-primary and drew the support button cyan
+        # on cyan (support page, 2026-07-21).
+        pages = {f.name: f.read_text(encoding="utf-8") for f in PUBLIC.glob("*.html")}
+        found, seen = self.unreadable_buttons(self.css, pages)
+        self.assertEqual(found, [])
+        self.assertGreaterEqual(seen, 5)
+        broken = self.css.replace(".content a.btn-primary { color: #04121b; }", "")
+        self.assertNotEqual(broken, self.css)
+        self.assertEqual(len(self.unreadable_buttons(broken, pages)[0]), 1)
+
+    # The shortest portrait viewport to support: an iPhone SE in Safari, whose
+    # bars take about 115 of its 667 points (measured in PR #199).
+    SHORTEST_PHONE = 553
+
+    def hero_hidden_at(self, css):
+        """The media queries that hide part of the hero photo on a real phone."""
+        parts = {"hero-visual", "catch", "catch-frame", "catch-photo"}
+        found = []
+        for media, selector, decl in css_rules(css):
+            if decl.get("display") != "none" and decl.get("visibility") != "hidden":
+                continue
+            if not parts & set(re.findall(r"\.([\w-]+)", selector.split()[-1])):
+                continue
+            for query in media.split(","):
+                limit = re.search(r"max-height:\s*(\d+)px", query)
+                if "landscape" not in query and (limit is None or int(limit.group(1)) >= self.SHORTEST_PHONE):
+                    found.append(f"{selector} @media {query.strip()}")
+        return found
+
+    def test_no_phone_loses_the_hero_photo(self):
+        # Hidden under a 700px viewport height, which is every iPhone once
+        # Safari's bars are taken off (PR #199).
+        self.assertIn('class="hero-visual', read("index.html"))
+        self.assertEqual(self.hero_hidden_at(self.css), [])
+        old = self.css + "@media (max-width: 820px) and (max-height: 700px), (max-height: 510px) { .hero-visual { display: none; } }"
+        self.assertEqual(len(self.hero_hidden_at(old)), 1)
+
+    def test_reduce_motion_keeps_the_photos_changing(self):
+        # Reduce Motion stopped the rotation outright and later cut the fade to
+        # a jump. The photos are content; a fade is the calm alternative (PR #200).
+        reduced = [(sel, decl) for media, sel, decl in css_rules(self.css) if "reduced-motion" in media]
+        blanket = any(sel == "*" and "none" in decl.get("transition", "") for sel, decl in reduced)
+        for part in (".catch-photo", ".catch-meta"):
+            with self.subTest(part=part):
+                merged = {k: v for sel, decl in reduced if sel == part for k, v in decl.items()}
+                if blanket:
+                    self.assertIn("opacity !important", merged.get("transition-property", ""))
+                    self.assertRegex(merged.get("transition-duration", ""), r"var\(--catch-[\w-]*fade\) !important")
+        for name in ("--catch-fade", "--catch-meta-fade"):
+            self.assertRegex(self.css, rf"{name}:\s*[1-9]\d*ms")
+        # The rotation script must not look at the preference at all.
+        scripts = InlineScripts(read("index.html")).scripts
+        rotation = [s for s in scripts if "'.catch-photo'" in s]
+        self.assertEqual(len(rotation), 1)
+        # The catch counter shares the script block and may ask.
+        self.assertNotIn("reduced-motion", rotation[0].split("'.hero-stat'")[0])
 
 
 class CrawlFiles(unittest.TestCase):

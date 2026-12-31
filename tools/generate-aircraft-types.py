@@ -25,7 +25,7 @@ FAA cross-reference:
   - Loads tools/data/faa_aircraft_characteristics.xlsx (stdlib zipfile).
   - Emits MISMATCH lines to stdout for make/model disagreements.
   - Attaches wingspanFt and lengthFt (floats) to entries that have FAA
-    data — for future visibility work. Swift Decodable ignores extra keys.
+    data. The app reads them (AircraftNaming.swift) for a type's size.
 
 Usage:
   python3 tools/generate-aircraft-types.py              # fetch + write
@@ -118,6 +118,7 @@ CAUGHT_CSV = Path(__file__).resolve().parent / "data/caught-airframes-by-typecod
 CANONICAL_MAKE = {
     # Major OEMs
     "AIRBUS": "Airbus",
+    "NEW GLASTAR": "Glasair",            # the Sportsman; same company as the GlaStar
     "AIRBUS HELICOPTERS": "Airbus Helicopters",
     "EUROCOPTER": "Airbus Helicopters",  # rebranded to Airbus Helicopters
     "BOEING": "Boeing",
@@ -890,7 +891,15 @@ MIL = {
     'TU22','TU95','TUCA','U2','UH1Y','US2','V1','V10',
     'VAMP','VAUT','VF35','VNOM','W135','WZ10','Y130','Y20',
     'YK28','YURO',
+    # Rows the wake-category fallback (step 6c) made narrow-body airliners:
+    # fighters and prototypes, combat and tanker drones, the T-7 trainer, the
+    # A-40 amphibian, high-altitude research jets (2026-12-27).
+    'BER4','BT7','GJ11','KAAN','KF21','KZLA','LTNG','M17','M55','MG44',
+    'Q25','Q4','S37','X47B','WB57',
 }
+# Jets that are neither military, business nor airliners: one-off research and
+# carrier aircraft. Without this the medium-wake fallback calls them narrow.
+RESEARCH_GA = {'X59', 'WHK2'}
 # Regional jets absent from the prefix regex below — BAe 146, Avro RJ,
 # Fokker 70/100/F28, Dornier 328JET, Antonov An-148/158. Exact-match like
 # BIZ/MIL (added 2026-06-09 with the bizjet gaps). These are ADS-B-equipped
@@ -902,7 +911,7 @@ REGIONAL = {
     'E275','E290','E295','BN2P','DHC6','L410','BE99','P212',
 }
 
-_REGIONAL_RE = re.compile(r'^(CRJ|E17|E19|E75|E70|DH8[ABCD]$|AT[457][0-9]$|SF34$|SB20|J41|E45|E13|E14)')
+_REGIONAL_RE = re.compile(r'^(CRJ|E17|E19|E75|DH8[ABCD]$|AT[457][0-9]$|SF34$|SB20|E45|E13|E14)')
 _WIDE_RE     = re.compile(r'^(B74|B77|B78|B76|A33[0-9]$|A34[0-9]$|A35[0-9K]$|A38[0-9]$|MD11|IL9|IL8|A124|AN12|AN22|A30|A310)')
 _NARROW_RE   = re.compile(r'^(B70|B73|B72|B75|A31[0-9]$|A32[0-9]$|BCS|MD8|MD9|DC8|DC9|E290|E190|E195|A19N|A20N|A21N)')
 
@@ -929,6 +938,10 @@ def aircraft_type(tc, info):
     # 3. Bizjet exact-match
     if tc in BIZ:
         return "biz"
+
+    # 3b. Research one-offs → ga (like the Proteus, PRTS)
+    if tc in RESEARCH_GA:
+        return "ga"
 
     # 4. Regional exact-match set or prefix
     if tc in REGIONAL or _REGIONAL_RE.match(tc):
@@ -1147,6 +1160,9 @@ RARITY_OVERRIDES = {
     "W135": "legendary",
     "WB57": "legendary",
     "X59": "legendary",
+    "WHK2": "legendary",   # SpaceShipTwo's carrier; one flying, like SLCH
+    "KAAN": "legendary", "KF21": "legendary",   # current fighters
+    "S37": "legendary", "MG44": "legendary",    # one-off fighter prototypes
     # epic
     "A149": "epic",
     "A20": "epic",

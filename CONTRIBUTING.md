@@ -122,9 +122,11 @@ break `main` together, and Xcode Cloud does not run the unit tests.
 
 To cut a build: `bin/xcode-cloud-build` from the terminal (`--watch` polls it
 to completion, `--list` shows workflows and recent runs). It needs an App Store
-Connect API key with the **App Manager** role in the gitignored
-`tools/xcode-cloud/config.local.sh` — see `tools/xcode-cloud/config.sh` for the
-three values. The manual routes still work: App Store Connect → Xcode Cloud →
+Connect API key with the **App Manager** role in
+`~/.config/tailspot/xcode-cloud.sh` (outside the repo, so every worktree sees
+it) or in the gitignored `tools/xcode-cloud/config.local.sh` (per checkout;
+it wins if both exist) — see `tools/xcode-cloud/config.sh` for the three
+values. The manual routes still work: App Store Connect → Xcode Cloud →
 the workflow → **Start Build** on `main`, or Xcode: **Integrate → Start Build**.
 One build → external TestFlight, bundling everything merged since the last
 build, so testers get one notification per release rather than one per merge.
@@ -223,7 +225,7 @@ Two numbers, and **the rule for one of them inverted at GA**:
   (`com.landesberg.Tailspot`) has it in both the Debug and Release config
   blocks — **edit both, leave the test targets alone**.
 - **`CURRENT_PROJECT_VERSION`** — the build number. Stays `1` in the repo;
-  `ci_scripts/ci_pre_xcodebuild.sh` rewrites it to Apple's monotonic
+  `ios/Tailspot/ci_scripts/ci_pre_xcodebuild.sh` rewrites it to Apple's monotonic
   `CI_BUILD_NUMBER` on every Xcode Cloud run. **Never edit it by hand** (except
   before a manual local Archive upload, which you shouldn't be doing).
 
@@ -314,15 +316,91 @@ xcrun xcresulttool get log --path R.xcresult --type action --compact | grep -o '
 For true per-test cost, run with `-parallel-testing-enabled NO` (Swift Testing
 then runs serially, as CI does).
 
+## Guardrails
+
+Checks for mistakes this repo has already made. They came out of a review of
+every recorded bug (2026-12-26): most bugs already had a test of their own,
+and these cover the kinds a test of one function cannot see. All of them run
+in CI; the first three take seconds and run locally too.
+
+- **`python3 tools/guardrails/check.py`** — source and config rules. One place
+  deletes a catch (`CatchDeletion`), a fixed set of files talks to PostHog, no
+  `print`, no system text colours, the project stays iPhone-only and
+  portrait, required Info.plist keys, no secret-shaped text in a tracked
+  file, workflows pin what they run. Each rule names the bug it comes from.
+  Some rules are ratchets: `tools/guardrails/baseline.json` holds today's
+  count per file, a file may not go above it, and after you remove matches you
+  lower it with `--update-baseline`. To add a match on purpose, edit the
+  baseline by hand so the change shows in review. A new rule needs a `bad`
+  and a `good` sample; `tools/test_guardrails.py` fails a rule that cannot
+  fire. The same script also checks what one line cannot show: a `#Preview`
+  that calls Debug-only code, a view nothing opens, an icon button with no
+  VoiceOver label, an endless animation that ignores Reduce Motion, a test
+  `ModelContainer` that is not retained, an empty colour set.
+- **`python3 -m unittest discover -s tools -p 'test_*.py'`** — catalog
+  invariants over every row of `AircraftTypes.json` and the FAA type map, the
+  guardrail tests, and both Xcode Cloud hooks run on a copy of the project. Known present-day exceptions are listed in the test
+  files; the lists can only shrink.
+- **`contracts/`** — request bodies written by the app's encoders and replies
+  recorded from the backend's routes. `APIContractTests.swift` and
+  `backend/test/contracts.test.ts` both read them, so the phone and the server
+  cannot drift apart while each side's own tests stay green. Re-recording is
+  in `contracts/README.md`.
+- **Warnings are errors in CI** for the app target
+  (`TAILSPOT_STRICT_WARNINGS=YES`, see `Tailspot.xcconfig`). Locally they stay
+  warnings. To see what CI will say:
+  `xcodebuild build … TAILSPOT_STRICT_WARNINGS=YES`.
+- **Backend tests reject a query the production driver cannot send**
+  (`backend/test/helpers/pgliteDb.ts`): a JS `Date` or other object bound into
+  a raw `sql` template passes on the in-process test database and throws in
+  production.
+- **Layout checks on live screens** (`TailspotTests/HostedScreen.swift`) —
+  hosts a real screen at SE size and up to the largest text size, and reads
+  every label, frame and button from the VoiceOver tree. `SmallScreenLayoutTests`
+  (does it fit, is every button 44 pt), `ARScreenLayoutTests` (nothing covers
+  anything on the camera), `SessionReplayMaskTests` (photos and the map are
+  masked in session replay) and `ScreenContentTests` use it. A new screen with
+  buttons goes in `TapTargetScreen`; a new place that draws a catch photo goes
+  in `PhotoSite`.
+- **`backend/test/everyRoute.test.ts`** walks the app's own route table: every
+  route must take a rate limiter first (or be listed as exempt with a reason),
+  and every GET must survive losing its connection on any one statement. A new
+  route is covered without editing the test.
+- **`TEST_CLOCK_OFFSET_DAYS=400 npx vitest run`** (in `backend/`) runs the
+  suite as if it were 400 days from now. CI does it for the test files a PR
+  changes, so a test that only passes until some date is caught on the way in.
+- **One iOS test may take 90 s in CI** (`tools/guardrails/slow_tests.py`).
+- **`web/tests/container/`** — builds the nginx image and checks headers,
+  caching, invite links per User-Agent and the www redirect. Needs Docker;
+  CI sets `REQUIRE_DOCKER=1` so it cannot skip there.
+
 ## What runs where
 
-- **GitHub Actions** (`.github/workflows/tests.yml`) — `TailspotTests` on every
-  PR to `main`. Free, no secrets. `backend-tests.yml` runs typecheck/lint/test
-  on `backend/**` changes only.
+- **GitHub Actions** (`.github/workflows/tests.yml`) — the guardrails, the
+  catalog tests and `TailspotTests` on every PR to `main` and on every push to
+  `main`. Free, no secrets. `backend-tests.yml` runs typecheck/lint/test on
+  the same two. `web-container.yml` builds the site's nginx image and checks
+  real responses on PRs that touch `web/` and on every push to `main`. See
+  "Guardrails" above.
+  Five more workflows, each described in the comment atop its file:
+  - `web-preview.yml` — deploys any PR that touches `web/` to the standing
+    preview app `tailspot-www-preview`; scaled to zero when the PR closes.
+  - `notable-refresh.yml` — monthly: regenerates
+    `backend/data/notable-airframes.json` on a branch and opens an issue with
+    the report. Nothing merges or deploys from it.
+  - `registry-drift.yml` — weekly: compares our FAA type lookup with tar1090-db
+    and keeps one issue with the disagreements. No branch, no secrets.
+  - `dependency-audit.yml` — on a PR that touches a lockfile: fails on a
+    vulnerable version the PR adds. Versions already on `main` are Dependabot's
+    private alerts.
+  - `registry-import.yml` — daily: writes the registry rows that differ from
+    the FAA registry and tar1090-db into the production database. Operating
+    it: `backend/README.md`, "Daily registry import".
 - **Xcode Cloud** — archives `main` → external TestFlight on a **manual Start
   Build**. Reads the optional PostHog key from workflow env vars (see
-  `ci_scripts/ci_post_clone.sh`). Configured in App Store Connect, not the repo.
+  `ios/Tailspot/ci_scripts/ci_post_clone.sh`). Configured in App Store Connect, not the repo.
 - **App Review** — gates Ring 2 → Ring 3 (and the first build of each new
   version string into Ring 2). Not automatable; 24–48 h.
-- **Fly.io** — `backend/` and `web/`, deployed manually with `fly deploy`.
+- **Fly.io** — `backend/` and `web/`, deployed to production manually with
+  `fly deploy`. Only the `web/` preview app deploys from CI.
 - **`bin/deploy`** — the local device loop, any branch.

@@ -1,8 +1,8 @@
 //
 //  aim-eval: score aim samples pulled from Noah's phone.
 //
-//  Built by bin/aim-eval from this file plus the app's own AimSample.swift
-//  and Geo.swift, so the scorer runs the app's projection code.
+//  Built by bin/aim-eval from this file plus the app's own AimSample.swift,
+//  AimTripod.swift and Geo.swift, so the scorer runs the app's projection code.
 //
 //  Usage: aim-eval [--list] [--hfov <deg> --vfov <deg>] <file-or-folder>...
 //

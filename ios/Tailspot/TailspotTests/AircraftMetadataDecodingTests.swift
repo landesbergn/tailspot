@@ -2,8 +2,9 @@
 //  AircraftMetadataDecodingTests.swift
 //  TailspotTests
 //
-//  OpenSky's /metadata/aircraft/icao/{icao24} returns a flat JSON
-//  object keyed by field name. Most fields are nullable in practice —
+//  The Tailspot backend's GET /v1/metadata/{icao24} returns a flat JSON
+//  object keyed by field name (the shape dates from OpenSky's metadata
+//  endpoint). Most fields are nullable in practice —
 //  e.g. small GA aircraft often lack a model or registered owner.
 //  AircraftMetadata's Decodable must tolerate that.
 //

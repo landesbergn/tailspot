@@ -1,6 +1,6 @@
 /**
- * Download the FAA Releasable Aircraft Database. Shared by the notable refresh
- * and the registry drift check.
+ * Download the FAA Releasable Aircraft Database. Shared by the notable refresh,
+ * the registry drift check and the daily registry import.
  *
  * The zip is about 73 MB. The FAA front end (Akamai) refuses requests without
  * a browser User-Agent. The contents are read as data only.

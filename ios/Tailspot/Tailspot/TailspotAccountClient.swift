@@ -100,10 +100,17 @@ nonisolated enum KeychainStore {
 
 // MARK: - Wire DTOs
 
-/// Response from POST /v1/devices.
-nonisolated private struct RegisterDeviceResponse: Decodable {
+/// Response from POST /v1/devices. Internal, not private, so the contract
+/// test can decode the backend's recorded reply with this exact type.
+nonisolated struct RegisterDeviceResponse: Decodable {
     let deviceId: String
     let deviceToken: String
+}
+
+/// Request body for PUT /v1/devices/me/handle. A named type so the contract
+/// test encodes the same body `claimHandle` sends.
+nonisolated struct ClaimHandleRequest: Encodable {
+    let handle: String
 }
 
 /// Response from GET /v1/handles/suggestions.
@@ -124,7 +131,7 @@ nonisolated struct UploadCatchRequest: Encodable {
         // omits nil optionals (encodeIfPresent), but the backend rejects an
         // ABSENT pose key as malformed (422) — it accepts only a number or an
         // explicit null. Omitting these was the catch-upload 422 storm: every
-        // catch sends nil pose (the Catch model never stored it), so every
+        // catch then sent nil pose (the Catch model didn't store it yet), so every
         // upload was rejected and the leaderboard silently never filled.
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
@@ -305,7 +312,7 @@ nonisolated struct RestoredCatchRow: Decodable {
     let caughtAt: Double
     let observerLat: Double
     let observerLon: Double
-    /// Null for nearly every row — the uploader sends `aircraft: null`.
+    /// Null for rows uploaded before the app sent the plane's position.
     let aircraftAltitudeMeters: Double?
     let registration: String?
     let manufacturer: String?
@@ -366,7 +373,7 @@ nonisolated struct MyStanding: Decodable {
     let rank: Int
     let points: Int
     /// How many weekly-champion crowns this device has accumulated — feeds
-    /// the Profile laurel ("WEEKLY CHAMPION ×3"). Nil on the old backend.
+    /// the Profile laurel ("3 WEEKLY WINS"). Nil on the old backend.
     let weeklyWins: Int?
     /// How many monthly-champion crowns this device has accumulated. Nil on
     /// backends that predate monthly champion history.
@@ -570,14 +577,14 @@ nonisolated struct TailspotAccountClient {
     // MARK: - ensureRegistered
 
     /// Register this device with the backend, persisting the token to Keychain
-    /// and the device ID to UserDefaults. Idempotent: if a token is already in
+    /// and the device ID via `DeviceID`. Idempotent: if a token is already in
     /// the Keychain the network call is skipped entirely. Returns the device ID.
     ///
     /// Call once on first launch (or after a Keychain wipe). Subsequent calls
-    /// return instantly from the Keychain/UserDefaults cache.
+    /// return instantly from the stored token and id.
     @discardableResult
     func ensureRegistered() async throws -> String {
-        // Short-circuit: if both the token (Keychain) and deviceId (UserDefaults)
+        // Short-circuit: if both the token (Keychain) and deviceId (`DeviceID`)
         // are already present, we're already registered.
         if let existingToken = storedToken,
            let existingId = storedDeviceId,
@@ -631,8 +638,7 @@ nonisolated struct TailspotAccountClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let body = ["handle": handle]
-        request.httpBody = try JSONEncoder().encode(body)
+        request.httpBody = try JSONEncoder().encode(ClaimHandleRequest(handle: handle))
 
         _ = try await perform(request, expectedStatus: 200,
                               on409: .handleTaken, on422: .handleNotAllowed)

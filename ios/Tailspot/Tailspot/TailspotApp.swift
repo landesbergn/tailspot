@@ -30,7 +30,7 @@ struct TailspotApp: App {
     let container: ModelContainer
 
     /// Upload queue — fires once per foreground transition (scenePhase →
-    /// .active). Per-catch immediate upload is a follow-up (PLAN §9).
+    /// .active). `CatchUploader` also uploads a fresh catch on its own.
     private let uploader = CatchUploader()
 
     /// Durable handle sync — re-claims the locally-chosen handle on the
@@ -78,7 +78,7 @@ struct TailspotApp: App {
         BundledDataPrewarm.start()
         // Configure the PostHog SDK (session replay + the single analytics
         // pipeline — see Analytics.swift). No-op without a key. Skipped under
-        // unit tests for the same reason as the register above.
+        // unit tests.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             PostHogSessionReplay.start()
         }
@@ -109,7 +109,7 @@ struct TailspotApp: App {
         _challenges = State(initialValue: challengesModel)
         StreakReminderCenter.shared.challenges = challengesModel
         UNUserNotificationCenter.current().delegate = StreakReminderCenter.shared
-        // A timezone change moves "today" and the 18:00 target — recompute
+        // A timezone change moves "today" and the 17:00 target — recompute
         // the pending reminder against the new zone (frozen per-catch day
         // labels keep the streak history itself stable; Streaks.swift rule 1).
         let streakContainer = container
@@ -137,7 +137,7 @@ struct TailspotApp: App {
                 // The app-wide Challenges model (phase 2). Sheets and
                 // pushes inherit the environment from the presenting view,
                 // so injecting it once here reaches the Profile tile, the
-                // Leaders flag and strip, and every Challenges screen.
+                // Leaders flag, and every Challenges screen.
                 .environment(challenges)
                 // The app is locked to dark (Noah, 2026-07-10 polish
                 // sweep): the Brand palette is a fixed dark HUD and every

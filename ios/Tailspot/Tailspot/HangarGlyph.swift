@@ -3,8 +3,9 @@
 //  Tailspot
 //
 //  The hangar icon used wherever we need to evoke the collection
-//  ("Hangar") surface — currently the bottom hangar button in
-//  ContentView and the inline lockup in HangarView's custom top bar.
+//  ("Hangar") surface — currently the hangar button in ContentView,
+//  the inline lockup in HangarView's custom top bar, the restore
+//  prompt and the weekly recap.
 //
 //  Now wraps the SF Symbol `airplane.path.dotted` — a plane with a
 //  dashed trail. Apple's design reads cleaner at small sizes than

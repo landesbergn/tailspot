@@ -71,7 +71,7 @@ struct WeeklyRecapReminderTests {
         #expect(plan?.weekStartKey == "2026-11-09")
         #expect(plan?.catchCount == 3)
         #expect(plan?.newTypes == 2)
-        #expect(plan?.body == "3 planes caught, 2 new types. Tap to see your week.")
+        #expect(plan?.body == "3 catches, 2 new types. Tap to see your week.")
     }
 
     @Test func silentForAnEmptyWeek() {
@@ -91,8 +91,8 @@ struct WeeklyRecapReminderTests {
     }
 
     @Test func bodyCopy() {
-        #expect(WeeklyRecapReminder.body(catchCount: 1, newTypes: 0) == "1 plane caught. Tap to see your week.")
-        #expect(WeeklyRecapReminder.body(catchCount: 4, newTypes: 1) == "4 planes caught, 1 new type. Tap to see your week.")
+        #expect(WeeklyRecapReminder.body(catchCount: 1, newTypes: 0) == "1 catch. Tap to see your week.")
+        #expect(WeeklyRecapReminder.body(catchCount: 4, newTypes: 1) == "4 catches, 1 new type. Tap to see your week.")
     }
 
     @Test func triggerIsNineLocal() {

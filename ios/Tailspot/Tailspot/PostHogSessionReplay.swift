@@ -19,7 +19,7 @@ import os
 import PostHog
 
 enum PostHogSessionReplay {
-    /// PostHog US ingestion host — matches the REST endpoint in Analytics.swift.
+    /// PostHog US ingestion host.
     private static let host = "https://us.i.posthog.com"
 
     static func start() {

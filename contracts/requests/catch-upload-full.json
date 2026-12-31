@@ -1,0 +1,27 @@
+{
+  "aircraft" : {
+    "altitudeMeters" : 3000,
+    "lat" : 37.875,
+    "lon" : -122.25,
+    "positionTimestamp" : 1789473538,
+    "trackDeg" : 270,
+    "verticalRateMps" : -3.5
+  },
+  "callsign" : "UAL123",
+  "catchUuid" : "c0000000-0000-4000-8000-000000000002",
+  "caughtAt" : 1789473540,
+  "guess" : {
+    "kind" : "type",
+    "localCorrect" : true,
+    "value" : "B738"
+  },
+  "icao24" : "a1b2c3",
+  "notableClaim" : true,
+  "observer" : {
+    "elevationDeg" : 15.5,
+    "headingAccuracyDeg" : 5,
+    "headingDeg" : 0,
+    "lat" : 37.75,
+    "lon" : -122.25
+  }
+}

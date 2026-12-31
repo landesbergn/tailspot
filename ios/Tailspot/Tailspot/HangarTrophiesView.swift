@@ -5,12 +5,14 @@
 //  Trophies segment of the Hangar sheet. Rebuilt 2026-11 around three
 //  sections in one scroll (see STRATEGY: collection & progression):
 //
-//    CHASING NOW  up to three live goals side by side (a vertical stack of
-//                 full-width rows at accessibility text sizes),
-//    TRACKS       one row per ladder (Heavies I-III…): badge at the current
-//                 level, level pips, progress to the next,
-//    FEATS        a 3-column grid of one-offs, earned first; secrets stay
-//                 a "???" until earned.
+//    CHASING NOW  (titled ON APPROACH) up to three live goals side by side
+//                 (a vertical stack of full-width rows at accessibility
+//                 text sizes),
+//    TRACKS       (titled LEVELS) one row per ladder (Heavies I-III…): badge
+//                 at the current level, the level in words, progress to
+//                 the next,
+//    FEATS        (titled TROPHIES) a 3-column grid of one-offs, earned
+//                 first; secrets stay a "???" until earned.
 //
 //  Every card, row and cell is a Button that opens `TrophyDetailSheet`.
 //  Badges are `TrophyBadge` (art direction "C": one monoline symbol in a
@@ -81,7 +83,7 @@ struct HangarTrophiesView: View {
         // instead of a full pass. The store only keeps the derived content.
         let content = store.value(
             for: catches, extraToken: storesToken, isActive: isActive, scroll: scrollActivity,
-            hash: TrophyInputsToken.rowsToken
+            hash: { TrophyInputsToken.rowsToken($0) }
         ) { rows, rowsToken in
             let token = TrophyInputsToken.of(rowsToken: rowsToken, storesToken: storesToken)
             let inputs = TrophyInputsMemo.shared.inputs(for: token) { Trophies.inputs(from: rows) }

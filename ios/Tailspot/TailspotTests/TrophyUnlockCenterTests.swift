@@ -291,7 +291,7 @@ struct TrophyUnlockCenterTests {
         old.enqueueNewUnlocks(from: [])
         #expect(ledger.rosterVersion == 2)
 
-        // Today's build: full roster, version 3, wins already banked server-side.
+        // Today's build: full roster, current version, wins already banked server-side.
         let new = TrophyUnlockCenter(ledger: ledger, events: events, standing: standing)
         new.enqueueNewUnlocks(from: [])
         #expect(new.pendingRecap == nil)
@@ -488,9 +488,9 @@ struct TrophyUnlockCenterTests {
         #expect(key(la) != base)
     }
 
-    /// Profile's memo key follows the DEBUG wrench streak override, which
-    /// `Streaks.summary` honours: toggling it must recompute the Profile
-    /// streak instead of serving the pre-toggle value.
+    /// Profile's memo key follows the DEBUG streak override, which
+    /// `Streaks.summary` honours: changing it must recompute the Profile
+    /// streak instead of serving the earlier value.
     @Test func profileKeyTracksTheStreakOverride() {
         let hangar = catches(2)
         let suite = isolatedSuite()

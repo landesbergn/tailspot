@@ -50,7 +50,7 @@ nonisolated enum HangarBackgroundWork {
     /// Everything the notification planners need from the Hangar, as plain
     /// values: which days have a catch, and the recap counts of one week.
     struct ReminderFacts: Sendable, Equatable {
-        /// Real rows only; the wrench override is applied by the reader.
+        /// Real rows only; the debug override (`StreakDebug`) is applied by the reader.
         var realDays: Set<String>
         /// The week the Monday recap would report (`weekStartKey`), or nil
         /// when the caller asked for none.
@@ -81,8 +81,8 @@ nonisolated enum HangarBackgroundWork {
         }
         var firstOfType: [String: Date] = [:]
         var inWeek: [(type: String?, caughtAt: Date)] = []
-        // Distinct planes in the week: the recap's catch count.
-        var weekPlanes = Set<String>()
+        // Catches in the week, one per plane per day: the recap's count.
+        var weekCatches = Set<String>()
         for row in rows {
             let day = Streaks.dayKey(for: row, timeZone: timeZone)
             facts.realDays.insert(day)
@@ -92,10 +92,10 @@ nonisolated enum HangarBackgroundWork {
             if let tc, firstOfType[tc].map({ caughtAt < $0 }) ?? true { firstOfType[tc] = caughtAt }
             if weekDays.contains(day) {
                 inWeek.append((tc, caughtAt))
-                weekPlanes.insert(row.icao24.lowercased())
+                weekCatches.insert(Streaks.catchKey(for: row, timeZone: timeZone))
             }
         }
-        facts.weekCatchCount = weekPlanes.count
+        facts.weekCatchCount = weekCatches.count
         var newTypes = Set<String>()
         for c in inWeek {
             if let tc = c.type, firstOfType[tc] == c.caughtAt { newTypes.insert(tc) }
@@ -105,8 +105,8 @@ nonisolated enum HangarBackgroundWork {
     }
 
     /// `reminderFacts` for the saved Hangar, off the main thread. Fetches
-    /// only the three columns it reads; that is safe HERE because the
-    /// private context shares no row objects with the screens (a partial
+    /// only the four columns the facts read (`icao24` through
+    /// `Streaks.catchKey`); that is safe HERE because the private context shares no row objects with the screens (a partial
     /// fetch on the main context can leave other readers seeing defaults).
     static func reminderFacts(
         in container: ModelContainer, weekStartKey: String?, timeZone: TimeZone = .current
@@ -115,7 +115,7 @@ nonisolated enum HangarBackgroundWork {
             let context = ModelContext(container)
             context.autosaveEnabled = false
             var descriptor = FetchDescriptor<Catch>()
-            descriptor.propertiesToFetch = [\.caughtAt, \.caughtDayKey, \.typecode]
+            descriptor.propertiesToFetch = [\.icao24, \.caughtAt, \.caughtDayKey, \.typecode]
             let rows = (try? context.fetch(descriptor)) ?? []
             return reminderFacts(rows: rows, weekStartKey: weekStartKey, timeZone: timeZone)
         }.value

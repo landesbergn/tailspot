@@ -13,8 +13,8 @@ import type { UpstreamBudget } from "../providers/upstreamBudget.js";
  * cloud of almost-identical viewports onto ONE cache key — so a whole
  * neighbourhood of users over the same airspace shares a single upstream
  * fetch. The served snapshot covers the requested bbox because the upstream
- * fetch uses the *original* (un-quantized) bbox; the tile key is only the
- * cache identity, not the fetched region.
+ * fetch uses the expanded tile, which is both the cache identity and the
+ * fetched region (see tileBbox()).
  *
  * WHY single-flight: even with quantization, two requests for the same tile
  * can arrive within the ~hundreds-of-ms it takes the upstream to answer. The

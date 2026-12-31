@@ -1,0 +1,15 @@
+{
+  "catchId": "00000000-0000-4000-8000-00000000ca7c",
+  "points": 113,
+  "rarity": "rare",
+  "typecode": "B738",
+  "firstOfType": true,
+  "guessCorrect": true,
+  "pressSize": 1,
+  "notable": {
+    "kind": "celebrity",
+    "label": "Celebrity",
+    "name": "Test Person"
+  },
+  "duplicate": true
+}

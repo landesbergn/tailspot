@@ -1,0 +1,9 @@
+{
+  "icao24": "a1b2c3",
+  "registration": "N12345",
+  "manufacturer": "Boeing",
+  "model": "737-800",
+  "typecode": "B738",
+  "operatorName": null,
+  "source": "merged"
+}

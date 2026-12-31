@@ -5,10 +5,10 @@
 //  The catch pipeline's channel into an ALREADY-PRESENTED reveal (capture-
 //  lag work, 2026-08-13). The reveal historically presented only after the
 //  whole pipeline finished (shutter → detector → compose → save), which left
-//  ~1.4 s of dead air after the capture tap. Now the single-target path
-//  presents the reveal immediately as a loading shell — flaps tumbling over
-//  tap-time feed data, `SkyPlaceholder` holding the photo slot — and the
-//  pipeline swaps the finished results in through this object as they land.
+//  ~1.4 s of dead air after the capture tap. Now the reveal is presented
+//  immediately as a loading shell — flaps tumbling over tap-time feed data,
+//  the tap-time freeze-frame holding the photo slot — and the pipeline
+//  swaps the finished results in through this object as they land.
 //
 //  Design notes:
 //  - `CardPlane` stays an immutable value snapshot (the reveal's "stable

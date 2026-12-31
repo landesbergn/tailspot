@@ -136,7 +136,7 @@ struct NotableSnapshotTests {
                                     manufacturerName: "Boeing", manufacturerIcao: nil,
                                     model: "757-200", typecode: "B752", operatorName: "Delta")
         let styles: [(String, PlaneLabel.Style)] = [
-            ("chosen", .chosen), ("quiet", .quiet), ("faint", .faint), ("pinned", .pinned),
+            ("chosen", .chosen), ("quiet", .quiet), ("faint", .faint),
         ]
         // Bright sky and dark sky: the gold star has to read on both.
         let skies: [(String, [Color])] = [
@@ -305,7 +305,7 @@ struct NotableSnapshotTests {
     }
 
     @Test func renderHangarRows() {
-        // (name, catch builder, rich, first-of-type)
+        // (name, catch builder, notable, rich, first-of-type)
         typealias Row = (String, (NotablePlane?) -> Catch, NotablePlane, Bool, Bool)
         let rowsToRender: [Row] = [
             ("team", { self.makeCatch(icao: "a1b2c3", callsign: "DAL8935", operatorName: "Delta Air Lines",

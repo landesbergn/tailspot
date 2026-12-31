@@ -37,7 +37,8 @@
 
   <!-- Structured data (schema.org). MobileApplication: the rating and count
        are copied from the US App Store listing (itunes lookup API,
-       2026-11-28: 4.78946 from 19 ratings). web/deploy warns when the live
+       2026-12-27: 4.76 from 21 ratings), the rating rounded to one decimal
+       as the App Store shows it. web/deploy warns when the live
        listing has drifted from these numbers; refresh them by hand then.
        The FAQPage block lives on how-it-works.html, next to its FAQ. -->
   <script type="application/ld+json">
@@ -62,8 +63,8 @@
     },
     "aggregateRating": {
       "@type": "AggregateRating",
-      "ratingValue": "4.79",
-      "ratingCount": "19",
+      "ratingValue": "4.8",
+      "ratingCount": "21",
       "bestRating": "5",
       "worstRating": "1"
     }
@@ -112,7 +113,7 @@
              #0A0E1A the opposite is true: white renders as a glaring block,
              black as a subtle outlined pill. Verified by rendering both).
              Clear space >= 1/4 its height (12px at 48px tall) comes from the
-             title's 1.25rem margin above and the row's 1rem margin below.
+             stat line's 1.25rem margin above and the row's 1rem margin below.
 
              DEPARTURE, at Noah's request (2026-08-14): the badge also appears
              in the nav, and both instances lift/press on hover, where Apple's

@@ -27,10 +27,15 @@ Build the campaign cut again with:
 tools/app-preview/make-campaign-preview.sh
 ```
 
-The video meets the upload profile: 886x1920 portrait, 21.5 seconds, 30 fps,
-H.264 High Profile 4.0, 11 Mbps target bitrate, and inaudible stereo AAC
-audio. The tiny noise floor preserves a 256 kbps AAC stream; AAC otherwise
-compresses perfectly silent audio to a few kilobits per second.
+The `.mov` masters are gitignored, so a fresh checkout has only this README;
+the hero and review cuts rebuild with `make-hero-preview.sh` and
+`make-marketing-cut.sh` in the same folder.
+
+The campaign cut meets the upload profile: 886x1920 portrait, 21.5 seconds,
+30 fps, H.264 High Profile 4.0, 11 Mbps target bitrate, and 256 kbps stereo
+AAC audio (its quiet score). The hero and review cuts run 28 seconds with an
+inaudible noise floor instead, which preserves a 256 kbps AAC stream; AAC
+otherwise compresses perfectly silent audio to a few kilobits per second.
 
 ## Submission note
 

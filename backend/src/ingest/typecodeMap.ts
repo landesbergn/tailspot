@@ -1,7 +1,7 @@
 /**
  * Runtime accessor for the committed FAA "MFR MDL CODE" -> ICAO designator map
  * (WP 1.4b). The map is built OFFLINE by `backend/tools/build-typecode-map.py`
- * (a reproducible three-pass mapping over the FAA ACFTREF + the aircraft-
+ * (a reproducible mapping, hand overrides then three passes, over the FAA ACFTREF + the aircraft-
  * characteristics xlsx + DOC 8643), and committed at `backend/data/
  * faa-typecode-map.json`. The FAA ingest reads it here at runtime to populate
  * `registry.typecode` so `/v1/metadata/{icao24}` can merge in DOC 8643's clean
@@ -10,8 +10,8 @@
  * Why a static committed artifact, not a fuzzy match at ingest time: the ingest
  * must be deterministic and fast (it streams ~313k MASTER rows). All the fuzzy
  * normalization/family-rule work happens once, offline, and the result is a flat
- * lookup. See the build script's header for the precedence (family rules -> xlsx
- * join -> DOC 8643 join -> overrides) and the tail-weighted coverage report.
+ * lookup. See the build script's header for the precedence (overrides -> family
+ * rules -> xlsx join -> DOC 8643 join) and the tail-weighted coverage report.
  */
 
 import { readFileSync } from "node:fs";

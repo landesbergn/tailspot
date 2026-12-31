@@ -103,16 +103,16 @@ enum WeeklyRecapReminder {
         )
     }
 
-    /// "9 planes caught, 3 new types. Tap to see your week."
+    /// "9 catches, 3 new types. Tap to see your week."
     static func body(catchCount: Int, newTypes: Int) -> String {
-        let planes = catchCount == 1 ? "1 plane caught" : "\(catchCount) planes caught"
+        let catches = CountCopy.phrase(catchCount, singular: "catch", plural: "catches")
         let types: String
         switch newTypes {
         case 0: types = ""
         case 1: types = ", 1 new type"
         default: types = ", \(newTypes) new types"
         }
-        return "\(planes)\(types). Tap to see your week."
+        return "\(catches)\(types). Tap to see your week."
     }
 
     static func triggerComponents(dayKey: String) -> DateComponents? {

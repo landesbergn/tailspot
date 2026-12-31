@@ -17,7 +17,7 @@
 //
 //  Two contexts share one brand:
 //    - AR view  → clinical pilot HUD (cyan, mono, restraint)
-//    - Hangar   → playful collector cards (carbon-dark base, magenta for rare)
+//    - Hangar   → playful collector cards (carbon-dark base, a tint per rarity tier)
 //
 //  Color tokens are FAA-aligned per 14 CFR 25.1322(e): amber is
 //  reserved for caution only, magenta is the advisory/pinned color,
@@ -77,7 +77,7 @@ nonisolated enum Brand {
         /// from `podiumGold` (medal) and `alertCaution` (FAA amber).
         static let ledgerGold = SwiftUI.Color(hex: 0xFBBF24)
 
-        /// Muted rose for the reveal's "· ALREADY CAUGHT" duplicate stamp —
+        /// Muted rose for the multi-catch summary's "ALREADY IN HANGAR" marks:
         /// softer than `alertWarning` red, which is reserved for true warnings.
         static let duplicateRose = SwiftUI.Color(hex: 0xE0556B)
     }

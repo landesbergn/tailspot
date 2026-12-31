@@ -3,8 +3,8 @@
 //  Tailspot
 //
 //  Catches-view body for the Hangar sheet (labelled "Recent" until
-//  2026-10-30) — a chronological feed of the dedup'd catches,
-//  newest-first, each rendered as the shared TailCard (callsign ·
+//  2026-10-30) — a chronological feed of catches, one card per
+//  plane per day (HangarGrouping `.catches`), newest-first, each rendered as the shared TailCard (callsign ·
 //  airline · date · location). A search field sits on top once there
 //  are more than five cards (HangarGrouping.search), with a filter button
 //  at its end (HangarFilterSheet). No rarity/type
@@ -53,7 +53,7 @@ struct HangarRecentView: View {
 
     /// Internal (not private) for LargeHangarBudgetTests.
     static func derive(_ catches: [Catch]) -> Derived {
-        let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
+        let rows = HangarGrouping.group(catches, by: .catches).first?.rows ?? []
         let index = HangarGrouping.searchIndex(for: rows)
         return (
             rows,
@@ -109,13 +109,13 @@ struct HangarRecentView: View {
                 } else {
                     LazyVStack(spacing: 10) {
                         ForEach(rows) { row in
-                            // `firstOfTypeIDs`: icao24s whose card gets the
+                            // `firstOfTypeIDs`: ids of the cards that get the
                             // first-of-type sparkle + bonus share.
                             NavigationLink(value: row) {
                                 TailCard(
                                     row: row,
                                     showPoints: true,
-                                    isFirstOfType: firstOfTypeIDs.contains(row.icao24)
+                                    isFirstOfType: firstOfTypeIDs.contains(row.id)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -299,8 +299,9 @@ struct HangarRecentView: View {
         return "Delete catch of \(cs)?"
     }
 
-    /// Deletes only the catch the cell shows (`mostRecent`); earlier
-    /// catches of the same airframe stay (see CatchDeletion).
+    /// Deletes only the catch the card shows (`mostRecent`). Catches of the
+    /// same plane on other days are their own cards and stay (see
+    /// CatchDeletion).
     private func performDelete(row: HangarRow) {
         CatchDeletion.delete(row.mostRecent, in: modelContext)
         rowToDelete = nil

@@ -51,10 +51,11 @@ import os
 nonisolated enum ReplayEvent: Equatable, Sendable {
     case sessionStart(SessionStart)
     case tick(Tick)
-    /// User explicitly pinned the lock to a specific aircraft via tap.
-    /// Recorded so the analyzer's lock-on path matches what live actually
-    /// did — without these, the analyzer would compute center-driven
-    /// locks and diverge whenever tap-to-ID was used.
+    /// User explicitly asserted (or, in recordings from the old rule, pinned) a
+    /// specific aircraft via tap. Recorded so the analyzer's membership
+    /// simulation matches what live actually did — without these, the
+    /// analyzer would compute the unaided membership and diverge whenever
+    /// tap-to-ID was used.
     case tapPin(TapPin)
     case emptyTap(EmptyTap)
     /// User cleared the pin (tap-same-plane toggle, tap-empty-sky, or
@@ -306,8 +307,8 @@ nonisolated extension ReplayEvent: Codable {
 
 /// Reader for files written by `ReplayRecorder`. Decodes line-by-line
 /// so a partial (crash-truncated) trailing line is silently dropped
-/// instead of failing the whole parse. Used by tests today; future
-/// engine replay will reuse it.
+/// instead of failing the whole parse. Used by
+/// `ReplayAnalyzer.analyze(fileURL:)` and the tests.
 nonisolated enum ReplayJSONL {
     /// Encoder/decoder pair pinned for both directions. ISO8601 dates
     /// keep the wire format human-readable.
@@ -413,8 +414,8 @@ final class ReplayRecorder: ObservableObject {
         writeOrStop(.tick(tick))
     }
 
-    /// Append a tap-pin event. Called from `ContentView.handleTap` when
-    /// the user explicitly pins onto a plane.
+    /// Append a tap-pin event. Called from `ContentView` when the user
+    /// asserts a plane (`assertPlane`).
     func recordTapPin(icao24: String, at now: Date = Date(), tapPoint: CGPoint? = nil) {
         guard isRecording else { return }
         writeOrStop(.tapPin(.init(
@@ -429,14 +430,6 @@ final class ReplayRecorder: ObservableObject {
     func recordEmptyTap(_ tap: ReplayEvent.EmptyTap) {
         guard isRecording else { return }
         writeOrStop(.emptyTap(tap))
-    }
-
-    /// Append an unpin event. Called when the user clears the pin
-    /// (tap-empty-sky, tap-same-plane-toggle, or the pinned plane
-    /// leaving visibility).
-    func recordUnpin(at now: Date = Date()) {
-        guard isRecording else { return }
-        writeOrStop(.unpin(.init(timestamp: now)))
     }
 
     /// Common write+errstop helper. A failed write usually means the
@@ -498,9 +491,7 @@ final class ReplayRecorder: ObservableObject {
     /// Find the most-recently-modified `.jsonl` in the standard
     /// `Documents/replays/` directory. Returns nil if the directory
     /// doesn't exist (no recording made yet) or contains no `.jsonl`
-    /// files. Used by the "Analyze last recording" debug row in
-    /// ContentView so the user can immediately inspect what the
-    /// engine saw without going through a file picker.
+    /// files.
     nonisolated static func mostRecentRecording() -> URL? {
         let fm = FileManager.default
         guard let docs = try? fm.url(
@@ -541,5 +532,20 @@ final class ReplayRecorder: ObservableObject {
                 String(cString: $0)
             }
         }
+    }
+}
+
+extension ADSBManager {
+    /// One replay tick's aircraft: the FULL annotated set, NOT the
+    /// visible-filtered subset. The whole point of the replay →
+    /// ReplayAnalyzer loop is to re-apply `isLikelyVisibleToObserver` offline
+    /// with different cap/elevation tuning; if we pre-filter here, every
+    /// plane the live filter rejected (e.g. a distant contrail) is absent
+    /// from the file and can never be studied. `observed` already excludes
+    /// stale rows (dropped in annotate); it keeps below-horizon, far, and —
+    /// since the grounded easter egg — on-ground planes (hidden tier,
+    /// `grounded` flag), which is exactly what offline filter tuning needs.
+    func replaySnapshots() -> [ReplayEvent.AircraftSnapshot] {
+        observed.map { ReplayEvent.AircraftSnapshot($0.aircraft) }
     }
 }

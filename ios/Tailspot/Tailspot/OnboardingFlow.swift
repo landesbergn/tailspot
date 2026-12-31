@@ -40,7 +40,7 @@ enum Onboarding {
 /// screen. Mounting it (even at opacity 0) fires its `.task`
 /// blocks, which kick off camera / location / ADS-B requests —
 /// system permission alerts would pop over the Welcome step and
-/// OpenSky credits would burn before the user finished onboarding.
+/// backend ADS-B polling would start before the user finished onboarding.
 /// The conditional below makes the swap exclusive.
 struct RootView: View {
     @AppStorage(Onboarding.storageKey) private var completed: Bool = false
@@ -143,6 +143,46 @@ struct RootView: View {
     }
 }
 
+// MARK: - Permissions
+
+/// The system prompts onboarding fires. The permissions step draws one row
+/// per case and `requestSystemPermissions` asks for each case, so the step
+/// can't promise a prompt that never comes. (It once listed motion, which
+/// iOS never prompts for.)
+nonisolated enum OnboardingPermission: CaseIterable {
+    /// In row order.
+    case location, camera
+
+    /// The Info.plist sentence iOS requires before it will show the prompt.
+    var usageDescriptionKey: String {
+        switch self {
+        case .location: "NSLocationWhenInUseUsageDescription"
+        case .camera:   "NSCameraUsageDescription"
+        }
+    }
+
+    var glyph: String {
+        switch self {
+        case .location: "location.fill"
+        case .camera:   "camera.fill"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .location: "Location, while in use"
+        case .camera:   "Camera"
+        }
+    }
+
+    var reason: String {
+        switch self {
+        case .location: "Finds the planes near you. Not kept as history."
+        case .camera:   "Shows the sky so you can aim. The camera feed is never recorded or sent."
+        }
+    }
+}
+
 // MARK: - Flow
 
 struct OnboardingFlow: View {
@@ -188,7 +228,6 @@ struct OnboardingFlow: View {
     var body: some View {
         ZStack {
             Brand.Color.bgPrimary.ignoresSafeArea()
-            backdrop.ignoresSafeArea()
             VStack(spacing: 16) {
                 // Scroll the step content so it never truncates or clips on
                 // shorter iPhones (e.g. SE / 8, 667pt) — the old fixed VStack
@@ -199,6 +238,9 @@ struct OnboardingFlow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 80)
                 }
+                // Pinned over the scroll area's top-left; the content's
+                // 80 pt top padding is the room it sits in.
+                .overlay(alignment: .topLeading) { backButton }
                 footer
             }
             .padding(.horizontal, 28)
@@ -241,11 +283,11 @@ struct OnboardingFlow: View {
     @MainActor func _snapshotScreen(size: CGSize) -> some View {
         ZStack {
             Brand.Color.bgPrimary
-            backdrop
             VStack(spacing: 16) {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 80)
+                    .overlay(alignment: .topLeading) { backButton }
                 Spacer(minLength: 0)
                 footer
             }
@@ -255,27 +297,6 @@ struct OnboardingFlow: View {
         .frame(width: size.width, height: size.height)
     }
     #endif
-
-    private var backdrop: some View {
-        ZStack {
-            // Subtle cyan radial near the top.
-            RadialGradient(
-                gradient: Gradient(colors: [Brand.Color.cyan.opacity(0.08), .clear]),
-                center: UnitPoint(x: 0.5, y: 0.25),
-                startRadius: 0,
-                endRadius: 360
-            )
-            // Magenta radial near the lower half — adds depth on
-            // dark surfaces, mirrors the canvas backdrop.
-            RadialGradient(
-                gradient: Gradient(colors: [Brand.Color.alertAdvisory.opacity(0.06), .clear]),
-                center: UnitPoint(x: 0.5, y: 0.75),
-                startRadius: 0,
-                endRadius: 320
-            )
-        }
-        .allowsHitTesting(false)
-    }
 
     @ViewBuilder
     private var content: some View {
@@ -291,109 +312,43 @@ struct OnboardingFlow: View {
     private var welcomeStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             lockup
-            stepLabel("STEP 1 / 3")
-            Text("Spot every plane overhead.")
+            Text("Spot the planes overhead")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
                 .multilineTextAlignment(.leading)
-            Text("Point your phone at the sky. Tailspot uses live ADS-B data to identify the aircraft you're looking at, then lets you catch it to your Hangar.")
+            Text("Tailspot uses live ADS-B data to identify the aircraft you are looking at. Tap Catch to add them to your Hangar.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
             arViewportHint
         }
     }
 
-    /// A miniature of the actual AR experience — the real `LockBrackets`
-    /// + callsign pill (mirroring `PlaneLabel`'s ambient styling) over a
-    /// dusk-sky viewport, with a second dimmed label for depth. Replaced
-    /// the collection-card mock (2026-07-20 feedback): the card is the
-    /// reward, but THIS is the app experience the welcome step promises.
     private var arViewportHint: some View {
-        ZStack {
-            // Dusk sky: deep navy up top settling toward the horizon, with
-            // a faint warm band low — evening light, not a black void.
-            LinearGradient(
-                stops: [
-                    .init(color: Color(red: 0.04, green: 0.07, blue: 0.15), location: 0),
-                    .init(color: Color(red: 0.09, green: 0.13, blue: 0.24), location: 0.62),
-                    .init(color: Color(red: 0.23, green: 0.19, blue: 0.25), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-
-            // The spotted plane: silhouette inside the REAL HUD brackets,
-            // callsign pill beneath — the ambient (unpinned) label look.
-            VStack(spacing: 2) {
-                ZStack {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 30, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .rotationEffect(.degrees(-18))
-                    LockBrackets(boxSize: 84, color: Brand.Color.cyan,
-                                 opacity: 0.9, lineWidth: 2)
-                }
-                HStack(spacing: 4) {
-                    Text("UAL248")
-                        .font(Brand.Font.mono(size: 9, weight: .bold))
-                        .foregroundStyle(Brand.Color.cyan)
-                    Text("· \(Rarity.rare.label)")
-                        .font(Brand.Font.mono(size: 8, weight: .semibold))
-                        .foregroundStyle(Rarity.rare.tint)
-                }
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(Brand.Color.bgPrimary.opacity(0.55),
-                            in: .rect(cornerRadius: 4))
-            }
-            .offset(x: -38, y: -16)
-
-            // A second, farther plane — dimmed the way the HUD dims
-            // non-primary labels — so the sky reads as live, not staged.
-            VStack(spacing: 2) {
-                ZStack {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .rotationEffect(.degrees(8))
-                    LockBrackets(boxSize: 40, color: Brand.Color.cyan,
-                                 opacity: 0.45, lineWidth: 1.5)
-                }
-                Text("SKW3412")
-                    .font(Brand.Font.mono(size: 7, weight: .bold))
-                    .foregroundStyle(Brand.Color.cyan.opacity(0.6))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1.5)
-                    .background(Brand.Color.bgPrimary.opacity(0.45),
-                                in: .rect(cornerRadius: 3))
-            }
-            .offset(x: 96, y: 52)
-        }
-        .frame(height: 250)
-        .clipShape(.rect(cornerRadius: Brand.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Brand.Radius.card)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .padding(.top, 18)
-        .accessibilityHidden(true)   // decorative; the copy above says it all
+        WelcomeCatchPicture()
+            .padding(.top, 18)
     }
 
     // MARK: - Step 2: Permissions
 
     private var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 18) {
-            stepLabel("STEP 2 / 3 · PERMISSIONS")
-            Text("Three things we need to read the sky.")
+            Text("Two permissions to scan the sky")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            VStack(spacing: 10) {
-                permissionRow(glyph: "location.fill",  title: "Location, while in use",
-                              body: "Match your viewing angle against live flight positions. Not retained as history.")
-                permissionRow(glyph: "camera.fill",    title: "Camera",
-                              body: "Used for AR overlay only. Tailspot never records or transmits the camera feed.")
-                permissionRow(glyph: "gyroscope",      title: "Motion & orientation",
-                              body: "Read which way you're aiming so the labels match the plane in view.")
+            // One card, a row per permission the app asks for.
+            VStack(spacing: 0) {
+                ForEach(OnboardingPermission.allCases, id: \.self) { permission in
+                    if permission != OnboardingPermission.allCases.first {
+                        Rectangle()
+                            .fill(Brand.Color.textPrimary.opacity(0.08))
+                            .frame(height: 1)
+                            .padding(.leading, 14)
+                    }
+                    permissionRow(glyph: permission.glyph, title: permission.title,
+                                  body: permission.reason)
+                }
             }
+            .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
             .padding(.top, 4)
         }
     }
@@ -401,10 +356,10 @@ struct OnboardingFlow: View {
     private func permissionRow(glyph: String, title: String, body: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: glyph)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Brand.Color.cyan)
-                .frame(width: 28, height: 28)
-                .background(Brand.Color.cyan.opacity(0.12), in: .rect(cornerRadius: Brand.Radius.chip))
+                .frame(width: 22, alignment: .center)
+                .padding(.top, 1)
                 // The title restates the glyph; keep VoiceOver from
                 // reading the raw SF Symbol name.
                 .accessibilityHidden(true)
@@ -417,11 +372,12 @@ struct OnboardingFlow: View {
                 Text(body)
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
+                    // Wrap, never truncate.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
         .accessibilityElement(children: .combine)
     }
 
@@ -429,20 +385,16 @@ struct OnboardingFlow: View {
 
     private var handleStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            stepLabel("FINAL STEP · PUBLIC HANDLE")
-            Text("Pick a handle.")
+            Text("Pick a handle")
                 .brandDisplayFont()
                 .foregroundStyle(Brand.Color.textPrimary)
-            Text("Shown on the global leaderboard.")
+            Text("Shown on the leaderboard.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
 
-            // Input row + inline availability pill.
+            // Input row. No label over it: the heading names the field,
+            // and VoiceOver reads the field's own "Handle" label.
             VStack(alignment: .leading, spacing: 6) {
-                Text("HANDLE")
-                    .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-                    .tracking(1.2)
-                    .foregroundStyle(Brand.Color.textTertiary)
                 HStack {
                     Text("@")
                         .font(Brand.Font.mono(size: 22, weight: .bold, relativeTo: .title2))
@@ -455,9 +407,6 @@ struct OnboardingFlow: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("Handle")
                         .onChange(of: draftHandle) { _, _ in handleTakenError = nil }
-                    if !draftHandle.isEmpty {
-                        availabilityPill
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
@@ -473,9 +422,11 @@ struct OnboardingFlow: View {
                             lineWidth: 1
                         )
                 )
-                Text("Letters, numbers, underscores. 3–20 characters.")
+                // The rule; a draft that breaks it turns the line amber.
+                Text(Self.handleRuleProblem(draftHandle) ?? Self.handleRule)
                     .font(Brand.Font.caption)
-                    .foregroundStyle(Brand.Color.textTertiary)
+                    .foregroundStyle(Self.handleRuleProblem(draftHandle) == nil
+                                     ? Brand.Color.textTertiary : Brand.Color.alertCaution)
                 if let takenMsg = handleTakenError {
                     Label(takenMsg, systemImage: "exclamationmark.circle.fill")
                         .font(Brand.Font.caption)
@@ -485,10 +436,9 @@ struct OnboardingFlow: View {
 
             // Suggestion chips.
             VStack(alignment: .leading, spacing: 8) {
-                Text("SUGGESTIONS")
-                    .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-                    .tracking(1.2)
-                    .foregroundStyle(Brand.Color.textTertiary)
+                Text("Or tap one of these")
+                    .font(Brand.Font.caption)
+                    .foregroundStyle(Brand.Color.textSecondary)
                 LazyVGrid(
                     columns: [GridItem(.flexible()), GridItem(.flexible())],
                     spacing: 8
@@ -508,10 +458,6 @@ struct OnboardingFlow: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
                             .background(Brand.Color.bgElevated, in: .rect(cornerRadius: Brand.Radius.row))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: Brand.Radius.row)
-                                    .strokeBorder(Brand.Color.cyan.opacity(0.20), lineWidth: 1)
-                            )
                             // Visible chip stays ~36 pt; the frame grows the
                             // HIT region to the 44 pt HIG minimum.
                             .frame(minHeight: 44)
@@ -527,35 +473,22 @@ struct OnboardingFlow: View {
         .task { await loadSuggestions() }
     }
 
-    /// Compact status pill rendered inside the handle field. Reads
-    /// "● TOO SHORT" when length is wrong, "● BAD CHARS" when characters
-    /// are invalid — and renders NOTHING when the draft is well-formed.
-    /// The old "● AVAILABLE" pill promised the server's answer with only
-    /// a local format check in hand (real uniqueness is enforced at claim
-    /// time: the backend 409 → inline "taken" error), so a quiet field
-    /// plus an enabled button is now the whole "go" signal (error-copy
-    /// pass, 2026-08-14). The suggestion chips remain separately
-    /// pre-filtered to free names by the backend.
-    @ViewBuilder
-    private var availabilityPill: some View {
-        let label: String? = {
-            let t = draftHandle.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.count < 3 { return "TOO SHORT" }
-            if t.count > 20 { return "TOO LONG" }
-            return handleIsValid ? nil : "BAD CHARS"
-        }()
-        if let label {
-            HStack(spacing: 4) {
-                Circle().fill(Brand.Color.alertCaution).frame(width: 6, height: 6)
-                Text(label)
-                    .font(Brand.Font.mono(size: 9, weight: .bold, relativeTo: .caption2))
-                    .tracking(0.8)
-                    .foregroundStyle(Brand.Color.alertCaution)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Brand.Color.alertCaution.opacity(0.12), in: .capsule)
+    static let handleRule = "Letters, numbers, underscores. 3–20 characters."
+
+    /// What is wrong with a handle draft, in the words shown under the
+    /// field, or nil when it is empty or well-formed. Nothing here says
+    /// "available": only the server knows that, and a taken handle gets
+    /// its own line after the claim (error-copy pass, 2026-08-14).
+    static func handleRuleProblem(_ draft: String) -> String? {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_"))
+        if !t.unicodeScalars.allSatisfy({ allowed.contains($0) }) {
+            return "Use only letters, numbers and underscores."
         }
+        if t.count < 3 { return "Too short. Use 3 to 20 letters, numbers or underscores." }
+        if t.count > 20 { return "Too long. Use 3 to 20 letters, numbers or underscores." }
+        return nil
     }
 
     // MARK: - Footer
@@ -564,21 +497,34 @@ struct OnboardingFlow: View {
         VStack(spacing: 14) {
             progressBar
             primaryButton
-            if step > 0 {
-                // textSecondary (not tertiary) — a primary navigation
-                // affordance shouldn't sit at the lowest contrast tier;
-                // the 44 pt frame gives it a full-height hit target.
-                Button {
-                    withAnimation { step -= 1 }
-                } label: {
+        }
+    }
+
+    /// Back one step, pinned top-left of the step (the exit rule: back is
+    /// a chevron top-left). It lives up here, not under the primary
+    /// button, so the footer is the same height on every step and the
+    /// button doesn't move. The welcome step has none.
+    @ViewBuilder
+    private var backButton: some View {
+        if step > 0 {
+            Button {
+                withAnimation { step -= 1 }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
                     Text("Back")
-                        .font(Brand.Font.caption)
-                        .foregroundStyle(Brand.Color.textSecondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+                        .font(Brand.Font.body)
                 }
-                .buttonStyle(.plain)
+                // textSecondary (not tertiary): readable outdoors.
+                .foregroundStyle(Brand.Color.textSecondary)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+            .padding(.top, 8)
         }
     }
 
@@ -605,11 +551,6 @@ struct OnboardingFlow: View {
             HStack {
                 Text(primaryButtonTitle)
                     .font(Brand.Font.button)
-                if step < totalSteps - 1 {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .accessibilityHidden(true)
-                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
@@ -628,7 +569,7 @@ struct OnboardingFlow: View {
 
     private var primaryButtonTitle: String {
         switch step {
-        case 0: return "Get started"
+        case 0: return "Continue"
         // "Continue", not "Allow …" — App Review 5.1.1(iv) rejects priming
         // screens whose CTA pre-commits the user to granting (2026-08-03).
         case 1: return "Continue"
@@ -723,38 +664,36 @@ struct OnboardingFlow: View {
     private func loadSuggestions() async {
         guard !suggestionsLoaded else { return }
         suggestionsLoaded = true
-        do {
-            let fetched = try await accountClient.suggestHandles(count: 4)
-            if !fetched.isEmpty { handleSuggestions = fetched }
-        } catch {
-            Log.ui.notice("Onboarding: suggestion fetch failed; keeping local fallback: \(error, privacy: .public)")
-        }
+        if let fetched = await HandleSuggestions.fromServer() { handleSuggestions = fetched }
     }
 
     /// Replace the chips with a fresh free set after a claim came back taken.
     /// Falls back to a new local randomized set if the backend is unreachable.
     private func refreshSuggestions() async {
-        do {
-            let fetched = try await accountClient.suggestHandles(count: 4)
-            handleSuggestions = fetched.isEmpty ? HandleSuggestions.randomized(count: 4) : fetched
-        } catch {
-            handleSuggestions = HandleSuggestions.randomized(count: 4)
-        }
+        handleSuggestions = await HandleSuggestions.fromServer() ?? HandleSuggestions.randomized(count: 4)
     }
 
     /// Fire camera + location prompts when the user advances out of the
     /// permissions step. iOS surfaces them modally and queues automatically,
     /// so the user dismisses both before the next step appears. CMMotion
-    /// doesn't gate on permission so there's no prompt for the motion row.
+    /// doesn't gate on permission, so it has no prompt and no row.
     private func requestSystemPermissions() {
         guard !permissionsRequested else { return }
         permissionsRequested = true
-        // The callback runs on an arbitrary queue; Analytics.capture is
-        // nonisolated + thread-safe (the PostHog SDK queues internally).
-        AVCaptureDevice.requestAccess(for: .video) { granted in
-            ActivationTelemetry.firePermissionOutcome(permission: "camera", granted: granted)
+        // Camera first, then location: the reverse of the rows.
+        for permission in OnboardingPermission.allCases.reversed() {
+            switch permission {
+            case .camera:
+                // The callback runs on an arbitrary queue; Analytics.capture
+                // is nonisolated + thread-safe (the PostHog SDK queues
+                // internally).
+                AVCaptureDevice.requestAccess(for: .video) { granted in
+                    ActivationTelemetry.firePermissionOutcome(permission: "camera", granted: granted)
+                }
+            case .location:
+                locationForPermissions.requestPermissionAndStart()
+            }
         }
-        locationForPermissions.requestPermissionAndStart()
     }
 
     // MARK: - Bits
@@ -770,13 +709,6 @@ struct OnboardingFlow: View {
                 .tracking(3)
                 .foregroundStyle(Brand.Color.textPrimary)
         }
-    }
-
-    private func stepLabel(_ text: String) -> some View {
-        Text(text)
-            .font(Brand.Font.mono(size: 10, weight: .semibold, relativeTo: .caption2))
-            .tracking(1.4)
-            .foregroundStyle(Brand.Color.cyan)
     }
 }
 
@@ -807,3 +739,87 @@ private extension RootView {
     var demoReveal: some View { EmptyView() }
 }
 #endif
+
+// MARK: - Welcome picture
+
+/// The welcome step's picture: two real catches as the app composed them
+/// (brackets baked into the photo), each with the label the camera showed.
+/// They cross-fade; with Reduce Motion on the first one stays.
+struct WelcomeCatchPicture: View {
+    struct Shot: Equatable {
+        let image: String
+        let callsign: String
+        let rarity: Rarity
+        /// Where the label sits, as a fraction of the photo: centred
+        /// under the baked-in brackets.
+        let label: UnitPoint
+    }
+
+    static let shots: [Shot] = [
+        Shot(image: "WelcomeCatchA220", callsign: "ACA568", rarity: .uncommon,
+             label: UnitPoint(x: 0.5, y: 0.82)),
+        Shot(image: "WelcomeCatchBD700", callsign: "WWI21", rarity: .rare,
+             label: UnitPoint(x: 0.5, y: 0.93)),
+    ]
+    /// How long each catch stays up before the next fades in.
+    static let hold: Duration = .seconds(4)
+
+    @State private var index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(startAt index: Int = 0) {
+        _index = State(initialValue: index)
+    }
+
+    var body: some View {
+        let shot = Self.shots[index]
+        // The photos are 831 x 524; the card keeps that shape so the whole
+        // frame shows and the brackets are never cropped.
+        Color.clear
+            .aspectRatio(831.0 / 524.0, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    ZStack {
+                        Image(shot.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        HStack(spacing: 4) {
+                            Text(shot.callsign)
+                                .font(Brand.Font.mono(size: 9, weight: .bold))
+                                .foregroundStyle(Brand.Color.cyan)
+                            Text("· \(shot.rarity.label)")
+                                .font(Brand.Font.mono(size: 8, weight: .semibold))
+                                .foregroundStyle(shot.rarity.tint)
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Brand.Color.bgPrimary.opacity(0.72),
+                                    in: .rect(cornerRadius: 4))
+                        .position(x: geo.size.width * shot.label.x,
+                                  y: geo.size.height * shot.label.y)
+                    }
+                    // One identity per catch, so photo and label fade
+                    // together as a pair.
+                    .id(index)
+                    .transition(.opacity)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Brand.Radius.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: Brand.Radius.card)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            )
+            .accessibilityHidden(true)   // decorative; the copy above says it all
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.hold)
+                    if Task.isCancelled { return }
+                    withAnimation(.easeInOut(duration: 0.8)) {
+                        index = (index + 1) % Self.shots.count
+                    }
+                }
+            }
+    }
+}

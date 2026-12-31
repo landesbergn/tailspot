@@ -2,9 +2,10 @@
 //  PrimarySheet.swift
 //  Tailspot
 //
-//  The three full-height surfaces the catch screen presents over the AR
+//  The full-height surfaces the catch screen presents over the AR
 //  view: Hangar, Profile and (since the Challenges navigation change,
-//  2026-09-15) the Leaderboard. They used to be two independent Bools
+//  2026-09-15) the Leaderboard; the Challenges hub and the weekly recap
+//  were added later (see the enum). The first two used to be two independent Bools
 //  (`showHangar` / `showProfile`), each with its own `.sheet` and
 //  `.onChange` on `ContentView.body` — and that body sits AT the Swift
 //  type-checker's expression budget, so a third pair of chain links for
@@ -67,16 +68,22 @@ struct LeadersSheet: View {
             // corner. (Items from an outer `.toolbar` here would also sort
             // BEFORE the screen's own, landing the X inside the flag.)
             screen
-                .environment(\.rootSheetClose, { dismiss() })
+                .environment(\.rootSheetClose, RootSheetCloser { dismiss() })
         }
     }
+}
+
+/// The callback behind `rootSheetClose`. A named type, because SwiftUI warns
+/// when an environment value is a bare closure.
+struct RootSheetCloser {
+    let close: () -> Void
 }
 
 extension EnvironmentValues {
     /// Closes the root sheet a screen is hosted in, when that screen draws
     /// its own close button (`LeadersSheet` → `LeaderboardScreen`). nil when
     /// the screen is pushed inside another stack, which owns the close.
-    @Entry var rootSheetClose: (() -> Void)? = nil
+    @Entry var rootSheetClose: RootSheetCloser? = nil
 }
 
 /// The Challenges hub as a ROOT sheet, for invite links. Same shape as
