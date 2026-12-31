@@ -5,7 +5,7 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
-## 2026-12-31 — Frame is the only catch rule ([PR #PRNUM](https://github.com/landesbergn/tailspot/pull/PRNUM))
+## 2026-12-31 — Frame is the only catch rule ([PR #554](https://github.com/landesbergn/tailspot/pull/554))
 
 - Noah called the frame-is-the-catch rollout finished (flag at 100% since 2026-11-15). The old zones-and-pins rule is deleted, so nobody gets it from this build on. Before, a session whose flag had not loaded yet, or a build without an analytics key, still ran the old rule.
 - The yellow "NEW CATCH RULE (flag on)" pill at the top of the camera on Debug builds is gone. Nothing else on screen changes for a user who already had the flag.
