@@ -133,7 +133,7 @@ struct SourceWiringTests {
         }
         // ...and nothing after the first wait goes back to them.
         for live in [#/\badsb\.observed\b/#, #/\blocation\.\w+/#, #/\bmotion\.\w+/#,
-                     #/[=(,:] *zoom\b(?!:)/#, #/\bcatchMode\b(?!:)/#, #/\bassertedPlanes\b/#] {
+                     #/[=(,:] *zoom\b(?!:)/#, #/\bassertedPlanes\b/#] {
             let hits = pipeline.matches(of: live).map { String($0.output) }
             #expect(hits.isEmpty, "live reads after the press: \(hits)")
         }

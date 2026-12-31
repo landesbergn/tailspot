@@ -51,7 +51,7 @@ import os
 nonisolated enum ReplayEvent: Equatable, Sendable {
     case sessionStart(SessionStart)
     case tick(Tick)
-    /// User explicitly pinned (legacy mode) or asserted (frame mode) a
+    /// User explicitly asserted (or, in recordings from the old rule, pinned) a
     /// specific aircraft via tap. Recorded so the analyzer's membership
     /// simulation matches what live actually did — without these, the
     /// analyzer would compute the unaided membership and diverge whenever
@@ -415,8 +415,7 @@ final class ReplayRecorder: ObservableObject {
     }
 
     /// Append a tap-pin event. Called from `ContentView` when the user
-    /// asserts a plane (`assertPlane`) or, in legacy catch mode, pins or
-    /// reveals one (`legacyPin`, `revealPlane`).
+    /// asserts a plane (`assertPlane`).
     func recordTapPin(icao24: String, at now: Date = Date(), tapPoint: CGPoint? = nil) {
         guard isRecording else { return }
         writeOrStop(.tapPin(.init(
@@ -431,14 +430,6 @@ final class ReplayRecorder: ObservableObject {
     func recordEmptyTap(_ tap: ReplayEvent.EmptyTap) {
         guard isRecording else { return }
         writeOrStop(.emptyTap(tap))
-    }
-
-    /// Append an unpin event. Called when the user clears the pin
-    /// (tap-empty-sky, tap-same-plane-toggle, or the pinned plane
-    /// leaving visibility).
-    func recordUnpin(at now: Date = Date()) {
-        guard isRecording else { return }
-        writeOrStop(.unpin(.init(timestamp: now)))
     }
 
     /// Common write+errstop helper. A failed write usually means the

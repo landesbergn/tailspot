@@ -9,8 +9,8 @@
 > - The flag is on in every build, Release included, since 2026-06-26
 >   (`defaultEnabled` in `VisualConfirmationPipeline.swift`). The debug toggle
 >   was removed on 2026-12-25.
-> - Live pre-press tracking gets a target only under the legacy catch rule
->   (`CatchMode.legacy`). Under frame-is-the-catch the detector runs on the
+> - Nothing gives live pre-press tracking a target any more: the old catch
+>   rule that did was removed on 2026-12-31. The detector runs on the
 >   catch photo instead, followed by a sky-speck finder for planes too small
 >   for it (`CatchPhotoSnapper.swift`).
 > - Recording crops go straight into `Documents/replays/frames/` (files

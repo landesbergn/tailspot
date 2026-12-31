@@ -42,11 +42,11 @@ final class VisualConfirmationPipeline: ObservableObject {
     /// Kill switch. Ships ON by default (2026-06-26 go-live — previously
     /// Release-OFF pending a formal field gate; enabled to learn from real
     /// users instead, since worst case it no-ops to the geometric prediction).
-    /// It gates the live pre-press tracking (legacy catch mode) and the
+    /// It gates the live pre-press tracking (unarmed: the old catch rule
+    /// that gave it a target was removed 2026-12-31) and the
     /// `visual_confirm_enabled` telemetry property — the catch-time snap runs
-    /// regardless. Wrench row: "Live plane tracking" (removed 2026-09-05,
-    /// back 2026-10-25 when the flag made legacy the default again, removed
-    /// again 2026-12-25 — see `RetiredDebugSwitches`).
+    /// regardless. Its wrench row, "Live plane tracking", was removed
+    /// 2026-12-25 — see `RetiredDebugSwitches`.
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? Self.defaultEnabled }
         set {

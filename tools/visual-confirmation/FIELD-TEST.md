@@ -24,12 +24,12 @@ While recording, the app saves ~1 crop/sec to
 `Documents/replays/frames/` (a `crop-*.jpg` per sample + a `frames.jsonl` sidecar
 with the predicted position and the detector's boxes).
 
-Crops are saved only while the live detector has a target, and it gets one
-only under the legacy catch rule (a tapped or locked plane; `ContentView`'s
-`resolveFrameSelection`). Under frame-is-the-catch (the PostHog flag
-`frame-is-the-catch`, which `ios/CLAUDE.md` records as targeting everyone
-since 2026-11-15) a recording saves no crops. To record them, start a Debug
-build with the launch argument `-tailspot.debug.catchMode legacy`.
+Crops are saved only while the live detector has a target. Only the old
+catch rule gave it one (a tapped or locked plane), and that rule was deleted
+on 2026-12-31, so **a recording saves no crops today**. To record them
+again, something has to call `VisualConfirmationPipeline.updateTarget` with
+the plane to track; the last build that could is the commit before that
+deletion.
 
 ## 2. Pull + score (Claude, offline)
 

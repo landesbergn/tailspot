@@ -86,7 +86,7 @@ SOURCE_RULES: tuple[SourceRule, ...] = (
         id="posthog-funnel",
         pattern=r"\bimport\s+PostHog\b|\bPostHogSDK\b",
         allow=("Analytics.swift", "AnalyticsIdentity.swift", "PostHogSessionReplay.swift",
-               "CatchMode.swift", "CatchPhotoReplayMask.swift"),
+               "CatchPhotoReplayMask.swift"),
         why="Calls to PostHog from outside the analytics files split one device "
             "into several persons (PRs #55 #76 #98). Go through Analytics.",
         bad="PostHogSDK.shared.capture(\"catch\")",
@@ -201,9 +201,6 @@ SOURCE_RULES: tuple[SourceRule, ...] = (
     ),
     SourceRule(
         id="compass-threshold",
-        # aimConfidence's default argument repeats the 15; it only feeds a
-        # telemetry flag. Drop this when it reads CompassAccuracy.goodDeg.
-        allow=("LockOnEngine.swift",),
         pattern=r"(?i)\b(?:heading|compass)accuracy\w*\s*[<>]=?\s*(?:[1-9]|0?\.\d)"
                 r"|\bacc(?:uracy)?\s*[<>]=?\s*[1-9]"
                 r"|\b(?=\w*good)(?=\w*(?:compass|accuracy))\w+\s*(?::\s*\w+)?\s*=\s*[\d.]",

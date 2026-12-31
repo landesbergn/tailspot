@@ -50,24 +50,13 @@ struct PressRulesTests {
 
     /// What a press catches right after `revealed` was tapped in, by the
     /// same calls ContentView makes per frame.
-    private func press(_ mode: CatchMode, sky: [ObservedAircraft], revealed: String? = nil,
+    private func press(sky: [ObservedAircraft], revealed: String? = nil,
                        suppressed: Bool = false, occluded: Bool = false) -> [String] {
-        switch mode {
-        case .frame:
-            let asserted = revealed.map { [$0: Date()] } ?? [:]
-            let visible = interactivePlanes(sky, suppressed: suppressed, asserted: asserted)
-            return chooseCatchMembers(membershipCandidates(
-                visible: visible, onScreenPositions: positions(visible),
-                asserted: asserted, skipped: [:], isOccluded: { _ in occluded })).chosen
-        case .legacy:
-            let visible = interactivePlanes(sky, suppressed: suppressed, revealedIcao: revealed)
-            return legacyCaptureMode(
-                visible: visible, onScreenPositions: positions(visible), pinned: revealed,
-                screenSize: Self.screen, headingDeg: Self.heading,
-                cameraElevationDeg: Self.cameraElevation, rollDeg: 0,
-                hfovDeg: Self.hfov, vfovDeg: Self.vfov,
-                headingAccuracyDeg: 5, zoneRadius: 100).icaos
-        }
+        let asserted = revealed.map { [$0: Date()] } ?? [:]
+        let visible = interactivePlanes(sky, suppressed: suppressed, asserted: asserted)
+        return chooseCatchMembers(membershipCandidates(
+            visible: visible, onScreenPositions: positions(visible),
+            asserted: asserted, skipped: [:], isOccluded: { _ in occluded })).chosen
     }
 
     /// The empty-sky tap's verdict for a tap right on `target`.
@@ -86,7 +75,7 @@ struct PressRulesTests {
     // target, so the shutter was dead and two catches were lost. Swept over
     // the frame and over every distance band, with three big near planes
     // competing for the press.
-    @Test("a plane tapped in on the frame is in the press, in both catch modes")
+    @Test("a plane tapped in on the frame is in the press")
     func tappedInPlaneIsCatchable() {
         let rivals = [plane("r1", bearing: 80, elevation: 25, km: 2),
                       plane("r2", bearing: 90, elevation: 15, km: 2),
@@ -101,9 +90,8 @@ struct PressRulesTests {
                     reveals += 1
                     let sky = rivals + [target]
                     let at = "bearing \(bearing), elevation \(elevation), \(km) km"
-                    #expect(press(.frame, sky: sky, revealed: "t", occluded: true).contains("t"),
+                    #expect(press(sky: sky, revealed: "t", occluded: true).contains("t"),
                             "\(at)")
-                    #expect(press(.legacy, sky: sky, revealed: "t") == ["t"], "\(at)")
                 }
             }
         }
@@ -121,28 +109,8 @@ struct PressRulesTests {
         #expect(positions([target])["t"] == nil)
         #expect(tapReveals(target, onScreen: false, offsetDeg: 10))
         withKnownIssue("off-frame tap reveal has no press slot (#169)") {
-            #expect(press(.frame, sky: [target], revealed: "t") == ["t"])
+            #expect(press(sky: [target], revealed: "t") == ["t"])
         }
-        withKnownIssue("off-frame tap reveal has no press slot (#169)") {
-            #expect(press(.legacy, sky: [target], revealed: "t") == ["t"])
-        }
-    }
-
-    // MARK: The legacy rule
-
-    // Past bug (#145): one off-centre plane, never tapped, left the shutter
-    // dead because the rule asked for a plane in the central zone.
-    @Test("a lone plane anywhere on the frame is catchable")
-    func lonePlaneIsCatchable() {
-        let corner = plane("lone", bearing: 90 + 20, elevation: 25 + 25, km: 4)
-        #expect(corner.visibilityTier == .full)
-        #expect(press(.legacy, sky: [corner]) == ["lone"])
-        // Two off-centre planes: which one is meant is not clear, so aim.
-        let other = plane("other", bearing: 90 - 20, elevation: 25 + 25, km: 4)
-        #expect(press(.legacy, sky: [corner, other]).isEmpty)
-        // A centred plane is still preferred over an off-centre one.
-        let centred = plane("mid", bearing: 90, elevation: 25, km: 4)
-        #expect(press(.legacy, sky: [corner, centred]) == ["mid"])
     }
 
     // MARK: Indoors
@@ -153,19 +121,15 @@ struct PressRulesTests {
     func indoorsShowsNothing() {
         let near = plane("near", bearing: 90, elevation: 25, km: 3)
         #expect(interactivePlanes([near], suppressed: false).count == 1)
-        #expect(interactivePlanes([near], suppressed: true, asserted: ["near": Date()],
-                                  revealedIcao: "near").isEmpty)
-        for mode in CatchMode.allCases {
-            #expect(press(mode, sky: [near]) == ["near"])
-            #expect(press(mode, sky: [near], revealed: "near", suppressed: true).isEmpty)
-        }
+        #expect(interactivePlanes([near], suppressed: true, asserted: ["near": Date()]).isEmpty)
+        #expect(press(sky: [near]) == ["near"])
+        #expect(press(sky: [near], revealed: "near", suppressed: true).isEmpty)
     }
 
     @Test("a tap never lets a parked plane in")
     func groundedPlaneStaysOut() {
         let parked = plane("park", bearing: 90, elevation: 1, km: 1, grounded: true)
-        #expect(interactivePlanes([parked], suppressed: false, asserted: ["park": Date()],
-                                  revealedIcao: "park").isEmpty)
+        #expect(interactivePlanes([parked], suppressed: false, asserted: ["park": Date()]).isEmpty)
     }
 
     // MARK: The photo's bracket
@@ -197,9 +161,6 @@ struct PressRulesTests {
     // single catch reported what the search found.
     @Test("every plane of a press is searched, judged and reported")
     func everyPlaneOfAPressIsReported() {
-        #expect(CatchMode.frame.snapsStill(targetCount: 1))
-        #expect(CatchMode.frame.snapsStill(targetCount: maxCatchTargets))
-
         func target(_ icao: String, source: CatchPhotoSnapper.Source?, kept: Bool) -> DetectorGate.PressTarget {
             .init(icao24: icao,
                   snap: .init(screenPoint: source == nil ? nil : .zero, searched: true,

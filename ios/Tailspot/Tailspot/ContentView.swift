@@ -57,37 +57,9 @@ struct ContentView: View {
     @StateObject private var location = LocationManager()
     @StateObject private var motion = MotionManager()
     @StateObject private var adsb = ADSBManager()
-    /// LEGACY catch mode only (`CatchMode.legacy`): the tap-to-pin state
-    /// machine. Stays `.idle` for the whole session while the frame mode
-    /// is live — nothing calls `update`/`forceLock` on it there.
-    @StateObject private var lockOn = LockOnEngine()
     /// Steadies the capture button's press between frames (see `PressHold`).
     /// A plain reference in @State: ticking it never invalidates the view.
     @State private var pressHold = PressHold()
-    /// Catch-rule feature flag (see `CatchMode.swift`). `catchMode` is
-    /// what the view actually runs: the PostHog `frame-is-the-catch` flag,
-    /// unless this Debug install has a stored override (Release ignores
-    /// it). The wrench switch that wrote the override is gone (2026-12-25);
-    /// a `-tailspot.debug.catchMode frame` launch argument still sets it
-    /// for Simulator runs. `reconcileCatchMode` clears the outgoing mode's
-    /// state whenever the effective mode changes.
-    @AppStorage(CatchMode.storageKey) private var catchModeOverrideRaw: String?
-    private let catchModeFlag = CatchModeFlag.shared
-    private var catchMode: CatchMode {
-        CatchMode.effective(override: catchModeOverrideRaw, remoteEnabled: catchModeFlag.remoteEnabled)
-    }
-    /// The mode whose state (pins, assertions) is currently live — lags
-    /// `catchMode` until `reconcileCatchMode` clears the old mode's state.
-    @State private var appliedCatchMode: CatchMode?
-    /// Set when the app reaches `.background`; the next `.active` consumes
-    /// it to start a new catch-rule session. (The return goes background →
-    /// INACTIVE → active, so `oldPhase` alone never reads `.background`.)
-    @State private var catchModeSessionEnded = false
-    /// LEGACY catch mode: metadata for the engine's current target, fetched
-    /// the moment it changes (the ambient prefetch re-keys only when
-    /// `observed` republishes, ~1 Hz). Always nil in frame mode, where the
-    /// engine stays idle.
-    @State private var lockedMetadata: AircraftMetadata?
     /// Field-session recorder for replay/regression. Off by default;
     /// the debug overlay carries a tap-to-start row. When active a 1 Hz
     /// task captures the current sensor state + visible aircraft and
@@ -189,19 +161,6 @@ struct ContentView: View {
     /// capture is no longer in flight (so the label doesn't relight while
     /// the shutter is still working).
     @State private var clearSkipsAfterCatch = false
-    /// LEGACY catch mode only: the tap-pinned plane. Overrides the
-    /// center-driven closest-target heuristic; tap-elsewhere clears,
-    /// tap-same-plane toggles off, the plane leaving visibility clears
-    /// (via the `.onChange(of: lockOn.state.targetIcao24)` housekeeping). Taps drive `forceLock()` on the
-    /// engine — the only way into `.locked`. Always nil in the frame mode.
-    @State private var pinnedIcao: String?
-    /// LEGACY catch mode only: tap-to-reveal (2026-06-19) — a plane the
-    /// user tapped even though the visibility filter hid it (the FDX1268
-    /// class). Surfaced as visible for labeling / lock / catch only while
-    /// it is the pin; always kept equal to `pinnedIcao` while set, cleared
-    /// together with it. The frame mode's equivalent is `assertedPlanes`.
-    /// Strong whole-frame not-sky suppression overrides both escape hatches.
-    @State private var revealedIcao: String?
     /// The AR view's current size, captured from the GeometryReader so
     /// the 1 Hz asserted-plane prune can project without a body pass.
     @State private var arScreenSize: CGSize = .zero
@@ -214,9 +173,8 @@ struct ContentView: View {
     /// captureBridge. Wired to the pipeline in the root `.task` below.
     @State private var frameBridge = CameraFrameBridge()
     /// Visual confirmation: detector + tracker behind the camera tap
-    /// (tools/visual-confirmation/SWIFT-DESIGN.md). Publishes per-icao
-    /// corrected positions that legacy mode's lock bracket prefers over the
-    /// geometric prediction; frame mode runs the detector at catch time only.
+    /// (tools/visual-confirmation/SWIFT-DESIGN.md). The detector runs at
+    /// catch time only; nothing arms its live pre-press tracking.
     @StateObject private var visualConfirm = VisualConfirmationPipeline()
     #if DEBUG
     /// Aim eval tripod mode (wrench switch "Tripod recording").
@@ -441,8 +399,8 @@ struct ContentView: View {
                         // Interactive-visible set: the ambient visibility tier
                         // plus any user-asserted plane — see `interactiveVisible`.
                         // Strong whole-frame not-sky evidence suppresses the
-                        // entire set, including asserted planes and the legacy
-                        // pin, so a blank-wall tap cannot restore a label or
+                        // entire set, including asserted planes, so a
+                        // blank-wall tap cannot restore a label or
                         // catch target. GROUNDED planes remain excluded from
                         // the asserted clause (the tap path never asserts one —
                         // this guard is belt-and-suspenders).
@@ -479,23 +437,16 @@ struct ContentView: View {
                             onScreenProjected.map { ($0.icao, $0.position) },
                             uniquingKeysWith: { first, _ in first }
                         )
-                        // The per-frame selection — label styles, the
-                        // capture mode, the pinned-label draw override —
-                        // resolved in ONE place for whichever catch mode is
-                        // live (`resolveFrameSelection`): frame mode runs
-                        // `chooseCatchMembers` (D1·2/D3·2); legacy mode runs
-                        // the LockOnEngine tick + zone/dominance selection.
-                        // Pulled out of `body` so the branch costs the
-                        // type-checker nothing (ContentView is at budget).
+                        // The per-frame selection — label styles and the
+                        // capture mode — resolved in ONE place
+                        // (`resolveFrameSelection`, which runs
+                        // `chooseCatchMembers`, D1·2/D3·2). Pulled out of
+                        // `body` so it costs the type-checker nothing
+                        // (ContentView is at budget).
                         let frame = resolveFrameSelection(
                             visible: visible,
                             onScreenPositions: onScreenPositions,
                             screenSize: geo.size,
-                            headingDeg: heading,
-                            cameraElevationDeg: camEl,
-                            rollDeg: roll,
-                            hfovDeg: effectiveHfov,
-                            vfovDeg: effectiveVfov,
                             now: now
                         )
 
@@ -554,41 +505,27 @@ struct ContentView: View {
                             // plane behind them.
                             ForEach(visible, id: \.aircraft.icao24) { obs in
                                 let icao = obs.aircraft.icao24
-                                // Legacy mode draws the pinned label at the
-                                // detector's live fix when one exists (pre-
-                                // catch only — the photo path keeps
-                                // `onScreenPositions`); frame mode has no
-                                // override, so this IS the projection.
-                                if let pos = frame.labelPositions[icao] {
+                                if let pos = onScreenPositions[icao] {
                                     let style = frame.style(for: icao)
-                                    // Legacy's pinned plane prefers the
-                                    // freshly fetched `lockedMetadata`.
-                                    let metaForPlane: AircraftMetadata? = icao == frame.pinned
-                                        ? (lockedMetadata ?? (ambientMetadata[icao] ?? nil))
-                                        : (ambientMetadata[icao] ?? nil)
+                                    let metaForPlane: AircraftMetadata? = ambientMetadata[icao] ?? nil
                                     PlaneLabel(
                                         aircraft: obs,
                                         position: pos,
                                         style: style,
                                         metadata: metaForPlane
                                     )
-                                    // VoiceOver: frame mode reads the plane's
-                                    // details (a chosen plane says so in the
-                                    // value; activating a chosen or skipped
-                                    // plane flips it out of or back into the
-                                    // press); legacy mode keeps its pin/unpin
-                                    // action. One bundled modifier so the
-                                    // chain length is the same in both.
-                                    // Nearest plane reads first via sort
-                                    // priority.
+                                    // VoiceOver reads the plane's details (a
+                                    // chosen plane says so in the value;
+                                    // activating a chosen or skipped plane
+                                    // flips it out of or back into the
+                                    // press). One bundled modifier keeps the
+                                    // chain short. Nearest plane reads first
+                                    // via sort priority.
                                     .accessibilityElement(children: .ignore)
                                     .accessibilityLabel(planeAccessibilityLabel(
                                         obs, metadata: metaForPlane))
                                     .modifier(PlaneLabelAccessibility(
                                         style: style,
-                                        legacyPinToggle: catchMode == .legacy
-                                            ? { accessibilityTogglePin(icao: icao) }
-                                            : nil,
                                         frameToggle: { accessibilityToggleSkip(obs) }))
                                     .accessibilitySortPriority(-obs.slantDistanceMeters)
                                 }
@@ -642,9 +579,7 @@ struct ContentView: View {
                             // non-empty, ×N badge = chosen count, disabled
                             // only on a genuinely member-less frame. A
                             // press catches exactly the chosen set the
-                            // labels are showing full-bright. (Legacy mode:
-                            // pin / lone plane / zone + dominance — see
-                            // `legacyCaptureMode`.)
+                            // labels are showing full-bright.
                             VStack {
                                 Spacer()
                                 captureButton(mode: frame.mode, screenSize: geo.size,
@@ -694,47 +629,14 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
                 // Top-center floating surfaces share one layout owner so
-                // SwiftUI can stack their measured heights. The transient
-                // toast used to be a separate root overlay with a fixed 60 pt
-                // top offset; a tall compass warning therefore overlapped it
-                // instead of pushing it down.
-                VStack(spacing: 8) {
-                    VStack(spacing: 8) {
-                        cautionBadge
-                        zoomPill
-                        #if DEBUG
-                        // "Badge the lying screen": while the new rule is
-                        // live this phone behaves unlike the App Store
-                        // default — say so on screen, always.
-                        catchModeBadge
-                        #endif
-                        wrappedBanner
-                    }
-                    // Keep the loud compass banner off the screen edges
-                    // without narrowing the notice/toast region below it.
-                    // Asymmetric since the account button took the top
-                    // right corner (2026-09-15): the badge was ~307 pt wide
-                    // at default type with its old mono subtitle, so a symmetric
-                    // 60 would wrap it on every phone, and a symmetric 16
-                    // slides it 13 pt under the button. 16 + 60 leaves
-                    // 317 pt: fits on a 393 pt screen, clears the button,
-                    // and the 22 pt off-centre is invisible in practice.
-                    // The numbers live in `TopStripLayout` so the overlap
-                    // test reads the same ones this view lays out with.
-                    .padding(.leading, TopStripLayout.bannerLeading)
-                    .padding(.trailing, TopStripLayout.bannerTrailing)
-                    // Preserve the notices' 60 pt resting offset when no
-                    // compass/zoom affordance is showing: 8 outer padding
-                    // (shared with the account button, so the banner's top
-                    // lines up with it) + 44 reserved here + 8 stack
-                    // spacing = 60. When an affordance is taller, its
-                    // measured height wins.
-                    .frame(minHeight: 44, alignment: .top)
-
+                // SwiftUI can stack their measured heights (ARScreenLayout.swift).
+                TopCenterStack {
+                    cautionBadge
+                    zoomPill
+                    wrappedBanner
+                } toast: {
                     topToastBanner
-                    Spacer()
                 }
-                .padding(.top, TopStripLayout.bannerTopPadding)
                 .animation(.easeInOut(duration: 0.2), value: isHeadingAccuracyBad)
                 .animation(.easeInOut(duration: 0.2), value: zoom > 1.01)
                 // One-shot warning haptic the moment the compass latches
@@ -760,15 +662,7 @@ struct ContentView: View {
                 // that was two taps deep, and the Profile — identity,
                 // settings, share — reads as "account", which lives top
                 // right on most iOS surfaces.
-                VStack {
-                    HStack {
-                        Spacer()
-                        topTrailingControls
-                    }
-                    .padding(.top, TopStripLayout.controlsTopPadding)
-                    .padding(.trailing, TopStripLayout.controlsTrailingPadding)
-                    Spacer()
-                }
+                topTrailingControls
             }
 
             PrimarySheetBackdrop(isOpaque: primarySheetBackdropOpaque)
@@ -897,11 +791,9 @@ struct ContentView: View {
         // keeps running so data stays fresh. Resume both when the sheet
         // dismisses. Clear-background reveals never flip arOccluded, so they
         // don't reach here (see `arOccluded`). The detector target is
-        // cleared too (a nil target makes the pipeline skip inference) —
-        // only the legacy mode ever sets one (pre-press tracking of the
-        // pinned plane); the frame mode runs the detector at catch time
-        // only, so for it this is a no-op. The render loop re-establishes
-        // the legacy target on its next tick.
+        // cleared too (a nil target makes the pipeline skip inference).
+        // Nothing sets one today (the detector runs at catch time only), so
+        // this only matters if live tracking is armed again.
         .onChange(of: arOccluded) { _, occluded in
             if occluded {
                 motion.stop()
@@ -926,14 +818,6 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                // Session boundary: the one moment the catch-rule flag may
-                // change. Only a return from the BACKGROUND counts — a
-                // Control Center pull or a system alert goes inactive →
-                // active while the user is still aiming.
-                if catchModeSessionEnded {
-                    catchModeSessionEnded = false
-                    catchModeFlag.refreshForNewSession()
-                }
                 adsb.start { location.cllocation }
                 if arOccluded {
                     adsb.pauseReAnnotation()
@@ -948,7 +832,6 @@ struct ContentView: View {
                 // the return starts fresh variants and a fresh clock.
                 // (.inactive alone, e.g. pulling down Control Center, doesn't.)
                 if phase == .background {
-                    catchModeSessionEnded = true
                     emptySkySession.reset()
                     steeringShownAt = nil
                 }
@@ -963,31 +846,6 @@ struct ContentView: View {
         // MetadataCache actor dedupes lookups, so the first sighting
         // of an icao24 fires a single backend request and every later
         // observation is a free in-memory hit.
-        // LEGACY catch mode (the engine is idle in frame mode, so both of
-        // these no-op there). Re-runs whenever the lock engine switches to
-        // (or away from) a target icao. Hits ADSBManager.metadata(for:) —
-        // instant on a cache hit.
-        .task(id: lockOn.state.targetIcao24) {
-            if let icao = lockOn.state.targetIcao24 {
-                lockedMetadata = await adsb.metadata(for: icao)
-            } else {
-                lockedMetadata = nil
-            }
-        }
-        // Pin housekeeping, as shipped: if the engine moved off the pinned
-        // plane (target left visibility → sticky → idle), clear the pin at
-        // once so the next empty-sky tap isn't spent un-pinning a plane the
-        // engine already let go. A revealed plane is only visible *because*
-        // it's pinned, so the reveal drops with the pin.
-        // Clear the outgoing rule's pins/assertions the moment the rule
-        // changes (flag landed, or the Debug override), before the next frame.
-        .onChange(of: catchMode) { _, _ in reconcileCatchMode() }
-        .onChange(of: lockOn.state.targetIcao24) { _, newIcao in
-            if let pin = pinnedIcao, newIcao != pin {
-                pinnedIcao = nil
-                revealedIcao = nil
-            }
-        }
         .task(id: visibleIcaoSignature) {
             // Body extracted to a method: the inline task-group closure made
             // this one expression too complex for the type checker (compile
@@ -1173,7 +1031,6 @@ struct ContentView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 labelSuppressionTick()
-                reconcileCatchMode()
                 pruneAssertedPlanes()
                 emptySkyFunnelTick()
                 steeringPillTick()
@@ -1192,15 +1049,14 @@ struct ContentView: View {
     /// walls, and dense airspace (Manhattan: river-corridor GA at 2–3 km,
     /// LGA finals at 8 km) keeps planes inside the band that are plainly
     /// invisible from indoors. When the whole frame reads not-sky for the
-    /// sustained streak, no label renders — not even an asserted plane or
-    /// the legacy pin (an indoor wall tap must not recreate a label or a
+    /// sustained streak, no label renders — not even an asserted plane (an indoor wall tap must not recreate a label or a
     /// catch target; main's 2026-09-05 rule, which supersedes this branch's
     /// earlier "asserted planes survive"). Five consecutive strong reads are
     /// required. No banner accompanies the suppression: the signal is
     /// intentionally conservative and non-accusatory.
     private func interactiveVisible(_ observed: [ObservedAircraft]) -> [ObservedAircraft] {
         interactivePlanes(observed, suppressed: suppressAmbientLabels,
-                          asserted: assertedPlanes, revealedIcao: revealedIcao)
+                          asserted: assertedPlanes)
     }
 
     /// 1 Hz lifetime keeper for `assertedPlanes` (D5: on frame + grace).
@@ -1254,34 +1110,23 @@ struct ContentView: View {
         if nextSkipped != skippedPlanes { skippedPlanes = nextSkipped }
     }
 
-    // MARK: - Per-frame selection (catch-mode funnel)
+    // MARK: - Per-frame selection
 
-    /// Everything the 30 Hz AR frame needs from the live catch mode's
-    /// selection rules: which labels render at which style, where the
-    /// labels draw, and what the capture button would catch. Built once
-    /// per frame by `resolveFrameSelection` — the single place both
-    /// catch modes branch for rendering.
+    /// Everything the 30 Hz AR frame needs from the catch rule: which
+    /// labels render at which style and what the capture button would
+    /// catch. Built once per frame by `resolveFrameSelection`.
     private struct FrameSelection {
         /// Capture button mode (the press payload).
         let mode: CaptureMode
-        /// Full-bright labels: frame mode's chosen set (≤ maxCatchTargets)
-        /// or legacy mode's pinned plane.
+        /// Full-bright labels: the chosen set (≤ maxCatchTargets).
         let bright: Set<String>
-        /// Stepped-down (but not faint) labels: frame mode's overflow —
-        /// bright-tier planes past the cap — or, in legacy mode, every
-        /// unpinned bright-tier plane (there is no chosen highlight there:
-        /// the button's payload is invisible until the press, as shipped).
+        /// Stepped-down (but not faint) labels: bright-tier planes past
+        /// the cap.
         let quiet: Set<String>
-        /// Label draw positions: the geometric projection, except legacy
-        /// mode's pinned plane snaps to the detector's live fix.
-        let labelPositions: [String: CGPoint]
-        /// Legacy mode: the engine's current target (pin / sticky).
-        let pinned: String?
-        /// Frame mode: planes the user tapped out of the press.
-        var skipped: Set<String> = []
+        /// Planes the user tapped out of the press.
+        let skipped: Set<String>
 
         func style(for icao: String) -> PlaneLabel.Style {
-            if icao == pinned { return .pinned }
             if skipped.contains(icao) { return .skipped }
             if bright.contains(icao) { return .chosen }
             if quiet.contains(icao) { return .quiet }
@@ -1289,162 +1134,44 @@ struct ContentView: View {
         }
     }
 
-    /// Resolve the frame's selection for whichever catch mode is live.
-    /// Called from inside the TimelineView body every frame, so it must
-    /// stay free of @State writes: the legacy path's `lockOn.update` is a
-    /// pure idempotent state-machine tick (the pre-#229 app called it
-    /// from exactly this spot) and `visualConfirm.updateTarget` is a
-    /// lock-only write by design.
+    /// Resolve the frame's selection. Called from inside the TimelineView
+    /// body every frame, so it must stay free of @State writes.
+    ///
+    /// Press membership: bright (.full-tier) planes on frame,
+    /// occlusion-demoted via the live sky grid, asserted planes
+    /// guaranteed, ranked by apparent size, capped at `maxCatchTargets`.
+    /// Pure — see `chooseCatchMembers` for the D1·2/D3·2 rules.
     private func resolveFrameSelection(
         visible: [ObservedAircraft],
         onScreenPositions: [String: CGPoint],
         screenSize: CGSize,
-        headingDeg: Double,
-        cameraElevationDeg: Double,
-        rollDeg: Double,
-        hfovDeg: Double,
-        vfovDeg: Double,
         now: Date
     ) -> FrameSelection {
-        switch catchMode {
-        case .frame:
-            // Press membership: bright (.full-tier) planes on frame,
-            // occlusion-demoted via the live sky grid, asserted planes
-            // guaranteed, ranked by apparent size, capped at
-            // `maxCatchTargets`. Pure — see `chooseCatchMembers` for the
-            // D1·2/D3·2 rules.
-            let localGrid = visualConfirm.latestLocalGrid
-            let occlusionDemotes = visualConfirm.localGateEnforcing
-            let membership = chooseCatchMembers(membershipCandidates(
-                visible: visible, onScreenPositions: onScreenPositions,
-                asserted: assertedPlanes, skipped: skippedPlanes,
-                isOccluded: { pos in
-                    guard occlusionDemotes, let grid = localGrid else { return false }
-                    let f = grid.features(atScreenPoint: pos, screenSize: screenSize)
-                    return LocalSkyGate().verdict(f) == .notSky
-                }
-            ))
-            // Steadied so a plane on a threshold can't flip ×2 to a single
-            // catch between the look and the tap. The labels follow the
-            // steadied set, so bright still means "in the press".
-            let skipped = Set(skippedPlanes.keys)
-            let chosen = pressHold.steady(
-                raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now,
-                excluding: skipped)
-            return FrameSelection(
-                mode: CaptureMode(icaos: chosen),
-                bright: Set(chosen),
-                quiet: Set(membership.overflow).subtracting(chosen),
-                labelPositions: onScreenPositions,
-                pinned: nil,
-                skipped: skipped
-            )
-
-        case .legacy:
-            // Target choice: the explicit tap-pinned plane (if still
-            // visible) wins; otherwise fall back to whichever visible
-            // plane is nearest to screen center. A pin pointing at a
-            // no-longer-visible plane is ignored here; the `.onChange` housekeeping
-            // clears it once the engine lets go.
-            let centerClosest = closestTargetIcao24(
-                in: visible,
-                phoneHeadingDeg: headingDeg,
-                cameraElevationDeg: cameraElevationDeg,
-                rollDeg: rollDeg,
-                screenSize: screenSize,
-                hfovDeg: hfovDeg,
-                vfovDeg: vfovDeg
-            )
-            let pinStillVisible = pinnedIcao.map { id in
-                visible.contains { $0.aircraft.icao24 == id }
-            } ?? false
-            let engineTarget = pinStillVisible ? pinnedIcao : centerClosest
-            lockOn.update(closestTargetIcao24: engineTarget, now: now)
-            let pinned = lockOn.state.targetIcao24
-
-            // Visual confirmation: tell the detector where the current
-            // lock target is predicted to be; it picks it up on its next
-            // frame. `arOccluded` guard: a PAUSED TimelineView still
-            // re-renders on external state changes, and an unguarded write
-            // would re-arm the detector behind an open sheet right after
-            // the occlusion handler cleared it.
-            visualConfirm.updateTarget(
-                arOccluded ? nil : pinned.flatMap { icao in
-                    onScreenPositions[icao].map {
-                        .init(icao24: icao, predictedScreen: $0, screenSize: screenSize)
-                    }
-                }
-            )
-            // The pinned plane's bracket snaps to the detector's fix when
-            // one is live; everything else stays at the geometric
-            // prediction. Pre-catch only — the photo path uses the
-            // geometric `onScreenPositions`.
-            var labelPositions = onScreenPositions
-            if let pinned, let fix = visualConfirm.fixes[pinned]?.screenPoint,
-               labelPositions[pinned] != nil {
-                labelPositions[pinned] = fix
+        let localGrid = visualConfirm.latestLocalGrid
+        let occlusionDemotes = visualConfirm.localGateEnforcing
+        let membership = chooseCatchMembers(membershipCandidates(
+            visible: visible, onScreenPositions: onScreenPositions,
+            asserted: assertedPlanes, skipped: skippedPlanes,
+            isOccluded: { pos in
+                guard occlusionDemotes, let grid = localGrid else { return false }
+                let f = grid.features(atScreenPoint: pos, screenSize: screenSize)
+                return LocalSkyGate().verdict(f) == .notSky
             }
-            // Unpinned bright-tier planes render at the shipped ambient
-            // weight; faint tier (and everything else while a pin is set)
-            // dims — the pinned/dimmed hierarchy as shipped.
-            let quiet: Set<String> = pinned == nil
-                ? Set(visible.filter { $0.visibilityTier == .full }.map(\.aircraft.icao24))
-                : []
-            let rawMode = legacyCaptureMode(
-                visible: visible, onScreenPositions: onScreenPositions,
-                pinned: pinned, screenSize: screenSize,
-                headingDeg: headingDeg, cameraElevationDeg: cameraElevationDeg,
-                rollDeg: rollDeg, hfovDeg: hfovDeg, vfovDeg: vfovDeg,
-                headingAccuracyDeg: location.headingAccuracy,
-                zoneRadius: Self.catchZoneRadius
-            )
-            // Same steadying as frame mode, for a multi-catch only: a pin is
-            // the user's explicit choice and takes effect at once, and a
-            // lone target swapping for another is the rule working, not
-            // flicker. So only a press that WAS several planes is held.
-            let legacyMode: CaptureMode
-            if pinned != nil {
-                pressHold.reset()
-                legacyMode = rawMode
-            } else if case .multi(let icaos) = rawMode {
-                legacyMode = CaptureMode(icaos: pressHold.steady(
-                    raw: icaos, onScreen: Set(onScreenPositions.keys), now: now,
-                    maxCount: max(icaos.count, maxCatchTargets)))
-            } else {
-                let held = pressHold.steady(
-                    raw: [], onScreen: Set(onScreenPositions.keys), now: now)
-                let wanted = rawMode.icaos
-                legacyMode = held.count >= 2 && wanted.allSatisfy(held.contains)
-                    ? .multi(held) : rawMode
-            }
-            return FrameSelection(
-                mode: legacyMode,
-                bright: [],
-                quiet: quiet,
-                labelPositions: labelPositions,
-                pinned: pinned
-            )
-        }
+        ))
+        // Steadied so a plane on a threshold can't flip ×2 to a single
+        // catch between the look and the tap. The labels follow the
+        // steadied set, so bright still means "in the press".
+        let skipped = Set(skippedPlanes.keys)
+        let chosen = pressHold.steady(
+            raw: membership.chosen, onScreen: Set(onScreenPositions.keys), now: now,
+            excluding: skipped)
+        return FrameSelection(
+            mode: CaptureMode(icaos: chosen),
+            bright: Set(chosen),
+            quiet: Set(membership.overflow).subtracting(chosen),
+            skipped: skipped
+        )
     }
-
-    #if DEBUG
-    /// Always-on screen badge while the NEW rule is live, so a field
-    /// session (and its screenshots) can't mistake it for App Store
-    /// behaviour. Nothing renders under the shipped rule.
-    @ViewBuilder
-    private var catchModeBadge: some View {
-        if catchMode == .frame {
-            Text("NEW CATCH RULE (flag on)")
-                .font(Brand.Font.mono(size: 10, weight: .bold))
-                .foregroundStyle(Brand.Color.alertCaution)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Brand.Color.bgElevated.opacity(0.92), in: .capsule)
-                .overlay(Capsule().strokeBorder(Brand.Color.alertCaution.opacity(0.45), lineWidth: 1))
-                .accessibilityLabel("New catch rule is on")
-        }
-    }
-    #endif
 
     // MARK: - Activation funnel (label milestones + empty sky)
 
@@ -1850,25 +1577,16 @@ struct ContentView: View {
 
     // MARK: - Top-trailing controls
 
-    /// The account button, and in DEBUG the wrench BELOW it rather than
-    /// beside it.
-    ///
-    /// Why the column: the compass banner's region is 16 leading / 60
-    /// trailing, sized for the account button alone (~307 pt of badge in
-    /// 317 pt of room on a 393 pt phone). A wrench beside the button put a
-    /// 44 pt hit region at roughly x 295–327 — on top of the banner's right
-    /// end, where it silently ate "tap to calibrate" taps in every Debug
-    /// build, which is every build Noah field-tests. Stacking keeps the top
-    /// row one button wide, so the Release layout and the banner's width
-    /// are untouched and the DEBUG build stops stealing the tap.
+    /// The account button, and in DEBUG the wrench below it
+    /// (`TopTrailingControls` has the reason).
     ///
     /// `#if DEBUG` keeps the wrench (and the panels it toggles) out of
     /// TestFlight / App Store builds — testers see a clean AR view, not the
-    /// sensor readout. `#if` inside a view builder is legal Swift: the
-    /// VStack simply has one fewer child in Release.
+    /// sensor readout.
     private var topTrailingControls: some View {
-        VStack(alignment: .trailing, spacing: TopStripLayout.controlSpacing) {
+        TopTrailingControls {
             accountButton
+        } wrench: {
             #if DEBUG
             debugToggleButton
             #endif
@@ -2042,22 +1760,6 @@ struct ContentView: View {
     /// re-tapping). Leaves the data → dropped immediately. Tunable in
     /// field test.
     private static let assertedGraceSeconds: TimeInterval = 15
-
-    /// LEGACY catch mode — anti-cheat L1: radius (screen points) of the
-    /// central catch zone the capture button draws its targets from.
-    /// Tighter than whole-frame so a catch means "I aimed at this plane."
-    /// In points (not degrees) so it scales with zoom. The lock zone is
-    /// 80; this starts a touch wider so a centred plane with mild compass
-    /// drift still qualifies.
-    private static let catchZoneRadius: CGFloat = 100
-
-    /// LEGACY catch mode — aim-confidence floor for the uncertain-aim
-    /// shadow signal (Gate 5). Below this, a CENTER (non-tapped) catch made
-    /// under a poor compass, off the crosshair, and on a small target is
-    /// recorded for calibration but never interrupts or quarantines the
-    /// catch. Conservative so it flags only clearly marginal catches
-    /// (fail-open). See `aimConfidence`.
-    private static let uncertainAimConfidenceFloor: Double = 0.3
 
     /// Resolve the optional moments that may follow a catch reveal. Authenticity
     /// signals no longer claim this moment: they remain silent telemetry.
@@ -2292,16 +1994,9 @@ struct ContentView: View {
             }
         }
 
-        // Gate 5 — uncertain aim — LEGACY mode only. Retired from the frame
-        // mode with the crosshair (2026-08-28): its premise was "the reticle
-        // says which plane you meant"; under frame-is-the-catch there is no
-        // picking, so there is no mis-pick. Per-plane honesty stays with
-        // gates 1–3 above. Like every gate since 2026-09-05 it is a silent
-        // shadow signal: it records, never blocks or prompts.
-        if catchMode == .legacy {
-            applyUncertainAimGate(icaos: icaos, observedByIcao: observedByIcao,
-                                  signals: &authenticitySignals)
-        }
+        // Gate 5 (uncertain aim) went with the crosshair: under
+        // frame-is-the-catch there is no picking, so there is no mis-pick.
+        // Per-plane honesty stays with the gates above.
 
         runCatch(
             icaos: icaos,
@@ -2310,45 +2005,6 @@ struct ContentView: View {
             skyVerdict: skyVerdict,
             authenticitySignals: authenticitySignals
         )
-    }
-
-    /// Gate 5 (LEGACY catch mode, 2026-07-13). A CENTER (non-tapped) catch
-    /// whose target sits off the crosshair AND is too small to resolve, made
-    /// under a POOR compass, may be the WRONG plane — the reticle can't be
-    /// trusted to say which plane you meant (the A319 field mis-catch:
-    /// bagged a 12.9 km cruise jet instead of a closer, lower plane). Record
-    /// it silently and never block. An explicit tap
-    /// (`lockOn.state.targetIcao24`) is a deliberate choice and is exempt.
-    private func applyUncertainAimGate(
-        icaos: [String],
-        observedByIcao: [String: ObservedAircraft],
-        signals: inout [String: CatchSuspicion]
-    ) {
-        guard let acc = location.headingAccuracy, acc >= Self.compassGoodThreshold,
-              let heading = location.heading else { return }
-        let roll = Geo.rollDeg(
-            gravityX: motion.gravityX, gravityY: motion.gravityY, gravityZ: motion.gravityZ
-        )
-        let basis = Geo.cameraBasis(
-            headingDeg: heading, cameraElevationDeg: motion.cameraElevationDeg, rollDeg: roll
-        )
-        for icao in icaos where icao != lockOn.state.targetIcao24 {
-            guard let obs = observedByIcao[icao] else { continue }
-            let v = Geo.cameraFrameVector(
-                targetBearingDeg: obs.bearingDeg, targetElevationDeg: obs.elevationDeg, basis: basis
-            )
-            let offsetDeg = v.z <= 0 ? 180.0
-                : atan2((v.x*v.x + v.y*v.y).squareRoot(), v.z) * 180 / .pi
-            let conf = aimConfidence(
-                offsetDeg: offsetDeg, arcmin: obs.apparentSizeArcminutes, headingAccuracyDeg: acc
-            )
-            guard conf < Self.uncertainAimConfidenceFloor else { continue }
-            CatchTelemetry.fireUncertainAim(
-                offsetDeg: offsetDeg, arcmin: obs.apparentSizeArcminutes,
-                headingAccuracyDeg: acc, confidence: conf
-            )
-            signals[icao] = CatchSuspicion.preferred(signals[icao], .uncertainAim)
-        }
     }
 
     /// Project an aircraft's shutter-press observation through the
@@ -2413,11 +2069,9 @@ struct ContentView: View {
         // -21.7° elevation / 41.5°-off-target catch of a plane the user had
         // dead-centered, and the fallback bracket landed on empty sky.
         let pressObserved = adsb.observed
-        // Catch rule + tap state at the press, for the same reason: the
-        // flag can land a second after a foreground, and the 1 Hz prune can
-        // drop an assertion during a slow shutter. One catch, one rule.
-        let pressCatchMode = catchMode
-        let pressTapped = Set(assertedPlanes.keys).union(lockOn.state.targetIcao24.map { [$0] } ?? [])
+        // Tap state at the press, for the same reason: the 1 Hz prune can
+        // drop an assertion during a slow shutter.
+        let pressTapped = Set(assertedPlanes.keys)
         let pressHeading = location.heading
         let pressHeadingAccuracy = location.headingAccuracy
         let pressElevationDeg = motion.cameraElevationDeg
@@ -2606,12 +2260,7 @@ struct ContentView: View {
             // The still search has two stages: the detector, then a
             // sky-speck finder for planes too small for it. Either one
             // moves the bracket; only the detector counts as L4 evidence.
-            // The legacy rule snaps single catches only, as shipped: a
-            // multi-catch there is a zone cluster, and per-target searches
-            // (each up to ~11 CoreML passes, sequential) would slow the
-            // reveal for every flag-off user.
-            let snapsThisCatch = pressCatchMode.snapsStill(targetCount: icaos.count)
-            if let data = photoData, !icaos.isEmpty, snapsThisCatch {
+            if let data = photoData, !icaos.isEmpty {
                 let predictions: [(icao: String, predicted: CGPoint, altitude: Double?)] = icaos.compactMap { icao in
                     let predicted = pressScreenPosition(
                         for: icao, in: pressObserved, screenSize: screenSize,
@@ -2702,7 +2351,7 @@ struct ContentView: View {
                                 baseHfovDeg: Self.baseHfovDeg, baseVfovDeg: Self.baseVfovDeg
                             ),
                             truth: snap.snapped, predicted: snap.predicted,
-                            outcome: outcome, catchMode: pressCatchMode.rawValue
+                            outcome: outcome, catchMode: CatchTelemetry.catchMode
                         ))
                     }
                     #endif
@@ -2726,9 +2375,9 @@ struct ContentView: View {
                         keptSnap: evidence.snapped != nil,
                         // A live preview fix also corroborates (fresh by
                         // construction — it expires after ~1 s of detector
-                        // misses). Only the legacy mode tracks pre-press, so
-                        // in the frame mode this is always false and the
-                        // still search is the whole evidence.
+                        // misses). Nothing tracks pre-press today, so this
+                        // is always false and the still search is the whole
+                        // evidence.
                         liveFix: visualConfirm.fixes[evidence.icao] != nil,
                         wingspanMeters: obs?.aircraft.estimatedWingspanMeters,
                         slantMeters: obs?.slantDistanceMeters)
@@ -2763,22 +2412,13 @@ struct ContentView: View {
                 headingDeg: pressHeading ?? 0,
                 cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg
             )
-            // Frame mode: every on-frame plane (the frame is the zone).
-            // Legacy mode: the 100 pt central catch zone, as shipped.
-            let diagCandidates: [CatchCandidate] = pressCatchMode == .legacy
-                ? catchCandidates(
-                    in: pressObserved, phoneHeadingDeg: pressHeading ?? 0,
-                    cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
-                    screenSize: screenSize,
-                    hfovDeg: Self.baseHfovDeg / pressZoom, vfovDeg: Self.baseVfovDeg / pressZoom,
-                    zoneRadius: Self.catchZoneRadius
-                )
-                : frameDiagCandidates(
-                    in: pressObserved, phoneHeadingDeg: pressHeading ?? 0,
-                    cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
-                    screenSize: screenSize,
-                    hfovDeg: Self.baseHfovDeg / pressZoom, vfovDeg: Self.baseVfovDeg / pressZoom
-                )
+            // Every on-frame plane (the frame is the zone).
+            let diagCandidates: [CatchCandidate] = frameDiagCandidates(
+                in: pressObserved, phoneHeadingDeg: pressHeading ?? 0,
+                cameraElevationDeg: pressElevationDeg, rollDeg: pressRollDeg,
+                screenSize: screenSize,
+                hfovDeg: Self.baseHfovDeg / pressZoom, vfovDeg: Self.baseVfovDeg / pressZoom
+            )
 
             var newCatches: [Catch] = []
             var duplicates: [String] = []
@@ -2807,14 +2447,10 @@ struct ContentView: View {
                     duplicates.append(icao)
                     continue
                 }
-                // Metadata: legacy's pinned snapshot, then the ambient
-                // prefetch cache (which covers every labeled plane), then a
-                // direct manager lookup.
+                // Metadata: the ambient prefetch cache (which covers every
+                // labeled plane), then a direct manager lookup.
                 let metadata: AircraftMetadata?
-                if let locked = lockedMetadata,
-                   icao == lockOn.state.targetIcao24 {
-                    metadata = locked
-                } else if let cached = ambientMetadata[icao] ?? nil {
+                if let cached = ambientMetadata[icao] ?? nil {
                     metadata = cached
                 } else {
                     metadata = await adsb.metadata(for: icao)
@@ -2897,9 +2533,7 @@ struct ContentView: View {
                     cameraElevationDeg: pressElevationDeg,
                     rollDeg: pressRollDeg,
                     zoom: pressZoom,
-                    // Frame mode: a user assertion; legacy mode: the pin.
                     wasTapped: pressTapped.contains(icao),
-                    catchMode: pressCatchMode,
                     snap: snapRecords[icao]
                 ).jsonString()
                 // Minted before the save so `catch_performed` and every later
@@ -2984,10 +2618,9 @@ struct ContentView: View {
                     multiN: newCatches.count,
                     angularSizeArcmin: visibleByIcao[row.icao24]?.apparentSizeArcminutes,
                     // Keyed by plane, so a multi-catch row carries its own
-                    // verdict. nil when the still wasn't searched for it (a
-                    // legacy zone cluster, or no photo).
+                    // verdict. nil when the still wasn't searched for it (no
+                    // photo).
                     detectorVerdict: detectorVerdicts[row.icao24],
-                    catchMode: pressCatchMode,
                     skyVerdict: skyVerdict,
                     notableInView: notableInView
                 )
@@ -3204,8 +2837,7 @@ struct ContentView: View {
                 snapPasses: snapPasses,
                 composeMs: composeMs,
                 presentMs: presentMs,
-                totalMs: Int(Date().timeIntervalSince(tapAt) * 1000),
-                catchMode: pressCatchMode
+                totalMs: Int(Date().timeIntervalSince(tapAt) * 1000)
             )
         }
     }
@@ -3249,7 +2881,7 @@ struct ContentView: View {
 
     /// One ~1 Hz tick of the ambient-label suppression debounce: read the
     /// gate verdict, advance the streak, flip suppression on a sustained
-    /// change, and fire the legacy hint telemetry on each flip. Lives OUTSIDE
+    /// change, and fire the hint telemetry on each flip. Lives OUTSIDE
     /// `body` — inlining this work in the `.task` closure pushed
     /// ContentView.body over the compiler's type-check budget (2026-08-27;
     /// see the ~880-line lesson from PR #184).
@@ -3265,12 +2897,6 @@ struct ContentView: View {
         guard shouldSuppress != suppressAmbientLabels else { return }
         suppressAmbientLabels = shouldSuppress
         if shouldSuppress {
-            // Suppression applies to the full interactive set. Clear an
-            // existing explicit reveal immediately so it cannot remain a
-            // hidden-but-catchable lock while the camera points at a wall.
-            pinnedIcao = nil
-            revealedIcao = nil
-            lockOn.unpin()
             labelsSuppressedAt = Date()
             CatchTelemetry.fireIndoorHintShown(
                 features: skyFeatures, gpsAccuracyMeters: gpsAccuracy
@@ -3499,20 +3125,6 @@ struct ContentView: View {
     /// `MultiCatchReveal.runFirstOfType`).
     private func cardPlane(from row: Catch, observed: ObservedAircraft?,
                            firstOfType: Bool? = nil) -> CardPlane {
-        let canonical = AircraftNaming.canonical(
-            typecode: row.typecode,
-            manufacturer: row.manufacturer,
-            model: row.model
-        )
-        let distMeters = observed?.slantDistanceMeters ?? row.slantDistanceMeters
-        // Route, when the catch captured one (adsb.lol doesn't carry it for
-        // every plane). Display codes prefer IATA ("HND") over ICAO ("RJTT")
-        // per source — live observation first, then the stored row; names
-        // are the optional human-readable airport/city labels.
-        let origin = observed.flatMap { $0.aircraft.originIata ?? $0.aircraft.originIcao }
-            ?? row.displayOrigin
-        let dest = observed.flatMap { $0.aircraft.destIata ?? $0.aircraft.destIcao }
-            ?? row.displayDest
         // First-of-type: no *other* Hangar row shares this typecode. Display
         // only — the reveal ledger mirrors what the backend awards.
         // Server first (ServerScore.swift): at the reveal the reply hasn't
@@ -3521,44 +3133,15 @@ struct ContentView: View {
         let isFirstOfType = row.firstOfTypeShown(local: firstOfType ?? row.typecode.map { tc in
             !catches.contains { $0 !== row && $0.typecode == tc }
         } ?? false)
-        // Guess bonus (game-layer PR3; route-only per Noah 2026-07-09): a
-        // "25% ROUTE BONUS +N" line only for a CORRECT call (wrong/skipped/
-        // no-round → nil kind → no line). The amount derives off the row's
-        // tier and its own caughtAt (the fraction era), like firstOfType.
-        let guessKind = row.creditedGuessKind
-        let guessBonusPoints = row.creditedGuessBonus
-        return CardPlane(
-            callsign: Callsign.cardIdentifier(callsign: row.callsign, registration: row.registration),
-            model: canonical.displayName ?? row.model,
-            // Same derivation as CatchDetailView's card: recorded operator,
-            // else the callsign-prefix airline, else Private/unknown — so the
-            // reveal's identity row matches the Hangar detail's exactly.
-            carrier: Airlines.operatorLabel(operatorName: row.operatorName,
-                                            callsign: row.callsign),
-            rarity: row.resolvedRarity,
-            type: row.resolvedType,
-            altText: CardPlane.altText(fromMeters: observed?.aircraft.altitudeMeters ?? row.altitudeMeters),
-            speedText: CardPlane.speedText(fromMps: observed?.aircraft.velocityMps ?? row.velocityMps),
-            distText: CardPlane.distText(fromMeters: distMeters),
+        // The same builder as the Hangar detail's card, so the two screens
+        // can't name one catch differently. The live observation only
+        // refines the readouts and the route.
+        return CardPlane.settled(
+            row,
             photoURL: row.photoFilename.flatMap { CatchPhotoStore.url(forFilename: $0) },
             photoFocus: row.photoFocus,
-            originIcao: origin,
-            destIcao: dest,
-            originName: observed?.aircraft.originName ?? row.originName,
-            destName: observed?.aircraft.destName ?? row.destName,
-            isFirstOfType: isFirstOfType,
-            guessKind: guessKind,
-            guessBonusPoints: guessBonusPoints,
-            pressSize: row.scoredPressSize,
-            // The row's own flag only, never the live feed: a catch that
-            // was not recorded (or not paid) as notable shows no plate.
-            notable: row.notableInfo,
-            icao24: row.icao24,
-            serverPoints: row.syncedServerPoints,
-            caughtAt: row.caughtAt,
-            multiCatchConfirmed: row.multiCatchConfirmed,
-            registration: row.registration,
-            placeName: row.placeName
+            rarity: row.resolvedRarity, type: row.resolvedType,
+            isFirstOfType: isFirstOfType, observed: observed
         )
     }
 
@@ -3672,16 +3255,13 @@ struct ContentView: View {
         }
     }
 
-    /// Metadata already on hand at tap time — legacy's pinned snapshot,
-    /// else the ambient prefetch cache, which covers every labeled plane.
+    /// Metadata already on hand at tap time: the ambient prefetch cache,
+    /// which covers every labeled plane.
     /// Never the network: the shell can't wait, and the pipeline's own
     /// `adsb.metadata(for:)` fallback fills the row (and thus the loader's
     /// final snapshot) later.
     private func cachedMetadata(for icao: String) -> AircraftMetadata? {
-        if let locked = lockedMetadata, icao == lockOn.state.targetIcao24 {
-            return locked
-        }
-        return ambientMetadata[icao] ?? nil
+        ambientMetadata[icao] ?? nil
     }
 
     /// Big central capture button. A single circle that is always
@@ -3765,13 +3345,7 @@ struct ContentView: View {
     private func captureA11y(mode: CaptureMode) -> String {
         switch mode {
         case .disabled:         return "Catch (no planes in view)"
-        case .single(let icao):
-            // Spoken by callsign, then registration: the ICAO hex means
-            // nothing read aloud.
-            let plane = adsb.observed.first { $0.aircraft.icao24 == icao }?.aircraft
-            let name = [plane?.callsign, plane?.registration]
-                .compactMap { $0 }.first { !$0.isEmpty }
-            return "Catch \(name ?? "plane")"
+        case .single(let icao): return CatchButtonLabel.single(icao24: icao, observed: adsb.observed)
         case .multi(let icaos): return "Catch \(icaos.count) planes"
         }
     }
@@ -4006,33 +3580,11 @@ struct ContentView: View {
 
     /// Places a status pill low and centred over the AR view.
     private func statusPillOverlay(_ pill: HUDStatusPill) -> some View {
-        GeometryReader { geo in
-            ZStack {
-                // No centered reticle box here by design: the camera
-                // opens clean and a reticle only appears once a plane
-                // is in view (the per-plane brackets in `PlaneLabel`).
-                // Only the low status pill remains so the user still
-                // knows whether we're scanning / out of range / errored.
-                //
-                // `maxWidth: .infinity` is load-bearing: it makes this
-                // VStack fill the GeometryReader's width so the pill
-                // centers horizontally. (GeometryReader pins content to
-                // .topLeading, so without it the pill jams against the
-                // left edge.) The pill used to rely on a sibling
-                // `emptyReticle.position(...)` to stretch the ZStack —
-                // removing that reticle (#62) silently un-centered the
-                // pill. Declaring our own width stops that recurring.
-                VStack {
-                    Spacer()
-                    pill
-                        // 16 pt gutter so a wrapped pill (accessibility
-                        // type sizes) never runs edge to edge.
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, geo.size.height * 0.18)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
+        // No centered reticle box here by design: the camera opens clean
+        // and a reticle only appears once a plane is in view (the per-plane
+        // brackets in `PlaneLabel`). Only the low status pill remains so the
+        // user still knows whether we're scanning / out of range / errored.
+        LowStatusPill { pill }
     }
 
     // MARK: - Top: sensor readout
@@ -4084,58 +3636,39 @@ struct ContentView: View {
     /// so it reads over a bright camera frame, with every control inside it
     /// under a plain section title.
     private var debugPanel: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
-                // Readouts first, inset on the right so the account and
-                // wrench buttons (which float above the panel) cover nothing.
-                sensorReadout
-                    .padding(.trailing, TopStripLayout.controlDiameter + 8)
-                // Buttons before switches: they are short, and the
-                // switch descriptions fill a screen on their own.
-                debugSection("ACTIONS") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        recordingRow
-                            .font(Brand.Font.mono(size: 12))
-                            .foregroundStyle(Brand.Color.textPrimary)
-                        #if DEBUG
-                        debugActionGrid {
-                            debugAction("Fake a catch") { simulateCatch() }
-                        }
-                        #endif
+        WrenchPanelCard {
+            // Readouts first, inset on the right so the account and
+            // wrench buttons (which float above the panel) cover nothing.
+            sensorReadout
+                .padding(.trailing, TopStripLayout.controlDiameter + 8)
+            // Buttons before switches: they are short, and the
+            // switch descriptions fill a screen on their own.
+            debugSection("ACTIONS") {
+                VStack(alignment: .leading, spacing: 8) {
+                    recordingRow
+                        .font(Brand.Font.mono(size: 12))
+                        .foregroundStyle(Brand.Color.textPrimary)
+                    #if DEBUG
+                    debugActionGrid {
+                        debugAction("Fake a catch") { simulateCatch() }
                     }
-                }
-                debugSection("SWITCHES") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        localGateRow
-                        detectorGateRow
-                        #if DEBUG
-                        steeringDebugRow
-                        tripodRow
-                        #endif
-                    }
-                    .font(Brand.Font.mono(size: 12))
-                    .foregroundStyle(Brand.Color.textPrimary)
+                    #endif
                 }
             }
-            .padding(14)
+            debugSection("SWITCHES") {
+                VStack(alignment: .leading, spacing: 10) {
+                    localGateRow
+                    detectorGateRow
+                    #if DEBUG
+                    steeringDebugRow
+                    tripodRow
+                    #endif
+                }
+                .font(Brand.Font.mono(size: 12))
+                .foregroundStyle(Brand.Color.textPrimary)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Brand.Color.bgPrimary.opacity(0.93), in: .rect(cornerRadius: Brand.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Brand.Radius.card)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-        )
-        .clipShape(.rect(cornerRadius: Brand.Radius.card))
-        .padding(.horizontal, 8)
-        .padding(.top, 4)
-        // Ends above the capture button and the bottom bar, which stay
-        // usable while the panel is open.
-        .padding(.bottom, Self.debugPanelBottomInset)
     }
-
-    /// Space the panel leaves at the bottom of the safe area: the 72 pt
-    /// capture button, its inset, and a gap.
-    static let debugPanelBottomInset: CGFloat = 100
 
     /// A titled group in the wrench panel.
     private func debugSection<Content: View>(
@@ -4177,8 +3710,7 @@ struct ContentView: View {
     /// True after an explicit location denial. `.notDetermined` is NOT
     /// denied — the prompt may still be pending from onboarding.
     private var locationDenied: Bool {
-        location.authorizationStatus == .denied
-            || location.authorizationStatus == .restricted
+        PermissionDenial.isDenied(location.authorizationStatus)
     }
 
     private var permissionRecoveryOverlay: some View {
@@ -4186,21 +3718,17 @@ struct ContentView: View {
     }
 
     private func requestCameraPermission() async {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            cameraAuthorized = true
-        case .notDetermined:
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        if status == .notDetermined {
             cameraAuthorized = await AVCaptureDevice.requestAccess(for: .video)
             cameraDenied = !cameraAuthorized
-        case .denied, .restricted:
-            cameraAuthorized = false
-            // An explicit prior "don't allow" — unlike notDetermined, only
-            // the Settings app can undo it, so the recovery overlay shows
-            // an Open Settings path instead of a silent black screen.
-            cameraDenied = true
-        @unknown default:
-            cameraAuthorized = false
+            return
         }
+        cameraAuthorized = status == .authorized
+        // An explicit prior "don't allow" — unlike notDetermined, only
+        // the Settings app can undo it, so the recovery overlay shows
+        // an Open Settings path instead of a silent black screen.
+        if PermissionDenial.isDenied(status) { cameraDenied = true }
     }
 
     // MARK: - Formatting
@@ -4565,81 +4093,12 @@ struct ContentView: View {
             outcome: outcome, icao24: icao, pressSizeBefore: pressBefore.count)
     }
 
-    /// The empty-sky tap's rescue, for whichever catch mode is live: the
-    /// diagnosed `filtered` / `off-frame` plane becomes labeled + catchable.
-    /// Frame mode asserts it (`assertPlane`); legacy mode reveals + pins it
-    /// and force-locks the engine (the pre-#229 `tap_reveal` path). Same
-    /// replay event and analytics either way.
+    /// The empty-sky tap's rescue: the diagnosed `filtered` / `off-frame`
+    /// plane becomes labeled + catchable (`assertPlane`).
     private func revealPlane(
         _ icao: String, at now: Date, tapPoint: CGPoint?, reason: String
     ) {
-        switch catchMode {
-        case .frame:
-            assertPlane(icao, at: now, tapPoint: tapPoint, reason: reason)
-        case .legacy:
-            revealedIcao = icao
-            pinnedIcao = icao
-            recorder.recordTapPin(icao24: icao, at: now, tapPoint: tapPoint)
-            lockOn.forceLock(targetIcao24: icao, now: now)
-            Analytics.capture("tap_reveal", [
-                "icao24": .string(icao), "reason": .string(reason),
-            ])
-        }
-    }
-
-    /// LEGACY catch mode: pin a visible plane (a normal pin is a visible
-    /// plane, not a reveal). `forceLock` is the only way into `.locked` —
-    /// the user just pointed at this plane, so the engine jumps straight
-    /// to a locked state.
-    private func legacyPin(_ icao: String, at now: Date, tapPoint: CGPoint?, via: String) {
-        pinnedIcao = icao
-        revealedIcao = nil
-        recorder.recordTapPin(icao24: icao, at: now, tapPoint: tapPoint)
-        fireFirstLabelTap(via: via)
-        lockOn.forceLock(targetIcao24: icao, now: now)
-    }
-
-    /// LEGACY catch mode: explicit "cancel". Both writes required — the
-    /// `.onChange` housekeeping covers engine → view only; without `unpin()`
-    /// the engine would still hold `.locked` until forced.
-    private func legacyUnpin(at now: Date) {
-        recorder.recordUnpin(at: now)
-        pinnedIcao = nil
-        revealedIcao = nil
-        lockOn.unpin()
-    }
-
-    /// LEGACY catch mode: VoiceOver's route into pin/unpin — the same
-    /// effect as a direct tap on a labeled plane minus the screen-geometry
-    /// hit-test, which accessibility activation doesn't need: the element
-    /// the user activated already names the plane.
-    private func accessibilityTogglePin(icao: String) {
-        let now = Date()
-        if icao == pinnedIcao {
-            legacyUnpin(at: now)
-        } else {
-            legacyPin(icao, at: now, tapPoint: nil, via: "voiceover")
-        }
-    }
-
-    /// Clears the state the outgoing mode owns whenever the effective mode
-    /// changes, so nothing leaks across: legacy's pin / reveal / engine
-    /// lock / live detector target, frame's assertions. Called from
-    /// `.onChange(of: catchMode)` (flag landed or Debug override) and the 1 Hz
-    /// tick, whose first run records the launch mode.
-    private func reconcileCatchMode() {
-        let mode = catchMode
-        guard mode != appliedCatchMode else { return }
-        defer { appliedCatchMode = mode }
-        guard appliedCatchMode != nil else { return }
-        pinnedIcao = nil
-        revealedIcao = nil
-        lockOn.unpin()
-        visualConfirm.updateTarget(nil)
-        assertedPlanes = [:]
-        skippedPlanes = [:]
-        pressHold.reset()
-        Log.ui.notice("Catch mode → \(mode.label, privacy: .public)")
+        assertPlane(icao, at: now, tapPoint: tapPoint, reason: reason)
     }
 
     /// Spoken summary for a plane's AR label: callsign, airframe model
@@ -4706,9 +4165,8 @@ struct ContentView: View {
         vfovDeg: Double,
         now: Date
     ) {
-        // Whole-frame not-sky suppression has no tap escape hatch in either
-        // catch mode: an indoor wall/ceiling tap must not recreate a label or
-        // catch target.
+        // Whole-frame not-sky suppression has no tap escape hatch: an indoor
+        // wall/ceiling tap must not recreate a label or catch target.
         guard !suppressAmbientLabels else { return }
 
         // Frame-is-the-catch tap model (2026-08-28): a tap never selects a
@@ -4723,19 +4181,11 @@ struct ContentView: View {
         //      planes are asserted into the frame (the rescue classes),
         //      grounded / beyond-eyeshot classes get their honest toasts,
         //      and truly empty sky ripples.
-        //
-        // LEGACY catch mode (the shipped spec § 3.1, four branches):
-        //   1. Tap directly on a plane (≤100 px) → pin (toggle if same).
-        //   2. Tap empty sky while pinned        → clear pin.
-        //   3. Tap empty sky while not pinned    → widen radius to 250 px
-        //      and pin the nearest visible plane to the tap.
-        //   4. Truly empty frame                 → the shared diagnosis
-        //      below (reveal → pin + force-lock; toasts; ripple).
         let cap = min(screenSize.width, screenSize.height) / 2
         let hitRadius = min(100 * zoom, cap)
-        // Frame mode: a tapped-in plane draws a label even while the filter
-        // hides it, so it must be hit-testable to be tapped out again.
-        let tappedIn: Set<String> = catchMode == .frame ? Set(assertedPlanes.keys) : []
+        // A tapped-in plane draws a label even while the filter hides it,
+        // so it must be hit-testable to be tapped out again.
+        let tappedIn = Set(assertedPlanes.keys)
         if let icao = closestTargetIcao24(
             in: visible,
             at: point,
@@ -4748,45 +4198,10 @@ struct ContentView: View {
             lockZoneRadius: hitRadius,
             alsoHitTesting: tappedIn
         ) {
-            switch catchMode {
-            case .frame:
-                fireFirstLabelTap(via: "direct")
-                // Is the tap inside this plane's own bracket? Taking a
-                // plane OUT needs that; a near miss stays a no-op.
-                let insideBracket = closestTargetIcao24(
-                    in: visible,
-                    at: point,
-                    phoneHeadingDeg: phoneHeadingDeg,
-                    cameraElevationDeg: cameraElevationDeg,
-                    rollDeg: rollDeg,
-                    screenSize: screenSize,
-                    hfovDeg: hfovDeg,
-                    vfovDeg: vfovDeg,
-                    lockZoneRadius: labelSkipTapRadius,
-                    alsoHitTesting: tappedIn
-                ) == icao
-                applyLabelTap(icao, obs: visible.first { $0.aircraft.icao24 == icao },
-                              insideBracket: insideBracket, at: now, tapPoint: point)
-            case .legacy:
-                if icao == pinnedIcao {
-                    legacyUnpin(at: now)
-                } else {
-                    legacyPin(icao, at: now, tapPoint: point, via: "direct")
-                }
-            }
-            return
-        }
-
-        if catchMode == .legacy {
-            // (legacy 2) Empty sky while pinned → clear the pin.
-            if pinnedIcao != nil {
-                legacyUnpin(at: now)
-                return
-            }
-            // (legacy 3) Empty sky, no pin → "try harder": widen to 250 px
-            // and pin the nearest visible plane (if any falls inside).
-            let wideRadius = min(250 * zoom, cap)
-            if let icao = closestTargetIcao24(
+            fireFirstLabelTap(via: "direct")
+            // Is the tap inside this plane's own bracket? Taking a
+            // plane OUT needs that; a near miss stays a no-op.
+            let insideBracket = closestTargetIcao24(
                 in: visible,
                 at: point,
                 phoneHeadingDeg: phoneHeadingDeg,
@@ -4795,11 +4210,12 @@ struct ContentView: View {
                 screenSize: screenSize,
                 hfovDeg: hfovDeg,
                 vfovDeg: vfovDeg,
-                lockZoneRadius: wideRadius
-            ) {
-                legacyPin(icao, at: now, tapPoint: nil, via: "widened")
-                return
-            }
+                lockZoneRadius: labelSkipTapRadius,
+                alsoHitTesting: tappedIn
+            ) == icao
+            applyLabelTap(icao, obs: visible.first { $0.aircraft.icao24 == icao },
+                          insideBracket: insideBracket, at: now, tapPoint: point)
+            return
         }
 
         // (2) No labeled plane under the tap. Diagnose the nearest in-data
@@ -4958,7 +4374,7 @@ struct ContentView: View {
             predicted: best?.obs.screenPosition(
                 basis: basis, in: screenSize, hfovDeg: hfovDeg, vfovDeg: vfovDeg
             ),
-            outcome: reason, catchMode: catchMode.rawValue
+            outcome: reason, catchMode: CatchTelemetry.catchMode
         ))
         #endif
 
@@ -5331,7 +4747,7 @@ func farTapToastSlantMeters(
 }
 
 /// Whether an empty-sky tap should REVEAL its nearest in-data plane — assert
-/// it (legacy mode: pin + force-lock) so it labels and becomes catchable, the
+/// it so it labels and becomes catchable, the
 /// explicit-intent escape hatch the ambient filter/frame lacks. Three
 /// `classifyEmptySkyTapNearest` reasons qualify:
 ///   - "filtered"  → airborne but hidden by the precision band (FDX1268).
@@ -5390,8 +4806,7 @@ nonisolated func resolveAROverlayRarity(
 
 /// Per-plane label rendered above the aircraft's projected screen
 /// position. Every visible plane gets one: faint cyan corner brackets
-/// + a small "CALLSIGN · RARITY" pill. The planes in the press (legacy
-/// mode: the pinned plane) swap to the bright/expanded variant — thicker,
+/// + a small "CALLSIGN · RARITY" pill. The planes in the press swap to the bright/expanded variant — thicker,
 /// larger brackets and an expanded pill that includes the rarity's
 /// base-point award.
 ///
@@ -5414,12 +4829,9 @@ struct PlaneLabel: View {
     ///              the ×N badge always equals the full-bright count.
     ///   `faint`  — beyond-confidence tier (2026-06-12 doctrine): in the
     ///              data, not in the press. Tap to promote.
-    ///   `pinned` — LEGACY catch mode only: the tap-pinned plane, at the
-    ///              shipped weight (larger than `chosen`: 140 pt box,
-    ///              3.5 pt strokes) with the expanded points label.
     ///   `skipped` — the user tapped this plane out of the press: grey
     ///              brackets, struck callsign, SKIPPED. Tap to restore.
-    enum Style: Equatable { case chosen, quiet, faint, pinned, skipped }
+    enum Style: Equatable { case chosen, quiet, faint, skipped }
 
     let aircraft: ObservedAircraft
     let position: CGPoint
@@ -5440,24 +4852,22 @@ struct PlaneLabel: View {
             .trimmingCharacters(in: .whitespaces)
             .nonEmpty
             ?? aircraft.aircraft.icao24.uppercased()
-        let isChosen = style == .chosen || style == .pinned
-        let bracketBoxSize: CGFloat = style == .pinned
-            ? 140 : (isChosen ? CatchPhotoComposer.bracketScreenBoxSize : 96)
+        let isChosen = style == .chosen
+        let bracketBoxSize: CGFloat =
+            isChosen ? CatchPhotoComposer.bracketScreenBoxSize : 96
         // Wider cyan strokes so the blue reads as the focus. The dark
         // halo in `LockBrackets` is drawn at `lineWidth + 2 * haloWidth`,
         // so a ~1.5 px black outline still rings the thicker blue and
         // keeps the bracket legible against a bright sky.
-        let bracketLineWidth: CGFloat = style == .pinned
-            ? 3.5 : (isChosen ? CatchPhotoComposer.bracketScreenLineWidth : 2.0)
+        let bracketLineWidth: CGFloat =
+            isChosen ? CatchPhotoComposer.bracketScreenLineWidth : 2.0
         let bracketOpacity: Double = isChosen ? 1.0 : 0.55
         // Dim applies to FOREGROUND strokes/text only — never to the pill's
         // dark scrim or the brackets' halo. A whole-view .opacity multiplied
         // the 0.55 scrim down to ~0.19, leaving dimmed 8–9 pt cyan text
         // nearly scrim-less over a bright sky (and defeated the halo's
         // "held at full opacity" design).
-        // Legacy's pinned plane keeps the faint-tier dim, as shipped.
-        let dimFactor: Double =
-            style == .faint || (style == .pinned && aircraft.visibilityTier == .faint) ? 0.35 : 1.0
+        let dimFactor: Double = style == .faint ? 0.35 : 1.0
 
         let isSkipped = style == .skipped
         // Skipped reads as "off", not as "faint": neutral grey instead of
@@ -5513,29 +4923,18 @@ struct PlaneLabel: View {
     }
 }
 
-/// The plane label's VoiceOver semantics, one modifier for both catch
-/// modes so the label's modifier chain stays the same length either
-/// way (ContentView.body is at the type-check budget).
-///   - frame mode (`legacyPinToggle == nil`): a chosen plane says "In the
-///     catch." in its value; activating a chosen or skipped plane flips it
-///     out of or back into the press (`frameToggle`).
-///   - legacy mode: the label is a (selected) button whose action toggles
-///     the pin, exactly as shipped.
+/// The plane label's VoiceOver semantics, bundled into one modifier so the
+/// label's modifier chain stays short (ContentView.body is at the
+/// type-check budget). A chosen plane says "In the catch." in its value;
+/// activating a chosen or skipped plane flips it out of or back into the
+/// press (`frameToggle`).
 private struct PlaneLabelAccessibility: ViewModifier {
     let style: PlaneLabel.Style
-    let legacyPinToggle: (() -> Void)?
     var frameToggle: (() -> Void)? = nil
 
     func body(content: Content) -> some View {
-        if let legacyPinToggle {
-            let isPinned = style == .pinned
-            content
-                .accessibilityAddTraits(isPinned ? [.isButton, .isSelected] : .isButton)
-                .accessibilityHint(isPinned ? "Unpins this plane."
-                                            : "Pins this plane for the catch.")
-                .accessibilityAction { legacyPinToggle() }
-        } else if let frameToggle, style == .chosen || style == .skipped {
-            // Frame mode: a lit plane can be skipped and a skipped one
+        if let frameToggle, style == .chosen || style == .skipped {
+            // A lit plane can be skipped and a skipped one
             // restored, the same flip a tap makes.
             content
                 .accessibilityValue(style == .chosen ? "In the catch." : "Skipped.")
