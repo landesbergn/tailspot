@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
+
+- Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
+- **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
+- **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
+- **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
+- `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
+- **Found, not fixed, Noah's calls** (a third, the Quintet trophy nobody could earn, is fixed in PR #552): the create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
+
 ## 2026-12-27 — Guardrail gaps, part 3: layout checks on live screens ([PR #549](https://github.com/landesbergn/tailspot/pull/549))
 
 - Last of three PRs closing the gaps the 2026-12-26 bug review left open; all 29 of its entries.
@@ -14,14 +23,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Three tests that ended in `#expect(true)` now assert something.
 - **Found, not fixed, both only at accessibility text sizes:** the challenge placement disc does not grow with its label ("10th" from the first accessibility size), and "TROPHIES" on the Profile is cut short at the largest.
 
-## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
-
-- Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
-- **Rules moved out of `ContentView`, unchanged, so tests can call them:** which planes a press catches, the lone-plane fallback, the status pill, the plane on the early reveal card (which must not carry the route), bracket placement, the detector verdict per plane, the diagnostics blob, and composing and saving the photo.
-- **The real `CatchUploader` is under test.** Its client, its 429 pause and its event sender are parameters now, and the test file's own copy of the upload loop is gone.
-- **Fix:** when a catch's own upload and the foreground sweep overlap, both posted the row and both sent `catch_uploaded`. The second no longer sends the event. The cause of a doubled `catch_performed` is still unknown.
-- `SourceWiringTests` reads the app's source for four rules that need a camera or a system prompt to run. Renaming a function it names fails it.
-- **Found, not fixed, Noah's calls** (a third, the Quintet trophy nobody could earn, is fixed in PR #552): the create-challenge form trusts the handle on the phone, so a user whose handle the server refused is told to claim one with no way to do it there. A tap near the edge can let in a plane that is off the frame.
 
 ## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
 
