@@ -543,3 +543,18 @@ final class ReplayRecorder: ObservableObject {
         }
     }
 }
+
+extension ADSBManager {
+    /// One replay tick's aircraft: the FULL annotated set, NOT the
+    /// visible-filtered subset. The whole point of the replay →
+    /// ReplayAnalyzer loop is to re-apply `isLikelyVisibleToObserver` offline
+    /// with different cap/elevation tuning; if we pre-filter here, every
+    /// plane the live filter rejected (e.g. a distant contrail) is absent
+    /// from the file and can never be studied. `observed` already excludes
+    /// stale rows (dropped in annotate); it keeps below-horizon, far, and —
+    /// since the grounded easter egg — on-ground planes (hidden tier,
+    /// `grounded` flag), which is exactly what offline filter tuning needs.
+    func replaySnapshots() -> [ReplayEvent.AircraftSnapshot] {
+        observed.map { ReplayEvent.AircraftSnapshot($0.aircraft) }
+    }
+}

@@ -568,6 +568,56 @@ nonisolated enum CatchPhotoStore {
         return dir
     }
 
+    /// Bake the bracket at `bracketAt` into the still, save it, and warm the
+    /// reveal's decode cache. Returns the saved filename and where the plane
+    /// sits in the photo (nil when no bracket was drawn).
+    ///
+    /// Runs detached: the 12 MP decode + bracket bake + JPEG re-encode + disk
+    /// write were a synchronous MainActor block (~0.1–0.4 s) that froze the
+    /// camera preview mid-capture. `write` is the save, injectable for tests.
+    static func composeAndSave(
+        _ data: Data, bracketAt position: CGPoint?, screenSize: CGSize,
+        icao24: String, at timestamp: Date,
+        write: @escaping @Sendable (Data, String, Date) -> String? = {
+            CatchPhotoStore.save($0, icao24: $1, at: $2)
+        }
+    ) async -> (filename: String?, focus: CGPoint?) {
+        await Task.detached(priority: .userInitiated) {
+            () -> (filename: String?, focus: CGPoint?) in
+            let toSave: Data
+            var focus: CGPoint? = nil
+            if let position {
+                let overlay = CatchPhotoComposer.BracketOverlay(
+                    screenPosition: position,
+                    screenSize: screenSize
+                )
+                if let composed = CatchPhotoComposer.compose(
+                    jpegData: data, overlay: overlay
+                ) {
+                    toSave = composed.jpegData
+                    focus = composed.normalizedFocus
+                } else {
+                    toSave = data
+                }
+            } else {
+                // No bracket to bake (missing position or off-frame
+                // target) — still normalize orientation and cap the size
+                // so a raw 12 MP sensor still never lands in the Hangar
+                // verbatim.
+                toSave = CatchPhotoComposer.normalizedWithoutBracket(
+                    jpegData: data) ?? data
+            }
+            let filename = write(toSave, icao24, timestamp)
+            // Warm the reveal's decode cache while still off-main
+            // so the early shell's photo swap-in is a cache hit,
+            // not a ~12 MP main-thread decode mid-flap-animation.
+            if let filename, let url = CatchPhotoStore.url(forFilename: filename) {
+                await RevealPhoto.preloadDecoded(url: url)
+            }
+            return (filename, focus)
+        }.value
+    }
+
     /// Write `data` to a uniquely-named .jpg in the catches dir and
     /// return the bare filename to stash on the `Catch`. Filename
     /// embeds icao + epoch timestamp so it's grep-friendly during

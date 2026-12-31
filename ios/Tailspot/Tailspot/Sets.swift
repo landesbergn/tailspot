@@ -2076,11 +2076,24 @@ nonisolated enum CardSets {
         matches(key: matchKey(for: c), entry: entry)
     }
 
+    #if DEBUG
+    /// Counts the entry-by-key comparisons the set scans were asked for, so
+    /// a test can pin the work instead of the clock. Set per task by tests.
+    final class MatchWork {
+        private(set) var comparisons = 0
+        func add(_ count: Int) { comparisons += count }
+    }
+    @TaskLocal static var matchWork: MatchWork?
+    #endif
+
     /// Walk a single set's entries against precomputed keys. First matching
     /// key (in key order) fills the slot — same first-match-wins rule as the
     /// `[Catch]` overload, since `matchKeys(for:)` preserves order.
     static func status(of set: CardSet, againstKeys keys: [CatchMatchKey]) -> [(CardSetEntry, SlotStatus)] {
-        set.entries.map { entry in
+        #if DEBUG
+        matchWork?.add(set.entries.count * keys.count)
+        #endif
+        return set.entries.map { entry in
             let hit = keys.first { matches(key: $0, entry: entry) }
             return (entry, hit.map { SlotStatus.caught(catchedExample: $0.source) } ?? .locked)
         }
