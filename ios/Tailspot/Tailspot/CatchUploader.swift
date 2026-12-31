@@ -153,6 +153,31 @@ nonisolated struct CatchUploadHolds: Equatable, Sendable {
     }
 }
 
+/// The slice of `TailspotAccountClient` the uploader needs. A protocol seam
+/// so tests drive the real `CatchUploader` with a fake server.
+protocol UploadCatchClient {
+    @discardableResult
+    func ensureRegistered() async throws -> String
+    func uploadCatch(
+        catchUuid: String,
+        icao24: String,
+        callsign: String?,
+        caughtAt: Date,
+        observerLat: Double,
+        observerLon: Double,
+        headingDeg: Double?,
+        elevationDeg: Double?,
+        headingAccuracyDeg: Double?,
+        aircraft: UploadCatchRequest.Aircraft?,
+        guessKind: String?,
+        guessValue: String?,
+        guessLocalCorrect: Bool?,
+        notableClaim: Bool
+    ) async throws -> UploadCatchResponse
+}
+
+extension TailspotAccountClient: UploadCatchClient {}
+
 @MainActor
 class CatchUploader {
     /// The app's one hold registry. `static` on a `@MainActor` class makes it
@@ -226,10 +251,35 @@ class CatchUploader {
         if (response.pressSize ?? 1) > 1 { ServerScoreReconcileManager.request() }
     }
 
-    private let client: TailspotAccountClient
+    /// Sends the `catch_uploaded` event for one accepted row.
+    typealias Report = @MainActor (Catch, UploadCatchResponse, _ notableClaimed: Bool) -> Void
 
-    init(client: TailspotAccountClient = TailspotAccountClient()) {
+    private let client: any UploadCatchClient
+    private let rateLimitPause: () async -> Void
+    private let report: Report
+
+    /// `rateLimitPause` waits for the server's bucket to refill (~1 token/sec
+    /// at 60/min) after a 429; it and `report` are injectable for tests.
+    init(client: any UploadCatchClient = TailspotAccountClient(),
+         rateLimitPause: @escaping () async -> Void = {
+             try? await Task.sleep(nanoseconds: 1_200_000_000)
+         },
+         report: @escaping Report = {
+             CatchTelemetry.fireUploaded($0, response: $1, notableClaimed: $2)
+         }) {
         self.client = client
+        self.rateLimitPause = rateLimitPause
+        self.report = report
+    }
+
+    /// Send a press's freshly saved rows NOW, instead of at the next
+    /// foreground. `heldRow` waits for its route guess first; the hold lands
+    /// before the sweep starts, so no sweep can slip the row out.
+    @discardableResult
+    static func uploadFresh(holding heldRow: Catch?, context: ModelContext,
+                            uploader: CatchUploader? = nil) -> Task<Void, Never> {
+        if let heldRow { holdForGuess(heldRow, context: context) }
+        return Task { await (uploader ?? CatchUploader()).uploadPending(context: context) }
     }
 
     /// Upload every Catch row that has not yet been acknowledged by the
@@ -254,6 +304,9 @@ class CatchUploader {
     static func isGone(_ row: Catch) -> Bool {
         row.isDeleted || row.modelContext == nil
     }
+
+    /// 429 waits per run: ~90 × 1.2 s ≈ a <2 min ceiling.
+    static let maxRateLimitWaits = 90
 
     func uploadPending(context: ModelContext) async {
         let fetchedRows: [Catch]
@@ -291,7 +344,6 @@ class CatchUploader {
         // retry the SAME row — bounded, so a huge backlog can't hang the task;
         // whatever's left simply defers to the next foreground transition.
         var rateLimitWaits = 0
-        let maxRateLimitWaits = 90   // ~90 × 1.2 s ≈ a <2 min ceiling per run
 
         uploadLoop:
         for catchRow in pendingRows {
@@ -361,6 +413,10 @@ class CatchUploader {
                         CatchDeletionSync.deleteRemotely([uuid])
                         break
                     }
+                    // Sweeps can overlap (a catch's own upload and the
+                    // foreground one), so another may have finished this row
+                    // while this POST was in flight. One catch, one event.
+                    let alreadyReported = catchRow.uploadedAt != nil
                     // Mark uploaded regardless of duplicate status — both mean
                     // the server has accepted this catch.
                     catchRow.uploadedAt = Date()
@@ -378,18 +434,17 @@ class CatchUploader {
                     // come from the authoritative server response. Airframe
                     // attributes only — no precise coordinates, just coarse
                     // place_name. (See CatchTelemetry.uploadedProperties.)
-                    CatchTelemetry.fireUploaded(catchRow, response: response,
-                                                notableClaimed: notableClaimed)
+                    if !alreadyReported { report(catchRow, response, notableClaimed) }
                     break   // success → move to the next catch
                 } catch AccountError.http(let status) where status == 429 {
                     // Rate limited. Wait for the bucket to refill (~1 token/sec
                     // at 60/min) and retry this same row, up to the ceiling.
-                    guard rateLimitWaits < maxRateLimitWaits else {
+                    guard rateLimitWaits < Self.maxRateLimitWaits else {
                         Log.ui.notice("CatchUploader: rate limited; deferring remaining catches to the next launch")
                         break uploadLoop
                     }
                     rateLimitWaits += 1
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    await rateLimitPause()
                     if Task.isCancelled { break uploadLoop }
                     // loop retries the same catchRow
                 } catch {

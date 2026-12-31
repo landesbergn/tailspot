@@ -11,6 +11,7 @@
 
 import Testing
 import Foundation
+import Combine
 @testable import Tailspot
 
 @Suite("MotionManager camera elevation")
@@ -75,5 +76,17 @@ struct MotionManagerTests {
 
     @Test func zeroVectorDefaultsToHorizon() {
         #expect(el(0, 0, 0) == 0)
+    }
+
+    // Past bug (#380): the sample was published 30 times a second, and each
+    // publish re-ran ContentView's whole body.
+    @Test @MainActor func aMotionSampleIsStoredWithoutPublishing() {
+        let manager = MotionManager()
+        var publishes = 0
+        let watching = manager.objectWillChange.sink { publishes += 1 }
+        for i in 1...30 { manager.store(MotionSample(gravityZ: Double(i) / 30)) }
+        #expect(manager.cameraElevationDeg == 90, "the last sample is the one readers see")
+        #expect(publishes == 0)
+        watching.cancel()
     }
 }

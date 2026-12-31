@@ -116,6 +116,17 @@ struct ChallengeCreateSheet: View {
         return nextMinute(after: now.addingTimeInterval(minLead + clampSlack), calendar: calendar)
     }
 
+    /// Runs `check` now and again every 15 s until the task is cancelled.
+    static func recheck(
+        pause: () async -> Void = { try? await Task.sleep(for: .seconds(15)) },
+        check: () -> Void
+    ) async {
+        while !Task.isCancelled {
+            check()
+            await pause()
+        }
+    }
+
     static func autoMovedNote(to date: Date, now: Date, calendar: Calendar = .current) -> String {
         "Moved to \(clock(date, now: now, calendar: calendar)): starts need at least 15 minutes' notice so friends can join."
     }
@@ -200,10 +211,7 @@ struct ChallengeCreateSheet: View {
             // Re-check every 15 s and move the state to what's on screen.
             .task(id: startMode) {
                 guard startMode == .scheduled else { return }
-                while !Task.isCancelled {
-                    keepScheduledStartValid()
-                    try? await Task.sleep(for: .seconds(15))
-                }
+                await Self.recheck { keepScheduledStartValid() }
             }
             .navigationTitle("New challenge")
             .navigationBarTitleDisplayMode(.inline)

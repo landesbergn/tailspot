@@ -347,39 +347,6 @@ struct TailspotAccountClientDTOTests {
 
 // MARK: - CatchUploader semantics
 
-/// A minimal stand-in for `TailspotAccountClient` that records calls and
-/// returns configurable results. We can't inherit or mock the struct directly
-/// (Swift structs can't be subclassed), so CatchUploader is initialised with
-/// a real client in production — for tests we expose the CatchUploader's
-/// internal `uploadCatch` call via a protocol seam.
-///
-/// Rather than refactoring the production client behind a protocol (an
-/// architectural change larger than this WP scope), we test the uploader
-/// semantics by injecting a test-double client subclass via a thin
-/// protocol-based seam that only the tests know about.
-
-protocol UploadCatchClient {
-    func ensureRegistered() async throws -> String
-    func uploadCatch(
-        catchUuid: String,
-        icao24: String,
-        callsign: String?,
-        caughtAt: Date,
-        observerLat: Double,
-        observerLon: Double,
-        headingDeg: Double?,
-        elevationDeg: Double?,
-        headingAccuracyDeg: Double?,
-        aircraft: UploadCatchRequest.Aircraft?,
-        guessKind: String?,
-        guessValue: String?,
-        guessLocalCorrect: Bool?,
-        notableClaim: Bool
-    ) async throws -> UploadCatchResponse
-}
-
-extension TailspotAccountClient: UploadCatchClient {}
-
 /// A fake client whose behaviour is driven by a `[String: Outcome]`
 /// map (keyed on icao24 for simplicity; in practice keyed on catchUuid).
 /// Calls to ensureRegistered always succeed.
@@ -455,62 +422,15 @@ final class FakeUploadClient: UploadCatchClient {
     }
 }
 
-/// A `CatchUploader` subclass-able variant for testing. We need to inject the
-/// fake client, so we test via a helper function that replicates the core
-/// uploadPending logic using the protocol seam.
-///
-/// Approach: extract the work into a free function that accepts a generic
-/// client conforming to `UploadCatchClient`. Tests call that free function
-/// directly. This is the smallest seam that keeps production code unchanged.
+/// The real `CatchUploader` over a fake client, with no wait on a 429 and no
+/// analytics (the process-global sink belongs to AnalyticsTests).
 @MainActor
 func uploadPendingWithClient(
     _ client: some UploadCatchClient,
     context: ModelContext
 ) async {
-    let pendingRows: [Catch]
-    do {
-        var descriptor = FetchDescriptor<Catch>(
-            predicate: #Predicate<Catch> { $0.uploadedAt == nil }
-        )
-        descriptor.sortBy = [SortDescriptor(\Catch.caughtAt, order: .forward)]
-        pendingRows = try context.fetch(descriptor)
-    } catch { return }
-
-    guard !pendingRows.isEmpty else { return }
-
-    do { _ = try await client.ensureRegistered() } catch { return }
-
-    var anySuccess = false
-    for catchRow in pendingRows {
-        if catchRow.serverUuid == nil { catchRow.serverUuid = UUID().uuidString }
-        guard let uuid = catchRow.serverUuid else { continue }
-        // Mirrors production (`CatchUploader.uploadPending`): the pose and the
-        // caught plane's position come out of the row's capture-diagnostics
-        // blob, not from live sensors.
-        let pose = CatchUploadPose.from(diagnosticsJSON: catchRow.captureDiagnosticsJSON)
-        do {
-            _ = try await client.uploadCatch(
-                catchUuid: uuid,
-                icao24: catchRow.icao24,
-                callsign: catchRow.callsign,
-                caughtAt: catchRow.caughtAt,
-                observerLat: catchRow.observerLat,
-                observerLon: catchRow.observerLon,
-                headingDeg: pose.headingDeg,
-                elevationDeg: pose.elevationDeg,
-                headingAccuracyDeg: pose.headingAccuracyDeg,
-                aircraft: pose.aircraft,
-                guessKind: catchRow.guessKind, guessValue: catchRow.guessValue,
-                guessLocalCorrect: catchRow.guessCorrect,
-                notableClaim: catchRow.claimsNotable
-            )
-            catchRow.uploadedAt = Date()
-            anySuccess = true
-        } catch {
-            // Leave pending.
-        }
-    }
-    if anySuccess { try? context.save() }
+    await CatchUploader(client: client, rateLimitPause: {}, report: { _, _, _ in })
+        .uploadPending(context: context)
 }
 
 @Suite("CatchUploader semantics")

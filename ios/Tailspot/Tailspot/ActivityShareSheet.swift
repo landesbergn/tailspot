@@ -46,9 +46,17 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
+        Self.makeController(items: items, onComplete: onComplete)
+    }
+
+    /// The system share sheet, wired so `onComplete` runs when it closes and
+    /// never before.
+    static func makeController(
+        items: [Any], onComplete: @escaping (String?) -> Void
+    ) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         controller.completionWithItemsHandler = { activityType, completed, _, _ in
-            onComplete(Self.method(activityType: activityType, completed: completed))
+            onComplete(method(activityType: activityType, completed: completed))
         }
         return controller
     }
