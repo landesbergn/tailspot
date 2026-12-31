@@ -688,7 +688,7 @@ final class EvalSession: ObservableObject {
     }
 }
 
-/// The record control on the catch screen, under the wrench. A dim disc
+/// The record control on the catch screen, under the wrench. A 44 pt disc
 /// with a red dot when idle; a red "REC 0:42" capsule while a session
 /// runs, so a recording can't be left on unnoticed. Tap starts or stops.
 struct EvalRecordButton: View {
@@ -705,28 +705,30 @@ struct EvalRecordButton: View {
         } label: {
             Group {
                 if let startedAt = session.startedAt, session.isRunning {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         Image(systemName: "stop.fill")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
                         Text("REC")
                         Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
                             .monospacedDigit()
                     }
-                    .font(Brand.Font.mono(size: 13).weight(.semibold))
+                    .font(Brand.Font.mono(size: 15).weight(.semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: TopStripLayout.wrenchDiameter)
+                    .padding(.horizontal, 14)
+                    .frame(height: TopStripLayout.controlDiameter)
                     .background(Color.red, in: .capsule)
                 } else {
-                    Image(systemName: "record.circle")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.red.opacity(0.85))
-                        .frame(width: TopStripLayout.wrenchDiameter, height: TopStripLayout.wrenchDiameter)
-                        .background(Brand.Color.bgPrimary.opacity(0.20), in: .circle)
+                    // Same 44 pt disc as the account button: Noah found the
+                    // 32 pt one hard to find and press (2026-12-31).
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(Color.red)
+                        .frame(width: TopStripLayout.controlDiameter, height: TopStripLayout.controlDiameter)
+                        .background(Brand.Color.bgPrimary.opacity(0.6), in: .circle)
                 }
             }
             .shadow(color: .black.opacity(0.5), radius: 2)
-            .contentShape(Rectangle().inset(by: -TopStripLayout.wrenchHitInset))
+            .contentShape(Rectangle())
         }
         .accessibilityLabel(session.isRunning ? "Stop eval recording" : "Start eval recording")
     }
