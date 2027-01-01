@@ -138,6 +138,9 @@ nonisolated enum EvalRecord {
 
 nonisolated extension EvalRecord.Motion {
     init(_ m: CMDeviceMotion) {
+        // The recording keeps the sensor's own pitch next to the quaternion, so
+        // a replay can redo the app's elevation math from raw input. Nothing
+        // here projects with it (the guardrail baseline allows this one use).
         let q = m.attitude.quaternion
         self.init(
             t: m.timestamp, qw: q.w, qx: q.x, qy: q.y, qz: q.z,
@@ -197,16 +200,16 @@ nonisolated final class EvalLineWriter: @unchecked Sendable {
     func write<T: Encodable & Sendable>(_ value: T) {
         queue.async {
             guard let data = try? self.encoder.encode(value) else { return }
-            self.append(data)
+            self.queueLine(data)
         }
     }
 
     /// One already-encoded JSON object, with or without its newline.
     func writeLine(_ line: Data) {
-        queue.async { self.append(line) }
+        queue.async { self.queueLine(line) }
     }
 
-    private func append(_ data: Data) {
+    private func queueLine(_ data: Data) {
         pending.append(data)
         if data.last != 0x0A { pending.append(0x0A) }
         if pending.count >= Self.flushBytes { flush() }
@@ -251,7 +254,7 @@ nonisolated final class EvalVideoWriter: @unchecked Sendable {
         self.frames = frames
     }
 
-    func append(_ sample: CMSampleBuffer) {
+    func appendSample(_ sample: CMSampleBuffer) {
         lock.lock()
         defer { lock.unlock() }
         guard !finished, !failed else { return }
@@ -263,7 +266,7 @@ nonisolated final class EvalVideoWriter: @unchecked Sendable {
         guard let writer, let input else { return }
         guard writer.status == .writing else {
             failed = true
-            Log.ui.error("Eval video stopped: \(writer.error?.localizedDescription ?? "unknown", privacy: .public)")
+            Log.ui.error("Eval video stopped: \(writer.error.map { String(describing: $0) } ?? "unknown", privacy: .public)")
             return
         }
         guard input.isReadyForMoreMediaData, input.append(sample) else {
@@ -300,7 +303,7 @@ nonisolated final class EvalVideoWriter: @unchecked Sendable {
             self.input = input
             return true
         } catch {
-            Log.ui.error("Eval video could not start: \(error.localizedDescription, privacy: .public)")
+            Log.ui.error("Eval video could not start: \(String(describing: error), privacy: .public)")
             return false
         }
     }
@@ -328,7 +331,7 @@ nonisolated final class EvalVideoWriter: @unchecked Sendable {
 
 /// Everything one running session writes to.
 nonisolated final class EvalSink: Sendable {
-    let video: EvalVideoWriter
+    let videoWriter: EvalVideoWriter
     let frames: EvalLineWriter
     let motion: EvalLineWriter
     let heading: EvalLineWriter
@@ -354,7 +357,7 @@ nonisolated final class EvalSink: Sendable {
         self.feed = feed
         self.events = events
         self.aim = aim
-        self.video = EvalVideoWriter(url: directory.appendingPathComponent("video.mov"), frames: frames)
+        self.videoWriter = EvalVideoWriter(url: directory.appendingPathComponent("video.mov"), frames: frames)
     }
 
     func closeLines() {
@@ -371,7 +374,7 @@ nonisolated enum EvalTaps {
     static func install(_ sink: EvalSink?) { current.withLock { $0 = sink } }
 
     static func frame(_ sample: CMSampleBuffer) {
-        sink?.video.append(sample)
+        sink?.videoWriter.appendSample(sample)
     }
 
     static func motion(_ motion: CMDeviceMotion) {
@@ -459,7 +462,7 @@ final class EvalSession: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
-            Log.ui.error("Eval session folder failed: \(error.localizedDescription, privacy: .public)")
+            Log.ui.error("Eval session folder failed: \(String(describing: error), privacy: .public)")
             return nil
         }
         guard let sink = EvalSink(directory: directory) else { return nil }
@@ -541,7 +544,7 @@ final class EvalSession: ObservableObject {
         EvalTaps.install(nil)
 
         let duration = CACurrentMediaTime() - startedUptime
-        let video = await sink.video.finish()
+        let video = await sink.videoWriter.finish()
         sink.closeLines()
         // The replay recorder and the log writer close their own files.
         onStop?()
@@ -592,10 +595,10 @@ final class EvalSession: ObservableObject {
 
     nonisolated static func summary(of manifest: EvalRecord.Manifest) -> String? {
         guard let end = manifest.end else { return nil }
-        var parts = [clock(end.durationS), megabytes(end.totalBytes)]
+        var parts = [clock(end.durationS), megabyteText(end.totalBytes)]
         if end.durationS > 0 {
             let perMinute = Double(end.totalBytes) / end.durationS * 60
-            parts.append("\(megabytes(Int(perMinute))) a minute")
+            parts.append("\(megabyteText(Int(perMinute))) a minute")
         }
         if let start = manifest.batteryStart, let stop = end.batteryEnd {
             parts.append("battery \(Int((start * 100).rounded()))% to \(Int((stop * 100).rounded()))%")
@@ -612,7 +615,7 @@ final class EvalSession: ObservableObject {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    nonisolated static func megabytes(_ bytes: Int) -> String {
+    nonisolated static func megabyteText(_ bytes: Int) -> String {
         let mb = Double(bytes) / 1_000_000
         return mb >= 1000 ? String(format: "%.1f GB", mb / 1000) : String(format: "%.0f MB", mb)
     }
@@ -707,7 +710,6 @@ struct EvalRecordButton: View {
                 if let startedAt = session.startedAt, session.isRunning {
                     HStack(spacing: 7) {
                         Image(systemName: "stop.fill")
-                            .font(.system(size: 14, weight: .bold))
                         Text("REC")
                         Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
                             .monospacedDigit()
@@ -720,9 +722,9 @@ struct EvalRecordButton: View {
                 } else {
                     // Same 44 pt disc as the account button: Noah found the
                     // 32 pt one hard to find and press (2026-12-31).
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(Color.red)
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 24, height: 24)
                         .frame(width: TopStripLayout.controlDiameter, height: TopStripLayout.controlDiameter)
                         .background(Brand.Color.bgPrimary.opacity(0.6), in: .circle)
                 }

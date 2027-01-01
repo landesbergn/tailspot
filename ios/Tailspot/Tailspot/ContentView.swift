@@ -3838,11 +3838,11 @@ struct ContentView: View {
             )
             Group {
                 if evalSession.isRunning {
-                    Text("\(EvalSession.clock(evalSession.elapsed)), \(EvalSession.megabytes(evalSession.bytes))")
+                    Text("\(EvalSession.clock(evalSession.elapsed)), \(EvalSession.megabyteText(evalSession.bytes))")
                 } else if let summary = evalSession.lastSummary {
                     Text("Last: \(summary)")
                 } else if evalSession.stored.sessions > 0 {
-                    Text("\(evalSession.stored.sessions) on phone, \(EvalSession.megabytes(evalSession.stored.bytes))")
+                    Text("\(evalSession.stored.sessions) on phone, \(EvalSession.megabyteText(evalSession.stored.bytes))")
                 }
             }
             .font(Brand.Font.mono(size: 10))
@@ -3872,7 +3872,7 @@ struct ContentView: View {
             try recorder.start(at: folder.appendingPathComponent("replay.jsonl"))
             logCapture.start(at: folder.appendingPathComponent("app.log"), since: Date())
         } catch {
-            Log.ui.error("Eval session: replay recorder failed: \(error.localizedDescription, privacy: .public)")
+            Log.ui.error("Eval session: replay recorder failed: \(String(describing: error), privacy: .public)")
         }
     }
 

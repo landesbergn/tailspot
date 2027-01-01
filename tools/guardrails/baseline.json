@@ -105,7 +105,8 @@
     "ios/Tailspot/Tailspot/WikipediaSummaryClient.swift": 1
   },
   "raw-pitch": {
-    "ios/Tailspot/Tailspot/ContentView.swift": 1
+    "ios/Tailspot/Tailspot/ContentView.swift": 1,
+    "ios/Tailspot/Tailspot/EvalSession.swift": 1
   },
   "replay-mask-funnel": {},
   "swallowed-save": {

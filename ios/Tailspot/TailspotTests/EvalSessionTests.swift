@@ -167,7 +167,7 @@ struct EvalSessionTests {
         let url = root.appendingPathComponent("video.mov")
         let video = EvalVideoWriter(url: url, frames: frames)
         for i in 0..<6 {
-            video.append(try frame(at: 100 + Double(i) / 30))
+            video.appendSample(try frame(at: 100 + Double(i) / 30))
             // A real-time writer takes one frame at a time.
             try? await Task.sleep(for: .milliseconds(40))
         }
@@ -185,7 +185,7 @@ struct EvalSessionTests {
         #expect((size ?? 0) > 0)
 
         // A frame after finish is ignored.
-        video.append(try frame(at: 101))
+        video.appendSample(try frame(at: 101))
         #expect(await video.finish().frames == result.frames)
     }
 
