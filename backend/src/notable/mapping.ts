@@ -49,9 +49,6 @@ export const NOTABLE_LABELS: Record<NotableKind, string> = {
   working: "Special mission",
 };
 
-/** Every kind, in a fixed order (for per-kind counts and reports). */
-export const NOTABLE_KINDS = Object.keys(NOTABLE_LABELS) as NotableKind[];
-
 /** Type guard for a kind string (used when reading the committed snapshot). */
 export function isNotableKind(value: unknown): value is NotableKind {
   return typeof value === "string" && Object.hasOwn(NOTABLE_LABELS, value);

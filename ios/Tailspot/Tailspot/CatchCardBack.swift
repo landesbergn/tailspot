@@ -287,11 +287,6 @@ nonisolated enum CardBackFormat {
         }
     }
 
-    /// The closeup's credit line — always shown with a remote photo.
-    static func credit(for closeup: CardBackCloseup) -> String? {
-        creditParts(for: closeup)?.text
-    }
-
     /// Where tapping the photo (or its credit) goes.
     static func link(for closeup: CardBackCloseup) -> URL? {
         switch closeup {

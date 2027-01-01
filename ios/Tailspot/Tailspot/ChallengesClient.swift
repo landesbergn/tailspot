@@ -28,10 +28,6 @@ import Foundation
 import os
 
 nonisolated struct ChallengesClient: ChallengesService {
-    /// Same production host the account/leaderboard client uses — one
-    /// backend, one base URL.
-    static let defaultBaseURL = TailspotAccountClient.defaultBaseURL
-
     let baseURL: URL
     private let session: URLSession
     /// Resolves the bearer token for every authenticated route. Defaulted to
@@ -39,8 +35,10 @@ nonisolated struct ChallengesClient: ChallengesService {
     /// so no Keychain access happens off the happy path.
     private let resolveToken: @Sendable () async throws -> String
 
+    /// `baseURL` defaults to the production host the account/leaderboard
+    /// client uses — one backend, one base URL.
     init(
-        baseURL: URL = ChallengesClient.defaultBaseURL,
+        baseURL: URL = TailspotAccountClient.defaultBaseURL,
         session: URLSession = .shared,
         tokenProvider: (@Sendable () async throws -> String)? = nil
     ) {

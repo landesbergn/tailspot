@@ -77,7 +77,7 @@ struct CatchPhotoViewerSnapshotTests {
 
     @Test func renderViewerFitAndZoomed() async throws {
         let url = try fixturePhotoURL()
-        let host = UIHostingController(rootView: CatchPhotoViewer(url: url))
+        let host = UIHostingController(rootView: CatchPhotoViewer(image: RevealPhoto.cachedDecode(url: url), onClose: {}))
         let window = UIWindow(frame: Self.bounds)
         window.rootViewController = host
         window.overrideUserInterfaceStyle = .dark

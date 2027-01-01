@@ -42,14 +42,12 @@ describe("splitFaaLine", () => {
 });
 
 describe("parseAcftRef", () => {
-  it("keys by CODE and maps MFR/MODEL/TYPE columns", () => {
+  it("keys by CODE and maps MFR/MODEL columns", () => {
     const map = parseAcftRef(ACFTREF);
     expect(map.size).toBe(5);
     expect(map.get("1380530")).toEqual({
       manufacturer: "BOEING",
       model: "737-800",
-      typeAircraft: "5",
-      typeEngine: "5",
     });
     expect(map.get("2072725")?.manufacturer).toBe("CIRRUS DESIGN CORP");
   });

@@ -6,9 +6,9 @@
  * serves the apple-app-site-association file that makes challenge invite
  * links open the app, and the public catch counter.
  *
- * Every `intervalMs` it GETs each URL. A URL is down when it fails to answer
- * 2xx within `timeoutMs`. After `failuresToAlert` failed rounds in a row it
- * alerts, then at most once per `minIntervalMs` while it stays down, and logs
+ * Every `INTERVAL_MS` it GETs each URL. A URL is down when it fails to answer
+ * 2xx within `TIMEOUT_MS`. After `FAILURES_TO_ALERT` failed rounds in a row it
+ * alerts, then at most once per `MIN_INTERVAL_MS` while it stays down, and logs
  * once when it comes back. If the API itself is down the probe is too, but
  * then the /readyz monitor is already paging.
  */
@@ -19,12 +19,13 @@ export interface SiteProbeAlert {
   error: string;
 }
 
+const INTERVAL_MS = 60_000;
+const TIMEOUT_MS = 10_000;
+const FAILURES_TO_ALERT = 3;
+const MIN_INTERVAL_MS = 60 * 60_000;
+
 export interface SiteProbeOptions {
   urls: string[];
-  intervalMs?: number;
-  timeoutMs?: number;
-  failuresToAlert?: number;
-  minIntervalMs?: number;
   fetchFn?: typeof fetch;
   now?: () => number;
   onAlert?: (alert: SiteProbeAlert) => void;
@@ -42,20 +43,12 @@ interface UrlState {
 }
 
 export class SiteProbe {
-  private readonly intervalMs: number;
-  private readonly timeoutMs: number;
-  private readonly failuresToAlert: number;
-  private readonly minIntervalMs: number;
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
   private readonly state = new Map<string, UrlState>();
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly options: SiteProbeOptions) {
-    this.intervalMs = options.intervalMs ?? 60_000;
-    this.timeoutMs = options.timeoutMs ?? 10_000;
-    this.failuresToAlert = options.failuresToAlert ?? 3;
-    this.minIntervalMs = options.minIntervalMs ?? 60 * 60_000;
     this.fetchFn = options.fetchFn ?? fetch;
     this.now = options.now ?? Date.now;
     for (const url of options.urls) this.state.set(url, { failures: 0, lastAlertAt: undefined });
@@ -64,7 +57,7 @@ export class SiteProbe {
   /** Start probing on an interval. The timer never keeps the process alive. */
   start(): void {
     if (this.timer !== undefined) return;
-    this.timer = setInterval(() => void this.checkAll(), this.intervalMs);
+    this.timer = setInterval(() => void this.checkAll(), INTERVAL_MS);
     this.timer.unref();
   }
 
@@ -83,7 +76,7 @@ export class SiteProbe {
     if (state === undefined) return;
     const error = await this.probe(url);
     if (error === undefined) {
-      if (state.failures >= this.failuresToAlert) {
+      if (state.failures >= FAILURES_TO_ALERT) {
         try {
           this.options.onRecovered?.(url, state.failures);
         } catch {
@@ -95,9 +88,9 @@ export class SiteProbe {
       return;
     }
     state.failures++;
-    if (state.failures < this.failuresToAlert) return;
+    if (state.failures < FAILURES_TO_ALERT) return;
     const now = this.now();
-    if (state.lastAlertAt !== undefined && now - state.lastAlertAt < this.minIntervalMs) return;
+    if (state.lastAlertAt !== undefined && now - state.lastAlertAt < MIN_INTERVAL_MS) return;
     state.lastAlertAt = now;
     try {
       this.options.onAlert?.({ url, consecutiveFailures: state.failures, error });
@@ -109,7 +102,7 @@ export class SiteProbe {
   /** Undefined when healthy, else a short description of the failure. */
   private async probe(url: string): Promise<string | undefined> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       const res = await this.fetchFn(url, {
         method: "GET",
@@ -121,7 +114,7 @@ export class SiteProbe {
       await res.arrayBuffer().catch(() => undefined);
       return res.ok ? undefined : `HTTP ${res.status}`;
     } catch (err) {
-      if (controller.signal.aborted) return `no answer within ${this.timeoutMs} ms`;
+      if (controller.signal.aborted) return `no answer within ${TIMEOUT_MS} ms`;
       return err instanceof Error ? err.message : String(err);
     } finally {
       clearTimeout(timer);

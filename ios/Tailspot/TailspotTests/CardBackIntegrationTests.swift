@@ -117,9 +117,8 @@ nonisolated private enum Fx {
     }
 
     @Test func turnOverGoesLiveWithShare() {
-        #expect(RevealCardTaps.turnOverAvailable(shareAvailable: true))
-        #expect(!RevealCardTaps.turnOverAvailable(shareAvailable: false))
-        // …and whenever it is live the card takes hits, so the button works.
+        // The turn-over is enabled by `shareAvailable` itself; whenever it
+        // is live the card takes hits, so the button works.
         #expect(RevealCardTaps.cardTakesHits(chipsShown: false, settled: true,
                                              hasZoomablePhoto: false, shareAvailable: true))
     }

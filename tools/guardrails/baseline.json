@@ -19,11 +19,10 @@
     "ios/Tailspot/Tailspot/TailCardView.swift": 2
   },
   "fixed-font-size": {
-    "ios/Tailspot/Tailspot/BadgeViews.swift": 2,
+    "ios/Tailspot/Tailspot/BadgeViews.swift": 1,
     "ios/Tailspot/Tailspot/Brand.swift": 1,
     "ios/Tailspot/Tailspot/CardFlip.swift": 2,
     "ios/Tailspot/Tailspot/CatchCardBack.swift": 21,
-    "ios/Tailspot/Tailspot/CatchCardView.swift": 3,
     "ios/Tailspot/Tailspot/CatchDetailView.swift": 1,
     "ios/Tailspot/Tailspot/CatchPhotoViewer.swift": 1,
     "ios/Tailspot/Tailspot/CatchRevealView.swift": 21,
@@ -67,7 +66,6 @@
   },
   "plain-async-image": {
     "ios/Tailspot/Tailspot/CatchCardBack.swift": 1,
-    "ios/Tailspot/Tailspot/CatchCardView.swift": 1,
     "ios/Tailspot/Tailspot/CatchRevealView.swift": 1
   },
   "raw-error-description": {
@@ -98,7 +96,6 @@
     "ios/Tailspot/Tailspot/PushTokenClient.swift": 2,
     "ios/Tailspot/Tailspot/ReplayRecorder.swift": 1,
     "ios/Tailspot/Tailspot/ServerScore.swift": 1,
-    "ios/Tailspot/Tailspot/StreakReminders.swift": 1,
     "ios/Tailspot/Tailspot/TailspotAccountClient.swift": 2,
     "ios/Tailspot/Tailspot/TripodCapture.swift": 1,
     "ios/Tailspot/Tailspot/TypeInfo.swift": 1,

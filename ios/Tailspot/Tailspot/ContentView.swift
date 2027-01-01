@@ -343,7 +343,7 @@ struct ContentView: View {
                     // completes, when that wash fully hides its black backing.
                     CameraPreview(zoomFactor: zoom, captureBridge: captureBridge,
                                   frameBridge: frameBridge,
-                                  isActive: scenePhase == .active && !cameraOccluded)
+                                  isActive: scenePhase == .active && !arOccluded)
                         .ignoresSafeArea()
                         // PRIVACY (GA posture, 2026-07-11): the live camera view
                         // is excluded from PostHog session replay STRUCTURALLY,
@@ -639,7 +639,7 @@ struct ContentView: View {
                 } toast: {
                     topToastBanner
                 }
-                .animation(.easeInOut(duration: 0.2), value: isHeadingAccuracyBad)
+                .animation(.easeInOut(duration: 0.2), value: showCompassWarning)
                 .animation(.easeInOut(duration: 0.2), value: zoom > 1.01)
                 // One-shot warning haptic the moment the compass latches
                 // bad — a felt cue so the banner isn't purely visual (you
@@ -1301,7 +1301,8 @@ struct ContentView: View {
     /// flags and content tasks both start before SwiftUI has committed a sheet
     /// frame, and stopping the camera at either earlier point exposes its black
     /// backing view. While occluded we power
-    /// down the sensors + the 30 Hz render loop the user can't see (see
+    /// down the capture session, the sensors + the 30 Hz render loop the
+    /// user can't see (see `CameraPreview`'s `isActive`,
     /// `.onChange(of: arOccluded)` and the `paused:` TimelineView).
     ///
     /// The catch-reveal covers (`pendingReveal` / `pendingMultiReveal`) are
@@ -1310,13 +1311,6 @@ struct ContentView: View {
     /// them would visibly freeze the sky behind the reveal (a regression).
     /// Only fully-opaque presentations belong here.
     private var arOccluded: Bool {
-        cameraOccluded
-    }
-
-    /// Presentations that fully hide the root may safely stop the capture
-    /// session. Hangar/Profile enter this state only after their native
-    /// presentation completes and the brand wash has covered the preview.
-    private var cameraOccluded: Bool {
         primarySheetVisible
             || showCompassSheet
             || wrappedCovering
@@ -1502,15 +1496,6 @@ struct ContentView: View {
         }
     }
 
-    /// Present the save-failure toast (flushed at reveal dismiss — showing
-    /// it at catch time would hide it behind the full-screen reveal).
-    private func presentSaveFailToast() { presentTopToast(.saveFail) }
-
-    /// Present the beyond-eyeshot toast.
-    private func presentFarTapToast(slantMeters: Double) {
-        presentTopToast(.farTap(slantMeters: slantMeters))
-    }
-
     /// Present the parked-plane toast for ~3 s, record the attempt for the
     /// "Ground Stop" secret badge, and fire the one telemetry event. The
     /// unlock check runs immediately after recording so the badge's moment
@@ -1538,7 +1523,7 @@ struct ContentView: View {
     /// gate catching — warn loudly, keep the shutter live (Noah's call).
     @ViewBuilder
     private var cautionBadge: some View {
-        if isHeadingAccuracyBad {
+        if showCompassWarning {
             Button {
                 showCompassSheet = true
                 ActivationTelemetry.fireCompassSheetOpened(
@@ -1773,7 +1758,7 @@ struct ContentView: View {
         var momentClaimed = false
         if pendingSaveFailToast {
             pendingSaveFailToast = false
-            presentSaveFailToast()
+            presentTopToast(.saveFail)
             momentClaimed = true
         }
         // Streak notification pre-prompt (one-shot). Only an uncontested
@@ -2522,9 +2507,6 @@ struct ContentView: View {
                     destIata: observed?.aircraft.destIata ?? resolvedRoute?.destIata,
                     originName: observed?.aircraft.originName ?? resolvedRoute?.originName,
                     destName: observed?.aircraft.destName ?? resolvedRoute?.destName,
-                    // Authenticity signals are analytics-only. New catches
-                    // are never quarantined from upload.
-                    suspectReason: nil,
                     photoFocusX: photoFocus.map { Double($0.x) },
                     photoFocusY: photoFocus.map { Double($0.y) }
                 )
@@ -3464,6 +3446,11 @@ struct ContentView: View {
     /// nothing is in view or the feed is erroring, else the first-catch
     /// steering pill when it applies, else nothing. Pulled out of the 30 Hz
     /// body so the branch adds no expression weight there.
+    ///
+    /// No centered reticle box here by design: the camera opens clean
+    /// and a reticle only appears once a plane is in view (the per-plane
+    /// brackets in `PlaneLabel`). Only the low status pill remains so the
+    /// user still knows whether we're scanning / out of range / errored.
     @ViewBuilder
     private func hudStatusOverlay(
         visible: [ObservedAircraft],
@@ -3476,11 +3463,13 @@ struct ContentView: View {
         if let feed = FeedStatusPill.resolve(planesInView: !visible.isEmpty, feed: adsb) {
             // Errors (transport, backend down) → amber caution; the neutral
             // scanning / empty states use the textSecondary tint.
-            statusPillOverlay(HUDStatusPill(
-                text: feed.text,
-                tint: feed.isError ? Brand.Color.alertCaution : Brand.Color.textSecondary,
-                pulsing: !feed.isError
-            ))
+            LowStatusPill {
+                HUDStatusPill(
+                    text: feed.text,
+                    tint: feed.isError ? Brand.Color.alertCaution : Brand.Color.textSecondary,
+                    pulsing: !feed.isError
+                )
+            }
         } else if let hint = steeringHint(
             visible: visible,
             headingDeg: headingDeg,
@@ -3489,14 +3478,14 @@ struct ContentView: View {
             hfovDeg: hfovDeg,
             vfovDeg: vfovDeg
         ) {
-            statusPillOverlay(
+            LowStatusPill {
                 HUDStatusPill(
                     text: SteeringPill.text(hint, unit: UnitPreferences.shared.distance),
                     tint: Brand.Color.cyan,
                     pulsing: true,
                     glyph: SteeringPill.glyph(hint)
                 )
-            )
+            }
         }
     }
 
@@ -3581,15 +3570,6 @@ struct ContentView: View {
         SteeringPill.fireShown(hint, headingAccuracyDeg: location.headingAccuracy)
     }
 
-    /// Places a status pill low and centred over the AR view.
-    private func statusPillOverlay(_ pill: HUDStatusPill) -> some View {
-        // No centered reticle box here by design: the camera opens clean
-        // and a reticle only appears once a plane is in view (the per-plane
-        // brackets in `PlaneLabel`). Only the low status pill remains so the
-        // user still knows whether we're scanning / out of range / errored.
-        LowStatusPill { pill }
-    }
-
     // MARK: - Top: sensor readout
 
     private var sensorReadout: some View {
@@ -3613,7 +3593,7 @@ struct ContentView: View {
             Group {
                 Text(formatLocation())
                 Text(formatHeading())
-                    .foregroundStyle(isHeadingAccuracyBad ? Brand.Color.alertCaution : Brand.Color.textPrimary)
+                    .foregroundStyle(showCompassWarning ? Brand.Color.alertCaution : Brand.Color.textPrimary)
                 // Own 10 Hz tick: MotionManager no longer publishes, so this
                 // debug line would otherwise freeze while the heading holds.
                 TimelineView(.periodic(from: .now, by: 0.1)) { _ in
@@ -3754,13 +3734,6 @@ struct ContentView: View {
         let acc = location.headingAccuracy ?? -1
         return String(format: "Heading: %6.1f°  ±%.1f°", h, acc)
     }
-
-    /// Reflects the latched compass-warning state — true only after
-    /// `compassBadDebounce` seconds of continuously-bad heading
-    /// accuracy. See `updateCompassWarning(accuracy:)`. Kept as a
-    /// property so the few call sites that read it (badge, debug
-    /// heading row) stay simple.
-    private var isHeadingAccuracyBad: Bool { showCompassWarning }
 
     /// State machine driving the compass warning. Called from
     /// `.onChange(of:location.headingAccuracy)`:
@@ -4156,14 +4129,6 @@ struct ContentView: View {
             outcome: outcome, icao24: icao, pressSizeBefore: pressBefore.count)
     }
 
-    /// The empty-sky tap's rescue: the diagnosed `filtered` / `off-frame`
-    /// plane becomes labeled + catchable (`assertPlane`).
-    private func revealPlane(
-        _ icao: String, at now: Date, tapPoint: CGPoint?, reason: String
-    ) {
-        assertPlane(icao, at: now, tapPoint: tapPoint, reason: reason)
-    }
-
     /// Spoken summary for a plane's AR label: callsign, airframe model
     /// when the metadata cache has it, rarity tier, and slant distance.
     private func planeAccessibilityLabel(
@@ -4285,7 +4250,7 @@ struct ContentView: View {
         // plane (ALL tiers, including hidden) and record the miss signal —
         // the frustrated tap is the most honest miss signal we have
         // (2026-06-12, after three field misses). If that nearest plane is one
-        // the tap should REVEAL (`shouldTapReveal`), `revealPlane` makes it
+        // the tap should REVEAL (`shouldTapReveal`), `assertPlane` makes it
         // labeled and catchable — the explicit tap is the intent the
         // ambient filter/frame lacks, without loosening the filter for everyone:
         //   - FILTERED (2026-06-19): airborne but hidden by the precision band
@@ -4329,14 +4294,16 @@ struct ContentView: View {
                 .map { (slantMeters: $0.slantDistanceMeters,
                         plausiblyRevealable: $0.isPlausiblyRevealable) }
             if let slant = farTapToastSlantMeters(airborne: airborne) {
-                presentFarTapToast(slantMeters: slant)
+                presentTopToast(.farTap(slantMeters: slant))
             } else {
                 showEmptyTapRipple(at: point)
             }
             return
         }
         if let d = diagnosis, shouldTapReveal(reason: d.reason) {
-            revealPlane(d.obs.aircraft.icao24, at: now, tapPoint: point, reason: d.reason)
+            // The rescue: the diagnosed `filtered` / `off-frame` plane
+            // becomes labeled + catchable.
+            assertPlane(d.obs.aircraft.icao24, at: now, tapPoint: point, reason: d.reason)
             return
         }
 
@@ -4355,7 +4322,6 @@ struct ContentView: View {
     /// Returns the chosen plane + its classification so the caller can act
     /// on it (tap-to-reveal a `filtered` plane). Returns nil only when no
     /// aircraft are in data at all.
-    @discardableResult
     private func recordEmptySkyTapDiagnosis(
         at point: CGPoint, in screenSize: CGSize,
         phoneHeadingDeg: Double, phoneHeadingAccuracyDeg: Double?,
@@ -4705,24 +4671,8 @@ struct EmptySkyTapCandidate {
     let tier: ObservedAircraft.VisibilityTier
     let plausiblyRevealable: Bool
     /// Strictly above the horizon (`elevationDeg > 0`) — the precondition
-    /// for the precision-tap override. Defaults false: a caller that
-    /// doesn't supply it gets the pre-2026-09-05 behavior (no override).
+    /// for the precision-tap override.
     let aboveHorizon: Bool
-
-    init(
-        index: Int, offsetDeg: Double, onScreen: Bool, grounded: Bool,
-        slantMeters: Double, tier: ObservedAircraft.VisibilityTier,
-        plausiblyRevealable: Bool, aboveHorizon: Bool = false
-    ) {
-        self.index = index
-        self.offsetDeg = offsetDeg
-        self.onScreen = onScreen
-        self.grounded = grounded
-        self.slantMeters = slantMeters
-        self.tier = tier
-        self.plausiblyRevealable = plausiblyRevealable
-        self.aboveHorizon = aboveHorizon
-    }
 
     /// Whether the precision-tap override applies to this candidate on its
     /// own facts (airborne, above horizon, tap within the precision radius).

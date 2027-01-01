@@ -199,24 +199,6 @@ nonisolated enum CatchPhotoSnapper {
         case speckZoom = "speck_zoom"
     }
 
-    /// Full pipeline for the catch path, one target: see `snapOutcomes`.
-    /// The `zoom` and `targetAltitudeMeters` defaults leave the zoom reach
-    /// and the contrail stage off.
-    static func snapOutcome(
-        jpegData: Data,
-        predictedScreen: CGPoint,
-        screenSize: CGSize,
-        zoom: CGFloat = 1,
-        targetAltitudeMeters: Double? = nil
-    ) -> Snap {
-        snapOutcomes(
-            jpegData: jpegData,
-            targets: [Target(predictedScreen: predictedScreen,
-                             altitudeMeters: targetAltitudeMeters)],
-            screenSize: screenSize, zoom: zoom
-        )[0]
-    }
-
     /// One plane of a press: where geometry predicts it on screen, and
     /// its altitude (switches the contrail stage on when high enough).
     struct Target: Sendable {
@@ -236,7 +218,7 @@ nonisolated enum CatchPhotoSnapper {
     /// The decode, the upright redraw and the coarse downscale depend only
     /// on the photo, so a multi-plane press pays for them once here
     /// instead of once per target. Each target's search is otherwise
-    /// independent: the answers equal one `snapOutcome` call per target.
+    /// independent: the answers equal one single-target call per target.
     static func snapOutcomes(
         jpegData: Data,
         targets: [Target],
@@ -363,18 +345,6 @@ nonisolated enum CatchPhotoSnapper {
                                speck: speck, contrail: contrail, speckZoom: reached)
         }
         return StageResult(point: nil, source: nil, speck: speck, contrail: contrail)
-    }
-
-    /// Snap-only convenience (the pre-L4 shape; kept for tests and callers
-    /// that don't need the search context). Returns nil when there is
-    /// nothing to snap to.
-    static func snapScreenPosition(
-        jpegData: Data,
-        predictedScreen: CGPoint,
-        screenSize: CGSize
-    ) -> CGPoint? {
-        snapOutcome(jpegData: jpegData, predictedScreen: predictedScreen,
-                    screenSize: screenSize).screenPoint
     }
 
     /// The captured JPEG in upright pixel order. AVFoundation stores
@@ -544,12 +514,6 @@ nonisolated enum CatchPhotoSnapper {
     static func passesGates(_ d: Detection) -> Bool {
         d.confidence >= confidenceFloor
             && max(d.rect.width, d.rect.height) <= maxDetectionSide
-    }
-
-    /// Nearest-to-prediction detection within the reference snap radius
-    /// (kept for tests and reference-space callers).
-    static func choose(from detections: [Detection], predicted: CGPoint) -> Detection? {
-        choose(from: detections, predicted: predicted, snapRadius: maxSnapRadiusPixels)
     }
 
     /// Nearest-to-prediction detection within an explicit radius.

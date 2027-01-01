@@ -243,11 +243,4 @@ struct SnapAssignmentTests {
         // With a free slot the most recently chosen held plane fills it.
         #expect(hold.steady(raw: ["a", "b"], onScreen: all, now: at(0.2)) == ["a", "b", "d"])
     }
-
-    @Test func resetForgetsHeldPlanes() {
-        let hold = PressHold()
-        _ = hold.steady(raw: ["a", "b"], onScreen: ["a", "b"], now: at(0))
-        hold.reset()
-        #expect(hold.steady(raw: ["a"], onScreen: ["a", "b"], now: at(0.1)) == ["a"])
-    }
 }

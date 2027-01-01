@@ -21,7 +21,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 SNAPS = Path(sys.argv[1] if len(sys.argv) > 1 else "/private/tmp/tailspot_snaps/marketing")
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else Path(__file__).parent / "out")
 FONT_BOLD = "/Library/Fonts/SF-Pro-Display-Bold.otf"
-FONT_MED = "/Library/Fonts/SF-Pro-Display-Medium.otf"
 SYSTEM_SF = "/System/Library/Fonts/SFNS.ttf"   # variable SF, present on every Mac
 
 
@@ -42,7 +41,6 @@ def font(path, size, weight):
 # The deck's "tailspot-dusk" gradient (constants.ts bgGradient).
 STOPS = [(0.0, (0x0A, 0x12, 0x26)), (0.62, (0x17, 0x21, 0x3D)), (1.0, (0x3B, 0x30, 0x40))]
 INK = (255, 255, 255)
-MUTED = (0xB4, 0xBE, 0xD4)
 CYAN = (0x00, 0xD4, 0xFF)
 
 
@@ -100,41 +98,14 @@ def place(canvas, im, cx, cy, angle=0.0, shadow=True):
     canvas.alpha_composite(im, (x, y))
 
 
-def text_block(canvas, x, y, lines, size, sub=None, sub_size=None, accent_line=None, width=None):
+def text_block(canvas, x, y, lines, size, accent_line=None):
     d = ImageDraw.Draw(canvas)
     f = font(FONT_BOLD, size, "Bold")
     lh = round(size * 1.08)
     for i, line in enumerate(lines):
         d.text((x, y + i * lh), line, font=f, fill=CYAN if i == accent_line else INK)
     y_end = y + len(lines) * lh
-    if sub:
-        fs = font(FONT_MED, sub_size, "Medium")
-        rows = wrap(sub, fs, width)
-        sy = y_end + round(size * 0.45)
-        for i, r in enumerate(rows):
-            d.text((x, sy + i * round(sub_size * 1.35)), r, font=fs, fill=MUTED)
-        y_end = sy + len(rows) * round(sub_size * 1.35)
     return y_end
-
-
-def wrap(text, f, width):
-    d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    row, rows = "", []
-    for w in text.split():
-        trial = (row + " " + w).strip()
-        if width and d.textlength(trial, font=f) > width:
-            rows.append(row); row = w
-        else:
-            row = trial
-    rows.append(row)
-    return rows
-
-
-def text_height(lines, size, sub, sub_size, width):
-    """Height of the block text_block will draw, from the rows the subline
-    actually wraps to (so editing the copy can't knock it off-centre)."""
-    rows = len(wrap(sub, font(FONT_MED, sub_size, "Medium"), width))
-    return len(lines) * round(size * 1.08) + round(size * 0.45) + rows * round(sub_size * 1.35)
 
 
 def header():

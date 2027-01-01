@@ -149,30 +149,12 @@ body > * { position: relative; z-index: 1; }
   align-items: center;
 }
 
-.eyebrow {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--cyan);
-  margin-bottom: 1.25rem;
-}
-
 .hero-title {
   font-size: clamp(2.1rem, 5.2vw, 3.4rem);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: -0.01em;
   margin-bottom: 1.25rem;
-}
-
-.hero-sub {
-  font-size: clamp(1rem, 1.6vw, 1.15rem);
-  color: var(--text-dim);
-  max-width: 36ch;
-  margin-bottom: 2rem;
 }
 
 .cta-row {
@@ -516,30 +498,6 @@ a.btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 0
   padding: 2rem 1.5rem 4rem;
 }
 
-/* legacy hero (kept harmless; index now uses the rich hero above) */
-.hero-wordmark {
-  font-family: var(--mono);
-  font-size: clamp(2.25rem, 8vw, 4rem);
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--cyan);
-  display: block;
-  margin-bottom: 1.25rem;
-}
-.hero-tagline { font-size: clamp(1.05rem, 2.5vw, 1.3rem); color: var(--text-dim); margin-bottom: 2rem; }
-.hero-badge {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  padding: 0.4em 1em;
-  border-radius: 2px;
-}
-
 .rule { border: none; border-top: 1px solid var(--border); margin: 3rem 0; }
 
 .content h1 {
@@ -720,7 +678,6 @@ body:has(.hero) .site-footer { margin-top: 0; padding: 1.5rem 1.75rem; }
 @media (max-width: 820px) {
   .hero-inner { grid-template-columns: 1fr; gap: 1.5rem; }
   .hero-copy { text-align: center; }
-  .hero-sub { margin-left: auto; margin-right: auto; }
   .cta-row { justify-content: center; }
   .hero { padding: 1.5rem 1.75rem; }
   /* NO viewport-height term on phones, deliberately.

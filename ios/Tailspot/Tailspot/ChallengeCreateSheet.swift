@@ -55,9 +55,6 @@ struct ChallengeCreateSheet: View {
     /// valid. One minute of cushion makes that boundary unreachable — the
     /// picker can't offer it and validation won't pass it.
     static let minLead: TimeInterval = 16 * 60
-    /// The picker floor and the validation message in minutes, so the copy
-    /// can never drift from the rule.
-    static var minLeadMinutes: Int { Int(minLead / 60) }
     static let maxLead: TimeInterval = 14 * 86_400
 
     /// `_debugName` / `_debugStartMode` / `_debugScheduledAt` seed the

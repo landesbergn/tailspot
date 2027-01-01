@@ -411,35 +411,6 @@ nonisolated enum StreakDebug {
         )
     }
 
-    /// Step the forced streak: nil → minimumStreak → … → 12 → nil. Starts
-    /// at `StreakReminders.minimumStreak`, the first length where the chip,
-    /// the reminder and the ask all switch on.
-    static func cycle() {
-        let d = UserDefaults.standard
-        guard let current = override?.current else {
-            d.set(StreakReminders.minimumStreak, forKey: daysKey)
-            d.set(7, forKey: bestKey)
-            d.set(false, forKey: caughtTodayKey)
-            return
-        }
-        if current >= 12 { clear() } else { d.set(current + 1, forKey: daysKey) }
-    }
-
-    /// Flip today between caught (streak safe) and uncaught (at risk) —
-    /// the two states the Profile card and the reminder planner branch on.
-    static func toggleCaughtToday() {
-        let d = UserDefaults.standard
-        guard override != nil else { return }
-        d.set(!d.bool(forKey: caughtTodayKey), forKey: caughtTodayKey)
-    }
-
-    static func clear() {
-        let d = UserDefaults.standard
-        d.removeObject(forKey: daysKey)
-        d.removeObject(forKey: bestKey)
-        d.removeObject(forKey: caughtTodayKey)
-    }
-
     /// A day set that reproduces `summary` under the real streak maths, so
     /// a forced streak flows THROUGH `currentStreak`/`longestStreak` rather
     /// than replacing their answer. The maths stays the thing under test,
@@ -474,12 +445,6 @@ nonisolated enum StreakDebug {
             }
         }
         return days
-    }
-
-    /// One-line readout of the override (its wrench-panel row is gone).
-    static var label: String {
-        guard let o = override else { return "off" }
-        return "\(o.current)d best \(o.longest) \(o.caughtToday ? "safe" : "at-risk")"
     }
 }
 

@@ -164,7 +164,7 @@ describe("AdsbLolRouteService", () => {
       standingDataBaseUrl: "https://sd.example.test",
       fetchFn,
     });
-    await svc.prefetch([{ callsign: "UAL875", lat: 37.82, lng: -122.45 }]);
+    await svc.prefetch([{ callsign: "UAL875" }]);
 
     expect(calledUrl).toBe("https://sd.example.test/routes/UA/UAL875.json");
     expect(method).toBe("GET");
@@ -210,7 +210,7 @@ describe("AdsbLolRouteService", () => {
     ) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
 
-    await svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "UAL875" }]);
     const ac = [plane("a92d6d", "UAL875")];
     svc.enrich(ac);
 
@@ -232,7 +232,7 @@ describe("AdsbLolRouteService", () => {
     ) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
 
-    await svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "UAL875" }]);
     const ac = [plane("a92d6d", "UAL875")];
     svc.enrich(ac);
 
@@ -270,7 +270,7 @@ describe("AdsbLolRouteService", () => {
       onError: (e) => errors.push(e),
     });
 
-    await svc.prefetch([{ callsign: "GA123", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "GA123" }]);
     const ac = [plane("d", "GA123")];
     svc.enrich(ac);
     expect(ac[0].route).toBeUndefined();
@@ -284,7 +284,7 @@ describe("AdsbLolRouteService", () => {
     ) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
 
-    await svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "UAL875" }]);
     svc.enrich([plane("a", "UAL875")]);
     svc.enrich([plane("b", "UAL875")]);
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -296,7 +296,7 @@ describe("AdsbLolRouteService", () => {
     ) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
 
-    await svc.prefetch([{ callsign: "BLOCK1", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "BLOCK1" }]);
     const ac = [plane("c", "BLOCK1")];
     svc.enrich(ac);
     expect(ac[0].route).toBeUndefined();
@@ -314,9 +314,7 @@ describe("AdsbLolRouteService", () => {
       onError: (e) => errors.push(e),
     });
 
-    await expect(
-      svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]),
-    ).resolves.toBeUndefined();
+    await expect(svc.prefetch([{ callsign: "UAL875" }])).resolves.toBeUndefined();
     // A total failure now surfaces TWO errors per attempt: the standing-data
     // primary, then the API fallback (both hit the same failing fetchFn here).
     expect(errors).toHaveLength(2);
@@ -336,9 +334,7 @@ describe("AdsbLolRouteService", () => {
       throw new Error("network down");
     }) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
-    await expect(
-      svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]),
-    ).resolves.toBeUndefined();
+    await expect(svc.prefetch([{ callsign: "UAL875" }])).resolves.toBeUndefined();
   });
 
   it("re-looks-up after the cache entry expires", async () => {
@@ -353,7 +349,7 @@ describe("AdsbLolRouteService", () => {
       ttlMs: 1000,
     });
 
-    await svc.prefetch([{ callsign: "UAL875", lat: 37.7, lng: -122.4 }]);
+    await svc.prefetch([{ callsign: "UAL875" }]);
     svc.enrich([plane("a", "UAL875")]); // fresh hit
     expect(fetchFn).toHaveBeenCalledTimes(1);
 
@@ -451,7 +447,7 @@ describe("round-trip leg disambiguation (A ⇄ B filings)", () => {
   async function warmService() {
     const fetchFn = vi.fn(async () => routeset([RPA5715_ROW])) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
-    await svc.prefetch([{ callsign: "RPA5715", lat: 40.75, lng: -74.1 }]);
+    await svc.prefetch([{ callsign: "RPA5715" }]);
     return svc;
   }
 
@@ -527,7 +523,7 @@ describe("multi-leg through-flights + stale filings (SFO arrival field reports, 
   async function warm(row: typeof UAL1375_ROW | typeof SWA1067_ROW) {
     const fetchFn = vi.fn(async () => routeset([row])) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
-    await svc.prefetch([{ callsign: row.callsign, lat: 37.5, lng: -121.96 }]);
+    await svc.prefetch([{ callsign: row.callsign }]);
     return svc;
   }
 
@@ -627,7 +623,7 @@ describe("AdsbLolRouteService cache bound", () => {
       maxCacheEntries: 3,
     });
 
-    await svc.prefetch(["AAA1", "BBB2", "CCC3"].map((callsign) => ({ callsign, lat: 0, lng: 0 })));
+    await svc.prefetch(["AAA1", "BBB2", "CCC3"].map((callsign) => ({ callsign })));
     expect(svc.cacheSize).toBe(3);
 
     // A hit on AAA1 makes it most-recent, so BBB2 is now the LRU entry.
@@ -637,7 +633,7 @@ describe("AdsbLolRouteService cache bound", () => {
 
     // Full and nothing expired → evict LRU down to the low-water mark (2 of 3)
     // → BBB2 goes, then DDD4 is inserted.
-    await svc.prefetch([{ callsign: "DDD4", lat: 0, lng: 0 }]);
+    await svc.prefetch([{ callsign: "DDD4" }]);
     expect(svc.cacheSize).toBe(3);
     fetchFn.mockClear(); // DDD4's own lookup
     await svc.resolve("AAA1"); // recently used → kept, no fetch
@@ -647,7 +643,7 @@ describe("AdsbLolRouteService cache bound", () => {
 
     // Everything expires → the sweep clears it before inserting.
     now += 5_000;
-    await svc.prefetch([{ callsign: "EEE5", lat: 0, lng: 0 }]);
+    await svc.prefetch([{ callsign: "EEE5" }]);
     expect(svc.cacheSize).toBe(1);
   });
 });
@@ -882,7 +878,7 @@ describe("route confidence on the wire (enrich / resolve)", () => {
   async function warm(row: typeof SFO_LAX_ROW | typeof NO_COORDS_ROW | typeof UAL1375_ROW) {
     const fetchFn = vi.fn(async () => routeset([row])) as unknown as typeof fetch;
     const svc = new AdsbLolRouteService({ baseUrl: "https://example.test", fetchFn });
-    await svc.prefetch([{ callsign: row.callsign, lat: 0, lng: 0 }]);
+    await svc.prefetch([{ callsign: row.callsign }]);
     return svc;
   }
 

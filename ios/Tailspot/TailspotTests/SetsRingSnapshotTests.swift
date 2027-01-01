@@ -17,7 +17,6 @@
 import Testing
 import SwiftUI
 import UIKit
-import os
 @testable import Tailspot
 
 @MainActor

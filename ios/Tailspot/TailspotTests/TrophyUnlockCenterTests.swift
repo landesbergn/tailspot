@@ -468,26 +468,6 @@ struct TrophyUnlockCenterTests {
         #expect(TrophyInputsToken.of(hangar, events: events, standing: standing, timeZone: la) != base)
     }
 
-    /// The Hangar Trophies tab and the center/Profile must memo on the same
-    /// key, or a late `guessCorrect` stamp or a time-zone change recomputes
-    /// Profile while the tab keeps serving stale inputs.
-    @Test func hangarTrophiesTabUsesTheSameKey() {
-        let hangar = catches(2)
-        let suite = isolatedSuite()
-        let events = TrophyEventStore(defaults: suite)
-        let standing = LeaderboardStandingCache(defaults: suite)
-        let la = TimeZone(identifier: "America/Los_Angeles")!
-        let bali = TimeZone(identifier: "Asia/Makassar")!
-        func key(_ tz: TimeZone) -> Int {
-            HangarTrophiesView.memoKey(hangar, events: events, standing: standing, timeZone: tz)
-        }
-        let base = key(la)
-        #expect(base == TrophyInputsToken.of(hangar, events: events, standing: standing, timeZone: la))
-        #expect(key(bali) != base)
-        hangar[1].guessCorrect = true                       // the bonus round's late stamp
-        #expect(key(la) != base)
-    }
-
     /// Profile's memo key follows the DEBUG streak override, which
     /// `Streaks.summary` honours: changing it must recompute the Profile
     /// streak instead of serving the earlier value.

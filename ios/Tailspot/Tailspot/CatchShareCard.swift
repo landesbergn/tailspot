@@ -149,8 +149,7 @@ enum CatchShare {
         shareText(callsign: identifier(for: plane), model: plane.model)
     }
 
-    /// Trims spaces AND newlines (the detail screen's `trimmedNonEmpty`
-    /// rule); nil when nothing is left.
+    /// Trims spaces AND newlines; nil when nothing is left.
     private static func clean(_ s: String?) -> String? {
         guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
         return t
@@ -334,7 +333,7 @@ struct CatchShareCompactCard: View {
 
                 Rectangle().fill(RP.rule).frame(height: 1)
 
-                statsRow(scale: scale, accent: accent)
+                statsRow(scale: scale)
             }
             .padding(inner)
             .frame(width: cardWidth)
@@ -453,11 +452,11 @@ struct CatchShareCompactCard: View {
     }
 
     /// ALT · SPD · ROUTE (or DIST when there's no route) in one row.
-    private func statsRow(scale: CGFloat, accent: Color) -> some View {
+    private func statsRow(scale: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            statCell("ALT", plane.altText, scale: scale, accent: accent)
+            statCell("ALT", plane.altText, scale: scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            statCell("SPD", plane.speedText, scale: scale, accent: accent)
+            statCell("SPD", plane.speedText, scale: scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let route = routeText {
                 VStack(alignment: .leading, spacing: 3 * scale) {
@@ -478,7 +477,7 @@ struct CatchShareCompactCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                statCell("DIST", plane.distText, scale: scale, accent: accent)
+                statCell("DIST", plane.distText, scale: scale)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

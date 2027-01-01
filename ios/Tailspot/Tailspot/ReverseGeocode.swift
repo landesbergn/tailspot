@@ -31,7 +31,7 @@
 //      replacement for the deprecated placemark.isoCountryCode, used as
 //      the stable, locale-independent country key.
 //  The `format` function still handles every degradation path (no
-//  city, no admin, country-only, nil) via the no-city tail.
+//  city, country-only, nil) via the no-city tail.
 //
 
 import Foundation
@@ -40,23 +40,11 @@ import MapKit
 
 nonisolated enum ReverseGeocode {
 
-    /// Reverse-geocode to a display string. nil on any failure —
-    /// callers persist nil and retry on a later view-open.
-    @MainActor
-    static func placeName(lat: Double, lon: Double) async -> String? {
-        await placeAndCountry(lat: lat, lon: lon).place
-    }
-
-    /// Reverse-geocode to a stable COUNTRY key — ISO code preferred (e.g.
-    /// "US"), else the country display name. nil on failure.
-    @MainActor
-    static func country(lat: Double, lon: Double) async -> String? {
-        await placeAndCountry(lat: lat, lon: lon).country
-    }
-
-    /// One reverse-geocode → both the display place and the country key,
-    /// so the catch-time stamp fills `placeName` and `country` without a
-    /// second request. Both nil on any failure.
+    /// One reverse-geocode → both the display place and the country key
+    /// (ISO code preferred, e.g. "US", else the country display name), so
+    /// the catch-time stamp fills `placeName` and `country` without a
+    /// second request. Both nil on any failure — callers persist nil and
+    /// retry on a later view-open.
     @MainActor
     static func placeAndCountry(lat: Double, lon: Double) async -> (place: String?, country: String?) {
         guard lat != 0 || lon != 0 else { return (nil, nil) }
@@ -71,22 +59,10 @@ nonisolated enum ReverseGeocode {
         if let cityContext = rep?.cityWithContext {
             place = cityContext
         } else {
-            // Tail: no city — degrade through region/country/nil via format.
-            place = format(locality: rep?.cityName, adminArea: nil, country: rep?.regionName)
+            // Tail: no city — degrade through country/nil via format.
+            place = format(locality: rep?.cityName, country: rep?.regionName)
         }
-        return (place, countryKey(from: rep))
-    }
-
-    /// Stable country identifier off the address representation: the ISO
-    /// region code when present (locale-independent — "US" everywhere),
-    /// else the localized country display name. iOS 26's
-    /// `MKAddressRepresentations.region?.identifier` is the structured ISO
-    /// source that replaced the deprecated `MKMapItem.placemark.isoCountryCode`
-    /// (the Swift overlay refines `regionCode` → `region: Locale.Region?`);
-    /// `regionName` carries the localized country name.
-    @MainActor
-    private static func countryKey(from rep: MKAddressRepresentations?) -> String? {
-        countryKey(isoCountryCode: rep?.region?.identifier, country: rep?.regionName)
+        return (place, countryKey(isoCountryCode: rep?.region?.identifier, country: rep?.regionName))
     }
 
     /// Pure ISO-preferred fallback, extracted so the degradation path is
@@ -97,27 +73,20 @@ nonisolated enum ReverseGeocode {
         return country?.trimmedNonEmpty
     }
 
-    /// Locale-aware assembly, deliberately NOT US-hardcoded:
-    /// US placemarks carry abbreviated admin areas ("CA") → "Berkeley, CA";
-    /// elsewhere the region is a full name → "Toulouse, Occitanie";
-    /// no region → "Reykjavík, Iceland"; degrade through region/
-    /// country alone; nil when the placemark is empty.
+    /// Assembly for the tail where Apple gave no `cityWithContext`:
+    /// "Reykjavík, Iceland"; degrade through city or country alone; nil
+    /// when the placemark is empty.
     nonisolated static func format(
         locality: String?,
-        adminArea: String?,
         country: String?
     ) -> String? {
         let city = locality?.trimmedNonEmpty
-        let region = adminArea?.trimmedNonEmpty
         let nation = country?.trimmedNonEmpty
-        switch (city, region, nation) {
-        case let (c?, r?, _):     return "\(c), \(r)"
-        case let (c?, nil, n?):   return "\(c), \(n)"
-        case let (c?, nil, nil):  return c
-        case let (nil, r?, n?):   return "\(r), \(n)"
-        case let (nil, r?, nil):  return r
-        case let (nil, nil, n?):  return n
-        case (nil, nil, nil):     return nil
+        switch (city, nation) {
+        case let (c?, n?):   return "\(c), \(n)"
+        case let (c?, nil):  return c
+        case let (nil, n?):  return n
+        case (nil, nil):     return nil
         }
     }
 }

@@ -84,12 +84,6 @@ export interface DbRetryOptions {
   /** Total attempts including the first. Default 3. */
   attempts?: number;
   /**
-   * Called just after a transient failure that will be retried. `attempt` is
-   * the 1-based number of the attempt that just failed. Handy for logging how
-   * often a retry saved a request.
-   */
-  onRetry?: (attempt: number, err: unknown) => void;
-  /**
    * Delay (ms) before the retry that follows the given 1-based failed attempt.
    * Defaults to {@link defaultBackoffMs}; return 0 to skip the wait.
    */
@@ -127,7 +121,6 @@ export async function withDbRetry<T>(
     } catch (err) {
       lastErr = err;
       if (attempt >= attempts || !isTransientConnectionError(err)) throw err;
-      options.onRetry?.(attempt, err);
       const delay = backoffMs(attempt);
       if (delay > 0) await sleep(delay);
     }

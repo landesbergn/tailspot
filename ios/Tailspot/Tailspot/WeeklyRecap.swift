@@ -123,7 +123,8 @@ struct WeeklyRecap {
             let tc = normalizedTypecode(c.typecode)
             let isFirstOfType = tc.map { firstOfType[$0] == c.caughtAt } ?? false
             if isFirstOfType, let tc, seenTypes.insert(tc).inserted { newTypes += 1 }
-            points += displayPoints(c, isFirstOfType: isFirstOfType)
+            // Same derivation as the Hangar's TailCard (ServerScore.swift).
+            points += c.pointsLedger(localFirstOfType: isFirstOfType).total
         }
 
         let rarest = inWeek.max { a, b in
@@ -163,13 +164,6 @@ struct WeeklyRecap {
         guard let t = raw?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
               !t.isEmpty else { return nil }
         return t
-    }
-
-    /// Same derivation as the Hangar's TailCard: the server's total once it
-    /// has answered, else the phone's own (base for the tier, plus
-    /// first-of-type and a recorded CORRECT guess; ServerScore.swift).
-    static func displayPoints(_ c: Catch, isFirstOfType: Bool) -> Int {
-        c.pointsLedger(localFirstOfType: isFirstOfType).total
     }
 
     /// Ordering for the standout catch, compared lexicographically.

@@ -236,16 +236,3 @@ final class UnitPreferences {
         DisplayUnits(altitude: altitude, speed: speed, distance: distance)
     }
 }
-
-// MARK: - Achievement copy in the user's units
-
-// Not `nonisolated`: this extension reads the MainActor-isolated
-// `UnitPreferences.shared`, and its only callers are SwiftUI bodies.
-extension Achievement {
-    /// `summary` re-phrased in the chosen units for the trophies whose copy
-    /// quotes an altitude, speed or distance (Sky High, Speed Demon, On the
-    /// Deck, Long Lens); every other achievement returns its plain `summary`.
-    var displaySummary: String {
-        summary(units: UnitPreferences.shared.units)
-    }
-}

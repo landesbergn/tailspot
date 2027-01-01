@@ -44,11 +44,12 @@ struct SkySpeckFinderTests {
     }
 
     private func pick(_ buf: [Float]) -> SkySpeckFinder.Speck? {
+        var ignored = SkySpeckFinder.Rejections()
         let found = SkySpeckFinder.candidates(
             luma: buf, width: Self.side, height: Self.side,
-            predicted: Self.center, scale: 1
+            predicted: Self.center, scale: 1, params: .default, rejections: &ignored
         )
-        return SkySpeckFinder.pick(from: found, scale: 1)
+        return SkySpeckFinder.decide(from: found, scale: 1).speck
     }
 
     @Test func findsOneBrightSpeckOnSmoothSky() throws {
@@ -215,8 +216,8 @@ struct SkySpeckFinderTests {
     @Test func findMapsBackToPhotoPixels() throws {
         let image = skyImage(width: 1080, height: 1920,
                              dot: CGRect(x: 600, y: 800, width: 5, height: 3))
-        let point = try #require(SkySpeckFinder.find(
-            in: image, predictedPhotoPoint: CGPoint(x: 540, y: 900)))
+        let point = try #require(SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: 540, y: 900)).point)
         #expect(abs(point.x - 602.5) < 2)
         #expect(abs(point.y - 801.5) < 2)
     }
@@ -226,8 +227,8 @@ struct SkySpeckFinderTests {
         // must still come back in native pixels.
         let image = skyImage(width: 3024, height: 4032,
                              dot: CGRect(x: 1700, y: 2100, width: 12, height: 8))
-        let point = try #require(SkySpeckFinder.find(
-            in: image, predictedPhotoPoint: CGPoint(x: 1500, y: 2000)))
+        let point = try #require(SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: 1500, y: 2000)).point)
         #expect(abs(point.x - 1706) < 5)
         #expect(abs(point.y - 2104) < 5)
     }
@@ -235,13 +236,13 @@ struct SkySpeckFinderTests {
     @Test func findNearTheFrameEdgeDoesNotCrash() {
         let image = skyImage(width: 1080, height: 1920,
                              dot: CGRect(x: 20, y: 30, width: 5, height: 3))
-        _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: -50, y: -80))
-        _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: 1079, y: 1919))
-        _ = SkySpeckFinder.find(in: image, predictedPhotoPoint: CGPoint(x: 5000, y: 5000))
-        #expect(SkySpeckFinder.find(
-            in: image, predictedPhotoPoint: CGPoint(x: CGFloat.nan, y: 100)) == nil)
-        #expect(SkySpeckFinder.find(
-            in: image, predictedPhotoPoint: CGPoint(x: 100, y: CGFloat.infinity)) == nil)
+        _ = SkySpeckFinder.search(in: image, predictedPhotoPoint: CGPoint(x: -50, y: -80)).point
+        _ = SkySpeckFinder.search(in: image, predictedPhotoPoint: CGPoint(x: 1079, y: 1919)).point
+        _ = SkySpeckFinder.search(in: image, predictedPhotoPoint: CGPoint(x: 5000, y: 5000)).point
+        #expect(SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: CGFloat.nan, y: 100)).point == nil)
+        #expect(SkySpeckFinder.search(
+            in: image, predictedPhotoPoint: CGPoint(x: 100, y: CGFloat.infinity)).point == nil)
     }
 
     @Test func searchReportsThePointOrTheReason() {
@@ -279,9 +280,9 @@ struct SpeckSnapIntegrationTests {
             UIColor(red: 0.3, green: 0.5, blue: 0.85, alpha: 1).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
         }
-        let snap = CatchPhotoSnapper.snapOutcome(
-            jpegData: jpeg, predictedScreen: CGPoint(x: 90, y: 480),
-            screenSize: CGSize(width: 360, height: 640))
+        let snap = CatchPhotoSnapper.snapOutcomes(
+            jpegData: jpeg, targets: [.init(predictedScreen: CGPoint(x: 90, y: 480))],
+            screenSize: CGSize(width: 360, height: 640))[0]
         #expect(snap.searched)
         #expect(snap.screenPoint == nil)
         #expect(snap.source == nil)

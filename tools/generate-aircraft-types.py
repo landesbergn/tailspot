@@ -48,7 +48,6 @@ import collections
 import json
 import random
 import re
-import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile

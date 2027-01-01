@@ -37,7 +37,7 @@ struct GuessRoundChipsTests {
         return GuessOptions.routeQuestion(
             originIcao: "KSFO", destIcao: "VHHH",
             observerLat: 37.87, observerLon: -122.27, using: &rng
-        ).map(GuessRoundQuestion.init(route:))
+        ).map { GuessRoundQuestion(route: $0) }
     }
 
     private let plane = CardPlane(

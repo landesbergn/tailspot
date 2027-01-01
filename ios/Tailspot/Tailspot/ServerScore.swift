@@ -351,33 +351,6 @@ extension ScoringBonuses {
     }
 }
 
-// MARK: - The sync check
-
-nonisolated enum CardPointsSync {
-    /// The sum of the points the cards show for every UPLOADED catch. When
-    /// every uploaded catch carries the server's answer this equals the
-    /// device's leaderboard total exactly (each card's total IS the
-    /// server's total); a gap means some card hasn't heard back yet, or the
-    /// server re-scored since the last reconcile. Rows not uploaded yet
-    /// don't count (the server doesn't have them).
-    ///
-    /// First of type for rows without a server answer uses the same rule
-    /// as the Hangar (no catch of the typecode strictly predates it).
-    static func uploadedTotal(_ catches: [Catch]) -> Int {
-        var earliest: [String: Date] = [:]
-        for c in catches {
-            guard let tc = ServerScore.normalized(c.typecode) else { continue }
-            if earliest[tc].map({ c.caughtAt < $0 }) ?? true { earliest[tc] = c.caughtAt }
-        }
-        var total = 0
-        for c in catches where c.uploadedAt != nil {
-            let local = ServerScore.normalized(c.typecode).map { earliest[$0] == c.caughtAt } ?? false
-            total += c.pointsLedger(localFirstOfType: local).total
-        }
-        return total
-    }
-}
-
 // MARK: - Reconcile: keep long-ago uploads current
 
 /// The plan half of the reconcile pass: pure values in, row updates out.

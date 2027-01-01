@@ -27,7 +27,6 @@
 import SwiftUI
 import SwiftData
 import UserNotifications
-import os
 
 struct SettingsScreen: View {
     @AppStorage(SpotterHandle.storageKey) private var handle: String = SpotterHandle.defaultPlaceholder

@@ -2,17 +2,12 @@
 //  BadgeViews.swift
 //  Tailspot
 //
-//  Two small SwiftUI badges that turn up wherever a plane is shown:
+//  RarityBadge: bordered mono-font pill in the rarity tint
+//  (e.g., "RARE" in cyan). Legendary gets a leading ★ glyph so
+//  it pops more than just a color change.
 //
-//   - RarityBadge: bordered mono-font pill in the rarity tint
-//     (e.g., "RARE" in cyan). Legendary gets a leading ★ glyph so
-//     it pops more than just a color change.
-//
-//   - TypeBadge: rounded pill with a dark-circle glyph (N/W/R/B/M/G/H)
-//     followed by the type label, on a type-tinted background.
-//
-//  Both have sm/md/lg variants so they scale gracefully when used
-//  inside a tight catch card footer (md) or as section labels (lg).
+//  It has sm/md/lg variants so it scales gracefully when used
+//  inside a tight row (md) or as a section label (lg).
 //
 
 import SwiftUI
@@ -50,35 +45,6 @@ struct RarityBadge: View {
     }
 }
 
-// MARK: - TypeBadge
-
-struct TypeBadge: View {
-    let type: AircraftType
-    var size: BadgeSize = .md
-
-    var body: some View {
-        let m = size.metrics
-        HStack(spacing: 4) {
-            Text(type.glyph)
-                .font(Brand.Font.mono(size: m.fontSize - 1, weight: .bold))
-                .foregroundStyle(.white.opacity(0.95))
-                .frame(width: m.glyphSize, height: m.glyphSize)
-                .background(.black.opacity(0.22), in: .circle)
-                // The circled single letter duplicates the label ("W" then
-                // "WIDE") — decoration to VoiceOver.
-                .accessibilityHidden(true)
-            Text(type.label)
-                .font(.system(size: m.fontSize, weight: .bold))
-                .tracking(0.4)
-        }
-        .padding(.horizontal, m.padX + 1)
-        .padding(.vertical, m.padY)
-        .foregroundStyle(.black.opacity(0.75))
-        .background(type.tint)
-        .clipShape(Capsule())
-    }
-}
-
 // MARK: - Sizing
 
 enum BadgeSize {
@@ -98,33 +64,4 @@ enum BadgeSize {
         case .lg: return .init(padX: 9,  padY: 3,   fontSize: 11, glyphSize: 16)
         }
     }
-}
-
-// MARK: - Combined dual-badge
-
-/// Common pattern: render the rarity badge directly followed by the
-/// type badge with a small gap.
-struct TagRow: View {
-    let rarity: Rarity
-    let type: AircraftType
-    var size: BadgeSize = .md
-
-    var body: some View {
-        HStack(spacing: 5) {
-            RarityBadge(rarity: rarity, size: size)
-            TypeBadge(type: type, size: size)
-        }
-    }
-}
-
-#Preview {
-    VStack(spacing: 16) {
-        TagRow(rarity: .common,    type: .narrow)
-        TagRow(rarity: .uncommon,  type: .narrow)
-        TagRow(rarity: .rare,      type: .wide)
-        TagRow(rarity: .epic,      type: .wide)
-        TagRow(rarity: .legendary, type: .heritage)
-    }
-    .padding()
-    .background(Brand.Color.bgPrimary)
 }

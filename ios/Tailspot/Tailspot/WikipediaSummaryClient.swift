@@ -55,7 +55,6 @@ nonisolated struct WikipediaSummaryClient: Sendable {
     private let session: URLSession
     private let baseURL: URL
     private let cache: WikipediaSummaryCache
-    private let userAgent: String
 
     /// Wikimedia's User-Agent policy asks API clients to identify the app
     /// and give a contact URL — same string Planespotters gets.
@@ -63,12 +62,10 @@ nonisolated struct WikipediaSummaryClient: Sendable {
 
     init(session: URLSession = .shared,
          baseURL: URL = URL(string: "https://en.wikipedia.org/api/rest_v1/page/summary/")!,
-         cache: WikipediaSummaryCache = WikipediaSummaryCache(),
-         userAgent: String = WikipediaSummaryClient.defaultUserAgent) {
+         cache: WikipediaSummaryCache = WikipediaSummaryCache()) {
         self.session = session
         self.baseURL = baseURL
         self.cache = cache
-        self.userAgent = userAgent
     }
 
     /// Fetches the summary for an English Wikipedia article title, or nil on
@@ -84,7 +81,7 @@ nonisolated struct WikipediaSummaryClient: Sendable {
         }
         guard let url = Self.url(forTitle: key, baseURL: baseURL) else { return nil }
         var request = URLRequest(url: url)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let (data, response) = try await session.data(for: request)
@@ -223,7 +220,6 @@ nonisolated extension WikipediaSummaryClient {
 /// a missing field degrades to "no summary", never a decode crash.
 nonisolated struct WikipediaSummaryResponse: Decodable, Sendable {
     let type: String?
-    let title: String?
     let extract: String?
     // swiftlint:disable:next identifier_name
     let content_urls: ContentURLs?

@@ -160,12 +160,12 @@ struct CardBackFormatTests {
 
     @Test func creditsAndLinksPerCloseup() {
         let ps = CardBackCloseup.planespotters(BackFixtures.planespotters)
-        #expect(CardBackFormat.credit(for: ps) == "© Test Photographer · planespotters.net")
+        #expect(CardBackFormat.creditParts(for: ps)?.text == "© Test Photographer · planespotters.net")
         #expect(CardBackFormat.link(for: ps) == BackFixtures.planespotters.link)
         #expect(CardBackFormat.photoAccessibilityLabel(for: ps) == "View photo on Planespotters.net")
 
         let commons = CardBackCloseup.commons(BackFixtures.c172Photo)
-        #expect(CardBackFormat.credit(for: commons) == "Example Artist · CC BY-SA 4.0 · Wikimedia Commons")
+        #expect(CardBackFormat.creditParts(for: commons)?.text == "Example Artist · CC BY-SA 4.0 · Wikimedia Commons")
         #expect(CardBackFormat.link(for: commons) == BackFixtures.c172Photo.pageURL)
         #expect(CardBackFormat.photoAccessibilityLabel(for: commons) == "View photo on Wikimedia Commons")
 
@@ -184,10 +184,10 @@ struct CardBackFormatTests {
                              pageURL: BackFixtures.c172Photo.pageURL,
                              artist: "", license: "Public domain")
         #expect(CardBackFormat.creditParts(for: .commons(anon))?.author == nil)
-        #expect(CardBackFormat.credit(for: .commons(anon)) == "Public domain · Wikimedia Commons")
+        #expect(CardBackFormat.creditParts(for: .commons(anon))?.text == "Public domain · Wikimedia Commons")
 
         for quiet in [CardBackCloseup.none, .loading] {
-            #expect(CardBackFormat.credit(for: quiet) == nil)
+            #expect(CardBackFormat.creditParts(for: quiet)?.text == nil)
             #expect(CardBackFormat.link(for: quiet) == nil)
         }
     }

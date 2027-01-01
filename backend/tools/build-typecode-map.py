@@ -987,10 +987,6 @@ def load_tail_counts(path: Path):
     return counts
 
 
-def load_types(path: Path):
-    return json.loads(Path(path).read_text())
-
-
 def load_xlsx(path: Path, valid: set):
     """Return list of (icao, mfr, model) for rows whose ICAO is a valid designator."""
     ns = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -1157,7 +1153,7 @@ SPOT_CHECKS = [
 ]
 
 
-def run_spot_checks(fam_rules, xlsx_idx, doc_idx) -> int:
+def run_spot_checks(fam_rules, xlsx_idx, doc_idx):
     failures = []
     for mfr, model, expected in SPOT_CHECKS:
         got, _ = map_one(mfr, model, fam_rules, xlsx_idx, doc_idx)
@@ -1169,7 +1165,6 @@ def run_spot_checks(fam_rules, xlsx_idx, doc_idx) -> int:
             print(f"  {mfr} / {model}: expected {exp}, got {got}", file=sys.stderr)
         raise SystemExit(f"build aborted: {len(failures)} spot-check failure(s)")
     print(f"spot-checks: {len(SPOT_CHECKS)}/{len(SPOT_CHECKS)} passed")
-    return len(SPOT_CHECKS)
 
 
 # ---------------------------------------------------------------------------
@@ -1198,7 +1193,7 @@ def main():
     )
     args = ap.parse_args()
 
-    types = load_types(args.types)
+    types = json.loads(Path(args.types).read_text())
     valid = set(types.keys())
     acftref = load_acftref(args.acftref)
     xlsx = load_xlsx(args.xlsx, valid) if args.xlsx.exists() else []

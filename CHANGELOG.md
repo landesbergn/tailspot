@@ -74,7 +74,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
 - **Types.** Fifteen rows the generator's medium-wake fallback called narrow-body airliners are military (A-40, T-7, GJ-11, Kaan, KF-21, Kizilelma, Lightning, M-17, M-55, MiG 1.44, MQ-25, MQ-4, Su-47, X-47B, WB-57). Ten go from Common to Epic; the Kaan, KF-21, Su-47 and MiG 1.44 go to Legendary like the other current fighters and one-off prototypes; the WB-57 was already Legendary. The X-59 and White Knight Two are no longer airliners, and White Knight Two is Legendary like its successor Stratolaunch.
-- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server learns the new rows at the next `ingest:doc8643`.
+- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server's new rows were loaded on 2026-12-31 (18 rows, points unchanged).
 - **Sets.** Seventeen caught types filled no slot. Fifteen new slots (Cessna 340, XCub, SportCruiser, SportStar, Glasair, Navion, Pitts S-1, Stinson 108, TL-96 Star, Turbine Legend, Ranger R7, Hawker 4000, W-3 Sokół, Bird Dog, and a new "Fokker jets" set holding the 70 / 100); the Onex joins Sonex and the Sportsman joins GlaStar. All have card-back articles. New slots lower the completion percentage of the sets they join.
 - The Sportsman's maker reads Glasair, not "New Glastar". Two regional prefixes that matched nothing are gone.
 - `generate-type-info.py --only-entries` fetches articles for a few new slots without touching the other records.

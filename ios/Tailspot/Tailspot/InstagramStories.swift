@@ -10,7 +10,7 @@
 //
 //  Meta requires a registered Facebook app ID on every request
 //  (`source_application`). Until `META_APP_ID` is set in the xcconfig,
-//  `isConfigured` is false and the share sheet's story button falls back
+//  `appID` is nil and the share sheet's story button falls back
 //  to the system share sheet with the flattened 9:16 image.
 //
 //  iOS note: `canOpenURL` only answers for schemes listed under
@@ -29,8 +29,6 @@ enum InstagramStories {
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
     }
-
-    static var isConfigured: Bool { appID != nil }
 
     /// `instagram-stories://share?source_application=<id>`.
     nonisolated static func shareURL(appID: String) -> URL? {

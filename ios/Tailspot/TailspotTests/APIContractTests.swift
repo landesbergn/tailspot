@@ -234,20 +234,10 @@ struct APIContractTests {
         },
         "guess-recredit.json": {
             APIContractStubProtocol.respond(status: 500)
-            let container = try ModelContainer(
-                for: Catch.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-            TestContainerRetention.retain(container)
-            let context = ModelContext(container)
-            let row = Catch(
-                icao24: "a1b2c3", callsign: "UAL123", model: nil, manufacturer: nil,
-                caughtAt: Date(timeIntervalSince1970: now - 60),
-                observerLat: 37.8, observerLon: -122.27, slantDistanceMeters: 9000)
-            context.insert(row)
             let sweep = GuessRecreditSweep(
                 baseURL: base, session: stubSession(), tokenProvider: { "contract-token" })
             _ = await sweep.send(
                 GuessRecreditCandidate(
-                    id: row.persistentModelID,
                     serverUuid: "c0000000-0000-4000-8000-000000000003",
                     kind: "route", value: "KSFO", localCorrect: true),
                 token: "contract-token")

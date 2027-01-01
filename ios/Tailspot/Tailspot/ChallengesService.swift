@@ -154,7 +154,7 @@ final class FixtureChallengesService: ChallengesService, @unchecked Sendable {
         try record("create")
         let now = Date()
         let starts = request.start == "now" ? now : (ChallengeJSON.date(from: request.start) ?? now)
-        let ends = starts.addingTimeInterval(ChallengeFixtures.seconds(for: request.duration))
+        let ends = starts.addingTimeInterval(ChallengeDurations.seconds(for: request.duration))
         let id = "fixture-\(UUID().uuidString.prefix(8))"
         let code = ChallengeFixtures.code(seed: id)
         let summary = ChallengeFixtures.summary(
@@ -204,8 +204,8 @@ final class FixtureChallengesService: ChallengesService, @unchecked Sendable {
                     placement: standings.count + 1, handle: ChallengeFixtures.meHandle,
                     points: 0, catches: 0, rarityBreakdown: [:], isMe: true))
             }
-            let summary = ChallengeFixtures.summary(
-                from: preview.challenge, participantCount: standings.count, isParticipant: true)
+            let summary = preview.challenge.with(
+                participantCount: standings.count, isParticipant: true)
             let detail = ChallengeDetail(
                 challenge: summary, standings: standings,
                 me: ChallengeMyResult(placement: standings.count, points: 0, catches: 0),
@@ -239,7 +239,7 @@ final class FixtureChallengesService: ChallengesService, @unchecked Sendable {
             guard d.challenge.isCreator, d.challenge.status == .upcoming else {
                 throw ChallengesError.conflict("challenge already started")
             }
-            let cancelled = ChallengeFixtures.summary(from: d.challenge, status: .cancelled)
+            let cancelled = d.challenge.with(status: .cancelled)
             s.open.removeAll { $0.id == id }
             s.history.insert(cancelled, at: 0)
             s.details[id] = ChallengeDetail(
@@ -266,10 +266,6 @@ nonisolated enum ChallengeFixtures {
         static let cancelled  = "CNCLDA7B"
         static let needsHandle = "HANDLE9Q"  // joinable but I have no handle
         static let alreadyIn  = "WKNDFLY7"   // the live one I'm already in
-    }
-
-    static func seconds(for preset: String) -> TimeInterval {
-        ChallengeDurations.seconds(for: preset)
     }
 
     /// A deterministic 8-char code from a seed, using the invite alphabet.
@@ -299,16 +295,6 @@ nonisolated enum ChallengeFixtures {
             participantCount: participantCount, isCreator: isCreator,
             isParticipant: isParticipant, myResult: myResult
         )
-    }
-
-    /// Copy with a few fields changed — see `ChallengeSummary.with`.
-    static func summary(
-        from s: ChallengeSummary, status: ChallengeStatus? = nil,
-        participantCount: Int? = nil, isParticipant: Bool? = nil,
-        outcome: String?? = nil, myResult: ChallengeMyResult?? = nil
-    ) -> ChallengeSummary {
-        s.with(status: status, participantCount: participantCount, isParticipant: isParticipant,
-               outcome: outcome, myResult: myResult)
     }
 
     static func standing(_ placement: Int, _ handle: String, _ points: Int, _ catches: Int,
@@ -421,7 +407,7 @@ nonisolated enum ChallengeFixtures {
 
         // Invite previews for every joinability outcome.
         let joinablePreview = ChallengeInvitePreview(
-            challenge: summary(from: upcoming, isParticipant: false), participants: [meHandle, "eli", "avgeek"],
+            challenge: upcoming.with(isParticipant: false), participants: [meHandle, "eli", "avgeek"],
             needsHandle: false, alreadyIn: false, canJoin: true, reason: nil)
         let fullChallenge = summary(
             id: "c-full", name: "Fence Line Friday", creator: "avgeek", code: Codes.full,
@@ -432,13 +418,13 @@ nonisolated enum ChallengeFixtures {
             participants: ["avgeek", "maya", "eli", "jetset", "skywatch", "contrail", "dotbali", "heavywatcher", "skykid", "n12345"],
             needsHandle: false, alreadyIn: false, canJoin: false, reason: "full")
         let endedPreview = ChallengeInvitePreview(
-            challenge: summary(from: won, isParticipant: false), participants: ["eli", "maya", "jetset"],
+            challenge: won.with(isParticipant: false), participants: ["eli", "maya", "jetset"],
             needsHandle: false, alreadyIn: false, canJoin: false, reason: "ended")
         let cancelledPreview = ChallengeInvitePreview(
-            challenge: summary(from: cancelled, isParticipant: false), participants: ["eli"],
+            challenge: cancelled.with(isParticipant: false), participants: ["eli"],
             needsHandle: false, alreadyIn: false, canJoin: false, reason: "cancelled")
         let needsHandlePreview = ChallengeInvitePreview(
-            challenge: summary(from: upcoming, isParticipant: false), participants: ["eli", "avgeek"],
+            challenge: upcoming.with(isParticipant: false), participants: ["eli", "avgeek"],
             needsHandle: true, alreadyIn: false, canJoin: true, reason: nil)
         let alreadyInPreview = ChallengeInvitePreview(
             challenge: live, participants: liveStandings.map(\.handle),

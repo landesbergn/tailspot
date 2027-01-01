@@ -341,17 +341,6 @@ struct ChallengeScreensLogicTests {
         #expect(ChallengeDetailScreen.pollWait(status: .upcoming, secondsUntilStart: -10, hasDetail: true) == 1)
     }
 
-    // MARK: - view analytics latch
-
-    /// The latch must not burn on a FAILED first load: the view analytics
-    /// and `markResultsSeen` belong to the first load that produced a
-    /// detail, even if that is a later pull-to-refresh.
-    @Test func viewedFiresOnTheFirstSuccessfulLoadNotTheFirstAttempt() {
-        #expect(!ChallengeDetailScreen.shouldFireViewed(hasDetail: false, alreadyFired: false))
-        #expect(ChallengeDetailScreen.shouldFireViewed(hasDetail: true, alreadyFired: false))
-        #expect(!ChallengeDetailScreen.shouldFireViewed(hasDetail: true, alreadyFired: true))
-    }
-
     // MARK: - create lead time
 
     /// The server validates the 15-minute lead when the request ARRIVES, so
@@ -360,9 +349,6 @@ struct ChallengeScreensLogicTests {
         // The server's rule is 15 minutes, checked on arrival.
         #expect(!ChallengeCreateSheet.isValidLead(15 * 60))
         #expect(!ChallengeCreateSheet.isValidLead(15 * 60 + 59))
-        // The copy the sheet shows quotes the client floor, not the
-        // server's, so the message can't contradict the picker.
-        #expect(ChallengeCreateSheet.minLeadMinutes == 16)
         #expect(ChallengeCreateSheet.isValidLead(16 * 60))
         #expect(ChallengeCreateSheet.isValidLead(14 * 86_400))
         #expect(!ChallengeCreateSheet.isValidLead(14 * 86_400 + 1))

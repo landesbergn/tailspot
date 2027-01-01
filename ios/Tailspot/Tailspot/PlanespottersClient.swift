@@ -54,7 +54,6 @@ nonisolated struct PlanespottersClient: Sendable {
     private let session: URLSession
     private let baseURL: URL
     private let cache: PlanespottersCache
-    private let userAgent: String
 
     /// Planespotters explicitly rejects "generic library User-Agent"
     /// requests with HTTP 403 and an instructive error body. They
@@ -70,12 +69,10 @@ nonisolated struct PlanespottersClient: Sendable {
 
     init(session: URLSession = .shared,
          baseURL: URL = URL(string: "https://api.planespotters.net/pub/photos/hex/")!,
-         cache: PlanespottersCache = PlanespottersCache(),
-         userAgent: String = PlanespottersClient.defaultUserAgent) {
+         cache: PlanespottersCache = PlanespottersCache()) {
         self.session = session
         self.baseURL = baseURL
         self.cache = cache
-        self.userAgent = userAgent
     }
 
     /// Fetches the first available photo for the given icao24, or nil if
@@ -88,7 +85,7 @@ nonisolated struct PlanespottersClient: Sendable {
         }
         guard let url = URL(string: key, relativeTo: baseURL) else { return nil }
         var request = URLRequest(url: url)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -165,13 +162,6 @@ actor PlanespottersCache {
     enum Lookup: Sendable {
         case notFetched
         case hit(value: PlanePhoto?)
-
-        var value: PlanePhoto? {
-            switch self {
-            case .notFetched: return nil
-            case .hit(let v): return v
-            }
-        }
     }
 
     private var store: [String: PlanePhoto?] = [:]

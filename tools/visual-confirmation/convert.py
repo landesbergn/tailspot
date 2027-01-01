@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-convert.py — YOLOX-Small (COCO) → ONNX → CoreML .mlpackage → INT8.
+convert.py — YOLOX-Small (COCO) → CoreML .mlpackage → INT8.
 
 Tailspot "visual confirmation" spike. Produces a CoreML airplane detector and
 proves the conversion chain end-to-end on macOS. Reproducible: weights are
-pulled from the Apache-2.0 Pixeltable YOLOX fork (`pixeltable-yolox`), exported
-to ONNX, converted to CoreML, and INT8 weight-quantized.
+pulled from the Apache-2.0 Pixeltable YOLOX fork (`pixeltable-yolox`), traced,
+converted to CoreML, and INT8 weight-quantized.
 
 Design decisions (see REPORT.md for the full rationale):
 
@@ -35,16 +35,15 @@ Design decisions (see REPORT.md for the full rationale):
     INT8 weight quantization via
     coremltools.optimize.coreml.linear_quantize_weights.
 
-Disk hygiene: the ONNX intermediate and the FP16 .mlpackage are kept in out/
-(gitignored) for validate.py to compare sizes; the cached .pth weights live in
-weights/ (gitignored). Delete out/ and weights/ to reclaim space after the
+Disk hygiene: the FP16 .mlpackage is kept in out/ (gitignored) for validate.py
+to compare sizes; pixeltable-yolox caches the .pth weights in ~/.cache/yolox/,
+outside the repo. Delete out/ and ~/.cache/yolox to reclaim space after the
 committed INT8 .mlpackage exists.
 
 Run:  .venv/bin/python convert.py
 """
 from __future__ import annotations
 
-import os
 import shutil
 import sys
 import warnings
@@ -57,21 +56,9 @@ import torch
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
-WEIGHTS = HERE / "weights"
 OUT.mkdir(exist_ok=True)
-WEIGHTS.mkdir(exist_ok=True)
-
-# Best-effort: route any torch/HF cache into our gitignored weights/. NOTE:
-# pixeltable-yolox's from_pretrained actually caches the .pth in ~/.cache/yolox/
-# (it ignores these), so the downloaded weights land OUTSIDE the repo. Either
-# way nothing weight-sized is committed. Delete ~/.cache/yolox + out/ to reclaim
-# disk after the INT8 .mlpackage exists.
-os.environ.setdefault("TORCH_HOME", str(WEIGHTS))
-os.environ.setdefault("HF_HOME", str(WEIGHTS))
-os.environ.setdefault("XDG_CACHE_HOME", str(WEIGHTS / "cache"))
 
 INPUT_SIZE = 640
-ONNX_PATH = OUT / "yolox_s.onnx"
 MLPACKAGE_FP16 = OUT / "YoloxAirplane_fp16.mlpackage"
 MLPACKAGE_INT8 = HERE / "YoloxAirplane_int8.mlpackage"  # committed artifact
 INPUT_NAME = "image"
@@ -102,47 +89,11 @@ def load_model() -> torch.nn.Module:
     return model
 
 
-def export_onnx(model: torch.nn.Module) -> None:
-    dummy = torch.randn(1, 3, INPUT_SIZE, INPUT_SIZE, dtype=torch.float32)
-    with torch.no_grad():
-        out = model(dummy)
-    log(f"torch forward output shape: {tuple(out.shape)} (expect [1, 8400, 85])")
-
-    log(f"exporting ONNX -> {ONNX_PATH.name} (opset 13) ...")
-    with torch.no_grad():
-        torch.onnx.export(
-            model,
-            dummy,
-            str(ONNX_PATH),
-            input_names=[INPUT_NAME],
-            output_names=[OUTPUT_NAME],
-            opset_version=13,
-            do_constant_folding=True,
-            dynamic_axes=None,  # fixed 1x3x640x640 — simplest for CoreML
-        )
-    size_mb = ONNX_PATH.stat().st_size / 1e6
-    log(f"ONNX written: {size_mb:.1f} MB")
-
-
-def validate_onnx() -> None:
-    """Structural check on the ONNX intermediate (documented deliverable)."""
-    import onnx
-
-    log("checking ONNX intermediate validity ...")
-    model = onnx.load(str(ONNX_PATH))
-    onnx.checker.check_model(model)
-    out = model.graph.output[0]
-    dims = [d.dim_value for d in out.type.tensor_type.shape.dim]
-    log(f"ONNX OK; graph output '{out.name}' dims {dims}")
-
-
 def convert_coreml(model: torch.nn.Module) -> "object":
     import coremltools as ct
 
     # coremltools 7+ removed the ONNX frontend, so we convert from a traced
-    # TorchScript graph (the well-supported path). The ONNX file is still
-    # produced + validated as a documented intermediate, but the CoreML graph
-    # comes straight from torch. Same weights either way.
+    # TorchScript graph (the well-supported path).
     log("tracing TorchScript graph for CoreML conversion ...")
     example = torch.rand(1, 3, INPUT_SIZE, INPUT_SIZE, dtype=torch.float32)
     with torch.no_grad():
@@ -212,8 +163,6 @@ def dir_size_mb(path: Path) -> float:
 
 def main() -> int:
     model = load_model()
-    export_onnx(model)
-    validate_onnx()
     mlmodel = convert_coreml(model)
     del model  # free torch graph before quantization
     quantize_int8(mlmodel)
@@ -223,11 +172,8 @@ def main() -> int:
         log(f"  FP16 .mlpackage: {dir_size_mb(MLPACKAGE_FP16):.2f} MB")
     if MLPACKAGE_INT8.exists():
         log(f"  INT8 .mlpackage: {dir_size_mb(MLPACKAGE_INT8):.2f} MB")
-    if ONNX_PATH.exists():
-        log(f"  ONNX intermediate: {ONNX_PATH.stat().st_size / 1e6:.2f} MB "
-            f"(safe to delete: rm {ONNX_PATH})")
 
-    log("done. Run validate.py next, then delete out/ and weights/ "
+    log("done. Run validate.py next, then delete out/ and ~/.cache/yolox "
         "to reclaim disk.")
     return 0
 

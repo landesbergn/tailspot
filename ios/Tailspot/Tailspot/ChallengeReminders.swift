@@ -306,7 +306,7 @@ nonisolated enum ChallengeReminders {
 
     /// How many days the preset covers, for the "Day 3 of 7" title.
     static func totalDays(durationPreset: String) -> Int {
-        Int(ChallengeDurations.seconds(for: durationPreset) / 86_400).clampedToAtLeast(1)
+        Int(ChallengeDurations.seconds(for: durationPreset) / 86_400)
     }
 
     /// Which day of the challenge a nudge belongs to, counted in ELAPSED
@@ -387,8 +387,4 @@ nonisolated enum ChallengeReminders {
         calendar.timeZone = timeZone
         return calendar
     }
-}
-
-nonisolated private extension Int {
-    func clampedToAtLeast(_ floor: Int) -> Int { Swift.max(self, floor) }
 }

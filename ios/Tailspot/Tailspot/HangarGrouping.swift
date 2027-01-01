@@ -48,12 +48,6 @@ struct HangarRow: Identifiable, Hashable {
 
     var id: String { dayKey.map { "\(icao24)|\($0)" } ?? icao24 }
 
-    /// Earliest catch in the row's history. Re-catching an airframe stores
-    /// a new Catch (Southwest flies one 737 under many flight numbers), so
-    /// this can differ from `mostRecent`. Display surfaces (the Hangar cell
-    /// and CatchDetailView) show `mostRecent`; this is for set ordering.
-    var firstCatch: Catch { allCatches.last ?? mostRecent }
-
     /// Rarity tier from the most-recent catch. Derived live via
     /// `resolvedRarity` (the server's tier once it has answered, else
     /// typecode → activity table, else common), so the
@@ -487,91 +481,6 @@ enum HangarGrouping {
             // for callers that introspect a single catch's key.
             return recentTitle
         }
-    }
-
-    /// Returns the representative catch for a model group — the earliest
-    /// first-caught Catch across all tails in the group. "Earliest" is
-    /// the collectible-meaningful choice: it's the moment the user first
-    /// encountered this model. Ties (same caughtAt on two
-    /// different rows' firstCatch) are broken by icao24 ascending so the
-    /// result is stable across re-renders and test runs.
-    ///
-    /// Returns nil only when `tails` is empty (no catches for this model).
-    static func representativeCatch(in tails: [HangarRow]) -> Catch? {
-        tails
-            .min {
-                let aDate = $0.firstCatch.caughtAt
-                let bDate = $1.firstCatch.caughtAt
-                if aDate != bDate { return aDate < bDate }
-                return $0.icao24 < $1.icao24
-            }?
-            .firstCatch
-    }
-
-    /// Returns one `ModelSlot` per entry in the given set, with the
-    /// dedup'd HangarRows that fall into each slot attached. Rows that
-    /// don't match any entry in the set are dropped from the result —
-    /// sets are a curated lens, not a universal bucket; those rows
-    /// still surface in Recent. Empty `tails` means the slot is locked.
-    ///
-    /// The Catch → CardSetEntry pairing reuses the existing matcher
-    /// in `Sets.swift` (`CardSets.matches(catch:entry:)`) so this
-    /// resolver and `CardSets.status` / `CardSets.progress` stay in
-    /// lockstep. Spec § 9.2 — no new matcher introduced here.
-    ///
-    /// **Deprecated for the Hangar Sets surface (2026-05-26).** The
-    /// revamped Hangar Sets tab now uses `modelGroups(in:type:)` to
-    /// derive the model layer dynamically. `resolveSlots` is kept for
-    /// any future surface that wants the locked-slot card set treatment.
-    ///
-    /// Implicitly MainActor (Xcode 26 default): `HangarRow.mostRecent`
-    /// is a `Catch` which is @MainActor via SwiftData's `@Model`. The
-    /// earlier `nonisolated` annotation triggered Swift 6 warnings;
-    /// callers (UI + tests) are already on MainActor, so the constraint
-    /// is free.
-    static func resolveSlots(for set: CardSet, in rows: [HangarRow]) -> [ModelSlot] {
-        set.entries.map { entry in
-            let matchingTails = rows.filter { row in
-                CardSets.matches(catch: row.mostRecent, entry: entry)
-            }
-            return ModelSlot(entry: entry, tails: matchingTails)
-        }
-    }
-
-    /// Returns model groups for a single `AircraftType`, derived
-    /// entirely from the dedup'd `HangarRow` list — no curated entry
-    /// list, no enumeration of "possible" planes. Each group bundles
-    /// a model display string (the canonical official name
-    /// produced by `key(for:mode:)` in `.aircraftType` mode) with the rows
-    /// that share it. Sorted alphabetically (A–Z) by canonical model
-    /// name; the Unknown bucket is always pinned last.
-    ///
-    /// Powers the Hangar Sets surface: tap a type tile → see the
-    /// model groups you've actually caught, no locked silhouettes.
-    /// The UI grows as the user catches new model strings; we don't
-    /// have to pre-enumerate the model space.
-    /// Implicitly MainActor for the same reason as `resolveSlots`
-    /// above — touches `HangarRow.mostRecent` which is @MainActor.
-    static func modelGroups(
-        in rows: [HangarRow],
-        type: AircraftType
-    ) -> [ModelGroup] {
-        let filtered = rows.filter { $0.aircraftType == type }
-        let buckets = Dictionary(grouping: filtered) { row in
-            key(for: row.mostRecent, mode: .aircraftType)
-        }
-        return buckets
-            .map { ModelGroup(model: $0.key, type: type, tails: $0.value) }
-            .sorted { lhs, rhs in
-                // Unknown pins to the END (junk drawer, not a headline);
-                // everything else is A–Z by canonical model name, which
-                // is exactly what the Set detail list displays.
-                let lUnknown = lhs.model == unknownTitle
-                let rUnknown = rhs.model == unknownTitle
-                if lUnknown != rUnknown { return rUnknown }
-                return lhs.model.localizedCaseInsensitiveCompare(rhs.model)
-                    == .orderedAscending
-            }
     }
 }
 

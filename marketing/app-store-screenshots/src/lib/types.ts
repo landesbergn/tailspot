@@ -8,8 +8,6 @@ export type Device =
 
 export type Orientation = "portrait" | "landscape";
 
-export type Platform = "ios" | "android";
-
 // Layouts the editor can render. Vary across slides for visual rhythm.
 export type SlideLayout =
   | "hero"             // centered device, headline above
@@ -72,12 +70,7 @@ export type Slide = {
   textElements?: TextElement[];
 };
 
-export type ThemeId =
-  | "clean-light"
-  | "dark-bold"
-  | "warm-editorial"
-  | "ocean-fresh"
-  | "bloom-roast";
+export type ThemeId = "clean-light";
 
 export type Theme = {
   id: string;

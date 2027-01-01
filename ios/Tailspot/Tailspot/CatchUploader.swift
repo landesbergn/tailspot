@@ -122,8 +122,7 @@ nonisolated struct CatchUploadHolds: Equatable, Sendable {
 
     /// Should the uploader skip this row right now? A row with no
     /// `serverUuid` can't have been held (the hold assigns one first).
-    static func isHeld(key: String?, holds: [String: Date], now: Date,
-                       timeout: TimeInterval = CatchUploadHolds.timeout) -> Bool {
+    static func isHeld(key: String?, holds: [String: Date], now: Date) -> Bool {
         guard let key, let placed = holds[key] else { return false }
         return now.timeIntervalSince(placed) < timeout
     }
@@ -206,17 +205,9 @@ class CatchUploader {
             // replayed catchUuid (ON CONFLICT DO NOTHING), so the client can't
             // fix it alone. It needs the backend fill-in of a late guess on
             // replay (a separate backend follow-up).
-            guard expireGuessHold(key) else { return }
+            guard guessHolds.release(key) else { return }
             await CatchUploader().uploadPending(context: context)
         }
-    }
-
-    /// The timeout path: remove `key`'s hold so the registry never keeps an
-    /// expired entry. Returns false when the hold was already released (the
-    /// answer or reveal close got there first), so the caller skips its
-    /// sweep.
-    static func expireGuessHold(_ key: String) -> Bool {
-        guessHolds.release(key)
     }
 
     /// Release `row`'s guess hold (if any) and upload it now. Called when the

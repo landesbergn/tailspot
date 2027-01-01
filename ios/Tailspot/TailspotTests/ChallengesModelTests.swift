@@ -380,7 +380,6 @@ struct ChallengesModelTests {
 
         #expect(model.open.map(\.id) == ["fresh"])
         #expect(model.listError == nil)
-        #expect(!model.isRefreshingList)
         #expect(model.hasLoadedList)
     }
 

@@ -163,13 +163,6 @@ struct ChallengeDetailScreen: View {
         }
     }
 
-    /// The view-analytics latch: fire only on a load that produced a detail,
-    /// and only once per push. A first load that FAILED must leave the latch
-    /// down so a later pull-to-refresh still counts the view.
-    static func shouldFireViewed(hasDetail: Bool, alreadyFired: Bool) -> Bool {
-        hasDetail && !alreadyFired
-    }
-
     /// Refresh while there is something to refresh. A LIVE challenge's
     /// standings move, so poll it every minute. An UPCOMING one can't score
     /// until it starts: sleep until the start instant (capped, and
@@ -193,12 +186,14 @@ struct ChallengeDetailScreen: View {
 
     // MARK: Appear
 
-    /// Once per push — a pop back from an expanded log re-runs `.task`.
+    /// The view-analytics latch, once per push — a pop back from an expanded
+    /// log re-runs `.task`. It fires only on a load that produced a detail: a
+    /// first load that FAILED leaves it down, so a later pull-to-refresh
+    /// still counts the view.
     @State private var didFireViewed = false
 
     private func onLoaded() {
-        guard let d = detail,
-              Self.shouldFireViewed(hasDetail: true, alreadyFired: didFireViewed) else { return }
+        guard let d = detail, !didFireViewed else { return }
         didFireViewed = true
         Analytics.capture("challenge_viewed", [
             "challenge_id": .string(id),
@@ -480,7 +475,7 @@ struct ChallengeDetailScreen: View {
                 toggle(row.handle, in: d)
             } label: {
                 HStack(spacing: 12) {
-                    PlacementDisc(placement: row.placement, isTie: tie)
+                    PlacementDisc(placement: row.placement)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("@\(row.handle)")

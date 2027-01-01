@@ -554,7 +554,6 @@ function ProfileStat({ label, value }) {
 }
 
 function RarityStrip({ counts }) {
-  const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
   return (
     <div>
       <div style={{ display: "flex", height: 12, borderRadius: 6, overflow: "hidden" }}>

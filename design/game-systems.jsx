@@ -87,18 +87,8 @@ function TypeBadge({ type, size = "md" }) {
   );
 }
 
-// Compact dual-badge — rarity rail + type pill, used on cards
-function TagRow({ type, rarity, size = "md" }) {
-  return (
-    <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
-      <RarityBadge rarity={rarity} size={size}/>
-      <TypeBadge type={type} size={size}/>
-    </div>
-  );
-}
-
 // ─────────────────────────────────────────────────────────────
-// Medal — bronze / silver / gold / platinum tier for an achievement
+// Medal tiers — bronze / silver / gold / platinum colors for an achievement
 // ─────────────────────────────────────────────────────────────
 const MEDAL_TIERS = {
   bronze:   { color: "#C26B3F", inner: "#7d3f1f", glow: "rgba(194,107,63,0.4)",  label: "BRONZE" },
@@ -106,48 +96,6 @@ const MEDAL_TIERS = {
   gold:     { color: "#FFC74A", inner: "#9c6e00", glow: "rgba(255,199,74,0.5)",  label: "GOLD" },
   platinum: { color: "#A9F4FF", inner: "#005a73", glow: "rgba(169,244,255,0.5)", label: "PLATINUM" },
 };
-
-function Medal({ tier = "bronze", size = 56, locked = false, glyph }) {
-  const m = MEDAL_TIERS[tier] ?? MEDAL_TIERS.bronze;
-  if (locked) {
-    return (
-      <div style={{
-        width: size, height: size, borderRadius: 999,
-        background: "var(--bg-surface)",
-        border: "1px dashed rgba(255,255,255,0.12)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        color: "var(--text-tertiary)",
-      }}>
-        <svg width={size * 0.4} height={size * 0.4} viewBox="0 0 24 24" fill="none">
-          <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="1.6"/>
-          <path d="M8 11V8a4 4 0 018 0v3" stroke="currentColor" strokeWidth="1.6"/>
-        </svg>
-      </div>
-    );
-  }
-  return (
-    <div style={{
-      width: size, height: size, position: "relative",
-      filter: `drop-shadow(0 6px 14px ${m.glow})`,
-    }}>
-      {/* outer ring */}
-      <div style={{
-        position: "absolute", inset: 0, borderRadius: 999,
-        background: `radial-gradient(circle at 30% 30%, ${m.color} 0%, ${m.inner} 90%)`,
-        boxShadow: `inset 0 -2px 4px rgba(0,0,0,0.4), inset 0 2px 2px rgba(255,255,255,0.5)`,
-      }}/>
-      {/* inner disk */}
-      <div style={{
-        position: "absolute", inset: size * 0.12, borderRadius: 999,
-        background: `radial-gradient(circle at 40% 40%, ${m.inner} 0%, rgba(0,0,0,0.4) 100%)`,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        color: m.color,
-      }}>
-        {glyph ?? <Icon.trophy size={size * 0.45} color={m.color}/>}
-      </div>
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────
 // Sample data — used for designs across the app
@@ -199,7 +147,7 @@ function nextTier(a) {
 
 Object.assign(window, {
   RARITY, RARITY_ORDER, TYPES, MEDAL_TIERS,
-  RarityBadge, TypeBadge, TagRow, Medal,
+  RarityBadge, TypeBadge,
   PLANE_LIBRARY, ACHIEVEMENTS,
   highestEarnedTier, nextTier,
 });

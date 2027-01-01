@@ -51,20 +51,6 @@ struct HangarTrophiesView: View {
     @State private var store = HangarDerivedStore<TrophyTabContent>()
     @State private var detail: TrophyDetailTarget?
 
-    /// The memo key: `TrophyInputsToken`, the same key TrophyUnlockCenter
-    /// and ProfileScreen use. It covers every input `Trophies.inputs` reads
-    /// (rows incl. the late `guessCorrect` stamp and `caughtDayKey`, the time
-    /// zone, the event and standing stores), so this tab and Profile can't
-    /// disagree.
-    static func memoKey(
-        _ catches: [Catch],
-        events: TrophyEventStore = TrophyEventStore(),
-        standing: LeaderboardStandingCache = LeaderboardStandingCache(),
-        timeZone: TimeZone = .current
-    ) -> Int {
-        TrophyInputsToken.of(catches, events: events, standing: standing, timeZone: timeZone)
-    }
-
     /// What `.task(id:)` keys the date backfill on: a new derivation, or
     /// the tab becoming the visible page.
     private struct DatesTaskID: Equatable {
@@ -73,6 +59,8 @@ struct HangarTrophiesView: View {
     }
 
     var body: some View {
+        // The memo key is `TrophyInputsToken`, the same key TrophyUnlockCenter
+        // and ProfileScreen use, so this tab and Profile can't disagree.
         // The stores half of the token is a few UserDefaults reads; the row
         // half (a hashing pass over every catch) runs inside the store, only
         // when a row changed.

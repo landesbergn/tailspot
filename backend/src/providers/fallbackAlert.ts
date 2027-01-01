@@ -76,11 +76,6 @@ export interface SustainedFallbackAlerterOptions {
   onAlert?: (alert: SustainedFallbackAlert) => void;
 }
 
-const FIVE_MINUTES_MS = 5 * 60_000;
-const ONE_HOUR_MS = 60 * 60_000;
-const TWO_MINUTES_MS = 2 * 60_000;
-const THIRTY_SECONDS_MS = 30_000;
-
 export class SustainedFallbackAlerter {
   private readonly sustainedForMs: number;
   private readonly minIntervalMs: number;
@@ -101,10 +96,10 @@ export class SustainedFallbackAlerter {
   private unansweredHedgeAt: number | undefined;
 
   constructor(options: SustainedFallbackAlerterOptions = {}) {
-    this.sustainedForMs = options.sustainedForMs ?? FIVE_MINUTES_MS;
-    this.minIntervalMs = options.minIntervalMs ?? ONE_HOUR_MS;
-    this.quietMs = options.quietMs ?? TWO_MINUTES_MS;
-    this.failureSettleMs = options.failureSettleMs ?? THIRTY_SECONDS_MS;
+    this.sustainedForMs = options.sustainedForMs ?? 5 * 60_000;
+    this.minIntervalMs = options.minIntervalMs ?? 60 * 60_000;
+    this.quietMs = options.quietMs ?? 2 * 60_000;
+    this.failureSettleMs = options.failureSettleMs ?? 30_000;
     this.now = options.now ?? Date.now;
     this.onAlert = options.onAlert;
   }

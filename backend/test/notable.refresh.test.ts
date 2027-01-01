@@ -28,8 +28,6 @@ import { CELEBRITY_AIRFRAMES, EXCLUDED_AIRFRAMES } from "../src/notable/reviewed
 const ref = (manufacturer: string, model: string): AcftRef => ({
   manufacturer,
   model,
-  typeAircraft: "",
-  typeEngine: "",
 });
 
 const ACFTREF = new Map<string, AcftRef>([

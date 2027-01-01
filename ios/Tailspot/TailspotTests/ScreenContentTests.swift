@@ -32,7 +32,7 @@ struct ScreenContentTests {
         }
         let screen = try HostedScreen(OnboardingFlow(onFinish: {}, initialStep: 1))
         defer { screen.close() }
-        let count = try #require(["One", "Two", "Three", "Four"][safe: all.count - 1])
+        let count = try #require([1: "One", 2: "Two", 3: "Three", 4: "Four"][all.count])
         try await screen.element("heading that counts them") { $0.label.hasPrefix("\(count) permission") }
         let rows = screen.elements.filter { !$0.isButton && !$0.label.hasPrefix(count) }.map(\.label)
         #expect(rows == all.map { "\($0.title), \($0.reason)" })
@@ -271,9 +271,5 @@ extension UIImage {
         }
         return Double(hits) / Double(max(1, (height - first) * width))
     }
-}
-
-extension Array {
-    fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 #endif

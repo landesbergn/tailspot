@@ -113,8 +113,6 @@ export interface BuildAppOptions {
   registryFeedTypes?: boolean;
   /** Database the feed stamp reads (tests inject PGlite). Default: the production handle. */
   feedStampDb?: () => Database;
-  /** Feed-stamp lookup timeout, ms (tests). Default 250. */
-  feedStampTimeoutMs?: number;
   /**
    * Origin → destination route enricher (tests inject a fake or omit). Production
    * defaults to the adsb.lol routeset lookup when the adsb.lol provider is
@@ -664,7 +662,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     (options.registryFeedTypes ?? process.env.REGISTRY_FEED_TYPES === "1") && feedStampDb
       ? makeFeedStamper({
           getDb: feedStampDb,
-          timeoutMs: options.feedStampTimeoutMs,
           onStats: (stats) => app.log.info(stats, "position feed registry stamp"),
           onWarn: (err) =>
             app.log.warn({ err }, "registry feed stamp skipped; serving the feed unstamped"),

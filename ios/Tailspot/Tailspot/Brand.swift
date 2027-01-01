@@ -4,11 +4,10 @@
 //
 //  Single source of truth for the Tailspot visual identity.
 //  Every color or font value used across the app routes through
-//  here so a one-file edit re-themes the whole app — with four
+//  here so a one-file edit re-themes the whole app — with three
 //  deliberate ARTBOARD exceptions that carry local vocabularies
 //  (fixed card canvases, the same class the type rule exempts):
-//  the reveal's `RP` palette (CatchRevealView), the holo-foil
-//  rainbow + dust gold (CatchCardView), the onboarding
+//  the reveal's `RP` palette (CatchRevealView), the onboarding
 //  illustration sky (OnboardingFlow), and Tailspot Wrapped's airport
 //  signage (`WrappedInk`, YearWrappedPen). Keep them local; document
 //  new ones here.
@@ -91,8 +90,7 @@ nonisolated enum Brand {
     ///   card  — cards, sheets-within-screens, grouped surfaces
     ///   hero  — the biggest set pieces (reveal/settled catch card)
     /// Exceptions stay literal: radii computed from a scale factor
-    /// (e.g. the reveal ledger's `11 * scale`), per-size design tables
-    /// (`CatchCardView` dims), tiny 3–4 pt accents on very small badges
+    /// (e.g. the reveal ledger's `11 * scale`), tiny 3–4 pt accents on very small badges
     /// (rounding them to 6 turns them into pills), and the AR HUD
     /// brackets. Capsules stay capsules.
     nonisolated enum Radius {
@@ -117,8 +115,8 @@ nonisolated enum Brand {
     // exactly match the old fixed sizes (so nothing moves at the default
     // setting), and `mono` takes an optional `relativeTo:` anchor for data
     // that lives in scrollable screens. Two surfaces stay fixed BY CHOICE,
-    // not omission: the AR HUD readouts (`hudCallsign`/`hudData` — density
-    // over the camera is the point) and the card artboards whose type
+    // not omission: the AR HUD readouts (density over the camera is the
+    // point) and the card artboards whose type
     // scales off canvas width (the reveal/settled cards, CatchShareCard).
 
     nonisolated enum Font {
@@ -139,8 +137,8 @@ nonisolated enum Brand {
         ///
         /// B612 Mono ships in Regular + Bold physical weights only. SwiftUI
         /// weight requests map down: regular/medium/light → Regular face;
-        /// semibold/bold/heavy/black → Bold face. Italic is bundled but
-        /// callers must select it explicitly via `mono(size:weight:italic:)`.
+        /// semibold/bold/heavy/black → Bold face. The italic faces are bundled
+        /// but no token selects them.
         /// When the user turns on Bold Text, every request maps to the Bold
         /// face — the whole of our mono bold-text adaptation (there is no
         /// heavier face to step up to).
@@ -153,9 +151,8 @@ nonisolated enum Brand {
         /// inside a fixed-diameter ring) uses `mono(fixedSize:)` instead.
         static func mono(size: CGFloat,
                          weight: SwiftUI.Font.Weight = .regular,
-                         italic: Bool = false,
                          relativeTo textStyle: SwiftUI.Font.TextStyle? = nil) -> SwiftUI.Font {
-            let name = monoFace(weight: weight, italic: italic)
+            let name = monoFace(weight: weight)
             if let textStyle {
                 return .custom(name, size: size, relativeTo: textStyle)
             }
@@ -166,12 +163,11 @@ nonisolated enum Brand {
         /// when the caller already scales the size itself (see
         /// `CompletionRing`, which grows its diameter and label together).
         static func mono(fixedSize: CGFloat,
-                         weight: SwiftUI.Font.Weight = .regular,
-                         italic: Bool = false) -> SwiftUI.Font {
-            .custom(monoFace(weight: weight, italic: italic), fixedSize: fixedSize)
+                         weight: SwiftUI.Font.Weight = .regular) -> SwiftUI.Font {
+            .custom(monoFace(weight: weight), fixedSize: fixedSize)
         }
 
-        private static func monoFace(weight: SwiftUI.Font.Weight, italic: Bool) -> String {
+        private static func monoFace(weight: SwiftUI.Font.Weight) -> String {
             var isBold: Bool
             switch weight {
             case .ultraLight, .thin, .light, .regular, .medium:
@@ -180,19 +176,8 @@ nonisolated enum Brand {
                 isBold = true
             }
             if boldTextPreferred { isBold = true }
-            switch (isBold, italic) {
-            case (false, false): return "B612Mono-Regular"
-            case (true,  false): return "B612Mono-Bold"
-            case (false, true):  return "B612Mono-Italic"
-            case (true,  true):  return "B612Mono-BoldItalic"
-            }
+            return isBold ? "B612Mono-Bold" : "B612Mono-Regular"
         }
-
-        // Computed (not `static let`) so a Bold Text toggle mid-session is
-        // picked up the next time a view body evaluates.
-        static var wordmark:    SwiftUI.Font { mono(size: 24, weight: .bold) }
-        static var hudCallsign: SwiftUI.Font { mono(size: 13, weight: .bold) }
-        static var hudData:     SwiftUI.Font { mono(size: 10, weight: .regular) }
 
         // System prose tokens, mapped onto the built-in text styles whose
         // default (Large) metrics are IDENTICAL to the old fixed sizes —
@@ -208,7 +193,6 @@ nonisolated enum Brand {
         static var button:       SwiftUI.Font { SwiftUI.Font.callout.weight(.bold) }
         static var cardTitle:    SwiftUI.Font { .headline }
         static var cardSubtitle: SwiftUI.Font { .footnote }
-        static var label:        SwiftUI.Font { SwiftUI.Font.caption2.weight(.semibold) }
         static var body:         SwiftUI.Font { .subheadline }
         static var caption:      SwiftUI.Font { .caption }
 

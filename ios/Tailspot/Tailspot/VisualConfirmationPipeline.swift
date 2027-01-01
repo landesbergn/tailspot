@@ -48,13 +48,7 @@ final class VisualConfirmationPipeline: ObservableObject {
     /// regardless. Its wrench row, "Live plane tracking", was removed
     /// 2026-12-25 — see `RetiredDebugSwitches`.
     var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? Self.defaultEnabled }
-        set {
-            objectWillChange.send()   // not @Published (UserDefaults-backed)
-            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
-            enabledSnapshot.withLock { $0 = newValue }
-            if !newValue { fixes = [:] }
-        }
+        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? Self.defaultEnabled
     }
     nonisolated static let enabledKey = "tailspot.debug.visualConfirm"
     private static let defaultEnabled = true

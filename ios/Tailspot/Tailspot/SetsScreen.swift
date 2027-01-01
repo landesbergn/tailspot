@@ -12,10 +12,8 @@
 //                         showing when and where, tapping into the full
 //                         CatchDetailView.
 //
-//  `SetsBrowser` is the reusable body (it relies on an ambient
-//  NavigationStack); `SetsScreen` adds a title (it was the Profile entry;
-//  only the preview uses it now), and the Hangar's Sets segment renders
-//  `SetsBrowser` directly.
+//  `SetsBrowser` relies on an ambient NavigationStack; the Hangar's Sets
+//  segment renders it directly.
 //
 //  Back navigation: the pushed screens use HangarChildBar + `.toolbar(.hidden)`
 //  ONLY (never `.navigationBarBackButtonHidden(true)`, which would disable the
@@ -82,15 +80,6 @@ struct SetsBrowser: View {
         .background(Brand.Color.bgPrimary)
         .reportsHangarScroll(id: "sets")
         .navigationDestination(for: CardSet.self) { SetDetailScreen(set: $0) }
-    }
-}
-
-/// `SetsBrowser` with a title. Was the Profile entry; only the preview uses it now.
-struct SetsScreen: View {
-    var body: some View {
-        SetsBrowser()
-            .navigationTitle("Sets")
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -438,6 +427,6 @@ struct CompletionRing: View {
 }
 
 #Preview {
-    NavigationStack { SetsScreen() }
+    NavigationStack { SetsBrowser() }
         .modelContainer(for: Catch.self, inMemory: true)
 }

@@ -48,9 +48,3 @@ export function decideOutcome(rows: readonly Scored[]): Outcome {
   const max = Math.max(...rows.map((r) => r.points));
   return max > 0 ? "decided" : "no_contest";
 }
-
-/** Handles at placement 1 — empty when the outcome is No Contest. */
-export function winners<T extends Scored>(placed: readonly Placed<T>[], outcome: Outcome): T[] {
-  if (outcome !== "decided") return [];
-  return placed.filter((r) => r.placement === 1);
-}

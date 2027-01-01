@@ -222,7 +222,6 @@ export const typecodes = pgTable("typecodes", {
 
 export type RegistryInsert = typeof registry.$inferInsert;
 export type RegistryHistoryRow = typeof registryHistory.$inferSelect;
-export type RegistryChangeLogRow = typeof registryChangeLog.$inferSelect;
 export type TypecodeInsert = typeof typecodes.$inferInsert;
 
 /**

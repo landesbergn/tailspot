@@ -993,9 +993,7 @@ struct ProfileStats {
     let totalCatches: Int
     /// Distinct planes (icao24).
     let uniqueAirframes: Int
-    let longestSlantKm: Double
     let totalPoints: Int
-    let countsByRarity: [Rarity: Int]
 
     #if DEBUG
     /// Whole-Hangar passes so far, for the test that counts what one
@@ -1008,22 +1006,14 @@ struct ProfileStats {
         Self.passes += 1
         #endif
         var unique = Set<String>()
-        var longest: Double = 0
         var total = 0
-        var counts: [Rarity: Int] = [:]
         for c in catches {
             unique.insert(c.icao24)
-            let r = c.resolvedRarity
-            counts[r, default: 0] += 1
-            total += r.basePoints
-            let km = c.slantDistanceMeters / 1000
-            if km > longest { longest = km }
+            total += c.resolvedRarity.basePoints
         }
         self.totalCatches = Streaks.catchCount(catches)
         self.uniqueAirframes = unique.count
-        self.longestSlantKm = longest
         self.totalPoints = total
-        self.countsByRarity = counts
     }
 }
 

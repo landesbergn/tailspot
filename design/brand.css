@@ -1,7 +1,7 @@
 /* Tailspot design tokens — mirrored from ios/Tailspot/Tailspot/Brand.swift
    (synced 2026-07-21, incl. the 2026-07-10 polish sweep: four-step radius
    scale, mono/prose type rule, 26px display head).
-   Updated via Tweaks panel: hue, density, type, copy tone.
+   Updated via Tweaks panel: hue, copy tone.
 
    Rules baked into the app (keep the canvas honest):
    · Dark-locked — there is no light theme.
@@ -71,19 +71,9 @@
   --r-md: var(--r-chip);
   --r-lg: var(--r-row);
   --r-xl: var(--r-card);
-
-  --pad: 1;     /* density multiplier, 0.85–1.2 */
 }
 
 /* ────────── HUD voice ────────── */
-.t-wordmark {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 24px;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-  color: var(--text-primary);
-}
 .t-hud-callsign {
   font-family: var(--font-mono);
   font-weight: 700;
@@ -146,24 +136,3 @@
 .pill.advisory { background: rgba(255, 107, 230, 0.18); color: var(--alert-advisory); }
 .pill.normal { background: rgba(61, 214, 140, 0.16); color: var(--alert-normal); }
 .pill.caution { background: rgba(255, 184, 0, 0.16); color: var(--alert-caution); }
-
-/* Brackets reticle — used for the brand mark and as the lock-on overlay */
-.bracket {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--accent);
-}
-.bracket.tl { top: 0; left: 0; border-right: 0; border-bottom: 0; }
-.bracket.tr { top: 0; right: 0; border-left: 0; border-bottom: 0; }
-.bracket.bl { bottom: 0; left: 0; border-right: 0; border-top: 0; }
-.bracket.br { bottom: 0; right: 0; border-left: 0; border-top: 0; }
-.bracket-set.pinned .bracket { border-color: var(--alert-advisory); }
-.bracket-set.locked .bracket { border-color: var(--alert-normal); }
-/* Dark halo behind cyan strokes for bright-sky legibility (app:
-   hudBracketHalo behind the lock-on brackets). */
-.bracket-set.haloed .bracket { filter: drop-shadow(0 0 1px var(--hud-bracket-halo)); }
-
-/* Density helper */
-.dense { --pad: 0.85; }
-.airy { --pad: 1.2; }

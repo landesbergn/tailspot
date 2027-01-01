@@ -26,7 +26,7 @@ Babel-standalone will recompile the JSX on every load — first paint is slow (~
 
 ## Tweaks panel
 
-Bottom-right of the canvas. Drives accent color, density, card holo intensity, copy tone (pilot/casual/avgeek), and per-section variants (onboarding A/B, AR home clinical/instruments, detail photo-led/spec-sheet, hangar list/grid). Changes propagate live across every artboard.
+Bottom-right of the canvas. Drives accent color, card holo intensity, copy tone (pilot/casual/avgeek), and per-section variants (onboarding A/B, AR home clinical/instruments, detail photo-led/spec-sheet, hangar list/grid). Changes propagate live across every artboard.
 
 ## Porting to SwiftUI
 

@@ -65,13 +65,6 @@ struct CatchTelemetryTests {
     }
 
     @Test func deleteRecordsItsSource() {
-        // The two delete paths mean opposite things for the north-star, so
-        // they have to be tellable apart in the data.
-        let discard = CatchTelemetry.deletedProperties(
-            icao24: "a1b2c3", count: 1, rarity: "rare", source: .suspectDiscard
-        )
-        #expect(discard["source"]?.jsonValue as? String == "suspect_discard")
-
         let hangar = CatchTelemetry.deletedProperties(
             icao24: "a1b2c3", count: 3, rarity: "common", source: .hangarDelete
         )
@@ -417,10 +410,10 @@ struct CatchTelemetryTests {
     }
 
     @Test func sizeGatePropertiesCarrySizeSlantAndFloor() {
-        let p = CatchTelemetry.sizeGateProperties(arcmin: 1.9, slantKm: 28.7, blockedCount: 2)
+        let p = CatchTelemetry.sizeGateProperties(arcmin: 1.9, slantKm: 28.7)
         #expect((p["angular_size_arcmin"]?.jsonValue as? Double) == 1.9)
         #expect((p["slant_km"]?.jsonValue as? Double) == 28.7)
-        #expect(p["blocked_count"]?.jsonValue as? Int == 2)
+        #expect(p["blocked_count"]?.jsonValue as? Int == 1)
         #expect((p["floor_arcmin"]?.jsonValue as? Double) == ObservedAircraft.catchSizeFloorArcminutes)
     }
 

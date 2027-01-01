@@ -69,9 +69,9 @@ struct CatchPhotoPipelineTests {
         // Screen = the upright photo at half size, prediction a little off.
         let screen = CGSize(width: 100, height: 160)
         let truth = CGPoint(x: Self.speck.x / 2, y: Self.speck.y / 2)
-        let snap = CatchPhotoSnapper.snapOutcome(
-            jpegData: jpeg, predictedScreen: CGPoint(x: truth.x + 6, y: truth.y + 5),
-            screenSize: screen)
+        let snap = CatchPhotoSnapper.snapOutcomes(
+            jpegData: jpeg, targets: [.init(predictedScreen: CGPoint(x: truth.x + 6, y: truth.y + 5))],
+            screenSize: screen)[0]
         #expect(snap.searched)
         #expect(snap.photoWidthPx == 200, "the search ran on the upright photo")
         let point = try #require(snap.screenPoint)

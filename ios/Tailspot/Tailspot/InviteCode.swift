@@ -17,8 +17,6 @@ nonisolated enum InviteCode {
     /// dropped for the same reason). 23 letters + 8 digits = 31 symbols:
     /// ~30 bits over 6 characters (log2(31^6) ≈ 29.7), ~40 over 8.
     static let alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-    /// What the server issues now.
-    static let codeLength = 6
     /// Every length that parses: current codes plus the legacy 8-character
     /// ones still attached to challenges created before the switch.
     static let acceptedLengths: Set<Int> = [6, 8]

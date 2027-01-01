@@ -54,7 +54,6 @@ nonisolated struct WrappedInk: Equatable, Sendable {
     static let yellow = WrappedInk(0xFFD21F)
     static let cyan = WrappedInk(0x00D4FF)
     static let halo = WrappedInk(0x050810)
-    static let gold = WrappedInk(0xFBBF24)
 }
 
 nonisolated enum WrappedMotion {

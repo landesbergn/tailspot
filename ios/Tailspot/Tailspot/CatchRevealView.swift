@@ -168,12 +168,6 @@ nonisolated enum RevealCardTaps {
     static func bodyTapDismisses(chipsShown: Bool, flipped: Bool = false) -> Bool {
         !chipsShown && !flipped
     }
-
-    /// When the card can be turned over (the card back, 2026-10-25): the
-    /// same moment Share goes live — settled, pipeline done, catch saved,
-    /// bonus chips gone — so nothing about the back competes with the
-    /// catch ceremony.
-    static func turnOverAvailable(shareAvailable: Bool) -> Bool { shareAvailable }
 }
 
 /// What the reveal's card back looks up, decided purely so tests can pin
@@ -599,7 +593,7 @@ func splitUnit(_ s: String?) -> (value: String, unit: String?) {
 /// A labelled stat — big monospaced value with a smaller neutral unit suffix.
 /// A missing value draws a quiet "—" at the unit size in the faintest ink
 /// (beauty pass 2026-10-31), not a full-size readout dash.
-func statCell(_ label: String, _ raw: String?, scale: CGFloat, accent: Color) -> some View {
+func statCell(_ label: String, _ raw: String?, scale: CGFloat) -> some View {
     let parts = splitUnit(raw)
     let missing = isBlankStat(raw)
     return VStack(alignment: .leading, spacing: 3 * scale) {
@@ -635,16 +629,16 @@ func isBlankStat(_ s: String?) -> Bool { s?.isEmpty ?? true }
 /// "—" cell doesn't drift off-centre next to a full readout.
 @ViewBuilder
 func statRow(alt: String?, speed: String?, dist: String?,
-             scale: CGFloat, accent: Color) -> some View {
+             scale: CGFloat) -> some View {
     let hasAltSpd = !isBlankStat(alt) || !isBlankStat(speed)
     HStack(alignment: .firstTextBaseline, spacing: 14 * scale) {
         if hasAltSpd {
-            statCell("ALT", alt, scale: scale, accent: accent)
+            statCell("ALT", alt, scale: scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            statCell("SPD", speed, scale: scale, accent: accent)
+            statCell("SPD", speed, scale: scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            statCell("DIST", dist, scale: scale, accent: accent)
+            statCell("DIST", dist, scale: scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
             // An empty right column, so DIST sits in the left half like ALT.
             Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
@@ -1370,9 +1364,11 @@ struct CatchRevealView: View {
             // The card turns over (2026-10-25): FlipCard is ALWAYS here, with
             // swipe-to-flip gated by `enabled` rather than an if/else, for the
             // same structural-identity reason. Everything below this comment
-            // down to `back:` is the FRONT, exactly as before.
-            FlipCard(isFlipped: $cardFlipped,
-                     enabled: RevealCardTaps.turnOverAvailable(shareAvailable: shareAvailable)) {
+            // down to `back:` is the FRONT, exactly as before. The card can be
+            // turned over from the moment Share goes live (settled, pipeline
+            // done, catch saved, bonus chips gone), so nothing about the back
+            // competes with the catch ceremony.
+            FlipCard(isFlipped: $cardFlipped, enabled: shareAvailable) {
                 card(t: t, bt: bt, width: width, render: render, shareVisible: shareAvailable)
                     // Once the card takes hits (below), a tap on its body that no
                     // control claims (Share, photo zoom, chips) would otherwise
@@ -1976,7 +1972,7 @@ struct CatchRevealView: View {
 
                     Rectangle().fill(RP.rule).frame(width: CGFloat(avail) * line, height: 1)
 
-                    dataSection(t: t, scale: scale, accent: accent, render: render)
+                    dataSection(t: t, scale: scale, render: render)
 
                     // The bonus round — chips pop in below the route section
                     // once the reveal settles, and collapse away after the answer.
@@ -2052,7 +2048,7 @@ struct CatchRevealView: View {
     // With a bonus round in play, the route slot renders MASKED (the question
     // prompt) while prompting and CROSSFADES to the real route once resolved.
     @ViewBuilder
-    private func dataSection(t: Double, scale: CGFloat, accent: Color, render: GuessRender?) -> some View {
+    private func dataSection(t: Double, scale: CGFloat, render: GuessRender?) -> some View {
         let hasRoute = (livePlane.originIcao ?? livePlane.destIcao) != nil
         let hasAltSpd = !isBlankStat(livePlane.altText) || !isBlankStat(livePlane.speedText)
         // No route and nothing for row one: the DIST row below stands alone.
@@ -2061,7 +2057,7 @@ struct CatchRevealView: View {
             if showsRowOne {
                 statRow(alt: livePlane.altText, speed: livePlane.speedText,
                         dist: livePlane.distText,
-                        scale: scale, accent: accent)
+                        scale: scale)
                     .opacity(ss(0.6, 0.76, t))
                 Rectangle().fill(RP.rule).frame(height: 1)
             } else if stillLoading {
@@ -2070,7 +2066,7 @@ struct CatchRevealView: View {
                 // its arrival doesn't push the card down mid-reveal.
                 VStack(alignment: .leading, spacing: 12 * scale) {
                     statRow(alt: livePlane.altText, speed: livePlane.speedText,
-                            dist: livePlane.distText, scale: scale, accent: accent)
+                            dist: livePlane.distText, scale: scale)
                     Rectangle().frame(height: 1)
                 }
                 .hidden()
@@ -2083,7 +2079,7 @@ struct CatchRevealView: View {
                     ZStack(alignment: .leading) {
                         maskedRoutePrompt(question: render.question, scale: scale)
                             .opacity(render.resolution == nil ? 1 : 0)
-                        realRouteOrDist(hasRoute: hasRoute, scale: scale, accent: accent)
+                        realRouteOrDist(hasRoute: hasRoute, scale: scale)
                             // While the question is up the hidden route
                             // doesn't hold the slot open (it's taller), so
                             // the chips sit 10 pt under the question. The
@@ -2093,7 +2089,7 @@ struct CatchRevealView: View {
                             .opacity(render.resolution == nil ? 0 : 1)
                     }
                 } else {
-                    realRouteOrDist(hasRoute: hasRoute, scale: scale, accent: accent)
+                    realRouteOrDist(hasRoute: hasRoute, scale: scale)
                         // While the catch is still saving, the shell has no
                         // route yet (it lands with the finished snapshot), so
                         // DIST holds the taller ROUTE row's height: the card
@@ -2108,11 +2104,11 @@ struct CatchRevealView: View {
     }
 
     @ViewBuilder
-    private func realRouteOrDist(hasRoute: Bool, scale: CGFloat, accent: Color) -> some View {
+    private func realRouteOrDist(hasRoute: Bool, scale: CGFloat) -> some View {
         if hasRoute {
-            routeCell(scale: scale, accent: accent)
+            routeCell(scale: scale)
         } else {
-            statCell("DIST", livePlane.distText, scale: scale, accent: accent)
+            statCell("DIST", livePlane.distText, scale: scale)
         }
     }
 
@@ -2134,7 +2130,7 @@ struct CatchRevealView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func routeCell(scale: CGFloat, accent: Color) -> some View {
+    private func routeCell(scale: CGFloat) -> some View {
         // Only draw the arrow + second endpoint when BOTH exist — a one-sided
         // route (origin known, destination not filed yet) shows just the one
         // code, never a dangling "→ —".

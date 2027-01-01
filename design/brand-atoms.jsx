@@ -209,20 +209,9 @@ const Icon = {
       </svg>
     );
   },
-  close: ({ size = 16, color = "currentColor" }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <path d="M6 6l12 12M18 6l-12 12" stroke={color} strokeWidth="2.4" strokeLinecap="round"/>
-    </svg>
-  ),
   bolt: ({ size = 16, color = "currentColor" }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <path d="M13 2L4 14h7l-2 8 9-12h-7l2-8z" stroke={color} strokeWidth="2" strokeLinejoin="round"/>
-    </svg>
-  ),
-  compass: ({ size = 16, color = "currentColor" }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <circle cx="12" cy="12" r="9" stroke={color} strokeWidth="2"/>
-      <path d="M14 10l-2 6-2-6 2-2 2 2z" fill={color}/>
     </svg>
   ),
   trophy: ({ size = 16, color = "currentColor" }) => (

@@ -3,7 +3,7 @@
 //  TailspotTests
 //
 //  Pin the trophy roster + the `Trophies.inputs(from:)` aggregator
-//  + per-achievement `currentTier`/`nextTier`/`isLocked` evaluation
+//  + per-achievement `currentTier`/`isLocked` evaluation
 //  so a tier-threshold tweak can't silently relabel achievements
 //  the user already earned.
 //
@@ -182,14 +182,14 @@ struct CardSetsTests {
 
     @Test func emptyCatchesAllSlotsLocked() {
         for set in CardSets.all {
-            let result = CardSets.status(of: set, against: [])
+            let result = CardSets.status(of: set, againstKeys: CardSets.matchKeys(for: []))
             #expect(result.allSatisfy { if case .locked = $0.1 { return true } else { return false } })
         }
     }
 
     @Test func boeing787CatchFillsWideBodySlot() {
         let wide = CardSets.all.first { $0.id == "wide" }!
-        let result = CardSets.status(of: wide, against: [mk(model: "787-9", manufacturer: "BOEING")])
+        let result = CardSets.status(of: wide, againstKeys: CardSets.matchKeys(for: [mk(model: "787-9", manufacturer: "BOEING")]))
         let entry = result.first { $0.0.id == "w-787" }
         #expect(entry != nil)
         if case .caught = entry!.1 { /* good */ } else {
@@ -204,7 +204,7 @@ struct CardSetsTests {
 
     @Test func a380FillsWideBodyA380Slot() {
         let wide = CardSets.all.first { $0.id == "wide" }!
-        let result = CardSets.status(of: wide, against: [mk(model: "A380-800", manufacturer: "AIRBUS")])
+        let result = CardSets.status(of: wide, againstKeys: CardSets.matchKeys(for: [mk(model: "A380-800", manufacturer: "AIRBUS")]))
         let entry = result.first { $0.0.id == "w-a380" }!
         if case .caught = entry.1 { /* good */ } else {
             Issue.record("A380 slot didn't fill")
@@ -218,7 +218,7 @@ struct CardSetsTests {
             mk(model: "A350-941"),
             mk(model: "777-300ER"),
         ]
-        let progress = CardSets.progress(of: wide, against: catches)
+        let progress = CardSets.progress(of: wide, againstKeys: CardSets.matchKeys(for: catches))
         #expect(progress.caught == 3)
         #expect(progress.total == wide.entries.count)
     }
@@ -226,11 +226,11 @@ struct CardSetsTests {
     @Test func wrongSetWontFill() {
         // A 737 should fill a narrow slot, not a wide slot.
         let wide = CardSets.all.first { $0.id == "wide" }!
-        let result = CardSets.status(of: wide, against: [mk(model: "737-800", manufacturer: "BOEING")])
+        let result = CardSets.status(of: wide, againstKeys: CardSets.matchKeys(for: [mk(model: "737-800", manufacturer: "BOEING")]))
         #expect(result.allSatisfy { if case .locked = $0.1 { return true } else { return false } })
 
         let narrow = CardSets.all.first { $0.id == "narrow" }!
-        let narrowResult = CardSets.status(of: narrow, against: [mk(model: "737-800")])
+        let narrowResult = CardSets.status(of: narrow, againstKeys: CardSets.matchKeys(for: [mk(model: "737-800")]))
         let entry737 = narrowResult.first { $0.0.id == "n-737-800" }!
         if case .caught = entry737.1 { /* good */ } else {
             Issue.record("737 didn't fill narrow 737-800 slot")
@@ -240,8 +240,8 @@ struct CardSetsTests {
     @Test func caseInsensitiveModelMatching() {
         // Substring match folds case.
         let narrow = CardSets.all.first { $0.id == "narrow" }!
-        let lower = CardSets.status(of: narrow, against: [mk(model: "737-800")])
-        let upper = CardSets.status(of: narrow, against: [mk(model: "BOEING 737-800")])
+        let lower = CardSets.status(of: narrow, againstKeys: CardSets.matchKeys(for: [mk(model: "737-800")]))
+        let upper = CardSets.status(of: narrow, againstKeys: CardSets.matchKeys(for: [mk(model: "BOEING 737-800")]))
         let lowerCaught = lower.first { $0.0.id == "n-737-800" }!
         let upperCaught = upper.first { $0.0.id == "n-737-800" }!
         if case .caught = lowerCaught.1, case .caught = upperCaught.1 {
@@ -726,13 +726,10 @@ struct TrophyRosterExpansionTests {
         // Shuffled array order; caughtAt order is correct(0), wrong(1),
         // correct(2), correct(3), correct(4) → best run 3.
         let catches = [guessed(true, minute: 4), guessed(true, minute: 0),
-                       guessed(correctAt: 2), guessed(false, minute: 1),
+                       guessed(true, minute: 2), guessed(false, minute: 1),
                        guessed(true, minute: 3)]
         #expect(Trophies.inputs(from: catches).bestGuessStreak == 3)
     }
-
-    /// Convenience overload so the shuffled test reads naturally.
-    private func guessed(correctAt minute: Int) -> Catch { guessed(true, minute: minute) }
 
     @Test func hotStreakIsSecretAndBinary() {
         #expect(ach("hotstreak").secret)
