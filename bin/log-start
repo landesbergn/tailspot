@@ -45,17 +45,36 @@ fi
 # `grep --line-buffered` ensures each matched line is flushed
 # immediately rather than buffered in 8 KB chunks — important for the
 # 1-line-at-a-time `bin/log-tail -f` UX.
-nohup bash -c "idevicesyslog --network --udid '$TAILSPOT_IOS_UDID' --no-colors 2>&1 | grep --line-buffered -i 'tailspot'" \
-  > "$TAILSPOT_LOG_FILE" 2>&1 &
+#
+# The phone is tried over Wi-Fi first, then over the cable. Which one
+# works depends on how it is connected today: a phone that Xcode reaches
+# over its own wireless tunnel is often invisible to libimobiledevice's
+# Wi-Fi route ("Could not connect to lockdownd"), and a phone on Wi-Fi
+# only has no cable route at all.
+start_stream() {
+  # $1: a label for messages; the rest: extra idevicesyslog arguments.
+  local label="$1"; shift
+  nohup bash -c "idevicesyslog $* --udid '$TAILSPOT_IOS_UDID' --no-colors 2>&1 | grep --line-buffered -i -e 'tailspot' -e 'ERROR' -e 'Could not'" \
+    > "$TAILSPOT_LOG_FILE" 2>&1 &
+  stream_pid=$!
+  # idevicesyslog gives up within a second or two when it cannot reach
+  # the phone, so a stream still alive after this is a working one.
+  sleep 3
+  if kill -0 "$stream_pid" 2>/dev/null; then
+    echo "$stream_pid" > "$TAILSPOT_LOG_PIDFILE"
+    echo "log-stream running over $label (pid $stream_pid); filtered output -> $TAILSPOT_LOG_FILE"
+    return 0
+  fi
+  local reason
+  reason="$(head -n 3 "$TAILSPOT_LOG_FILE" 2>/dev/null | tr '\n' ' ')"
+  echo "log-start: no log stream over $label: ${reason:-the phone was not found on this route}" >&2
+  return 1
+}
 
-stream_pid=$!
-echo "$stream_pid" > "$TAILSPOT_LOG_PIDFILE"
+start_stream "Wi-Fi" --network && exit 0
+start_stream "USB" && exit 0
 
-sleep 1
-if ! kill -0 "$stream_pid" 2>/dev/null; then
-  rm -f "$TAILSPOT_LOG_PIDFILE"
-  echo "log stream wrapper exited; see $TAILSPOT_LOG_FILE for diagnostics" >&2
-  exit 1
-fi
-
-echo "log-stream running (pid $stream_pid); filtered output -> $TAILSPOT_LOG_FILE"
+rm -f "$TAILSPOT_LOG_PIDFILE"
+echo "log-start: could not reach the phone's log service either way." >&2
+echo "log-start: plug the phone in with a cable and unlock it, then run bin/log-start again." >&2
+exit 1
