@@ -109,15 +109,13 @@ struct TailCard: View {
         ).displayName
         // The full display total: the server's total once it has answered
         // (with its tier, flags and guess verdict), else the phone's own
-        // derivation (ServerScore.swift). `base` is nil when the server's
+        // derivation (ServerScore.swift). Its `base` is nil when the server's
         // total can't be split into lines the phone knows; the row then
         // shows the total alone.
         let ledger = c.pointsLedger(localFirstOfType: isFirstOfType)
-        let base = ledger.base
         // The star, the name line and the bonus all come from the catch
         // shown, so they always appear together.
         let notable = c.notableInfo
-        let points = (total: ledger.total, bonus: ledger.bonus)
 
         // One spoken line for the whole row — otherwise VoiceOver walks the
         // fragments and reads the "·" separators as "middle dot" and the
@@ -144,9 +142,9 @@ struct TailCard: View {
             if showPoints {
                 if isFirstOfType { parts.append("first of type") }
                 parts.append(
-                    points.bonus > 0
-                        ? "\(points.total) points, \(base ?? 0) base plus \(points.bonus) bonus"
-                        : "\(points.total) points"
+                    ledger.bonus > 0
+                        ? "\(ledger.total) points, \(ledger.base ?? 0) base plus \(ledger.bonus) bonus"
+                        : "\(ledger.total) points"
                 )
             }
             return parts.joined(separator: ", ")
@@ -287,16 +285,16 @@ struct TailCard: View {
                 // NavigationLink). String() keeps the total ungrouped.
                 HStack(spacing: 8) {
                     VStack(alignment: .trailing, spacing: -1) {
-                        Text(String(points.total))
+                        Text(String(ledger.total))
                             .font(Brand.Font.mono(size: pointsFontSize, weight: .bold))
                             .foregroundStyle(row.rarity.tint)
                             .monospacedDigit()
-                        if points.bonus > 0 {
+                        if ledger.bonus > 0 {
                             // 10 pt text, so it takes the small-text shade
                             // (`textTint`: epic's frame violet is under 4.5:1
                             // on this card). The 20 pt total above is large
                             // text and keeps the frame `tint`.
-                            Text("\(base ?? 0) +\(points.bonus)")
+                            Text("\(ledger.base ?? 0) +\(ledger.bonus)")
                                 .font(Brand.Font.mono(size: breakdownFontSize, weight: .semibold))
                                 .foregroundStyle(row.rarity.textTint)
                                 .monospacedDigit()

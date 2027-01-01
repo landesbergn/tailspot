@@ -115,6 +115,16 @@ final class DerivedCacheBox<Value> {
     }
 }
 
+#if DEBUG
+/// Reads of any Hangar page's derived data, for the test that proves
+/// scrolling a list makes none (a page reads it once per body, never per
+/// row).
+@MainActor
+enum HangarDerivedReads {
+    static var count = 0
+}
+#endif
+
 // MARK: - Scroll activity
 
 /// Whether any Hangar list is being scrolled right now. Owned by
@@ -259,6 +269,9 @@ final class HangarDerivedStore<Value> {
         hash: (([Catch]) -> Int)? = nil,
         compute: @escaping ([Catch], Int) -> Value
     ) -> Value {
+        #if DEBUG
+        HangarDerivedReads.count += 1
+        #endif
         _ = deferredRevision
         let becameActive = isActive && !self.isActive
         self.isActive = isActive
