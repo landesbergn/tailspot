@@ -2057,8 +2057,11 @@ breaker, alerting, the pure planners) need no database. PGlite is an
 in-process WASM Postgres officially supported by Drizzle
 (`drizzle-orm/pglite`), so these tests exercise the real merge query, ON CONFLICT
 upserts, and the registry→typecode join with **no Docker and no external DB**.
-Each test builds a fresh PGlite instance and replays the committed migration SQL,
-so the test schema is identical to a freshly-migrated production database. (The
+Each test gets its own fresh PGlite instance. Once per test file the helper
+replays the committed migration SQL into an empty database and saves a copy of
+it; every database after that starts from the copy, which is about four times
+quicker than replaying the migrations each time. So the test schema is still
+what the committed migrations give a freshly-migrated production database. (The
 combo was verified working in vitest before the service was built on it; the
 in-memory `Map` fallback the plan allowed for wasn't needed.)
 
