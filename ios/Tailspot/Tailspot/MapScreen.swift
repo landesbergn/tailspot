@@ -3,56 +3,52 @@
 //  Tailspot
 //
 //  Geographic map of every catch's observer location, with one
-//  rarity-tinted pin per Catch. Uses the MapKit / SwiftUI iOS 17+
-//  `Map` API. Pins are colored by the catch's rarity; tapping a
-//  pin opens its CatchDetailView.
+//  rarity-tinted dot per Catch. Catches at one spot are one numbered
+//  bubble (MapSpot), and nearby spots merge into one too (MapKit's own
+//  clustering, see ClusteredMapView); tapping a bubble zooms in, or
+//  lists its catches when zooming can't separate them. Tapping a dot
+//  opens its CatchDetailView.
+//
+//  Pins are plain values read off the main thread (MapPin): a Hangar
+//  of thousands was watchdog-killed here when the map drew one SwiftUI
+//  view per catch.
 //
 //  The map auto-fits to the bounding box of all catches on first
-//  render. Subsequent layout pans/zooms by the user are preserved
-//  via `@State var position: MapCameraPosition`.
+//  load. Subsequent pans and zooms by the user are preserved.
 //
 
 import SwiftUI
 import SwiftData
-import MapKit
-import CoreLocation
 
 struct MapScreen: View {
-    @Query(sort: \Catch.caughtAt, order: .reverse) private var catches: [Catch]
-    @State private var position: MapCameraPosition = .automatic
-    @State private var selectedCatch: Catch?
+    @Environment(\.modelContext) private var modelContext
+    /// Every catch as a plain value; nil until the first load finishes.
+    @State private var pins: [MapPin]?
+    /// The pins the filter lets through, and their summary. Recomputed
+    /// only when the pins or the filter change, never per body pass.
+    @State private var visible: [MapPin] = []
+    @State private var spots: [MapSpot] = []
+    @State private var summary = MapSummary(sightings: 0, catches: 0, oldest: nil, newest: nil)
+    /// Bumped to ask the map to fit the visible pins.
+    @State private var fitRequest = 0
+    @State private var selection: MapSelection?
 
-    /// Filter pinned to a rarity range (`nil` = all). Lets the user
-    /// flip to "show only rare+" — useful at high catch volumes.
-    @State private var minRarityFilter: Rarity? = nil
-
-    private var visibleCatches: [Catch] {
-        guard let min = minRarityFilter else { return catches }
-        return catches.filter { $0.resolvedRarity.ordinal >= min.ordinal }
-    }
+    /// Show only this rarity (`nil` = all). Exactly it, not it and rarer
+    /// (Noah, 2026-12-31).
+    @State private var rarityFilter: Rarity?
 
     var body: some View {
-        // Evaluate the rarity filter once per body eval, not the 4–5 times the
-        // Map builder + summary panel each re-read it (each is an O(n)
-        // resolvedRarity scan over every catch). Threaded into the panel/date
-        // helpers below so they share this one pass.
-        let visible = visibleCatches
-        return ZStack {
-            Map(position: $position, selection: $selectedCatch) {
-                ForEach(visible) { c in
-                    Annotation(c.callsign ?? c.icao24, coordinate: c.coordinate) {
-                        pin(for: c)
-                            .onTapGesture { selectedCatch = c }
-                    }
-                    .tag(c)
-                }
-            }
-            .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-            .mapControlVisibility(.hidden)
-            .ignoresSafeArea(edges: .horizontal)
+        ZStack {
+            ClusteredMapView(
+                spots: spots,
+                fitRequest: fitRequest,
+                onSelect: { selection = $0 }
+            )
+            // Runs behind the navigation bar and home indicator.
+            .ignoresSafeArea()
             // Every pin sits where the USER stood for that catch, so the map
             // is effectively a home/work heat map. PostHog redacts by painting
-            // the masked view's rect over the flat screenshot, and this Map
+            // the masked view's rect over the flat screenshot, and this map
             // fills the screen, so the filter strip and summary panel drawn on
             // top record black too: this screen replays as one black rect.
             // Accepted trade-off. Masking only the pins would still show a
@@ -63,7 +59,7 @@ struct MapScreen: View {
             VStack {
                 filterStrip
                 Spacer()
-                summaryPanel(visible)
+                summaryPanel
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 24)
@@ -73,57 +69,47 @@ struct MapScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    fitToCatches()
+                    fitRequest += 1
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
                 .accessibilityLabel("Fit map to catches")
             }
         }
-        .onAppear { fitToCatches() }
-        .sheet(item: $selectedCatch) { c in
+        .task { await reload() }
+        .onChange(of: rarityFilter) { applyFilter() }
+        .sheet(item: $selection, onDismiss: { Task { await reload() } }) { selected in
             NavigationStack {
-                // presentedModally: this is a sheet, so the detail's chrome
-                // shows a close (X) affordance instead of the push-style
-                // back chevron.
-                CatchDetailView(row: HangarRow(
-                    icao24: c.icao24,
-                    mostRecent: c,
-                    count: 1,
-                    allCatches: [c]
-                ), presentedModally: true)
+                switch selected {
+                case .single(let id):
+                    // presentedModally: this is a sheet, so the detail's chrome
+                    // shows a close (X) affordance instead of the push-style
+                    // back chevron.
+                    MapCatchDetail(id: id, presentedModally: true)
+                case .stack(let ids):
+                    MapStackList(
+                        pins: (pins ?? []).filter { ids.contains($0.id) },
+                        onDetailClosed: { Task { await reload() } }
+                    )
+                }
             }
         }
     }
 
     // MARK: - Pins
 
-    private func pin(for c: Catch) -> some View {
-        // resolvedRarity re-derives on every read; compute it once and reuse
-        // for the tint, the legendary halo test, and the VoiceOver label.
-        let rarity = c.resolvedRarity
-        let tint = rarity.tint
-        return ZStack {
-            Circle()
-                .fill(tint)
-                .frame(width: 16, height: 16)
-                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
-                .shadow(color: tint.opacity(0.6), radius: 6)
-            // Legendary gets a halo so it pops at low zoom.
-            if rarity == .legendary {
-                Circle()
-                    .strokeBorder(tint.opacity(0.6), lineWidth: 1)
-                    .frame(width: 30, height: 30)
-            }
-        }
-        // The dot stays 16 pt (30 with halo) and centered on the
-        // coordinate; the transparent 44 pt frame is the HIG tap target.
-        // Rarity is color-only on screen, so the label carries it for
-        // VoiceOver.
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-        .accessibilityLabel("\(c.callsign ?? c.icao24.uppercased()), \(rarity.label)")
-        .accessibilityAddTraits(.isButton)
+    private func reload() async {
+        let loaded = await MapPin.load(in: modelContext.container)
+        let isFirstLoad = pins == nil
+        pins = loaded
+        applyFilter()
+        if isFirstLoad { fitRequest += 1 }
+    }
+
+    private func applyFilter() {
+        visible = MapPin.filtered(pins ?? [], to: rarityFilter)
+        spots = MapSpot.spots(from: visible)
+        summary = MapSummary(visible)
     }
 
     // MARK: - Filter strip
@@ -133,75 +119,23 @@ struct MapScreen: View {
     // filters past the clipped edge of an indicator-less horizontal scroller.
     private var filterStrip: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 2) {
-                filterChip(
-                    label: "ALL",
-                    accessibilityLabel: "All aircraft",
-                    tint: Brand.Color.textPrimary,
-                    active: minRarityFilter == nil
-                ) {
-                    minRarityFilter = nil
-                }
-                ForEach(Rarity.allCases, id: \.self) { rarity in
-                    filterChip(
-                        label: rarity == .legendary ? "LEGEND" : rarity.label,
-                        accessibilityLabel: rarity.label,
-                        tint: rarity.tint,
-                        active: minRarityFilter == rarity
-                    ) {
-                        minRarityFilter = minRarityFilter == rarity ? nil : rarity
-                    }
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .fixedSize(horizontal: true, vertical: false)
-            .background(.thinMaterial, in: .capsule)
-
+            RarityFilterChips(selection: $rarityFilter)
             filterMenu
         }
-    }
-
-    private func filterChip(
-        label: String,
-        accessibilityLabel: String,
-        tint: Color,
-        active: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(label)
-                // 11 pt is the HIG text floor; these are interactive labels,
-                // not decorative eyebrows.
-                .font(Brand.Font.mono(size: 11, weight: .bold, relativeTo: .caption2))
-                .tracking(0.8)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(active ? .black.opacity(0.85) : tint)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-                .background(active ? tint : .clear, in: .capsule)
-                // The visible capsule stays slim; the frame is the hit area.
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var filterMenu: some View {
         Menu {
             Button {
-                minRarityFilter = nil
+                rarityFilter = nil
             } label: {
-                filterMenuLabel("All aircraft", selected: minRarityFilter == nil)
+                filterMenuLabel("All aircraft", selected: rarityFilter == nil)
             }
             ForEach(Rarity.allCases, id: \.self) { rarity in
                 Button {
-                    minRarityFilter = rarity
+                    rarityFilter = rarity
                 } label: {
-                    filterMenuLabel(rarity.label, selected: minRarityFilter == rarity)
+                    filterMenuLabel(rarity.label, selected: rarityFilter == rarity)
                 }
             }
         } label: {
@@ -209,8 +143,8 @@ struct MapScreen: View {
                 Text("RARITY")
                     .foregroundStyle(Brand.Color.textSecondary)
                 Spacer(minLength: 8)
-                Text(minRarityFilter?.label ?? "ALL")
-                    .foregroundStyle(minRarityFilter?.tint ?? Brand.Color.textPrimary)
+                Text(rarityFilter?.label ?? "ALL")
+                    .foregroundStyle(rarityFilter?.tint ?? Brand.Color.textPrimary)
                 Image(systemName: "chevron.up.chevron.down")
                     .foregroundStyle(Brand.Color.textSecondary)
                     .accessibilityHidden(true)
@@ -224,7 +158,7 @@ struct MapScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Rarity filter")
-        .accessibilityValue(minRarityFilter?.label ?? "All aircraft")
+        .accessibilityValue(rarityFilter?.label ?? "All aircraft")
     }
 
     @ViewBuilder
@@ -242,19 +176,18 @@ struct MapScreen: View {
     /// on one day (`Streaks.catchCount`); the pins are one per catch record,
     /// the "sightings".
     /// A filter that matches nothing gets one plain line.
-    private func summaryPanel(_ visible: [Catch]) -> some View {
+    private var summaryPanel: some View {
         VStack(alignment: .leading, spacing: 2) {
             if visible.isEmpty {
-                Text(catches.isEmpty ? "No catches yet" : "No catches match this filter")
+                Text(emptyLine)
                     .font(Brand.Font.body)
                     .foregroundStyle(Brand.Color.textSecondary)
             } else {
-                let count = Streaks.catchCount(visible)
-                Text(CountCopy.phrase(count, singular: "catch", plural: "catches"))
+                Text(CountCopy.phrase(summary.catches, singular: "catch", plural: "catches"))
                     .font(Brand.Font.cardTitle)
                     .foregroundStyle(Brand.Color.textPrimary)
-                Text(Self.summaryDetail(sightings: visible.count, catches: count,
-                                        span: dateSpanText(for: visible)))
+                Text(Self.summaryDetail(sightings: summary.sightings, catches: summary.catches,
+                                        span: dateSpanText))
                     .font(Brand.Font.caption)
                     .foregroundStyle(Brand.Color.textSecondary)
             }
@@ -263,6 +196,11 @@ struct MapScreen: View {
         .padding(14)
         .background(.thinMaterial, in: .rect(cornerRadius: Brand.Radius.card))
         .accessibilityElement(children: .combine)
+    }
+
+    private var emptyLine: String {
+        guard let pins else { return "Loading catches" }
+        return pins.isEmpty ? "No catches yet" : "No catches match this filter"
     }
 
     /// "12 sightings over 412 days" / "12 sightings today"; when no plane
@@ -274,47 +212,138 @@ struct MapScreen: View {
     }
 
     /// "over 412 days", or "today" when every catch shown is from one day.
-    private func dateSpanText(for visible: [Catch]) -> String {
-        guard let oldest = visible.map(\.caughtAt).min(),
-              let newest = visible.map(\.caughtAt).max()
-        else { return "today" }
+    private var dateSpanText: String {
+        guard let oldest = summary.oldest, let newest = summary.newest else { return "today" }
         let days = Calendar.current.dateComponents([.day], from: oldest, to: newest).day ?? 0
         if days <= 0 { return "today" }
         return "over \(CountCopy.phrase(days + 1, singular: "day"))"
     }
+}
 
-    // MARK: - Camera fit
+// MARK: - Filter chips
 
-    private func fitToCatches() {
-        let coords = visibleCatches.map(\.coordinate)
-        guard let first = coords.first else { return }
-        if coords.count == 1 {
-            position = .region(MKCoordinateRegion(
-                center: first,
-                latitudinalMeters: 5_000,
-                longitudinalMeters: 5_000
-            ))
-            return
+/// ALL and one chip per rarity, at their natural width.
+struct RarityFilterChips: View {
+    @Binding var selection: Rarity?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            chip("ALL", accessibilityLabel: "All aircraft",
+                 tint: Brand.Color.textPrimary, active: selection == nil) {
+                selection = nil
+            }
+            ForEach(Rarity.allCases, id: \.self) { rarity in
+                chip(rarity.label, accessibilityLabel: rarity.label,
+                     tint: rarity.tint, active: selection == rarity) {
+                    selection = selection == rarity ? nil : rarity
+                }
+            }
         }
-        let lats = coords.map(\.latitude)
-        let lons = coords.map(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(),
-              let minLon = lons.min(), let maxLon = lons.max() else { return }
-        let center = CLLocationCoordinate2D(
-            latitude:  (minLat + maxLat) / 2,
-            longitude: (minLon + maxLon) / 2
-        )
-        let span = MKCoordinateSpan(
-            latitudeDelta: max((maxLat - minLat) * 1.4, 0.04),
-            longitudeDelta: max((maxLon - minLon) * 1.4, 0.04)
-        )
-        position = .region(MKCoordinateRegion(center: center, span: span))
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(.thinMaterial, in: .capsule)
+    }
+
+    private func chip(
+        _ label: String,
+        accessibilityLabel: String,
+        tint: Color,
+        active: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(label)
+                // 11 pt is the HIG text floor; these are interactive labels,
+                // not decorative eyebrows.
+                .font(Brand.Font.mono(size: 11, weight: .bold, relativeTo: .caption2))
+                // Tight enough that all six fit a 375 pt phone.
+                .tracking(0.3)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(active ? .black.opacity(0.85) : tint)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
+                .background(active ? tint : .clear, in: .capsule)
+                // The visible capsule stays slim; the frame is the hit area.
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
-private extension Catch {
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: observerLat, longitude: observerLon)
+// MARK: - Sheets
+
+/// The full detail for one catch, fetched by id when the sheet or row opens.
+private struct MapCatchDetail: View {
+    let id: PersistentIdentifier
+    var presentedModally = false
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var item: Catch?
+
+    var body: some View {
+        Group {
+            if let c = item {
+                CatchDetailView(row: HangarRow(
+                    icao24: c.icao24,
+                    mostRecent: c,
+                    count: 1,
+                    allCatches: [c]
+                ), presentedModally: presentedModally)
+            } else {
+                Color.clear
+            }
+        }
+        .onAppear {
+            let wanted = id
+            let descriptor = FetchDescriptor<Catch>(predicate: #Predicate { $0.persistentModelID == wanted })
+            item = try? modelContext.fetch(descriptor).first
+        }
+    }
+}
+
+/// The catches behind a cluster that zooming can't pull apart, newest first.
+private struct MapStackList: View {
+    let pins: [MapPin]
+    let onDetailClosed: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List(pins) { pin in
+            NavigationLink {
+                MapCatchDetail(id: pin.id)
+                    .onDisappear(perform: onDetailClosed)
+            } label: {
+                HStack(spacing: 12) {
+                    Circle()
+                        .fill(pin.rarity.tint)
+                        .frame(width: 12, height: 12)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pin.title)
+                            .font(Brand.Font.body)
+                            .foregroundStyle(Brand.Color.textPrimary)
+                        Text(pin.caughtAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(Brand.Font.caption)
+                            .foregroundStyle(Brand.Color.textSecondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(pin.rarity.label)
+            }
+        }
+        .navigationTitle("Catches here")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(role: .close) { dismiss() }
+            }
+        }
     }
 }
 

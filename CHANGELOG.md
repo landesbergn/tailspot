@@ -22,6 +22,16 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Merged before a real catch at this size (no planes nearby); Noah will adjust it later if it feels wrong.
 - The Tailspot Wrapped crop stays tight, because photos taken on test builds of 2026-12-27 to 29 carry the 110 pt bracket.
 
+## 2026-12-28 — The Map clusters its pins ([PR #551](https://github.com/landesbergn/tailspot/pull/551))
+
+- A Hangar with thousands of catches could be killed by the watchdog on the Map screen, which built one SwiftUI view per catch.
+- Catches within about 20 m share one spot (`MapSpot`, at most 1,000 on the map), and `MKMapView`'s clustering merges spots that would overlap. MapKit makes a view for every annotation before it clusters, so clustering alone still built 15,000 views. In the simulator the old map froze for 10 to 13 s opening 3,000 catches; the new one opens 15,000 with 215 views and froze for 0.15 to 0.5 s once MapKit was warm, and for up to 2 s on the first map after launch.
+- A numbered bubble has a ring split by the rarities inside; each one present gets at least 3% of it, so a single legendary still shows. (Tinting the whole bubble by its rarest catch made 789 catches look legendary; Noah's pick of three options.) Tapping it zooms in at least twice as close, or lists the catches when they are all within 100 m.
+- A rarity filter shows exactly that rarity; it used to show it and everything rarer (Noah, 2026-12-31). The last chip reads LEGENDARY in full.
+- Pins are plain values read off the main thread (`MapPin`).
+- **Stutter on a real phone (Noah, 2026-12-31).** A 90 s recording on his iPhone 16 (906 catches, 544 spots) put the map's own dots and bubbles at about 0.2 s of main-thread work, and Profile, alive under the pushed map, at 11.5 s of 26 s: its body re-ran 308 times and hashed every catch each time (28 ms typical, 101 ms worst). Profile now uses `HangarDerivedStore`, like the Trophies tab, and reads the catches only when one changes. Session replay's once-a-second screenshot (about 22 ms) is unchanged.
+- **Taps on a dot or bubble act when the finger lifts.** MapKit's own selection holds each tap 0.5 s in case a second one follows; measured in the simulator, a tap now acts within 10 ms.
+
 ## 2026-12-27 — Guardrail gaps, part 2: the catch pipeline's rules have tests ([PR #547](https://github.com/landesbergn/tailspot/pull/547))
 
 - Second of three PRs closing the gaps the 2026-12-26 bug review left open. 31 of its 32 are closed; every new check was seen to fail with its bug put back.
