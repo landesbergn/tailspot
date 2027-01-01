@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2027-01-01 — App Store listing for 1.3.3: new name, keywords, languages and images
+
+- In the 1.3.3 draft in App Store Connect, not live until 1.3.3 ships. Noah's picks; Claude entered them through the API at his request.
+- **Name and subtitle:** "Tailspot: Plane Spotter Game" / "Identify & catch live aircraft" (was "Tailspot: Catch Real Planes" / "Catch the planes overhead"). The old name held no word people search for: Tailspot ranked 2nd for "catch planes" and 43rd for "plane spotter" in the US.
+- **Keywords** rebuilt around what the name no longer covers.
+- **Six languages added** to the listing (Spanish (Mexico), English (U.K.), English (Australia), German, Dutch, French), each with its own name, subtitle and keywords. The app stays English, and those listings use the English description. The German, Dutch and French text has not had a native read.
+- **Header and search results images** redrawn: one large Legendary E-6 catch card in place of the five-card fan (`marketing/releases/v1.3.3/`).
+- **Every release now needs What's New in seven languages.** In the draft, U.S. English still holds the 1.3.2 text and the six new languages are empty.
+
 ## 2026-12-31 — Frame is the only catch rule ([PR #554](https://github.com/landesbergn/tailspot/pull/554))
 
 - Noah called the frame-is-the-catch rollout finished (flag at 100% since 2026-11-15). The old zones-and-pins rule is deleted, so nobody gets it from this build on. Before, a session whose flag had not loaded yet, or a build without an analytics key, still ran the old rule.
