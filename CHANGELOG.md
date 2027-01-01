@@ -5,6 +5,15 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2027-01-01 — App Store listing for 1.3.3: new name, keywords, languages and images
+
+- In the 1.3.3 draft in App Store Connect, not live until 1.3.3 ships. Noah's picks; Claude entered them through the API at his request.
+- **Name and subtitle:** "Tailspot: Plane Spotter Game" / "Identify & catch live aircraft" (was "Tailspot: Catch Real Planes" / "Catch the planes overhead"). The old name held no word people search for: Tailspot ranked 2nd for "catch planes" and 43rd for "plane spotter" in the US.
+- **Keywords** rebuilt around what the name no longer covers.
+- **Six languages added** to the listing (Spanish (Mexico), English (U.K.), English (Australia), German, Dutch, French), each with its own name, subtitle and keywords. The app stays English, and those listings use the English description. The German, Dutch and French text has not had a native read.
+- **Header and search results images** redrawn: one large Legendary E-6 catch card in place of the five-card fan (`marketing/releases/v1.3.3/`).
+- **Every release now needs What's New in seven languages.** In the draft, U.S. English still holds the 1.3.2 text and the six new languages are empty.
+
 ## 2027-01-01 — CI speed pass: backend tests three times faster ([PR #556](https://github.com/landesbergn/tailspot/pull/556), [#557](https://github.com/landesbergn/tailspot/pull/557), [#558](https://github.com/landesbergn/tailspot/pull/558))
 
 - Backend tests: every test built its database from nothing (initdb plus 20 migrations, about 1,300 times a run). The helper now builds one per test file, copies it for each test, and closes each copy after its test. The CI job went from 7m42s to 2m35s, and `npm test` on a Mac from 230 s to 65 s.
