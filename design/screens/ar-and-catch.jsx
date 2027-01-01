@@ -12,7 +12,7 @@ const SAMPLE_PLANES = [
 // ─────────────────────────────────────────────────────────────
 // AR Home — Variation A · Clinical HUD (matches §5 lock label spec)
 // ─────────────────────────────────────────────────────────────
-function ARHomeA({ pinned = "a", copy }) {
+function ARHomeA({ pinned = "a" }) {
   const main = SAMPLE_PLANES.find(p => p.id === pinned) ?? SAMPLE_PLANES[0];
   const others = SAMPLE_PLANES.filter(p => p.id !== pinned);
 
@@ -41,7 +41,7 @@ function ARHomeA({ pinned = "a", copy }) {
       ))}
 
       {/* Hangar + center capture controls */}
-      <BottomControls catches={47} rare={3} primary="catch"/>
+      <BottomControls catches={47}/>
 
       {/* Pinned status caption */}
       <div style={{
@@ -220,7 +220,7 @@ function PassiveLabel({ plane }) {
   );
 }
 
-function BottomControls({ catches = 47, rare = 3, primary = "catch" }) {
+function BottomControls({ catches = 47 }) {
   return (
     <div style={{
       position: "absolute", left: 0, right: 0, bottom: 50,

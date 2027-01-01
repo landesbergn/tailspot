@@ -307,8 +307,7 @@ nonisolated extension ReplayEvent: Codable {
 
 /// Reader for files written by `ReplayRecorder`. Decodes line-by-line
 /// so a partial (crash-truncated) trailing line is silently dropped
-/// instead of failing the whole parse. Used by
-/// `ReplayAnalyzer.analyze(fileURL:)` and the tests.
+/// instead of failing the whole parse.
 nonisolated enum ReplayJSONL {
     /// Encoder/decoder pair pinned for both directions. ISO8601 dates
     /// keep the wire format human-readable.
@@ -486,34 +485,6 @@ final class ReplayRecorder: ObservableObject {
 
     nonisolated static func bundleShortVersion() -> String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
-    }
-
-    /// Find the most-recently-modified `.jsonl` in the standard
-    /// `Documents/replays/` directory. Returns nil if the directory
-    /// doesn't exist (no recording made yet) or contains no `.jsonl`
-    /// files.
-    nonisolated static func mostRecentRecording() -> URL? {
-        let fm = FileManager.default
-        guard let docs = try? fm.url(
-            for: .documentDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: false
-        ) else { return nil }
-        let dir = docs.appendingPathComponent("replays", isDirectory: true)
-        guard let entries = try? fm.contentsOfDirectory(
-            at: dir,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else { return nil }
-        return entries
-            .filter { $0.pathExtension == "jsonl" }
-            .sorted { lhs, rhs in
-                let lm = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                let rm = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                return lm > rm
-            }
-            .first
     }
 
     /// Coarse device model identifier (e.g., "iPhone17,3"). Recorded so

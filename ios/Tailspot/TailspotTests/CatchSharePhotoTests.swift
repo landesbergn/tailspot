@@ -474,9 +474,9 @@ struct CatchSharePhotoTests {
     }
 
     @Test func placeIsCapsOrLeftOut() {
-        #expect(CatchSharePhotoText.place("San Francisco, CA") == "SAN FRANCISCO, CA")
-        #expect(CatchSharePhotoText.place("  ") == nil)
-        #expect(CatchSharePhotoText.place(nil) == nil)
+        #expect(CatchSharePhotoText.caps("San Francisco, CA") == "SAN FRANCISCO, CA")
+        #expect(CatchSharePhotoText.caps("  ") == nil)
+        #expect(CatchSharePhotoText.caps(nil) == nil)
     }
 
     @Test func scoreIsThePlusSignAndTheTotal() {

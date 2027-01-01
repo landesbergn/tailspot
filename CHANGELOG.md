@@ -5,6 +5,17 @@ longer carries a live "Current state" block — the authoritative current status
 lives in **PLAN.md §9**, and each completed round lands here, newest first.
 Git history + PLAN.md §9 remain the authoritative record.
 
+## 2027-01-01 — Dead code from the slop audit is deleted ([PR #561](https://github.com/landesbergn/tailspot/pull/561))
+
+- A full-read audit (757 files, every finding challenged by a second reviewer) found about 11,400 removable lines. This PR takes the low-risk dead weight only: about 5,000 lines of non-test code and 600 lines of tests. Nothing a player sees changes.
+- **iOS:** views nothing opened (`CatchCardView`, `TagRow`, `TypeBadge`), `ChallengePlacement`, `ModelSlot`, the `CardSetEntry.summary` blurbs nothing read, the streak debug-fire code, `ReplayReport.describe()`, and several dozen unused functions, parameters and one-line forwarders. `CatchCardView.swift` now holds only `CardPlane` and its builders.
+- **Tests:** ones that only exercised deleted code are gone; ones that called a test-only wrapper call the production function. The `ScoringBonuses.displayPoints` assertions moved onto `PointsLedger` with the same totals.
+- **Backend:** options nobody set are module constants; unused exports and fields are gone. No route, response shape or schema change, so nothing to deploy for old clients.
+- **tools/, design/, marketing/, web/:** finished one-off scripts, mockups whose decision shipped, unused prototype components and CSS.
+- **Kept on purpose:** `backfill-missed-catches.ts` (its header calls it the audit record), `marketing/releases/`, `ChallengeScorer`, `tools/authenticity-gate/tune.py`.
+- **Not done yet from the audit:** duplicated logic, tests that cannot fail, comments, the medium-risk deletions (`CardSets.all` among them) and the bugs it found. The worst is that `scrubEvent` in `backend/src/instrument.ts` does not redact observer coordinates from Sentry events, because Sentry passes the request body as a string.
+- On Noah's Mac the full iOS suite fails the same five hosted-screen tests with and without this change when the machine is under load; they pass when their suites run alone.
+
 ## 2027-01-01 — CI speed pass: backend tests three times faster ([PR #556](https://github.com/landesbergn/tailspot/pull/556), [#557](https://github.com/landesbergn/tailspot/pull/557), [#558](https://github.com/landesbergn/tailspot/pull/558))
 
 - Backend tests: every test built its database from nothing (initdb plus 20 migrations, about 1,300 times a run). The helper now builds one per test file, copies it for each test, and closes each copy after its test. The CI job went from 7m42s to 2m35s, and `npm test` on a Mac from 230 s to 65 s.
@@ -58,7 +69,6 @@ Git history + PLAN.md §9 remain the authoritative record.
 - Three tests that ended in `#expect(true)` now assert something.
 - **Found, not fixed, both only at accessibility text sizes:** the challenge placement disc does not grow with its label ("10th" from the first accessibility size), and "TROPHIES" on the Profile is cut short at the largest.
 
-
 ## 2026-12-27 — Triplet replaces Quintet ([PR #552](https://github.com/landesbergn/tailspot/pull/552))
 
 - Quintet asked for five planes in one frame, but a press catches at most three, so it could not be earned. Analytics show no unlock of it and no press larger than three. Noah's call: a three-plane trophy instead.
@@ -74,7 +84,7 @@ Git history + PLAN.md §9 remain the authoritative record.
 
 - The whole-catalog checks from PR #542 listed these as known defects; Noah asked for proposals.
 - **Types.** Fifteen rows the generator's medium-wake fallback called narrow-body airliners are military (A-40, T-7, GJ-11, Kaan, KF-21, Kizilelma, Lightning, M-17, M-55, MiG 1.44, MQ-25, MQ-4, Su-47, X-47B, WB-57). Ten go from Common to Epic; the Kaan, KF-21, Su-47 and MiG 1.44 go to Legendary like the other current fighters and one-off prototypes; the WB-57 was already Legendary. The X-59 and White Knight Two are no longer airliners, and White Knight Two is Legendary like its successor Stratolaunch.
-- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server learns the new rows at the next `ingest:doc8643`.
+- None of the fourteen re-tiered military types is in the caught census, so no points should move. The server's new rows were loaded on 2026-12-31 (18 rows, points unchanged).
 - **Sets.** Seventeen caught types filled no slot. Fifteen new slots (Cessna 340, XCub, SportCruiser, SportStar, Glasair, Navion, Pitts S-1, Stinson 108, TL-96 Star, Turbine Legend, Ranger R7, Hawker 4000, W-3 Sokół, Bird Dog, and a new "Fokker jets" set holding the 70 / 100); the Onex joins Sonex and the Sportsman joins GlaStar. All have card-back articles. New slots lower the completion percentage of the sets they join.
 - The Sportsman's maker reads Glasair, not "New Glastar". Two regional prefixes that matched nothing are gone.
 - `generate-type-info.py --only-entries` fetches articles for a few new slots without touching the other records.

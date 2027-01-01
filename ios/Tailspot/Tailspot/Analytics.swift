@@ -67,7 +67,6 @@ nonisolated enum AnalyticsValue: Sendable {
 nonisolated protocol AnalyticsSink: Sendable {
     func capture(_ event: String, _ properties: [String: AnalyticsValue])
     func identify(_ distinctId: String, handle: String?)
-    func flush()
 }
 
 /// Production sink — forwards straight to the PostHog SDK. Built only when an
@@ -109,10 +108,6 @@ nonisolated private struct PostHogAnalyticsSink: AnalyticsSink {
         case .drop:
             Log.analytics.notice("identify skipped: SDK already identified under a different id, no handle to set")
         }
-    }
-
-    func flush() {
-        PostHogSDK.shared.flush()
     }
 }
 
@@ -171,14 +166,6 @@ nonisolated enum Analytics {
     /// the prior anonymous activity into this person. No-op when keyless.
     static func identify(_ distinctId: String, handle: String? = nil) {
         sink?.identify(distinctId, handle: handle)
-    }
-
-    /// Force-flush queued events. The SDK batches (flushAt = 10 / 30 s timer —
-    /// see PostHogSessionReplay.makeConfig) and force-flushes itself when the
-    /// app backgrounds, so this is rarely needed; retained for symmetry and
-    /// tests.
-    static func flush() {
-        sink?.flush()
     }
 
     // MARK: - Bundle key resolution

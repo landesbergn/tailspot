@@ -124,17 +124,6 @@ describe("withDbRetry", () => {
     expect(op).toHaveBeenCalledTimes(2);
   });
 
-  it("invokes onRetry for each retried failure (not the terminal one)", async () => {
-    const onRetry = vi.fn();
-    const op = vi
-      .fn<() => Promise<string>>()
-      .mockRejectedValueOnce(connectionClosedError())
-      .mockResolvedValueOnce("ok");
-    await withDbRetry(op, { onRetry, sleep: NO_SLEEP });
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(onRetry).toHaveBeenCalledWith(1, expect.any(Error));
-  });
-
   it("backs off before each retry, on the configured schedule", async () => {
     const waited: number[] = [];
     const op = vi

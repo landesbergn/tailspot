@@ -28,7 +28,6 @@
 
 import SwiftUI
 import SwiftData
-import os
 
 struct CatchDetailView: View {
     let row: HangarRow
@@ -443,12 +442,5 @@ struct CatchDetailView: View {
         }
 
         if dirty { try? modelContext.save() }
-    }
-}
-
-private extension String {
-    var trimmedNonEmpty: String? {
-        let t = trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? nil : t
     }
 }

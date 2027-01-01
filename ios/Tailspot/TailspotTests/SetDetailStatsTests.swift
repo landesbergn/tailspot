@@ -46,7 +46,7 @@ struct SetDetailStatsTests {
             }
             // Header: caught = entries with any match == CardSets.progress.
             let caught = set.entries.filter { (stats[$0.id]?.tailCount ?? 0) > 0 }.count
-            #expect(caught == CardSets.progress(of: set, against: rows).caught, "\(set.id)")
+            #expect(caught == CardSets.progress(of: set, againstKeys: CardSets.matchKeys(for: rows)).caught, "\(set.id)")
         }
         #expect(caughtEntries > 5, "fixture should fill real entries")
     }

@@ -279,7 +279,6 @@ class _Site:
     port = None
     started = False
     error = None        # the first start failure, raised again for later classes
-    build_log = ""
     warned = False
 
 
@@ -321,7 +320,6 @@ def _start():
     # [build] section, so the Dockerfile is web/Dockerfile and the context web/.
     build = _run(["docker", "build", "-t", _Site.image, "-f", str(WEB / "Dockerfile"), str(WEB)],
                  timeout=600)
-    _Site.build_log = build.stdout
     if build.returncode != 0:
         raise AssertionError("docker build failed:\n" + build.stdout[-4000:])
 

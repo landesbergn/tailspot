@@ -30,36 +30,6 @@ nonisolated enum TrophyTier: String, CaseIterable, Equatable, Sendable {
     case gold
     case platinum
 
-    /// Display label rendered under or beside the trophy.
-    var label: String {
-        switch self {
-        case .bronze:   return "BRONZE"
-        case .silver:   return "SILVER"
-        case .gold:     return "GOLD"
-        case .platinum: return "PLATINUM"
-        }
-    }
-
-    /// Outer-ring color (the metal itself).
-    var outerHex: UInt32 {
-        switch self {
-        case .bronze:   return 0xC26B3F
-        case .silver:   return 0xC5D0DA
-        case .gold:     return 0xFFC74A
-        case .platinum: return 0xA9F4FF
-        }
-    }
-
-    /// Inner well color (dark metal, paired with the outer ring).
-    var innerHex: UInt32 {
-        switch self {
-        case .bronze:   return 0x7D3F1F
-        case .silver:   return 0x6C7986
-        case .gold:     return 0x9C6E00
-        case .platinum: return 0x005A73
-        }
-    }
-
     /// Rank index, ascending: bronze=0 … platinum=3. Used by the unlock
     /// ledger to compare "tier you've been shown" against current tier.
     var ordinal: Int { Self.allCases.firstIndex(of: self) ?? 0 }
@@ -82,7 +52,7 @@ nonisolated struct Achievement: Identifiable, Equatable, Sendable {
     let summary: String
     /// For the few trophies whose copy quotes an altitude or speed: the
     /// summary re-phrased in the user's display units. nil = `summary` is
-    /// unit-free. Views read `displaySummary` (UnitPreferences.swift).
+    /// unit-free. Views read `TrophyTracks.displaySummary(for:units:)`.
     let unitSummary: (@Sendable (DisplayUnits) -> String)?
     /// Tiers in ascending order of `at`.
     let tiers: [AchievementTier]
@@ -1218,12 +1188,6 @@ nonisolated extension Achievement {
             unlocked = step.tier
         }
         return unlocked
-    }
-
-    /// Next tier still to reach, or nil when all tiers are unlocked.
-    func nextTier(inputs: TrophyProgressInputs) -> AchievementTier? {
-        let p = currentProgress(inputs: inputs)
-        return tiers.first { p < $0.at }
     }
 
     /// True when no tier has been unlocked yet.

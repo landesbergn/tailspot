@@ -202,34 +202,6 @@ function OnboardingB_Welcome({ copy }) {
   );
 }
 
-function SampleCard({ rotation = 0, locked = false }) {
-  return (
-    <div style={{
-      width: 200, height: 260, borderRadius: 14,
-      background: "linear-gradient(180deg, #1a2030 0%, #050810 100%)",
-      border: `1px solid ${locked ? "var(--alert-normal)" : "rgba(255,255,255,0.1)"}`,
-      boxShadow: "0 20px 50px rgba(0,0,0,0.55), 0 0 0 1px rgba(0,212,255,0.08)",
-      transform: `rotate(${rotation}deg)`,
-      padding: 14, display: "flex", flexDirection: "column", gap: 10,
-      position: "relative", overflow: "hidden",
-    }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span className="t-hud-callsign" style={{ fontSize: 12 }}>UAL248</span>
-        <span className="pill advisory" style={{ fontSize: 9, padding: "2px 7px" }}>RARE</span>
-      </div>
-      <PhotoPlaceholder height={110} label="787-9 LIVERY" radius={6}/>
-      <div>
-        <div className="t-card-title" style={{ fontSize: 13, marginBottom: 2 }}>Boeing 787-9</div>
-        <div className="t-caption" style={{ fontSize: 11 }}>United Airlines · SFO ▸ EWR</div>
-      </div>
-      <div style={{ display: "flex", gap: 6, marginTop: "auto" }}>
-        <span className="pill" style={{ fontSize: 9, padding: "2px 7px" }}>FL370</span>
-        <span className="pill" style={{ fontSize: 9, padding: "2px 7px" }}>478kt</span>
-      </div>
-    </div>
-  );
-}
-
 function OnboardingB_Permissions({ copy }) {
   return (
     <div style={{
@@ -265,5 +237,5 @@ Object.assign(window, {
   ScreenSplash,
   OnboardingA_Welcome, OnboardingA_Permissions, OnboardingA_Calibration,
   OnboardingB_Welcome, OnboardingB_Permissions,
-  SampleCard, OnboardingFooter,
+  OnboardingFooter,
 });

@@ -198,11 +198,4 @@ struct ChallengeNotificationTapModelTests {
         #expect(ChallengesModel.consumableDetailId(
             source: ChallengesModel.inviteSource, detailId: "") == nil)
     }
-
-    @Test func clearDropsThePendingDetail() {
-        let model = makeModel()
-        model.openChallenge(id: "c-live")
-        model.clearPendingDetail()
-        #expect(model.pendingDetailId == nil)
-    }
 }

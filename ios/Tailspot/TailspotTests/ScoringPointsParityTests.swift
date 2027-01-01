@@ -95,29 +95,34 @@ struct ScoringBonusesParityTests {
         #expect(bases.map { ScoringBonuses.notableBonus(base: $0) } == [5, 10, 25, 50, 250])
     }
 
-    @Test func displayPointsComposesBaseAndBonuses() {
+    /// The card's ledger total with no server total to fit to: the base
+    /// plus each bonus, added (never multiplied together).
+    private func ledgerTotal(base: Int, firstOfType: Bool, routeGuessAt: Date? = nil,
+                             pressSize: Int = 1) -> Int {
+        let guess = routeGuessAt.map {
+            (GuessKind.route, ScoringBonuses.guessBonus(base: base, kind: .route, caughtAt: $0))
+        }
+        return PointsLedger.make(base: base, firstOfType: firstOfType, guess: guess,
+                                 pressSize: pressSize, notable: false, serverTotal: nil).total
+    }
+
+    @Test func ledgerComposesBaseAndBonuses() {
         let now = ScoringBonuses.routeGuessCutover.addingTimeInterval(60)
-        // No bonuses → the base, and a zero bonus (the card renders PTS).
-        #expect(ScoringBonuses.displayPoints(
-            base: 10, isFirstOfType: false, guessKind: nil, caughtAt: now) == (10, 0))
+        // No bonuses → the base.
+        #expect(ledgerTotal(base: 10, firstOfType: false) == 10)
         // The full stack — legendary first-of-type with a correct route
         // call: 500 + 250 + 125 (the reveal's 875).
-        #expect(ScoringBonuses.displayPoints(
-            base: 500, isFirstOfType: true, guessKind: .route, caughtAt: now) == (875, 375))
+        #expect(ledgerTotal(base: 500, firstOfType: true, routeGuessAt: now) == 875)
         // Guess only, rare: 50 + 13 (the round(12.5) half-up case).
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: false, guessKind: .route, caughtAt: now) == (63, 13))
+        #expect(ledgerTotal(base: 50, firstOfType: false, routeGuessAt: now) == 63)
         // First only, epic: 100 + 50.
-        #expect(ScoringBonuses.displayPoints(
-            base: 100, isFirstOfType: true, guessKind: nil, caughtAt: now) == (150, 50))
+        #expect(ledgerTotal(base: 100, firstOfType: true) == 150)
         // A double stacks on the rest: epic first-of-type in a press of two,
-        // 100 + 50 + 25. The default press size is a lone catch.
-        #expect(ScoringBonuses.displayPoints(
-            base: 100, isFirstOfType: true, guessKind: nil, caughtAt: now, pressSize: 2) == (175, 75))
+        // 100 + 50 + 25.
+        #expect(ledgerTotal(base: 100, firstOfType: true, pressSize: 2) == 175)
         // A pre-cutover route call keeps its legacy +10% era forever.
         let legacy = ScoringBonuses.routeGuessCutover.addingTimeInterval(-60)
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: false, guessKind: .route, caughtAt: legacy) == (55, 5))
+        #expect(ledgerTotal(base: 50, firstOfType: false, routeGuessAt: legacy) == 55)
     }
 }
 

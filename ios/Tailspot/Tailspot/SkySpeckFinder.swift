@@ -24,7 +24,7 @@
 //
 //  Tuned and validated offline on Noah's labeled catch photos (2026-11
 //  eval; see tools/visual-confirmation/EVAL-2026-11.md). The eval ran on
-//  SAVED photos (long side capped at 3072), so `find(in:)` works at that
+//  SAVED photos (long side capped at 3072), so `search(in:)` works at that
 //  same resolution: the constants transfer directly, and the full 12 MP
 //  window never has to be scanned.
 //
@@ -195,17 +195,8 @@ nonisolated enum SkySpeckFinder {
         return photoSize.width > 0 ? saved.width / photoSize.width : 1
     }
 
-    /// Full pipeline on an upright photo: returns the speck's center in
-    /// native photo pixels, or nil when nothing qualifies.
-    static func find(
-        in cgImage: CGImage,
-        predictedPhotoPoint predicted: CGPoint,
-        params: Params = .default
-    ) -> CGPoint? {
-        search(in: cgImage, predictedPhotoPoint: predicted, params: params).point
-    }
-
-    /// `find`, plus the reason when it abstains.
+    /// Full pipeline on an upright photo: the speck's center in native
+    /// photo pixels, or the reason when nothing qualifies.
     static func search(
         in cgImage: CGImage,
         predictedPhotoPoint predicted: CGPoint,
@@ -281,18 +272,9 @@ nonisolated enum SkySpeckFinder {
 
     // MARK: - Core (pure, buffer in → specks out)
 
-    /// Every small blob that passes the per-blob gates, best score first.
-    /// `predicted` is in window pixels and may lie outside the window.
-    static func candidates(
-        luma: [Float], width w: Int, height h: Int,
-        predicted: CGPoint, scale: CGFloat, params p: Params = .default
-    ) -> [Speck] {
-        var ignored = Rejections()
-        return candidates(luma: luma, width: w, height: h, predicted: predicted,
-                          scale: scale, params: p, rejections: &ignored)
-    }
-
-    /// `candidates`, also counting what each per-blob gate dropped.
+    /// Every small blob that passes the per-blob gates, best score first,
+    /// also counting what each gate dropped. `predicted` is in window
+    /// pixels and may lie outside the window.
     static func candidates(
         luma: [Float], width w: Int, height h: Int,
         predicted: CGPoint, scale: CGFloat, params p: Params,
@@ -502,15 +484,9 @@ nonisolated enum SkySpeckFinder {
         return out.sorted { $0.score > $1.score }
     }
 
-    /// The scene-level decision: gate, then demand one clear winner.
-    static func pick(from candidates: [Speck], scale: CGFloat,
-                     params p: Params = .default) -> Speck? {
-        decide(from: candidates, scale: scale, params: p).speck
-    }
-
-    /// `pick`, plus the reason when there is no winner. When no blob
-    /// passes the scene gates, the reason is the first gate the
-    /// strongest blob fails.
+    /// The scene-level decision: gate, then demand one clear winner, or
+    /// give the reason when there is none. When no blob passes the scene
+    /// gates, the reason is the first gate the strongest blob fails.
     static func decide(from candidates: [Speck], scale: CGFloat,
                        params p: Params = .default) -> (speck: Speck?, abstain: Abstain?) {
         guard let strongest = candidates.first else { return (nil, .noCandidate) }

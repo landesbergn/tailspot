@@ -7,11 +7,11 @@
  * invisible unless one specific in-process alerter happened to cover it.
  * This counts every response, whatever produced it.
  *
- * Counting is per minute in a ring of buckets covering `windowMs`. An alert
- * needs BOTH at least `minErrors` 5xx answers and at least `minRatio` of all
+ * Counting is per minute in a ring of buckets covering `WINDOW_MS`. An alert
+ * needs BOTH at least `MIN_ERRORS` 5xx answers and at least `MIN_RATIO` of all
  * answers in the window, so one failed request at 3 a.m. is not a page and a
  * busy minute with a handful of errors is not either. Alerts are rate limited
- * to one per `minIntervalMs`.
+ * to one per `MIN_INTERVAL_MS`.
  */
 
 export interface ErrorRateAlert {
@@ -22,11 +22,12 @@ export interface ErrorRateAlert {
   routes: Array<{ route: string; errors: number }>;
 }
 
+const WINDOW_MS = 5 * 60_000;
+const MIN_ERRORS = 10;
+const MIN_RATIO = 0.05;
+const MIN_INTERVAL_MS = 60 * 60_000;
+
 export interface ErrorRateAlerterOptions {
-  windowMs?: number;
-  minErrors?: number;
-  minRatio?: number;
-  minIntervalMs?: number;
   now?: () => number;
   onAlert?: (alert: ErrorRateAlert) => void;
 }
@@ -39,20 +40,12 @@ interface Bucket {
 }
 
 export class ErrorRateAlerter {
-  private readonly windowMs: number;
-  private readonly minErrors: number;
-  private readonly minRatio: number;
-  private readonly minIntervalMs: number;
   private readonly now: () => number;
   private readonly onAlert?: (alert: ErrorRateAlert) => void;
   private readonly buckets: Bucket[] = [];
   private lastAlertAt: number | undefined;
 
   constructor(options: ErrorRateAlerterOptions = {}) {
-    this.windowMs = options.windowMs ?? 5 * 60_000;
-    this.minErrors = options.minErrors ?? 10;
-    this.minRatio = options.minRatio ?? 0.05;
-    this.minIntervalMs = options.minIntervalMs ?? 60 * 60_000;
     this.now = options.now ?? Date.now;
     this.onAlert = options.onAlert;
   }
@@ -66,7 +59,7 @@ export class ErrorRateAlerter {
       bucket = { minute, total: 0, errors: 0, routes: new Map() };
       this.buckets.push(bucket);
     }
-    const oldest = Math.floor((now - this.windowMs) / 60_000);
+    const oldest = Math.floor((now - WINDOW_MS) / 60_000);
     while (this.buckets.length > 0 && (this.buckets[0]?.minute ?? minute) <= oldest)
       this.buckets.shift();
 
@@ -86,13 +79,13 @@ export class ErrorRateAlerter {
       errors += b.errors;
       for (const [r, n] of b.routes) routes.set(r, (routes.get(r) ?? 0) + n);
     }
-    if (errors < this.minErrors || errors / total < this.minRatio) return;
-    if (this.lastAlertAt !== undefined && now - this.lastAlertAt < this.minIntervalMs) return;
+    if (errors < MIN_ERRORS || errors / total < MIN_RATIO) return;
+    if (this.lastAlertAt !== undefined && now - this.lastAlertAt < MIN_INTERVAL_MS) return;
     this.lastAlertAt = now;
     this.onAlert?.({
       errors,
       total,
-      windowMs: this.windowMs,
+      windowMs: WINDOW_MS,
       routes: [...routes.entries()]
         .map(([route, n]) => ({ route, errors: n }))
         .sort((a, b) => b.errors - a.errors),

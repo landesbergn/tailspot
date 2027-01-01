@@ -218,7 +218,7 @@ final class ChallengeReminderScheduler: ChallengeReminderScheduling {
     // MARK: - Core
 
     /// Await a sync of this list — queued behind any sync already running.
-    /// The production callers use the fire-and-forget `sync(open:)`; tests
+    /// The production callers use the fire-and-forget overload above; tests
     /// await this so assertions run after the work completes.
     func sync(open: [ChallengeSummary], placements: [String: Int] = [:]) async {
         await enqueueSync(open: open, placements: placements).value

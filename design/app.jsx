@@ -1,11 +1,10 @@
 // Tailspot — design canvas of every screen, organized by section.
 // Iterates iOS frames with each screen variation, exposes a Tweaks panel
-// for color theme, type, density, copy, layout variants.
+// for color theme, copy, layout variants.
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "accent": "#00D4FF",
   "tone": "pilot",
-  "density": "regular",
   "holo": "vivid",
   "showSplash": true,
   "homeVariant": "A",
@@ -45,13 +44,6 @@ const ACCENT_OPTIONS = [
 function applyTweaks(t) {
   const root = document.documentElement;
   root.style.setProperty("--accent", t.accent);
-  if (t.density === "dense") root.style.setProperty("--pad", "0.85");
-  else if (t.density === "airy") root.style.setProperty("--pad", "1.2");
-  else root.style.setProperty("--pad", "1");
-  // Holo intensity — surfaces a global var consumed by PokeCard
-  root.style.setProperty("--holo-strength",
-    t.holo === "off" ? "0" :
-    t.holo === "subtle" ? "0.45" : "0.85");
   window.__tailspotHoloMode = t.holo;
 }
 
@@ -59,7 +51,7 @@ function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const copy = COPY_PRESETS[t.tone] ?? COPY_PRESETS.pilot;
 
-  React.useEffect(() => { applyTweaks(t); }, [t.accent, t.density, t.holo]);
+  React.useEffect(() => { applyTweaks(t); }, [t.accent, t.holo]);
 
   const frame = (children, dark = true) => (
     <IOSDevice dark={dark}>{children}</IOSDevice>
@@ -146,11 +138,11 @@ function App() {
         <DCSection id="home" title="02 · AR Home"
           subtitle={t.homeVariant === "A" ? "Variation A — Clinical HUD (spec-faithful)" : "Variation B — Full pilot instruments (compass tape, pitch ladder)"}>
           <DCArtboard id="home-main" label={t.homeVariant === "A" ? "A · Tapped + pinned" : "B · Acquiring lock"} width={402} height={874}>
-            {frame(t.homeVariant === "A" ? <ARHomeA copy={copy}/> : <ARHomeB/>)}
+            {frame(t.homeVariant === "A" ? <ARHomeA/> : <ARHomeB/>)}
           </DCArtboard>
           {/* show the *other* variant alongside so they can be compared without toggling */}
           <DCArtboard id="home-alt" label={t.homeVariant === "A" ? "B · For comparison" : "A · For comparison"} width={402} height={874}>
-            {frame(t.homeVariant === "A" ? <ARHomeB/> : <ARHomeA copy={copy}/>)}
+            {frame(t.homeVariant === "A" ? <ARHomeB/> : <ARHomeA/>)}
           </DCArtboard>
         </DCSection>
 
@@ -302,10 +294,6 @@ function App() {
           <TweakColor label="Accent" value={t.accent}
             options={ACCENT_OPTIONS}
             onChange={(v) => setTweak("accent", v)}/>
-          <TweakRadio label="Density"
-            value={t.density}
-            options={[{label:"Dense", value:"dense"}, {label:"Regular", value:"regular"}, {label:"Airy", value:"airy"}]}
-            onChange={(v) => setTweak("density", v)}/>
           <TweakRadio label="Card holo"
             value={t.holo}
             options={[{label:"Off", value:"off"}, {label:"Subtle", value:"subtle"}, {label:"Vivid", value:"vivid"}]}

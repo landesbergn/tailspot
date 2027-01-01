@@ -26,7 +26,6 @@ struct GuessRoundPlannerTests {
         #expect(inputs.isFreshSingle)
         #expect(!inputs.isSuspect)
         #expect(inputs.routeAvailable)
-        #expect(inputs.canOfferRound)
     }
 
     @Test func aDuplicateInTheBatchIsNeverFreshSingle() {
@@ -35,7 +34,6 @@ struct GuessRoundPlannerTests {
             originIcao: "KSFO", destIcao: "VHHH"
         )
         #expect(!inputs.isFreshSingle)
-        #expect(!inputs.canOfferRound)
     }
 
     @Test func aMultiCatchIsNeverFreshSingle() {
@@ -44,7 +42,6 @@ struct GuessRoundPlannerTests {
             originIcao: "KSFO", destIcao: "VHHH"
         )
         #expect(!inputs.isFreshSingle)
-        #expect(!inputs.canOfferRound)
     }
 
     @Test func aDuplicateOnlyBatchIsNeverFreshSingle() {
@@ -53,7 +50,6 @@ struct GuessRoundPlannerTests {
             originIcao: nil, destIcao: nil
         )
         #expect(!inputs.isFreshSingle)
-        #expect(!inputs.canOfferRound)
     }
 
     @Test func suspectReasonFlagsSuspectButStaysFreshSingle() {
@@ -74,7 +70,6 @@ struct GuessRoundPlannerTests {
         )
         #expect(inputs.isFreshSingle)
         #expect(!inputs.routeAvailable)
-        #expect(!inputs.canOfferRound)
     }
 
     @Test func routelessCatchCannotOfferRound() {
@@ -86,7 +81,6 @@ struct GuessRoundPlannerTests {
         )
         #expect(inputs.isFreshSingle)
         #expect(!inputs.routeAvailable)
-        #expect(!inputs.canOfferRound)
     }
 
     // MARK: - Route confidence (2026-12-12)
@@ -108,7 +102,6 @@ struct GuessRoundPlannerTests {
         )
         #expect(inputs.isFreshSingle)
         #expect(!inputs.routeAvailable)
-        #expect(!inputs.canOfferRound)
         #expect(inputs.suppressedForConfidence)
     }
 
@@ -118,7 +111,7 @@ struct GuessRoundPlannerTests {
             originIcao: "KSFO", destIcao: "VHHH",
             routeCheck: check("high", "enroute")
         )
-        #expect(inputs.canOfferRound)
+        #expect(inputs.isFreshSingle && inputs.routeAvailable)
         #expect(!inputs.suppressedForConfidence)
     }
 
@@ -130,7 +123,7 @@ struct GuessRoundPlannerTests {
                 originIcao: "KSFO", destIcao: "VHHH",
                 routeCheck: routeCheck
             )
-            #expect(inputs.canOfferRound)
+            #expect(inputs.isFreshSingle && inputs.routeAvailable)
             #expect(!inputs.suppressedForConfidence)
         }
         // An unrecognized value is not "low" either: only an explicit low

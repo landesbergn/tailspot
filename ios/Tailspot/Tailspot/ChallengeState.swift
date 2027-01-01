@@ -14,8 +14,6 @@ import Foundation
 
 /// The four duration presets the server accepts, as seconds (spec §5).
 nonisolated enum ChallengeDurations {
-    static let presets = ["1h", "24h", "3d", "7d"]
-
     static func seconds(for preset: String) -> TimeInterval {
         switch preset {
         case "1h": return 3600

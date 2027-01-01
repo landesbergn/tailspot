@@ -161,9 +161,9 @@ struct SmallScreenLayoutTests {
 
     /// "T-1st" overflowed the 34 pt disc. Ties are said in the row instead.
     /// The text may shrink a hair ("10th" is 28.7 pt in 28), not more.
-    @Test(arguments: [1, 2, 3, 4, 9, 10], [false, true])
-    func thePlacementFitsItsDisc(placement: Int, isTie: Bool) {
-        let disc = PlacementDisc(placement: placement, isTie: isTie)
+    @Test(arguments: [1, 2, 3, 4, 9, 10])
+    func thePlacementFitsItsDisc(placement: Int) {
+        let disc = PlacementDisc(placement: placement)
         let text = naturalSize(Text(disc.label).font(disc.labelFont)).width
         #expect(text * 0.95 <= disc.labelWidth, "\(disc.label) is \(text) pt in \(disc.labelWidth)")
         #expect(naturalSize(disc) == CGSize(width: disc.size, height: disc.size))

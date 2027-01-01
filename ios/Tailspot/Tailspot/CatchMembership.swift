@@ -233,9 +233,6 @@ final class PressHold {
         result.append(contentsOf: held.prefix(maxCount - result.count))
         return result
     }
-
-    /// Forget everything (catch-mode switch, a pin).
-    func reset() { lastChosen.removeAll(); current = [] }
 }
 
 // MARK: - Label taps (skip / restore)

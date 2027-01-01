@@ -17,7 +17,6 @@ import { MIN_FAA_ROWS } from "../ingest/faaDownload.js";
 import type { TypecodeMap } from "../ingest/typecodeMap.js";
 import { parseAcceptedDrift } from "./drift.js";
 import { MIN_TAR1090_ROWS, TAR1090_CSV_URL } from "./driftInput.js";
-import type { Tx } from "./entries.js";
 import {
   type CaughtInfo,
   type DriftCoverage,
@@ -190,10 +189,8 @@ export function loadDriftCoverage(acceptedPath: string, baselinePath: string): D
  * The whole registry, planner columns only, in keyset pages (one statement
  * per page keeps each well inside the pool's statement timeout).
  */
-export async function loadRegistrySnapshot(
-  db: Database | Tx,
-  pageSize = 50_000,
-): Promise<Map<string, OurEntry>> {
+export async function loadRegistrySnapshot(db: Database): Promise<Map<string, OurEntry>> {
+  const pageSize = 50_000;
   const out = new Map<string, OurEntry>();
   let after = "";
   for (;;) {
@@ -219,7 +216,7 @@ export async function loadRegistrySnapshot(
 }
 
 /** Caught planes: catches and distinct devices per hex. */
-export async function loadCaught(db: Database | Tx): Promise<Map<string, CaughtInfo>> {
+export async function loadCaught(db: Database): Promise<Map<string, CaughtInfo>> {
   const rows = await db
     .select({
       icao24: catches.icao24,
@@ -233,7 +230,7 @@ export async function loadCaught(db: Database | Tx): Promise<Map<string, CaughtI
 
 /** The current entry's start and the entry that ended there, for the decision hexes. */
 export async function loadEntryDates(
-  db: Database | Tx,
+  db: Database,
   icao24s: readonly string[],
 ): Promise<Map<string, EntryDates>> {
   const out = new Map<string, EntryDates>();
@@ -265,7 +262,7 @@ export async function loadEntryDates(
 }
 
 /** Typecode → tier, for the report. */
-export async function loadRarities(db: Database | Tx): Promise<Map<string, string | null>> {
+export async function loadRarities(db: Database): Promise<Map<string, string | null>> {
   const rows = await db
     .select({ typecode: typecodes.typecode, rarity: typecodes.rarity })
     .from(typecodes);

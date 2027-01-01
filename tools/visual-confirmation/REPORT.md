@@ -21,7 +21,7 @@ aircraft is needed before the in-app go/no-go gate** -- details under
 |---|---|---|
 | `YoloxAirplane_int8.mlpackage` | **9.20 MB** (3 files; `weight.bin` = 9.04 MB) | **committed** -- INT8 weight-quantized, the deploy candidate |
 | FP16 `.mlpackage` (intermediate) | 18.11 MB | produced in `out/`, **not committed** (deleted to save disk) |
-| `yolox_s.onnx` (intermediate) | 35.97 MB | validated then **deleted** |
+| `yolox_s.onnx` (intermediate) | 35.97 MB | validated then **deleted**; `convert.py` no longer exports it (CoreML is traced straight from torch) |
 | `yolox_s.pth` (COCO weights) | 69 MB | downloaded to `~/.cache/yolox/`, **deleted** after conversion |
 
 INT8 vs FP16: **9.20 MB vs 18.11 MB** -- a 2.0x shrink, as expected for 8-bit
@@ -211,7 +211,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip setuptools wheel
 .venv/bin/python -m pip install -r requirements.txt
 python3 test-images/download.py        # fetch CC/PD test images (stdlib only)
-.venv/bin/python convert.py            # weights -> ONNX -> CoreML FP16 -> INT8
+.venv/bin/python convert.py            # weights -> CoreML FP16 -> INT8
 .venv/bin/python validate.py           # run images, decode+NMS, annotate, time
 ```
 

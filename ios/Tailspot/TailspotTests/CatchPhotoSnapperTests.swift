@@ -58,17 +58,20 @@ struct CatchPhotoSnapperChoiceTests {
         // must lose to the nearer (dimmer) airborne target.
         let near = det(100, 100, conf: 0.5)
         let far = det(600, 100, conf: 0.95)
-        let picked = CatchPhotoSnapper.choose(from: [far, near], predicted: CGPoint(x: 80, y: 100))
+        let picked = CatchPhotoSnapper.choose(from: [far, near], predicted: CGPoint(x: 80, y: 100),
+                                              snapRadius: CatchPhotoSnapper.maxSnapRadiusPixels)
         #expect(picked == near)
     }
 
     @Test func outsideSnapRadiusIgnored() {
         let d = det(0, CatchPhotoSnapper.maxSnapRadiusPixels + 50)
-        #expect(CatchPhotoSnapper.choose(from: [d], predicted: .zero) == nil)
+        #expect(CatchPhotoSnapper.choose(from: [d], predicted: .zero,
+                                         snapRadius: CatchPhotoSnapper.maxSnapRadiusPixels) == nil)
     }
 
     @Test func emptyIsNil() {
-        #expect(CatchPhotoSnapper.choose(from: [], predicted: .zero) == nil)
+        #expect(CatchPhotoSnapper.choose(from: [], predicted: .zero,
+                                         snapRadius: CatchPhotoSnapper.maxSnapRadiusPixels) == nil)
     }
 
     @Test func searchCentersCoverRingWithOverlap() {
@@ -92,7 +95,8 @@ struct CatchPhotoSnapperChoiceTests {
         // A detection past the 300 px reference radius must be reachable
         // when the caller passes a scaled radius (the fine pass at 12 MP).
         let d = det(0, 1500)
-        #expect(CatchPhotoSnapper.choose(from: [d], predicted: .zero) == nil)
+        #expect(CatchPhotoSnapper.choose(from: [d], predicted: .zero,
+                                         snapRadius: CatchPhotoSnapper.maxSnapRadiusPixels) == nil)
         #expect(CatchPhotoSnapper.choose(from: [d], predicted: .zero,
                                          snapRadius: 1960) == d)
     }
@@ -224,9 +228,9 @@ struct CatchPhotoSnapperSearchCostTests {
     /// the 9-crop fine ring plus ONE coarse crop (it was 9 + 9).
     @Test func aMissCostsTenPassesNotEighteen() {
         let jpeg = plainSkyJPEG(width: 1440, height: 2560)
-        let snap = CatchPhotoSnapper.snapOutcome(
-            jpegData: jpeg, predictedScreen: CGPoint(x: 180, y: 320),
-            screenSize: CGSize(width: 360, height: 640))
+        let snap = CatchPhotoSnapper.snapOutcomes(
+            jpegData: jpeg, targets: [.init(predictedScreen: CGPoint(x: 180, y: 320))],
+            screenSize: CGSize(width: 360, height: 640))[0]
         #expect(snap.searched)
         #expect(snap.screenPoint == nil)
         // The model ships in the app bundle; without it nothing would run.
@@ -247,8 +251,8 @@ struct CatchPhotoSnapperSearchCostTests {
             screenSize: screen)
         #expect(together.count == targets.count)
         for (target, shared) in zip(targets, together) {
-            let alone = CatchPhotoSnapper.snapOutcome(
-                jpegData: jpeg, predictedScreen: target, screenSize: screen)
+            let alone = CatchPhotoSnapper.snapOutcomes(
+                jpegData: jpeg, targets: [.init(predictedScreen: target)], screenSize: screen)[0]
             #expect(shared.screenPoint == alone.screenPoint)
             #expect(shared.source == alone.source)
             #expect(shared.searched == alone.searched)

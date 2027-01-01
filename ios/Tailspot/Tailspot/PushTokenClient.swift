@@ -31,9 +31,6 @@ import Foundation
 import os
 
 nonisolated struct PushTokenClient {
-    /// One backend, one base URL.
-    static let defaultBaseURL = TailspotAccountClient.defaultBaseURL
-
     /// UserDefaults key holding the last successfully uploaded
     /// `environment:token:build` stamp.
     static let lastUploadedKey = "tailspot.push.lastUploaded"
@@ -48,7 +45,7 @@ nonisolated struct PushTokenClient {
     private let resolveToken: @Sendable () async throws -> String
 
     init(
-        baseURL: URL = PushTokenClient.defaultBaseURL,
+        baseURL: URL = TailspotAccountClient.defaultBaseURL,
         session: URLSession = .shared,
         defaults: UserDefaults = .standard,
         build: Int = ChallengeBuildGate.currentBuild(),

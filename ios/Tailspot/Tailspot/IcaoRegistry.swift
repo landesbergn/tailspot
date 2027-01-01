@@ -16,12 +16,6 @@ nonisolated enum IcaoRegistry {
     // N-number suffix alphabet: A-Z minus I and O (ambiguous with 1/0).
     private static let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ")
 
-    /// True if this icao24 is in the US civil block.
-    static func isUS(icao24: String) -> Bool {
-        guard let v = UInt32(icao24.trimmingCharacters(in: .whitespaces), radix: 16) else { return false }
-        return v >= usLow && v <= usHigh
-    }
-
     /// US N-number for an icao24, or nil if outside the US block /
     /// unparseable. e.g. "a9eefa" -> "N7391E".
     static func nNumber(forIcao24 icao24: String) -> String? {

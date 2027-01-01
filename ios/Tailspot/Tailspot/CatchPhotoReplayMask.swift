@@ -3,8 +3,7 @@
 //  Tailspot
 //
 //  The ONE way catch-photo views opt into PostHog session-replay masking.
-//  Every user-photo render site (`RevealPhoto`, `CatchCardView`'s photo,
-//  `FocusThumbnail`) routes through `.catchPhotoReplayMask()` instead of
+//  Every user-photo render site (`RevealPhoto`, `FocusThumbnail`) routes through `.catchPhotoReplayMask()` instead of
 //  calling `.postHogMask()` directly, so the share/export path can turn
 //  the mask OFF structurally.
 //
@@ -48,12 +47,10 @@ extension View {
         modifier(CatchPhotoReplayMask(isUserPhoto: isUserPhoto))
     }
 
-    /// The same scoped mask for the USER'S OWN LOCATION (the catch map, a
-    /// raw-coordinate fallback). Same off-switch for offscreen renders, and
-    /// `isPrivate: false` applies no modifier at all — `postHogMask(false)`
-    /// would still inject the tag views ImageRenderer draws as placeholders.
-    func locationReplayMask(_ isPrivate: Bool = true) -> some View {
-        modifier(CatchPhotoReplayMask(isUserPhoto: isPrivate))
+    /// The same scoped mask for the USER'S OWN LOCATION (the catch map).
+    /// Same off-switch for offscreen renders.
+    func locationReplayMask() -> some View {
+        modifier(CatchPhotoReplayMask(isUserPhoto: true))
     }
 }
 

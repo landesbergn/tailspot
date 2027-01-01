@@ -303,25 +303,25 @@ struct NotablePlaneTests {
         let now = ScoringBonuses.routeGuessCutover.addingTimeInterval(60)
         #expect(ScoringBonuses.notableBonus(base: 10) == 5)
         #expect(ScoringBonuses.notableBonus(base: 50) == 25)
+        func total(base: Int, firstOfType: Bool, routeGuess: Bool = false,
+                   pressSize: Int = 1, notable: Bool) -> Int {
+            let guess: (GuessKind, Int)? = routeGuess
+                ? (GuessKind.route, ScoringBonuses.guessBonus(base: base, kind: .route, caughtAt: now))
+                : nil
+            return PointsLedger.make(base: base, firstOfType: firstOfType, guess: guess,
+                                     pressSize: pressSize, notable: notable, serverTotal: nil).total
+        }
         // Alone: rare 50 + 25.
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: false, guessKind: nil, caughtAt: now,
-            isNotablePlane: true) == (75, 25))
+        #expect(total(base: 50, firstOfType: false, notable: true) == 75)
         // With first-of-type: 50 + 25 + 25, not 50 × 1.5 × 1.5.
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: true, guessKind: nil, caughtAt: now,
-            isNotablePlane: true) == (100, 50))
+        #expect(total(base: 50, firstOfType: true, notable: true) == 100)
         // With first-of-type and a triple catch: 50 + 25 + 25 + 25.
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: true, guessKind: nil, caughtAt: now,
-            pressSize: 3, isNotablePlane: true) == (125, 75))
+        #expect(total(base: 50, firstOfType: true, pressSize: 3, notable: true) == 125)
         // Everything at once on a legendary: 500 + 250 + 250 + 125 + 125.
-        #expect(ScoringBonuses.displayPoints(
-            base: 500, isFirstOfType: true, guessKind: .route, caughtAt: now,
-            pressSize: 2, isNotablePlane: true) == (1250, 750))
+        #expect(total(base: 500, firstOfType: true, routeGuess: true,
+                      pressSize: 2, notable: true) == 1250)
         // Not notable: unchanged from before the feature.
-        #expect(ScoringBonuses.displayPoints(
-            base: 50, isFirstOfType: true, guessKind: nil, caughtAt: now, pressSize: 3) == (100, 50))
+        #expect(total(base: 50, firstOfType: true, pressSize: 3, notable: false) == 100)
     }
 
     @Test func multiCatchTallyCountsTheNotableBonusForFreshPlanesOnly() {
@@ -352,8 +352,8 @@ struct NotablePlaneTests {
         let plain = makeCatch(icao: "a1b2c3")
         let star = makeCatch(icao: "a1b2c3", notable: Self.team)
         let base = plain.resolvedRarity.basePoints
-        #expect(WeeklyRecap.displayPoints(plain, isFirstOfType: false) == base)
-        #expect(WeeklyRecap.displayPoints(star, isFirstOfType: false)
+        #expect(plain.pointsLedger(localFirstOfType: false).total == base)
+        #expect(star.pointsLedger(localFirstOfType: false).total
                 == base + ScoringBonuses.notableBonus(base: base))
     }
 

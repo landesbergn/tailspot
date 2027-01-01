@@ -174,25 +174,8 @@ nonisolated enum CatchSharePhotoText {
     /// "SOUTHWEST AIRLINES · N8675A"; whichever half is known when the
     /// other isn't, nil when neither is (the line is then left out).
     static func subtitle(carrier: String?, registration: String?) -> String? {
-        let parts = [operatorName(carrier), tail(registration)].compactMap { $0 }
+        let parts = [caps(carrier), caps(registration)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// The operator half in caps, nil when unknown. Drawn apart from the
-    /// tail so a long name truncates and the tail always shows.
-    static func operatorName(_ carrier: String?) -> String? {
-        caps(carrier)
-    }
-
-    /// The tail number in caps, nil when the catch has none.
-    static func tail(_ registration: String?) -> String? {
-        caps(registration)
-    }
-
-    /// The place pill's words ("SAN FRANCISCO, CA"), nil when the catch
-    /// has no place yet (the pill is then left out).
-    static func place(_ placeName: String?) -> String? {
-        caps(placeName)
     }
 
     /// The seal's number: "+500". No "PTS": the plus sign and the tier
@@ -201,7 +184,9 @@ nonisolated enum CatchSharePhotoText {
         "+\(points)"
     }
 
-    private static func caps(_ s: String?) -> String? {
+    /// Trimmed and in caps ("SAN FRANCISCO, CA"), nil when there is nothing
+    /// to show: the operator, the tail and the place pill's words.
+    static func caps(_ s: String?) -> String? {
         let c = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return c.isEmpty ? nil : c.uppercased()
     }
@@ -248,7 +233,7 @@ struct CatchSharePhotoCard: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .overlay(alignment: .top) {
-            if let place = CatchSharePhotoText.place(plane.placeName) {
+            if let place = CatchSharePhotoText.caps(plane.placeName) {
                 placePill(place)
                     .padding(.top, CatchSharePhotoLayout.placeTop(for: format))
             }
@@ -355,8 +340,8 @@ struct CatchSharePhotoCard: View {
 
     /// "OPERATOR · TAIL": the operator truncates, the tail never does.
     private var subtitle: some View {
-        let op = CatchSharePhotoText.operatorName(plane.carrier)
-        let tail = CatchSharePhotoText.tail(plane.registration)
+        let op = CatchSharePhotoText.caps(plane.carrier)
+        let tail = CatchSharePhotoText.caps(plane.registration)
         return HStack(spacing: 0) {
             if let op { Text(op).truncationMode(.tail) }
             if op != nil, tail != nil { Text(" · ").fixedSize() }
@@ -477,12 +462,6 @@ private struct MapPinShape: Shape {
 
 /// Gate and render helper for the photo share image.
 enum CatchSharePhoto {
-    /// The catch's own photo, when it has one on disk.
-    @MainActor
-    static func photo(for plane: CardPlane) -> UIImage? {
-        StoryBackdrop.localPhoto(for: plane)
-    }
-
     /// Cheap check (no decode) so the share sheet can decide its pages in
     /// init: the catch's photo is a file that exists.
     static func isAvailable(for plane: CardPlane) -> Bool {
@@ -494,7 +473,7 @@ enum CatchSharePhoto {
     /// a local photo.
     @MainActor
     static func uiImage(for plane: CardPlane, format: ShareFormat = .post) -> UIImage? {
-        guard let photo = photo(for: plane) else { return nil }
+        guard let photo = StoryBackdrop.localPhoto(for: plane) else { return nil }
         let renderer = ImageRenderer(
             content: CatchSharePhotoCard(plane: plane, photo: photo, format: format)
                 .environment(\.replayMaskingDisabled, true)

@@ -76,7 +76,6 @@ struct ChallengeSectionLabel: View {
 /// present, so placement is never colour-only (spec §8).
 struct PlacementDisc: View {
     let placement: Int
-    var isTie: Bool = false
     var size: CGFloat = 34
 
     /// Ordinal only: "T-1st" didn't fit a 34 pt disc (Noah, 2026-09-27).
@@ -133,14 +132,13 @@ struct RarityChip: View {
 struct ChallengeCountdown: View {
     let endsAt: Date
     var now: (() -> Date)? = nil
-    var color: Color = Brand.Color.textSecondary
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             Text(ChallengeTiming.timeRemainingCopy(until: endsAt, now: now?() ?? context.date))
                 .font(Brand.Font.mono(size: 10, weight: .bold, relativeTo: .caption2))
                 .tracking(1.1)
-                .foregroundStyle(color)
+                .foregroundStyle(Brand.Color.textSecondary)
                 .monospacedDigit()
         }
     }
@@ -164,10 +162,6 @@ nonisolated enum ChallengeCopy {
         case "7d": return "7 days"
         default: return preset
         }
-    }
-
-    static func durationShort(_ preset: String) -> String {
-        preset.uppercased()
     }
 
     private static func time(_ date: Date, calendar: Calendar) -> String {

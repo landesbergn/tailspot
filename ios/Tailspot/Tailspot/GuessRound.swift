@@ -39,9 +39,6 @@ nonisolated struct RouteCheck: Equatable, Sendable {
         case feed
         /// The catch-time `/v1/routes` lookup (the feed had no route yet).
         case catchTimeResolve = "catch_time_resolve"
-        /// The Hangar backfill, after the fact. Never hosts a quiz today;
-        /// listed so the telemetry vocabulary is complete.
-        case backfill
     }
 
     var source: Source
@@ -72,18 +69,6 @@ nonisolated struct GuessRoundQuestion: Equatable, Sendable {
     /// Where the route came from and what the server made of it. Telemetry
     /// only once the question exists (the gate ran before it was built).
     var routeCheck: RouteCheck? = nil
-
-    init(route: GuessOptions.RouteQuestion) {
-        self.route = route
-    }
-
-    init(route: GuessOptions.RouteQuestion, routeCheck: RouteCheck?) {
-        self.route = route
-        self.routeCheck = routeCheck
-    }
-
-    /// The wire/stored kind — always `.route` (type guessing was cut).
-    var kind: GuessKind { .route }
 
     /// The 4 shuffled option chips (correct answer embedded).
     var options: [GuessOptions.Option] { route.options }
@@ -130,13 +115,6 @@ nonisolated enum GuessRoundPlanner {
         /// route is not a safe answer key. Telemetry only: it sizes what the
         /// confidence gate costs in rounds.
         var suppressedForConfidence: Bool = false
-
-        /// A round can only fire when the batch is a fresh single AND a route
-        /// question can render honest options. (Cadence + the suspect guard
-        /// are the scheduler's call, not this flag's.)
-        var canOfferRound: Bool {
-            isFreshSingle && routeAvailable
-        }
     }
 
     static func inputs(

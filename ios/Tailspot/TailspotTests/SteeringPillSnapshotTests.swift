@@ -29,7 +29,7 @@ struct SteeringPillSnapshotTests {
                              glyph: SteeringPill.glyph(hint))
     }
 
-    /// A phone-sized camera stand-in with the pill where `statusPillOverlay`
+    /// A phone-sized camera stand-in with the pill where `LowStatusPill`
     /// puts it (centred, 18% of the height off the bottom).
     private func scene(_ pill: HUDStatusPill?, sky: [Color], type: DynamicTypeSize) -> some View {
         let size = CGSize(width: 393, height: 852)

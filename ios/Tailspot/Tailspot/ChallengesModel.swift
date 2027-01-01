@@ -41,12 +41,6 @@ protocol ChallengeReminderScheduling: AnyObject {
     func requestAuthorizationIfNeeded() async -> Bool
 }
 
-/// Convenience for the callers that have no placements to offer.
-@MainActor
-extension ChallengeReminderScheduling {
-    func sync(open: [ChallengeSummary]) { sync(open: open, placements: [:]) }
-}
-
 @MainActor
 final class NoopChallengeReminderScheduler: ChallengeReminderScheduling {
     func sync(open: [ChallengeSummary], placements: [String: Int]) {}
@@ -81,7 +75,6 @@ final class ChallengesModel {
     /// failure) — the hub shows a spinner before, content or error after.
     private(set) var hasLoadedList = false
     private(set) var listError: ChallengesError?
-    private(set) var isRefreshingList = false
 
     private(set) var details: [String: ChallengeDetail] = [:]
     private(set) var detailErrors: [String: ChallengesError] = [:]
@@ -282,10 +275,6 @@ final class ChallengesModel {
         return id
     }
 
-    func clearPendingDetail() {
-        pendingDetailId = nil
-    }
-
     /// Take the pending code, but only for the hub the link opened.
     ///
     /// Why the guard: a hub can already be on screen under the Profile or
@@ -310,8 +299,8 @@ final class ChallengesModel {
     /// overlapping async work writing the same state. The hub's `.task`, its
     /// pull-to-refresh and the scene-phase handler in `TailspotApp` can all
     /// be in flight at once; whichever response arrives LAST would otherwise
-    /// win, so a slow, stale (or failed) one could overwrite a fresh list, or
-    /// clear the spinner for a refresh still running. Each call takes a
+    /// win, so a slow, stale (or failed) one could overwrite a fresh list.
+    /// Each call takes a
     /// ticket, and on return checks whether a newer call took one since — if
     /// so it drops its result on the floor and touches nothing.
     private var listGeneration = 0
@@ -319,10 +308,8 @@ final class ChallengesModel {
     func refreshList() async {
         listGeneration &+= 1
         let generation = listGeneration
-        isRefreshingList = true
         defer {
             if generation == listGeneration {
-                isRefreshingList = false
                 hasLoadedList = true
             }
         }

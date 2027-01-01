@@ -52,10 +52,8 @@ export interface FeedStamperOptions {
   timeoutMs?: number;
   /** Called after every pass with its counters (production logs it). */
   onStats?: (stats: FeedStampStats) => void;
-  /** Called at most once per `warnEveryMs` with the reason a pass was skipped. */
+  /** Called at most once per 60 s with the reason a pass was skipped. */
   onWarn?: (err: unknown) => void;
-  /** Minimum gap between warnings (ms). Default 60 s. */
-  warnEveryMs?: number;
   /**
    * After a timeout or error, no lookup is started for this long (ms) and
    * snapshots are served unstamped. Default 30 s. Together with the
@@ -134,7 +132,6 @@ export function makeFeedStamper(
   const timeoutMs = opts.timeoutMs ?? DEFAULT_STAMP_TIMEOUT_MS;
   const cooldownMs = opts.cooldownMs ?? 30_000;
   const now = opts.now ?? Date.now;
-  const warnEveryMs = opts.warnEveryMs ?? 60_000;
   let lastWarnAt = Number.NEGATIVE_INFINITY;
   // A timed-out query cannot be cancelled, so it keeps its pool connection
   // until the database answers (or the statement timeout fires). At most one
@@ -149,7 +146,7 @@ export function makeFeedStamper(
   ): ProviderSnapshot => {
     try {
       const t = now();
-      if (err !== undefined && t - lastWarnAt >= warnEveryMs) {
+      if (err !== undefined && t - lastWarnAt >= 60_000) {
         lastWarnAt = t;
         opts.onWarn?.(err);
       }

@@ -361,17 +361,6 @@ struct CatchPhotoViewer: View {
     /// the morph (whose last frame is the same photo with no X).
     @State private var closeShown = false
 
-    init(image: UIImage?, onClose: @escaping () -> Void) {
-        self.image = image
-        self.onClose = onClose
-    }
-
-    /// Convenience for standalone hosting (snapshot tests): synchronous
-    /// decode through RevealPhoto's cache.
-    init(url: URL, onClose: @escaping () -> Void = {}) {
-        self.init(image: RevealPhoto.cachedDecode(url: url), onClose: onClose)
-    }
-
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()

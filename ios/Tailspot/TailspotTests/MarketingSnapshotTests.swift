@@ -178,19 +178,6 @@ struct MarketingSnapshotTests {
         )
     }
 
-    /// Air Canada A220 on the YVR → SFO leg — uncommon, real route.
-    private func a220() -> CardPlane {
-        CardPlane(
-            callsign: "ACA568", model: "A220-300", carrier: "Air Canada",
-            rarity: .uncommon, type: .narrow,
-            altText: "4,050 ft", speedText: "212 kt",
-            photoURL: realPhoto("a220_with_route_uncommon"),
-            photoFocus: CGPoint(x: 0.500, y: 0.500),
-            originIcao: "YVR", destIcao: "SFO",
-            originName: "Vancouver", destName: "San Francisco"
-        )
-    }
-
     /// JetBlue A321neo inbound from Guayaquil — the guess-round shot's
     /// plane. An exotic origin makes "where's it headed?" worth asking.
     private func a321() -> CardPlane {

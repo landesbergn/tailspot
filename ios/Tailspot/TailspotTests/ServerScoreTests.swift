@@ -150,7 +150,7 @@ struct ServerScoreTests {
         #expect(plane.rarity == .common)
         #expect(plane.serverPoints == 15)
         #expect(plane.ledger().total == 15)
-        #expect(WeeklyRecap.displayPoints(c, isFirstOfType: false) == 15)
+        #expect(c.pointsLedger(localFirstOfType: false).total == 15)
     }
 
     @Test func hangarFirstOfTypeRowsFollowTheServerFlag() {
@@ -310,21 +310,6 @@ struct ServerScoreTests {
                                          from: Data((base + #","pressSize":3}"#).utf8)).pressSize == 3)
     }
 
-    // MARK: - The sync check
-
-    @Test func uploadedTotalCountsUploadedCatchesOnly() {
-        let a = n901dm(uuid: "A1")
-        a.applyServerScore(ServerScore(reply(typecode: "PA46", rarity: "common", points: 15,
-                                             firstOfType: true)))
-        let b = n901dm(uuid: "A2")            // uploaded, no answer yet: the phone's 20
-        b.caughtAt = a.caughtAt.addingTimeInterval(60)
-        let pending = n901dm(uuid: "A3")       // not uploaded: not on the leaderboard
-        pending.uploadedAt = nil
-        #expect(CardPointsSync.uploadedTotal([a, b, pending]) == 15 + 20)
-        b.applyServerScore(ServerScore(reply(typecode: "PA46", rarity: "common", points: 10)))
-        #expect(CardPointsSync.uploadedTotal([a, b, pending]) == 25)
-    }
-
     // MARK: - Reconcile
 
     @Test func reconcileUpdatesByUuidAndNeverCreatesOrDeletes() async throws {
@@ -478,7 +463,6 @@ struct ServerScoreTests {
         #expect(plane.rarity == .common)
         #expect(c.pointsLedger(localFirstOfType: true).lines.map(\.points) == [10, 5])
         #expect(c.pointsLedger(localFirstOfType: true).total == 15)
-        #expect(CardPointsSync.uploadedTotal([c]) == 15)
 
         // The registry is corrected to P46T and the server re-scores the
         // catch: Uncommon, first of type, 30. The next reconcile settles it.
@@ -494,7 +478,7 @@ struct ServerScoreTests {
         #expect(plane.model == "Piper PA-46-500TP Meridian M500")
         #expect(plane.rarity == .uncommon)
         #expect(c.pointsLedger(localFirstOfType: false).lines.map(\.points) == [20, 10])
-        #expect(CardPointsSync.uploadedTotal([c]) == 30)
+        #expect(c.pointsLedger(localFirstOfType: false).total == 30)
         // The audit copy still says what the phone first recorded.
         #expect(c.phoneTypecode == "P46T")
     }

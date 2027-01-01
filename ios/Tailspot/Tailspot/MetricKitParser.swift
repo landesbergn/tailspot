@@ -163,11 +163,6 @@ nonisolated enum MetricKitParser {
         return (top, app, firstAppIndex)
     }
 
-    /// The attributed thread's first `maxFrames` frames, top first.
-    static func topFrames(callStackTree tree: [String: Any]) -> [String] {
-        walkAttributedStack(callStackTree: tree).top
-    }
-
     /// "Tailspot+0x1e240 (UUID)". `atos -o Tailspot.dSYM -l 0x0 0x1e240`-style
     /// symbolication needs exactly these three pieces.
     static func describe(frame: [String: Any]) -> String {

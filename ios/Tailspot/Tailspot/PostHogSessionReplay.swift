@@ -77,9 +77,8 @@ enum PostHogSessionReplay {
         //   - USER CATCH PHOTOS are masked at every ON-SCREEN render site
         //     via `.catchPhotoReplayMask()` (a scoped `.postHogMask()` —
         //     see CatchPhotoReplayMask.swift): RevealPhoto (reveal +
-        //     SettledCatchCard hero, incl. the Hangar detail screen),
-        //     CatchCardView's photo (card reveal / multi-catch / model-slot
-        //     detail), and FocusThumbnail (Hangar list rows). Only the photo
+        //     SettledCatchCard hero, incl. the Hangar detail screen)
+        //     and FocusThumbnail (Hangar list rows). Only the photo
         //     rect is redacted — the surrounding card/UI chrome still
         //     records. Planespotters stock photos (public airframe imagery,
         //     not user content) stay visible. The OFFSCREEN share render

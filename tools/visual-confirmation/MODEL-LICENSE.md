@@ -10,7 +10,7 @@ The app bundles a CoreML object detector for visual confirmation:
   (`tools/visual-confirmation/convert.py`). Stock COCO weights — **not**
   fine-tuned (a small/distant-aircraft fine-tune is a future step per
   `REPORT.md`).
-- **Conversion:** PyTorch → ONNX → CoreML ML-program → INT8 weight
+- **Conversion:** PyTorch (traced) → CoreML ML-program → INT8 weight
   quantization (coremltools). Reproducible via `convert.py`.
 - The CoreML model's own `license` metadata field is set to
   `"Apache-2.0 (weights: pixeltable-yolox YOLOX-S COCO)"`.

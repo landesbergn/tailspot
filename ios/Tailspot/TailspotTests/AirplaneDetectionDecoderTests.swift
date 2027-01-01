@@ -140,7 +140,6 @@ struct AirplaneDetectionDecoderTests {
         let tensor = makeTensor(obj: 0.8, classScores: scores)
         let dets = AirplaneDetectionDecoder.decode(
             tensor: tensor,
-            airplaneClassIndex: 4,
             confidenceThreshold: 0.30,
             letterboxScale: 1.0)
         // Must find exactly one airplane detection (not suppressed by cls_0).
@@ -154,7 +153,7 @@ struct AirplaneDetectionDecoderTests {
         scores[2] = 0.99   // cls_2 (car) irrelevant to the airplane gate
         let tensor = makeTensor(obj: 0.9, classScores: scores)
         let dets = AirplaneDetectionDecoder.decode(
-            tensor: tensor, airplaneClassIndex: 4,
+            tensor: tensor,
             confidenceThreshold: 0.30, letterboxScale: 1.0)
         #expect(dets.isEmpty)
     }

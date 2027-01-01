@@ -197,7 +197,7 @@ struct SettledCatchCard: View {
 
                 Rectangle().fill(RP.rule).frame(height: 1)
 
-                dataSection(scale: scale, accent: accent)
+                dataSection(scale: scale)
 
                 VStack(spacing: 8 * scale) {
                     Rectangle().fill(RP.rule).frame(height: 1).padding(.top, 4 * scale)
@@ -282,24 +282,24 @@ struct SettledCatchCard: View {
     // missing → no row of dashes: DIST stands alone, or with a route takes
     // ALT's cell in row one (`statRow`, shared with the reveal).
     @ViewBuilder
-    private func dataSection(scale: CGFloat, accent: Color) -> some View {
+    private func dataSection(scale: CGFloat) -> some View {
         let hasRoute = (plane.originIcao ?? plane.destIcao) != nil
         let hasAltSpd = !isBlankStat(plane.altText) || !isBlankStat(plane.speedText)
         VStack(alignment: .leading, spacing: 12 * scale) {
             if hasAltSpd || hasRoute {
                 statRow(alt: plane.altText, speed: plane.speedText, dist: plane.distText,
-                        scale: scale, accent: accent)
+                        scale: scale)
                 Rectangle().fill(RP.rule).frame(height: 1)
             }
             if hasRoute {
-                routeCell(scale: scale, accent: accent)
+                routeCell(scale: scale)
             } else {
-                statCell("DIST", plane.distText, scale: scale, accent: accent)
+                statCell("DIST", plane.distText, scale: scale)
             }
         }
     }
 
-    private func routeCell(scale: CGFloat, accent: Color) -> some View {
+    private func routeCell(scale: CGFloat) -> some View {
         let codeFont = Font.system(size: 21 * scale, weight: .semibold, design: .monospaced)
         let arrowFont = Font.system(size: 16 * scale, weight: .semibold, design: .monospaced)
         return VStack(alignment: .leading, spacing: 3 * scale) {

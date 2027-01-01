@@ -200,11 +200,9 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-/** A plane the route lookup needs: callsign + position (for the plausible check). */
+/** A plane the route lookup needs: its callsign. */
 interface RoutePlane {
   callsign: string;
-  lat: number;
-  lng: number;
 }
 
 /** The subset of a plane the route checks read: position + reported ground
@@ -332,7 +330,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
       // Cache miss → schedule a background lookup, deduped per callsign.
       if (this.inFlight.has(cs) || scheduled.has(cs)) continue;
       scheduled.add(cs);
-      toLookup.push({ callsign: cs, lat: a.latitude, lng: a.longitude });
+      toLookup.push({ callsign: cs });
     }
     // Fire-and-forget: prefetch never throws and never blocks the response.
     if (toLookup.length > 0) void this.prefetch(toLookup);
@@ -489,7 +487,7 @@ export class AdsbLolRouteService implements RouteEnricher, RouteResolver {
       });
       await Promise.race([pending.done, cap]);
       clearTimeout(timer);
-    } else await this.prefetch([{ callsign, lat: 0, lng: 0 }]);
+    } else await this.prefetch([{ callsign }]);
     return this.lookupCache(callsign);
   }
 

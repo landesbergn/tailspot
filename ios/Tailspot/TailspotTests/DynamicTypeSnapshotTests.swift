@@ -89,7 +89,7 @@ struct DynamicTypeSnapshotTests {
     ///
     /// Surface choice is deliberate: Settings, Profile, and the EMPTY
     /// Hangar are exactly what ProfileSettingsSnapshotTests already hosts
-    /// safely. A populated HangarView (or SetsScreen) in a short-lived
+    /// safely. A populated HangarView (or SetsBrowser) in a short-lived
     /// hosted window is NOT safe here: its `.task` backfill and SwiftData's
     /// deferred autosave both outlive the window/container and die on
     /// SwiftData assertions mid-run, taking unrelated suites with them

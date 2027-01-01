@@ -5,7 +5,7 @@ import {
   generateInviteCode,
   normalizeCode,
 } from "../src/challenges/codes.js";
-import { assignPlacements, decideOutcome, winners } from "../src/challenges/placement.js";
+import { assignPlacements, decideOutcome } from "../src/challenges/placement.js";
 import { aircraftName } from "../src/challenges/store.js";
 
 describe("competition placement", () => {
@@ -33,17 +33,6 @@ describe("competition placement", () => {
     ]);
     expect(a).toEqual(b);
     expect(a[0].handle).toBe("amy");
-  });
-
-  it("everyone at placement 1 wins; No Contest has no winners", () => {
-    const rows = [
-      { handle: "a", points: 100 },
-      { handle: "b", points: 100 },
-      { handle: "c", points: 5 },
-    ];
-    const placed = assignPlacements(rows);
-    expect(winners(placed, "decided").map((w) => w.handle)).toEqual(["a", "b"]);
-    expect(winners(placed, "no_contest")).toEqual([]);
   });
 
   it("No Contest when fewer than two participants or nobody scored", () => {

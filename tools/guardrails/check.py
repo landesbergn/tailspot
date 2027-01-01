@@ -745,9 +745,9 @@ def check_dark_lock(root: Path, report: Report) -> None:
 # Rules that need more of the source than one line
 # --------------------------------------------------------------------------
 
-# Views nothing opens. Found the day the check was written (2026-12-27); each
-# is only used by its own #Preview. Delete the view, then its line here.
-UNREACHABLE_VIEWS_KNOWN = {"TagRow", "CatchCardView", "SetsScreen"}
+# Views nothing opens, each only used by its own #Preview. Empty since the
+# last one was deleted; a new one fails the check.
+UNREACHABLE_VIEWS_KNOWN: set[str] = set()
 
 # Test containers created without TestContainerRetention, per file, all older
 # than the rule. CatchBackfillTests keeps its own list, LargeHangarLaunch
@@ -991,12 +991,8 @@ def check_test_containers(files: dict[str, str], report: Report) -> None:
             report.add(f"{rel}: now has {len(bare)} unretained containers; lower UNRETAINED_CONTAINERS_KNOWN.")
 
 
-def app_sources(root: Path) -> dict[str, str]:
-    """Path -> code with comments and string contents blanked, app target only."""
-    return _sources(root, "ios/Tailspot/Tailspot/", strings=False)
-
-
 def _sources(root: Path, prefix: str, strings: bool) -> dict[str, str]:
+    """Path -> code with comments blanked, and string contents too unless `strings`."""
     found = {}
     for path in swift_files(root):
         rel = path.relative_to(root).as_posix()
@@ -1007,7 +1003,7 @@ def _sources(root: Path, prefix: str, strings: bool) -> dict[str, str]:
 
 
 def check_swift_structure(root: Path, report: Report) -> None:
-    app = app_sources(root)
+    app = _sources(root, "ios/Tailspot/Tailspot/", strings=False)
     check_debug_only_names(app, report)
     check_unreachable_views(app, report)
     check_reduce_motion(app, report)

@@ -18,7 +18,6 @@ struct InviteCodeTests {
 
     @Test func alphabetHas31Symbols() {
         #expect(InviteCode.alphabet.count == 31)
-        #expect(InviteCode.codeLength == 6)
         #expect(InviteCode.acceptedLengths == [6, 8])
     }
 

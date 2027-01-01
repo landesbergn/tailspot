@@ -46,12 +46,10 @@ import { type RegistryInsert, registry } from "../db/schema.js";
 import { upsertRegistry } from "./registryUpsert.js";
 import { type TypecodeMap, loadTypecodeMap } from "./typecodeMap.js";
 
-/** One ACFTREF row's contribution: manufacturer + model + FAA type codes. */
+/** One ACFTREF row's contribution: manufacturer + model. */
 export interface AcftRef {
   manufacturer: string;
   model: string;
-  typeAircraft: string;
-  typeEngine: string;
 }
 
 /**
@@ -95,8 +93,6 @@ export function parseAcftRef(text: string): Map<string, AcftRef> {
     map.set(code, {
       manufacturer: f[ix.MFR] ?? "",
       model: f[ix.MODEL] ?? "",
-      typeAircraft: f[ix["TYPE-ACFT"]] ?? "",
-      typeEngine: f[ix["TYPE-ENG"]] ?? "",
     });
   }
   return map;
@@ -296,8 +292,6 @@ async function streamAcftRef(path: string): Promise<Map<string, AcftRef>> {
     map.set(code, {
       manufacturer: f[ix.MFR] ?? "",
       model: f[ix.MODEL] ?? "",
-      typeAircraft: f[ix["TYPE-ACFT"]] ?? "",
-      typeEngine: f[ix["TYPE-ENG"]] ?? "",
     });
   }
   return map;

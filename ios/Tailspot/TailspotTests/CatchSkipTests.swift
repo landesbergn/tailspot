@@ -99,8 +99,6 @@ struct CatchSkipPressHoldTests {
         #expect(hold.current == ["a", "b"])
         _ = hold.steady(raw: ["a"], onScreen: ["a", "b"], now: at(0.1))
         #expect(hold.current == ["a", "b"])  // b is held
-        hold.reset()
-        #expect(hold.current.isEmpty)
     }
 }
 

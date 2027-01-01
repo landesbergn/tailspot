@@ -23,8 +23,8 @@ export type TypecodeMap = ReadonlyMap<string, string>;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Default location of the committed map (relative to this compiled module). */
-export const DEFAULT_TYPECODE_MAP_PATH = join(__dirname, "../../data/faa-typecode-map.json");
+/** Location of the committed map (relative to this compiled module). */
+const TYPECODE_MAP_PATH = join(__dirname, "../../data/faa-typecode-map.json");
 
 let cached: TypecodeMap | undefined;
 
@@ -48,13 +48,11 @@ export function parseTypecodeMap(jsonText: string): TypecodeMap {
 }
 
 /**
- * Load (and memoize) the committed map from disk. `path` is overridable for
- * tests; the default resolves to `backend/data/faa-typecode-map.json`. Memoized
- * so the FAA stream import doesn't re-read the file per batch.
+ * Load (and memoize) the committed map, `backend/data/faa-typecode-map.json`,
+ * from disk. Memoized so the FAA stream import doesn't re-read the file per
+ * batch.
  */
-export function loadTypecodeMap(path: string = DEFAULT_TYPECODE_MAP_PATH): TypecodeMap {
-  if (cached && path === DEFAULT_TYPECODE_MAP_PATH) return cached;
-  const map = parseTypecodeMap(readFileSync(path, "utf8"));
-  if (path === DEFAULT_TYPECODE_MAP_PATH) cached = map;
-  return map;
+export function loadTypecodeMap(): TypecodeMap {
+  cached ??= parseTypecodeMap(readFileSync(TYPECODE_MAP_PATH, "utf8"));
+  return cached;
 }

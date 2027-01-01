@@ -98,36 +98,6 @@ export const THEMES: Record<string, Theme> = {
     accent: "#5B7CFA",
     muted: "#6B7280",
   },
-  "dark-bold": {
-    id: "dark-bold",
-    name: "Dark Bold",
-    bg: "#0B1020",
-    bgAlt: "#F8FAFC",
-    fg: "#F8FAFC",
-    fgAlt: "#0B1020",
-    accent: "#8B5CF6",
-    muted: "#94A3B8",
-  },
-  "warm-editorial": {
-    id: "warm-editorial",
-    name: "Warm Editorial",
-    bg: "#F7E8DA",
-    bgAlt: "#2B1D17",
-    fg: "#2B1D17",
-    fgAlt: "#F7E8DA",
-    accent: "#D97706",
-    muted: "#7C5A47",
-  },
-  "ocean-fresh": {
-    id: "ocean-fresh",
-    name: "Ocean Fresh",
-    bg: "#E0F2FE",
-    bgAlt: "#0C4A6E",
-    fg: "#0C4A6E",
-    fgAlt: "#E0F2FE",
-    accent: "#0284C7",
-    muted: "#475569",
-  },
   "tailspot-dusk": {
     id: "tailspot-dusk",
     name: "Tailspot Dusk",
@@ -141,16 +111,6 @@ export const THEMES: Record<string, Theme> = {
     // so every slide lives in one continuous evening sky.
     bgGradient: "linear-gradient(180deg, #0A1226 0%, #17213D 62%, #3B3040 100%)",
     decor: "aviation",
-  },
-  "bloom-roast": {
-    id: "bloom-roast",
-    name: "Bloom Roast",
-    bg: "#F2ECE2",
-    bgAlt: "#24352F",
-    fg: "#1D2420",
-    fgAlt: "#FFF7EA",
-    accent: "#B8794A",
-    muted: "#65736B",
   },
 };
 

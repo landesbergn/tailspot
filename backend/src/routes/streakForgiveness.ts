@@ -17,7 +17,7 @@
  * Two fences keep it off the database:
  *
  *   1. Per-IP rate limit, taken first, like every other route.
- *   2. Cache. The list is memoised in-process for `cacheTtlMs` (60 s — short,
+ *   2. Cache. The list is memoised in-process for `CACHE_TTL_MS` (60 s — short,
  *      so a newly declared day shows up within a minute) and served with a
  *      matching `Cache-Control`, so any amount of traffic is one small SELECT
  *      per TTL per machine.
@@ -37,20 +37,19 @@ export interface StreakForgivenessRouteOptions {
   store: StreakForgivenessStore;
   /** Per-IP limiter, applied before the memo or the store is touched. */
   ipLimiter: RateLimiter;
-  /** In-process memo lifetime, also advertised as `max-age`. Default 60 s. */
-  cacheTtlMs?: number;
   /** Injectable clock (unix ms) so tests can expire the memo deterministically. */
   now?: () => number;
 }
 
-const DEFAULT_CACHE_TTL_MS = 60_000;
+/** In-process memo lifetime, also advertised as `max-age`. */
+const CACHE_TTL_MS = 60_000;
 
 export function registerStreakForgivenessRoute(
   app: FastifyInstance,
   opts: StreakForgivenessRouteOptions,
 ): void {
   const { store, ipLimiter } = opts;
-  const ttl = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
+  const ttl = CACHE_TTL_MS;
   const maxAge = Math.floor(ttl / 1000);
   const clock = opts.now ?? (() => Date.now());
 

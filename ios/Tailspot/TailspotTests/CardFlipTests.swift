@@ -133,8 +133,7 @@ struct CardFlipTests {
     /// The peek pulls the right edge over to the left, like the start of a
     /// swipe left (a negative angle sends the left edge away).
     @Test func peekPullsTheRightEdgeLeft() {
-        #expect(CardFlipTease.direction == .left)
-        #expect(CardFlipTease.peakAngle == -CardFlipTease.peakDegrees)
+        #expect(CardFlipTease.peakAngle < 0)
         #expect(CardFlipMath.visibleFace(angle: CardFlipTease.peakAngle) == .front)
     }
 

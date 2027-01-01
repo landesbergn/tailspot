@@ -322,7 +322,7 @@ struct FamilySetsTests {
     @Test func familyProgressCountsDistinctVariants() {
         let a320 = family("fam-a320")
         let caught = [mk(typecode: "A320"), mk(typecode: "A21N"), mk(typecode: "A20N")]
-        let p = CardSets.progress(of: a320, against: caught)
+        let p = CardSets.progress(of: a320, againstKeys: CardSets.matchKeys(for: caught))
         #expect(p.total == a320.entries.count)
         #expect(p.caught == 3, "A320 + A321neo + A320neo fill three distinct slots")
     }
@@ -364,9 +364,9 @@ struct FamilySetsTests {
 
     // MARK: (d) Keyed overload equivalence
 
-    /// The precomputed-key path (`matchKeys` + `matches(key:entry:)` +
-    /// `status/progress(...againstKeys:)`) is a perf restructure only — it must
-    /// produce BIT-FOR-BIT the same result as the legacy `[Catch]` path. This
+    /// The precomputed-key matcher (`matchKeys` + `matches(key:entry:)`) is a
+    /// perf restructure only — it must produce BIT-FOR-BIT the same result as
+    /// the per-catch `matches(catch:entry:)`. This
     /// exercises a deliberately mixed fixture across BOTH lenses: precise
     /// typecode catches, catches whose canonical name differs from the raw
     /// model, token-only catches with no typecode, an unknown typecode that
@@ -388,7 +388,7 @@ struct FamilySetsTests {
 
         let lenses = CardSets.all + CardSets.families
 
-        // (1) Per-(catch, entry) pair: the keyed matcher agrees with the legacy
+        // Per-(catch, entry) pair: the keyed matcher agrees with the
         // per-catch matcher everywhere.
         for set in lenses {
             for entry in set.entries {
@@ -398,19 +398,6 @@ struct FamilySetsTests {
                             "keyed matcher diverged for entry '\(entry.id)' / catch #\(i)")
                 }
             }
-        }
-
-        // (2) Per-set: keyed status + progress equal the legacy path (same slot
-        // statuses, including the SAME filling-example instance, and the same
-        // caught/total counts).
-        for set in lenses {
-            let keyedStatus = CardSets.status(of: set, againstKeys: keys).map(\.1)
-            let legacyStatus = CardSets.status(of: set, against: catches).map(\.1)
-            #expect(keyedStatus == legacyStatus, "status diverged for set '\(set.id)'")
-
-            let keyedProgress = CardSets.progress(of: set, againstKeys: keys)
-            let legacyProgress = CardSets.progress(of: set, against: catches)
-            #expect(keyedProgress == legacyProgress, "progress diverged for set '\(set.id)'")
         }
     }
 }

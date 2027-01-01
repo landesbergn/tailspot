@@ -53,18 +53,4 @@ nonisolated struct IcaoRegistryTests {
         // Input is case-insensitive hex
         #expect(IcaoRegistry.nNumber(forIcao24: "A9EEFA") == "N7391E")
     }
-
-    // MARK: - isUS(icao24:)
-
-    @Test func isUSForUSCivilIcao() {
-        #expect(IcaoRegistry.isUS(icao24: "a9eefa") == true)
-    }
-
-    @Test func isUSForKorean() {
-        #expect(IcaoRegistry.isUS(icao24: "71c575") == false)
-    }
-
-    @Test func isUSForGarbage() {
-        #expect(IcaoRegistry.isUS(icao24: "garbage") == false)
-    }
 }

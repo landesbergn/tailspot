@@ -319,13 +319,9 @@ struct OnboardingFlow: View {
             Text("Tailspot uses live ADS-B data to identify the aircraft you are looking at. Tap Catch to add them to your Hangar.")
                 .font(Brand.Font.body)
                 .foregroundStyle(Brand.Color.textSecondary)
-            arViewportHint
+            WelcomeCatchPicture()
+                .padding(.top, 18)
         }
-    }
-
-    private var arViewportHint: some View {
-        WelcomeCatchPicture()
-            .padding(.top, 18)
     }
 
     // MARK: - Step 2: Permissions

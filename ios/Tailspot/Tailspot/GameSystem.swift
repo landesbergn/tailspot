@@ -191,25 +191,6 @@ nonisolated enum ScoringBonuses {
         }
     }
 
-    /// Full display total for a stored catch — the base plus the bonuses
-    /// the server awarded, re-derived live like `resolvedRarity` (so a
-    /// re-tier floats the bonuses with the base). Returns the bonus
-    /// separately so the Recent card can render its "base +bonus"
-    /// micro-ledger. Pass `guessKind` only for a CORRECT guess (wrong /
-    /// skipped / no round → nil → no bonus), the catch's own `caughtAt` so
-    /// the route fraction lands in the right era, and the row's stored
-    /// `pressSize` so a multi-catch shows its bonus, and `isNotablePlane`
-    /// for a row carrying the server's notable flag.
-    static func displayPoints(
-        base: Int, isFirstOfType: Bool, guessKind: GuessKind?, caughtAt: Date,
-        pressSize: Int = 1, isNotablePlane: Bool = false
-    ) -> (total: Int, bonus: Int) {
-        var bonus = multiCatchBonus(base: base, pressSize: pressSize)
-        if isNotablePlane { bonus += notableBonus(base: base) }
-        if isFirstOfType { bonus += firstOfTypeBonus(base: base) }
-        if let kind = guessKind { bonus += guessBonus(base: base, kind: kind, caughtAt: caughtAt) }
-        return (base + bonus, bonus)
-    }
 }
 
 // MARK: - AircraftType
@@ -223,7 +204,7 @@ nonisolated enum AircraftType: String, CaseIterable, Equatable, Sendable {
     case ga
     case heritage
 
-    /// Display label rendered on TypeBadge pills.
+    /// Display label for the type.
     var label: String {
         switch self {
         case .narrow:   return "NARROW"
@@ -259,19 +240,6 @@ nonisolated enum AircraftType: String, CaseIterable, Equatable, Sendable {
         case .mil:      return Color(hex: 0x88936A)
         case .ga:       return Color(hex: 0xE66B7A)
         case .heritage: return Color(hex: 0xE68847)
-        }
-    }
-
-    /// Short descriptive copy. No screen shows it now.
-    var summary: String {
-        switch self {
-        case .narrow:   return "Single-aisle airliners"
-        case .wide:     return "Twin-aisle / heavies"
-        case .regional: return "Short-haul jets & turboprops"
-        case .biz:      return "Business jets"
-        case .mil:      return "Military aircraft"
-        case .ga:       return "General aviation"
-        case .heritage: return "Vintage & special-mission"
         }
     }
 }

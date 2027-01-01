@@ -82,8 +82,6 @@ nonisolated enum AirplaneDetectionDecoder {
     static let anchorCount: Int = 8_400
     /// COCO class index for "airplane" (0-based); column 5 + 4 = 9.
     static let airplaneClassIndex: Int = 4
-    /// Input canvas side length the model was trained on (pixels).
-    static let inputSize: Float = 640
 
     // MARK: - Decode
 
@@ -95,8 +93,6 @@ nonisolated enum AirplaneDetectionDecoder {
     ///     row-major.  Length must be `anchorCount × anchorStride` = 714 000.
     ///     Elements are already sigmoid-activated and grid/stride-decoded
     ///     (Swift does NOT reapply strides).
-    ///   - airplaneClassIndex: COCO class index to score against; default is
-    ///     `4` (airplane).  Override for testing or future fine-tuned models.
     ///   - confidenceThreshold: Minimum `obj × cls` score to keep a candidate.
     ///     Validate.py used 0.30; tune downward for higher recall on distant
     ///     specks once a fine-tuned model is available.
@@ -110,7 +106,6 @@ nonisolated enum AirplaneDetectionDecoder {
     /// - Returns: Unsorted `Detection` array (call `nonMaxSuppression` next).
     static func decode(
         tensor: [Float],
-        airplaneClassIndex: Int = AirplaneDetectionDecoder.airplaneClassIndex,
         confidenceThreshold: Float = 0.30,
         letterboxScale: Float,
         letterboxPad: (x: Float, y: Float) = (0, 0)

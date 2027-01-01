@@ -147,7 +147,7 @@ enum PhotoSite: String, CaseIterable {
         case .listThumbnail:
             AnyView(FocusThumbnail(url: url, side: 76))
         case .viewer:
-            AnyView(CatchPhotoViewer(url: url))
+            AnyView(CatchPhotoViewer(image: RevealPhoto.cachedDecode(url: url), onClose: {}))
         case .zooming:
             AnyView(HeroZoomOverlay(model: {
                 let model = HeroZoomModel()

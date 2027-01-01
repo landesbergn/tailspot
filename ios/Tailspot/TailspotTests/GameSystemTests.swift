@@ -435,7 +435,6 @@ struct GameSystemEnumTests {
         for t in AircraftType.allCases {
             #expect(!t.label.isEmpty)
             #expect(!t.glyph.isEmpty)
-            #expect(!t.summary.isEmpty)
         }
     }
 

@@ -70,11 +70,9 @@ private final class RecordingSink: AnalyticsSink, @unchecked Sendable {
     private let lock = NSLock()
     private var _captured: [Captured] = []
     private var _identifies: [(id: String, handle: String?)] = []
-    private var _flushes = 0
 
     var captured: [Captured] { lock.lock(); defer { lock.unlock() }; return _captured }
     var identifies: [(id: String, handle: String?)] { lock.lock(); defer { lock.unlock() }; return _identifies }
-    var flushes: Int { lock.lock(); defer { lock.unlock() }; return _flushes }
 
     func capture(_ event: String, _ properties: [String: AnalyticsValue]) {
         lock.lock(); _captured.append(.init(event: event, properties: properties)); lock.unlock()
@@ -82,7 +80,6 @@ private final class RecordingSink: AnalyticsSink, @unchecked Sendable {
     func identify(_ distinctId: String, handle: String?) {
         lock.lock(); _identifies.append((distinctId, handle)); lock.unlock()
     }
-    func flush() { lock.lock(); _flushes += 1; lock.unlock() }
 }
 
 // MARK: - Facade forwarding
@@ -233,13 +230,6 @@ struct AnalyticsFacadeTests {
             Analytics.identify("e28e8d13-server-id")
             #expect(sink.identifies.first?.id == "e28e8d13-server-id")
             #expect(sink.identifies.first?.handle == nil)
-        }
-    }
-
-    @Test func flushForwards() {
-        withSink { sink in
-            Analytics.flush()
-            #expect(sink.flushes == 1)
         }
     }
 
@@ -611,7 +601,6 @@ struct AnalyticsKeylessTests {
 
         Analytics.capture("keyless_event", ["should": .string("drop")])
         Analytics.identify("keyless-id", handle: "nobody")
-        Analytics.flush()
         // Absence of crash IS the test.
     }
 }

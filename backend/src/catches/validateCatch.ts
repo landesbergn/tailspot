@@ -53,24 +53,16 @@ export interface ValidationResult {
 }
 
 /** Tolerances + sanity bounds. Kept here (not the response) so they stay private. */
-export interface ValidateConfig {
+const config = {
   /** Base bearing tolerance (deg). Compass is bad → generous. Widened by headingAccuracyDeg. */
-  bearingToleranceDeg: number;
-  /** Elevation tolerance (deg). */
-  elevationToleranceDeg: number;
-  /** Allowed clock skew between caughtAt and server time (seconds). */
-  caughtAtSkewSeconds: number;
-  /** Allowed gap between the aircraft fix and caughtAt (seconds). */
-  positionAgeSeconds: number;
-  /** Max plausible slant distance to a caught aircraft (meters). */
-  maxSlantDistanceMeters: number;
-}
-
-export const DEFAULT_VALIDATE_CONFIG: ValidateConfig = {
   bearingToleranceDeg: 30, // compass error is large; per the contract
+  /** Elevation tolerance (deg). */
   elevationToleranceDeg: 15,
+  /** Allowed clock skew between caughtAt and server time (seconds). */
   caughtAtSkewSeconds: 600, // ±10 min
+  /** Allowed gap between the aircraft fix and caughtAt (seconds). */
   positionAgeSeconds: 300, // 5 min
+  /** Max plausible slant distance to a caught aircraft (meters). */
   maxSlantDistanceMeters: 100_000, // 100 km
 };
 
@@ -132,7 +124,6 @@ export function validateCatch(
   aircraft: AircraftPosition | null,
   caughtAt: number,
   serverNowSeconds: number,
-  config: ValidateConfig = DEFAULT_VALIDATE_CONFIG,
 ): ValidationResult {
   // No aircraft position recorded → nothing to validate against. Unverifiable.
   if (aircraft === null) {

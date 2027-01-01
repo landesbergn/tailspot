@@ -97,7 +97,7 @@ struct HangarGroupingTests {
         #expect(icaos == ["b", "c", "a"])
     }
 
-    @Test func hangarRowFirstCatchIsEarliestInAllCatches() {
+    @Test func hangarRowMostRecentIsLatestInAllCatches() {
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
         let groups = HangarGrouping.group([
             makeCatch(icao: "x", manufacturer: "BOEING", model: "737", caughtAt: t0.addingTimeInterval(120)),
@@ -107,7 +107,6 @@ struct HangarGroupingTests {
 
         let row = groups[0].rows[0]
         #expect(row.icao24 == "x")
-        #expect(row.firstCatch.caughtAt == t0)
         #expect(row.mostRecent.caughtAt == t0.addingTimeInterval(120))
     }
 
@@ -237,45 +236,6 @@ struct HangarGroupingTests {
         #expect(groups[0].rows.count == 2)
     }
 
-    // MARK: - resolveSlots
-
-    @Test func resolveSlotsForSetGroupsCaughtTailsByEntry() throws {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        // Two 737s (different tails), one A320, plus one wide-body 747
-        // that should NOT land in any narrow-body slot — sets are a
-        // curated lens, not a universal bucket.
-        let catches = [
-            makeCatch(icao: "boeing1", manufacturer: "BOEING", model: "737-800", caughtAt: t0),
-            makeCatch(icao: "boeing2", manufacturer: "BOEING", model: "737-800", caughtAt: t0.addingTimeInterval(60)),
-            makeCatch(icao: "airbus1", manufacturer: "AIRBUS", model: "A320",    caughtAt: t0.addingTimeInterval(30)),
-            makeCatch(icao: "wide747", manufacturer: "BOEING", model: "747-400", caughtAt: t0.addingTimeInterval(90)),
-        ]
-        let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
-        #expect(rows.count == 4)
-
-        // Find the narrow-body set in CardSets.all.
-        guard let narrow = CardSets.all.first(where: { $0.type == .narrow }) else {
-            Issue.record("No narrow-body set declared in CardSets.all")
-            return
-        }
-
-        let slots = HangarGrouping.resolveSlots(for: narrow, in: rows)
-        #expect(slots.count == narrow.entries.count)
-
-        // The 737-800 slot has 2 distinct tails.
-        let b737 = slots.first(where: { $0.entry.modelTokens.contains(where: { $0.localizedCaseInsensitiveContains("737") }) })
-        #expect(b737?.tails.count == 2)
-
-        // The A320 slot has 1.
-        let a320 = slots.first(where: { $0.entry.modelTokens.contains(where: { $0.localizedCaseInsensitiveContains("a320") }) })
-        #expect(a320?.tails.count == 1)
-
-        // Unmatched rows (the 747) are dropped from the result — no
-        // narrow-body slot should contain a tail with that icao24.
-        let allTailIcaos = slots.flatMap { $0.tails.map(\.icao24) }
-        #expect(!allTailIcaos.contains("wide747"))
-    }
-
     // MARK: - Canonical naming integration
 
     @Test func customerCodeVariantsCollapseIntoOneGroup() {
@@ -296,109 +256,6 @@ struct HangarGroupingTests {
             makeCatch(icao: "w1", manufacturer: "BOEING", model: "777-322ER", typecode: "B77W"),
         ], by: .aircraftType)
         #expect(groups[0].title == "Boeing 777-300ER")
-    }
-
-    @Test func unknownModelGroupSortsLastInModelGroups() {
-        // Unknown has MORE tails than the named group — under the old
-        // count-desc-first sort it landed on top. It must pin to the end.
-        //
-        // Build entirely within the .ga type (the default for unknown
-        // aircraft) so the type filter works cleanly: three no-name catches
-        // (→ Unknown group, 3 tails) plus one named Cessna 172 (→ named
-        // group, 1 tail). Both are GA so they appear in the same
-        // modelGroups call. Without the pin, Unknown's count of 3 would
-        // sort before the named group's count of 1.
-        let catches = [
-            // Three anonymous catches — no make/model → Unknown, type → ga.
-            makeCatch(icao: "x1"),
-            makeCatch(icao: "x2"),
-            makeCatch(icao: "x3"),
-            // One named GA aircraft — Cessna + "172" → .ga via classifier.
-            makeCatch(icao: "c1", manufacturer: "Cessna", model: "172"),
-        ]
-        let rows = HangarGrouping.group(catches, by: .recent).first?.rows ?? []
-        // All four rows should be .ga. Provide .ga explicitly to avoid
-        // relying on rows.first's ordering.
-        let gaRows = rows.filter { $0.aircraftType == .ga }
-        let groups = HangarGrouping.modelGroups(in: gaRows, type: .ga)
-
-        // Unknown group must sort last, not first (even though it has 3 tails).
-        #expect(groups.last?.model == HangarGrouping.unknownTitle,
-                "Unknown group must sort last, got: \(groups.map(\.model))")
-    }
-
-    // MARK: - representativeCatch
-
-    /// Empty tail list → nil (no representative catch to show).
-    @Test func representativeCatchOfEmptyGroupIsNil() {
-        #expect(HangarGrouping.representativeCatch(in: []) == nil)
-    }
-
-    /// Single tail → that tail's firstCatch.
-    @Test func representativeCatchOfSingleTailIsFirstCatch() {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        let groups = HangarGrouping.group([
-            makeCatch(icao: "solo", manufacturer: "BOEING", model: "737", caughtAt: t0),
-        ], by: .recent)
-        let row = groups[0].rows[0]
-        let rep = HangarGrouping.representativeCatch(in: [row])
-        #expect(rep?.icao24 == "solo")
-        #expect(rep?.caughtAt == t0)
-    }
-
-    /// Multiple tails → the one whose firstCatch is earliest is chosen.
-    @Test func representativeCatchPicksEarliest() {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        // Three tails of the same model — each has ONE catch, so
-        // firstCatch == mostRecent. "old" is the earliest.
-        let groups = HangarGrouping.group([
-            makeCatch(icao: "new",  manufacturer: "BOEING", model: "737", caughtAt: t0.addingTimeInterval(120)),
-            makeCatch(icao: "old",  manufacturer: "BOEING", model: "737", caughtAt: t0),
-            makeCatch(icao: "mid",  manufacturer: "BOEING", model: "737", caughtAt: t0.addingTimeInterval(60)),
-        ], by: .recent)
-        let rows = groups[0].rows
-        let rep = HangarGrouping.representativeCatch(in: rows)
-        #expect(rep?.icao24 == "old",
-                "Expected 'old' (t0), got icao24 = \(rep?.icao24 ?? "nil")")
-        #expect(rep?.caughtAt == t0)
-    }
-
-    /// When a tail has multiple catches, the tail's *firstCatch* (earliest
-    /// of that icao24's allCatches) drives the comparison — NOT mostRecent.
-    /// If "early-icao" was first seen earlier than "late-icao", it should
-    /// win even if its most-recent catch is newer.
-    @Test func representativeCatchUsesFirstCatchNotMostRecent() {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        // "early-icao": first caught at t0 (but also caught again at t0+200).
-        // "late-icao":  only caught at t0+100.
-        // mostRecent of "early-icao" is t0+200, which is after t0+100 —
-        // but firstCatch of "early-icao" is t0, which is before t0+100.
-        // So the representative should be "early-icao".
-        let groups = HangarGrouping.group([
-            makeCatch(icao: "early-icao", manufacturer: "AIRBUS", model: "A320", caughtAt: t0),
-            makeCatch(icao: "early-icao", manufacturer: "AIRBUS", model: "A320", caughtAt: t0.addingTimeInterval(200)),
-            makeCatch(icao: "late-icao",  manufacturer: "AIRBUS", model: "A320", caughtAt: t0.addingTimeInterval(100)),
-        ], by: .recent)
-        let rows = groups[0].rows
-        let rep = HangarGrouping.representativeCatch(in: rows)
-        #expect(rep?.icao24 == "early-icao",
-                "Expected 'early-icao' (firstCatch = t0), got icao24 = \(rep?.icao24 ?? "nil")")
-        #expect(rep?.caughtAt == t0)
-    }
-
-    /// Ties on firstCatch.caughtAt break by icao24 ascending — stable
-    /// across rerenders (no non-determinism).
-    @Test func representativeCatchTiesBreakByIcao24Ascending() {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        let groups = HangarGrouping.group([
-            makeCatch(icao: "zzz", manufacturer: "BOEING", model: "777", caughtAt: t0),
-            makeCatch(icao: "aaa", manufacturer: "BOEING", model: "777", caughtAt: t0),
-        ], by: .recent)
-        let rows = groups[0].rows
-        let rep = HangarGrouping.representativeCatch(in: rows)
-        // "aaa" < "zzz" alphabetically, so "aaa" should win.
-        #expect(rep?.icao24 == "aaa",
-                "Expected 'aaa' (lexicographically first), got \(rep?.icao24 ?? "nil")")
     }
 
     // MARK: - Space-variant and engine-code styles collapse into one group

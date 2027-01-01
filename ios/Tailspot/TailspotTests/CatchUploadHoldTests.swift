@@ -128,7 +128,8 @@ struct CatchUploadHoldTests {
     func timeoutExpiresUnreleasedHold() {
         let key = UUID().uuidString
         CatchUploader.guessHolds.hold(key)
-        #expect(CatchUploader.expireGuessHold(key))
+        let expired = CatchUploader.guessHolds.release(key)
+        #expect(expired)
         #expect(CatchUploader.guessHolds.placedAt[key] == nil)
     }
 
@@ -139,7 +140,8 @@ struct CatchUploadHoldTests {
         CatchUploader.guessHolds.hold(key)
         let released = CatchUploader.guessHolds.release(key)
         #expect(released)
-        #expect(!CatchUploader.expireGuessHold(key))
+        let releasedAgain = CatchUploader.guessHolds.release(key)
+        #expect(!releasedAgain)
     }
 }
 

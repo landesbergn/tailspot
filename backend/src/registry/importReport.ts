@@ -22,8 +22,6 @@ export interface ReportContext {
   notable: ReadonlySet<string>;
   /** Where the sources came from, e.g. "FAA file 2026-12-11 (319,962 rows)". */
   sources: string[];
-  /** Rows in the review list shown in full. */
-  limit?: number;
 }
 
 const tier = (rarity: ReadonlyMap<string, string | null>, t: string | null) =>
@@ -32,12 +30,14 @@ const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 const reg = (r: string | null) => r ?? "(none)";
 const typ = (t: string | null) => t ?? "(none)";
 
+/** Rows in the review list shown in full. */
+const REVIEW_LIMIT = 100;
+
 export function renderImportReport(
   plan: ImportPlan,
   result: ApplyResult,
   ctx: ReportContext,
 ): string {
-  const limit = ctx.limit ?? 100;
   const out: string[] = [];
   const mode = result.refused
     ? result.dryRun
@@ -209,7 +209,7 @@ export function renderImportReport(
           "Note",
         ],
         plan.review.map((l) => reviewRow(l, result, ctx)),
-        limit,
+        REVIEW_LIMIT,
       ),
       "",
       ...(result.reviewEffectsMeasured < result.reviewEffectsTotal
@@ -234,7 +234,7 @@ export function renderImportReport(
       "",
       "```json",
       ...plan.review
-        .slice(0, limit)
+        .slice(0, REVIEW_LIMIT)
         .map((l) => `  ${decisionSnippet(l, ctx.today, result.changesAt)},`),
       "```",
       "",

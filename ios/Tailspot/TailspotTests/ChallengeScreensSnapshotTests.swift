@@ -101,12 +101,10 @@ struct ChallengeScreensSnapshotTests {
     }
 
     @Test func hubLoading() async {
-        let (model, _) = await makeModel(state: nil, preloaded: false)
         // Stall the list so the spinner is what renders.
         let stalling = StallingService()
         let slow = ChallengesModel(service: stalling, currentBuild: 100, now: { Self.now },
                                    defaults: UserDefaults(suiteName: "stall-\(UUID().uuidString)")!)
-        _ = model
         await snapshot(hub(slow), as: "challenges_hub_loading", settle: 0.4)
     }
 

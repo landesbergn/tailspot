@@ -36,9 +36,7 @@ import SwiftData
 import os
 
 /// One row to send: plain values, safe to hand across actors.
-/// `PersistentIdentifier` is SwiftData's Sendable handle to a row.
 nonisolated struct GuessRecreditCandidate: Sendable, Equatable {
-    let id: PersistentIdentifier
     let serverUuid: String
     let kind: String
     let value: String
@@ -70,7 +68,7 @@ actor GuessRecreditReader {
             guard let uuid = row.serverUuid, let kind = row.guessKind,
                   let value = row.guessValue, !kind.isEmpty, !value.isEmpty else { return nil }
             return GuessRecreditCandidate(
-                id: row.persistentModelID, serverUuid: uuid, kind: kind, value: value,
+                serverUuid: uuid, kind: kind, value: value,
                 localCorrect: row.guessCorrect ?? false)
         }
     }

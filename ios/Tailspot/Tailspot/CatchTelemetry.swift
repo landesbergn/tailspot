@@ -461,12 +461,10 @@ nonisolated enum CatchTelemetry {
         return props
     }
 
-    /// Where a `catch_deleted` came from. `suspectDiscard` is retained for
-    /// historical analytics compatibility; current builds only emit explicit
-    /// Hangar deletes.
+    /// Where a `catch_deleted` came from. Current builds only emit explicit
+    /// Hangar deletes; older builds also sent `suspect_discard` (the
+    /// post-catch review discard), which stays in historical data.
     enum DeleteSource: String {
-        /// Historical post-catch review discard; no longer emitted.
-        case suspectDiscard = "suspect_discard"
         /// The user deleted a catch from the Hangar. Housekeeping, not a verdict
         /// on trustworthiness.
         case hangarDelete = "hangar_delete"
@@ -476,7 +474,7 @@ nonisolated enum CatchTelemetry {
     /// deleted (the one caller, `CatchDeletion`, passes 1). `rarity` is omitted when
     /// unknown rather than sent as a placeholder.
     ///
-    /// `source` (2026-08-31) separates the two callers — see `DeleteSource`.
+    /// `source` (2026-08-31) says where the delete came from — see `DeleteSource`.
     /// Additive: events from builds already on users' phones simply have no
     /// `source`, so treat absent as "unknown", never as either value.
     static func deletedProperties(
@@ -519,12 +517,13 @@ nonisolated enum CatchTelemetry {
     /// the flagged target's apparent size + slant, so the floor can be tuned
     /// from real flags.
     static func sizeGateProperties(
-        arcmin: Double, slantKm: Double, blockedCount: Int = 1
+        arcmin: Double, slantKm: Double
     ) -> [String: AnalyticsValue] {
         [
             "angular_size_arcmin": .double(arcmin),
             "slant_km": .double(slantKm),
-            "blocked_count": .int(blockedCount),
+            // Always 1: the event fires once per flagged target.
+            "blocked_count": .int(1),
             "floor_arcmin": .double(ObservedAircraft.catchSizeFloorArcminutes),
         ]
     }
@@ -830,11 +829,10 @@ nonisolated enum CatchTelemetry {
     }
 
     /// Fired when the angular-size floor suspects a target (too small-and-
-    /// distant to resolve). `blockedCount` ≥ 1 — on a multi-tap it's how many
-    /// targets the floor flagged.
-    static func fireBlockedSize(arcmin: Double, slantKm: Double, blockedCount: Int = 1) {
+    /// distant to resolve). Fired once per flagged target.
+    static func fireBlockedSize(arcmin: Double, slantKm: Double) {
         Analytics.capture(blockedSizeEvent, sizeGateProperties(
-            arcmin: arcmin, slantKm: slantKm, blockedCount: blockedCount
+            arcmin: arcmin, slantKm: slantKm
         ))
     }
 

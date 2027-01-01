@@ -120,14 +120,13 @@ nonisolated enum CardFlipMath {
     }
 
     /// Classifies a drag's total translation: a horizontal swipe (|dx| > |dy|
-    /// and |dx| ≥ threshold) turns the card the way the finger went
+    /// and |dx| ≥ `swipeThreshold`) turns the card the way the finger went
     /// (dragging the surface right sends the right edge away); anything
     /// else is nil — a vertical drag belongs to the scroll view, a short
     /// one to nothing.
-    static func swipeDirection(translation: CGSize,
-                               threshold: CGFloat = swipeThreshold) -> TurnDirection? {
+    static func swipeDirection(translation: CGSize) -> TurnDirection? {
         let dx = translation.width, dy = translation.height
-        guard abs(dx) > abs(dy), abs(dx) >= threshold else { return nil }
+        guard abs(dx) > abs(dy), abs(dx) >= swipeThreshold else { return nil }
         return dx < 0 ? .left : .right
     }
 
@@ -153,13 +152,9 @@ nonisolated enum CardFlipTease {
     /// How far the card tilts: past halfway to edge-on, enough for the
     /// sheen to catch, never far enough to show the back.
     static let peakDegrees: Double = 50
-    /// Which way the card tilts: the right edge lifts toward you and over
-    /// to the left (2026-10-28, Noah), the start of a swipe-left turn.
-    static let direction: CardFlipMath.TurnDirection = .left
-    /// The peek's tilt in degrees: `peakDegrees` the way `direction` turns.
-    static var peakAngle: Double {
-        direction == .right ? peakDegrees : -peakDegrees
-    }
+    /// The peek's tilt in degrees. Negative: the right edge lifts toward you
+    /// and over to the left (2026-10-28, Noah), the start of a swipe-left turn.
+    static let peakAngle: Double = -peakDegrees
     /// The wait after the card is ready (the reveal settles; the detail
     /// screen opens) before it peeks, so it reads as the card's own move.
     static let delay: Duration = .milliseconds(900)

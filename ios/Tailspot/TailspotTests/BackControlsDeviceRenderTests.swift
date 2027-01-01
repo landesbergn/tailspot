@@ -150,7 +150,7 @@ struct BackControlsDeviceRenderTests {
                      as: "07_detail_from_hangar", wait: 2)
         await render(NavigationStack { CatchDetailView(row: row, presentedModally: true) }.modelContainer(container),
                      as: "08_detail_from_map", wait: 2)
-        await render(CatchPhotoViewer(url: try fixturePhotoURL()), as: "09_photo", wait: 2)
+        await render(CatchPhotoViewer(image: RevealPhoto.cachedDecode(url: try fixturePhotoURL()), onClose: {}), as: "09_photo", wait: 2)
         await render(VStack(spacing: 0) { HangarChildBar(title: "Boeing 737"); Spacer() }
                         .background(Brand.Color.bgPrimary), as: "10_set_detail_bar")
 
