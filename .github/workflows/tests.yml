@@ -229,6 +229,17 @@ jobs:
       # clone boot on a fresh runner, so the flag stays. It does mean every
       # fixed sleep in a test is wall time here.
       #
+      # -enableCodeCoverage NO and COMPILER_INDEX_STORE_ENABLE=NO: two kinds
+      # of work nobody reads. The scheme's auto-created test plan gathers
+      # code coverage, so until 2026-12-31 every file here was compiled with
+      # coverage counters (-profile-generate -profile-coverage-mapping), the
+      # tests ran the counted code, and the run ended by writing a coverage
+      # report into an xcresult that is thrown away with the runner. The
+      # index store is what Xcode's editor uses for jump-to-definition;
+      # xcodebuild fills it during the compile unless told not to. Neither
+      # changes what is tested. To read coverage, run the tests from Xcode
+      # or drop the flag locally.
+      #
       # TAILSPOT_STRICT_WARNINGS=YES makes every Swift warning in the app
       # target an error (see Tailspot.xcconfig). A new actor-isolation or
       # deprecation warning fails the PR that adds it; they used to surface
@@ -243,8 +254,10 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -only-testing:TailspotTests \
             -parallel-testing-enabled NO \
+            -enableCodeCoverage NO \
             -clonedSourcePackagesDirPath "$HOME/ci-build-cache/spm" \
             TAILSPOT_STRICT_WARNINGS=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
             COMPILATION_CACHE_CAS_PATH="$HOME/ci-build-cache/cas" \
             CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/xcodebuild.log"
