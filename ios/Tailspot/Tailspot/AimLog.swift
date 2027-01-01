@@ -38,6 +38,7 @@ enum AimLog {
             pruneOnce(in: dir, now: sample.timestamp)
             let url = dir.appendingPathComponent(fileName(for: sample.timestamp))
             let line = try AimJSONL.line(for: sample)
+            EvalTaps.aimLine(line)
             if let handle = try? FileHandle(forWritingTo: url) {
                 defer { try? handle.close() }
                 try handle.seekToEnd()

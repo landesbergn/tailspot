@@ -75,6 +75,9 @@ extension LocationManager: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let last = locations.last else { return }
+        #if DEBUG
+        for location in locations { EvalTaps.location(location) }
+        #endif
         latitude = last.coordinate.latitude
         longitude = last.coordinate.longitude
         altitude = last.altitude
@@ -82,6 +85,9 @@ extension LocationManager: CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        #if DEBUG
+        EvalTaps.heading(newHeading)
+        #endif
         // trueHeading is -1 until we get a GPS fix; fall back to magnetic until then.
         heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         headingAccuracy = newHeading.headingAccuracy

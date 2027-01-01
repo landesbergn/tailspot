@@ -82,6 +82,9 @@ final class MotionManager: ObservableObject {
 
         manager.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: queue) { [weak self] motion, error in
             guard let self, let motion else { return }
+            #if DEBUG
+            EvalTaps.motion(motion)
+            #endif
             // CMMotionManager fires on our background queue. Build the
             // Sendable sample here, then store it in a SINGLE assignment on
             // main, where every reader lives (MainActor-isolated class).

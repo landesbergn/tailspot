@@ -165,6 +165,20 @@ Git history + PLAN.md §9 remain the authoritative record.
 - The daily run of 2026-12-26 failed before the import started: the flyctl install step asks `api.fly.io` for the latest version, got an error with an empty body, and failed in under a second with no message. Nothing was written. A re-run of the same job succeeded.
 - The workflow now waits 30 seconds and installs flyctl a second time when the first attempt fails, with a warning on the run. Two failures still fail the job.
 
+## 2026-12-25 — Eval session: record everything the app takes in (Debug only)
+
+- Noah asked for the best design for eval data, "knowing the goal is creating data / replays to improve app and catch performance". The answer was to record raw inputs, so one recording can be replayed against any later change to the catch code. He said yes to building the recorder first and measuring it.
+- A record button sits under the wrench on the catch screen in Debug builds: tap to start, tap to stop. While a session runs it is a red "REC 0:42" capsule, so a recording cannot be left on unnoticed (Noah, 2026-12-26). The wrench panel has the same control as a switch.
+- The button is the same 44 pt disc as the account button, with a solid red dot. The first version was 32 pt and Noah found it "hard to find / press" (2026-12-31).
+- `bin/deploy` no longer stops when the phone log stream cannot start. `bin/log-start` tries Wi-Fi, then the cable, and says why each failed; the deploy warns and carries on, since that capture is optional and never held the app's own logs.
+- The stream itself was failing because `bin/log-start` ran an old Intel copy of `idevicesyslog` from `/usr/local/bin` that no longer runs on this Mac. It now uses the Apple Silicon copy and checks the phone is visible before starting.
+- From the PR's review: a session cannot start while the previous one is still closing; buffered sensor lines are written to disk every 2 seconds, so a killed session keeps them; a stop caused by leaving the app holds a background task until its files are closed.
+- New wrench switch "Eval session". While it is on, one folder (`Documents/eval/<utc>/`) gets: every camera frame as HEVC video with a line per frame giving its capture time, every motion sample, every compass update, every GPS fix, every `/v1/aircraft` reply verbatim, zoom changes, the aim sample of each catch and empty tap, the 1 Hz replay recording, and the app log. All records share one clock.
+- When a session stops, the panel shows one line: length, size, size per minute, battery before and after, the hottest the phone got, and dropped frames. That line is the measurement this step exists for. Video is 12 Mbit/s at 1080p for now.
+- A session stops itself when the app leaves the foreground or free space falls under 2 GB. "Delete eval recordings" in the panel clears finished sessions. `bin/eval-pull` copies them to the Mac.
+- `EvalSession.swift` is wrapped in `#if DEBUG`, and so is each hook in the camera, sensor and network code, so TestFlight and App Store builds contain none of it (Noah, 2026-12-06: his device only).
+- Not built yet: the upload to the backend, the Mac replay tool, and a held-out test set. The tripod logger and the aim samples stay as they are until the replay tool can replace them. No session has been recorded on the phone yet, so size, heat and battery are unknown.
+
 ## 2026-12-25 — Wrench panel trimmed
 
 - Noah: "a lot there that isn't super necessary or relevant to test these days". He picked what goes. Removed switches: "New catch rule", "Live plane tracking", "Every plane is notable". Removed buttons: "Reset rating prompt", "Reset card peek", "Show almost-there card". Removed sections: the streak tools, cards vs leaderboard, and the nearby aircraft list.
