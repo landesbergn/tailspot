@@ -25,7 +25,16 @@ source "$here/tools/deploy/config.sh"
 
 mkdir -p "$TAILSPOT_LOG_DIR"
 
-if ! command -v idevicesyslog >/dev/null 2>&1; then
+# Prefer the Apple Silicon Homebrew copy. This Mac also has an old Intel
+# Homebrew under /usr/local that comes first on PATH, and its binary no
+# longer runs ("Bad CPU type in executable"), which looked like a phone
+# that could not be reached (2026-12-31).
+syslog_tool="idevicesyslog"
+[ -x /opt/homebrew/bin/idevicesyslog ] && syslog_tool="/opt/homebrew/bin/idevicesyslog"
+id_tool="$(dirname "$syslog_tool")/idevice_id"
+[ "$syslog_tool" = "idevicesyslog" ] && id_tool="idevice_id"
+
+if ! command -v "$syslog_tool" >/dev/null 2>&1; then
   echo "log-start: idevicesyslog not installed; run \`brew install libimobiledevice\`" >&2
   echo "log-start: bin/log-tail will be empty. Continuing without log capture." >&2
   exit 0
@@ -54,7 +63,20 @@ fi
 start_stream() {
   # $1: a label for messages; the rest: extra idevicesyslog arguments.
   local label="$1"; shift
-  nohup bash -c "idevicesyslog $* --udid '$TAILSPOT_IOS_UDID' --no-colors 2>&1 | grep --line-buffered -i -e 'tailspot' -e 'ERROR' -e 'Could not'" \
+  # Ask first whether the phone is on this route at all. Without this,
+  # idevicesyslog sits at "Waiting for device" forever and looks like a
+  # working stream.
+  local list_flag="-l"
+  [ "$label" = "Wi-Fi" ] && list_flag="-n"
+  if ! "$id_tool" "$list_flag" 2>/dev/null | grep -q "$TAILSPOT_IOS_UDID"; then
+    echo "log-start: no log stream over $label: the phone is not visible on this route" >&2
+    return 1
+  fi
+  # idevicesyslog's own complaints go to a side file, so the failure
+  # reason can be shown without letting every system "error" line into
+  # the log through the filter.
+  local errors="$TAILSPOT_LOG_DIR/log-start.err"
+  nohup bash -c "'$syslog_tool' $* --udid '$TAILSPOT_IOS_UDID' --no-colors 2>'$errors' | grep --line-buffered -i 'tailspot'" \
     > "$TAILSPOT_LOG_FILE" 2>&1 &
   stream_pid=$!
   # idevicesyslog gives up within a second or two when it cannot reach
@@ -66,7 +88,7 @@ start_stream() {
     return 0
   fi
   local reason
-  reason="$(head -n 3 "$TAILSPOT_LOG_FILE" 2>/dev/null | tr '\n' ' ')"
+  reason="$(head -n 3 "$errors" 2>/dev/null | tr '\n' ' ')"
   echo "log-start: no log stream over $label: ${reason:-the phone was not found on this route}" >&2
   return 1
 }

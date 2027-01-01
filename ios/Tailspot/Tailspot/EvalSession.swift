@@ -221,6 +221,14 @@ nonisolated final class EvalLineWriter: @unchecked Sendable {
         pending.removeAll(keepingCapacity: true)
     }
 
+    /// Writes what is buffered so far. The session calls this every couple
+    /// of seconds, so a session the app never got to close (killed, crashed)
+    /// still has its slow streams on disk: compass, GPS and events would
+    /// otherwise sit under the 32 KB threshold for a whole session.
+    func flushToDisk() {
+        queue.async { self.flush() }
+    }
+
     /// Writes what is buffered and closes the file. Later writes are dropped.
     func close() {
         queue.sync {
@@ -360,6 +368,10 @@ nonisolated final class EvalSink: Sendable {
         self.videoWriter = EvalVideoWriter(url: directory.appendingPathComponent("video.mov"), frames: frames)
     }
 
+    func flushLines() {
+        for writer in [frames, motion, heading, location, feed, events, aim] { writer.flushToDisk() }
+    }
+
     func closeLines() {
         for writer in [frames, motion, heading, location, feed, events, aim] { writer.close() }
     }
@@ -450,13 +462,17 @@ final class EvalSession: ObservableObject {
     private var statusTask: Task<Void, Never>?
     private var backgroundObserver: NSObjectProtocol?
     private var onStop: (@MainActor () -> Void)?
+    /// True from the moment a stop begins until its files are closed. A new
+    /// session must not start in that window: the stop still owns `sink`,
+    /// `directory` and `onStop`, and would clear the new session's.
+    private var isStopping = false
 
     /// Starts a session and returns its folder, or nil when the folder or
     /// its files could not be made. `onStop` runs once however the session
     /// ends (the switch, the app leaving the foreground, a full disk).
     @discardableResult
     func start(view: ViewInfo, now: Date = Date(), onStop: (@MainActor () -> Void)? = nil) -> URL? {
-        guard !isRunning, let root = Self.root() else { return nil }
+        guard !isRunning, !isStopping, let root = Self.root() else { return nil }
         let name = Self.sessionName(for: now)
         let directory = root.appendingPathComponent(name, isDirectory: true)
         do {
@@ -504,7 +520,15 @@ final class EvalSession: ObservableObject {
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in await self?.stop(reason: "background") }
+            // Closing the video takes a moment; without a background task iOS
+            // can suspend the app first and the session reads as a crash.
+            MainActor.assumeIsolated {
+                let task = UIApplication.shared.beginBackgroundTask(withName: "eval-session-stop")
+                Task {
+                    await self?.stop(reason: "background")
+                    UIApplication.shared.endBackgroundTask(task)
+                }
+            }
         }
         statusTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -519,6 +543,7 @@ final class EvalSession: ObservableObject {
 
     private func tick() async {
         guard let directory else { return }
+        sink?.flushLines()
         elapsed = CACurrentMediaTime() - startedUptime
         bytes = await Self.sizes(in: directory).values.reduce(0, +)
         let thermal = ProcessInfo.processInfo.thermalState
@@ -534,6 +559,8 @@ final class EvalSession: ObservableObject {
     func stop(reason: String = "switch") async {
         guard isRunning, let directory, var manifest, let sink else { return }
         isRunning = false
+        isStopping = true
+        defer { isStopping = false }
         startedAt = nil
         statusTask?.cancel()
         statusTask = nil

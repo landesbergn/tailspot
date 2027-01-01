@@ -201,6 +201,25 @@ struct EvalSessionTests {
         #expect(read.map(\.t) == (0..<500).map(Double.init))
     }
 
+    /// A killed session never reaches `close`, so the periodic flush is what
+    /// puts the slow streams (compass, GPS, events) on disk.
+    @Test func aFlushPutsBufferedLinesOnDiskBeforeClose() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eval-flush-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try #require(EvalLineWriter(url: url))
+        writer.write(EvalRecord.Event(t: 1, kind: "zoom", value: 2, text: nil))
+        #expect(try Data(contentsOf: url).isEmpty)
+        writer.flushToDisk()
+        var onDisk = Data()
+        for _ in 0..<50 where onDisk.isEmpty {
+            try? await Task.sleep(for: .milliseconds(20))
+            onDisk = try Data(contentsOf: url)
+        }
+        #expect(String(decoding: onDisk, as: UTF8.self).contains("\"kind\":\"zoom\""))
+        writer.close()
+    }
+
     @Test func summaryReadsLikeASentence() {
         var manifest = EvalRecord.Manifest(
             session: "s", appVersion: "1", deviceModel: "d", osVersion: "26",
