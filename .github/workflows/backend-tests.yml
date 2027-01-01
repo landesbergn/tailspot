@@ -6,6 +6,20 @@ name: Backend tests
 # (backend/test/contracts.test.ts reads contracts/, which the iOS tests also
 # pin), and nothing re-ran the suite on main after a merge. It is a Linux job
 # of a few minutes, so running it always costs little.
+#
+# Three kinds of job since 2026-12-31, so nothing waits behind anything else:
+#   checks   typecheck, lint, and the "400 days from now" run of the tests
+#            the PR changes.
+#   shard    the vitest suite, split four ways by `vitest --shard`. vitest
+#            deals out whole test files, every file lands in exactly one
+#            shard, and a file added later is dealt out like the rest, so
+#            there is no list to keep up to date.
+#   result   "Backend tests", the name this check has always had. Green only
+#            if every job above succeeded. `if: always()` so a failed or
+#            cancelled shard shows up as a red check, not a skipped one.
+# Each job installs its own dependencies (about 15 s from the npm cache).
+# That costs more runner-minutes in total than one job did, for a wait about
+# half as long.
 on:
   pull_request:
     branches: [main]
@@ -24,9 +38,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend-tests:
-    name: Backend tests
+  checks:
+    name: Backend typecheck and lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -53,10 +68,6 @@ jobs:
         working-directory: backend
         run: npm run lint
 
-      - name: Test
-        working-directory: backend
-        run: npm test
-
       # The tests this PR adds or edits, run again as if it were 400 days from
       # now. A test that pins a date and compares it with the database's clock
       # passes today and goes red for everyone later (PR #290). Only the
@@ -76,3 +87,52 @@ jobs:
           fi
           # shellcheck disable=SC2086 # one argument per file, no spaces in the names
           npx vitest run $changed
+
+  shard:
+    name: Backend tests (part ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # One red shard must not cancel the others: the rest of the failures
+      # are worth seeing in the same run.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      # The 4 here and the matrix above must agree: a shard count that is
+      # higher than the matrix leaves test files that no job runs.
+      - name: Test
+        working-directory: backend
+        run: npx vitest run --shard=${{ matrix.shard }}/4
+
+  result:
+    name: Backend tests
+    needs: [checks, shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the result
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "Typecheck and lint: $CHECKS_RESULT. Test shards: $SHARD_RESULT."
+          if [ "$CHECKS_RESULT" != success ] || [ "$SHARD_RESULT" != success ]; then
+            echo "::error title=Backend tests::Green needs typecheck, lint and all four test shards to succeed. Got: checks '$CHECKS_RESULT', shards '$SHARD_RESULT'."
+            exit 1
+          fi

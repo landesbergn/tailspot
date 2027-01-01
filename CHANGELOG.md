@@ -14,6 +14,14 @@ Git history + PLAN.md §9 remain the authoritative record.
 - **Header and search results images** redrawn: one large Legendary E-6 catch card in place of the five-card fan (`marketing/releases/v1.3.3/`).
 - **Every release now needs What's New in seven languages.** In the draft, U.S. English still holds the 1.3.2 text and the six new languages are empty.
 
+## 2027-01-01 — CI speed pass: backend tests three times faster ([PR #556](https://github.com/landesbergn/tailspot/pull/556), [#557](https://github.com/landesbergn/tailspot/pull/557), [#558](https://github.com/landesbergn/tailspot/pull/558))
+
+- Backend tests: every test built its database from nothing (initdb plus 20 migrations, about 1,300 times a run). The helper now builds one per test file, copies it for each test, and closes each copy after its test. The CI job went from 7m42s to 2m35s, and `npm test` on a Mac from 230 s to 65 s.
+- The backend suite runs as four parallel jobs plus a typecheck-and-lint job. The check is still called **Backend tests**; the wait is about 1m40s.
+- A PR that only touches `backend/` and top-level docs skips the iOS suite, as website PRs already did. No iOS test reads a file under `backend/`; a PR that touches `contracts/` still runs it.
+- **Backend tests** is now a required check on `main` (Noah's OK, 2027-01-01). Before, only **Unit tests** was, and a backend-only PR could have merged before its own tests finished.
+- Not fixed: the iOS suite still takes 20 to 30 minutes. Turning off code coverage in CI made no measurable difference ([PR #559](https://github.com/landesbergn/tailspot/pull/559), closed).
+
 ## 2026-12-31 — Frame is the only catch rule ([PR #554](https://github.com/landesbergn/tailspot/pull/554))
 
 - Noah called the frame-is-the-catch rollout finished (flag at 100% since 2026-11-15). The old zones-and-pins rule is deleted, so nobody gets it from this build on. Before, a session whose flag had not loaded yet, or a build without an analytics key, still ran the old rule.
