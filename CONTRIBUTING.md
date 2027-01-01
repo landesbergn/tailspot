@@ -99,8 +99,8 @@ user, so merge freely and often.
   comment atop `tests.yml`. The
   **Unit tests** check must pass before merge. Branch protection enforces
   PR + green check for everyone, admins included. Every PR also runs **Backend tests** (typecheck, lint,
-  vitest). That check is not required by branch protection, so look at it
-  before merging a backend PR.
+  vitest), and that check must pass before merge too (required since
+  2027-01-01, so a backend-only PR cannot merge ahead of its own tests).
 - Prefer `gh pr merge --auto --squash --delete-branch`.
 - Update `PLAN.md` §9 and `CHANGELOG.md` **in the feature's PR**, so code and
   docs land together. `CLAUDE.md` changes only when durable guidance changes.
