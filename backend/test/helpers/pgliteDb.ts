@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { afterAll, afterEach, beforeEach } from "vitest";
 import type { Database } from "../../src/db/client.js";
 import * as schema from "../../src/db/schema.js";
 
@@ -82,7 +83,8 @@ export function assertDriverSafeParams(query: string, params: unknown[]): void {
  * Why: most suites ask for a fresh database before every test, about 1,300
  * times a run, and building one from nothing was most of the suite's CPU time
  * (2026-12-31: 620 ms a database on an 8-core Mac, against 150 ms from the
- * dump; the whole suite went from 230 s to 86 s there). The dump holds exactly what the replay produced in this same
+ * dump; the whole suite went from 230 s to 86 s there, and to 65 s with
+ * the close below). The dump holds exactly what the replay produced in this same
  * process, so a test still sees the schema the committed migrations give.
  * Every database gets its own copy, so nothing is shared between tests.
  *
@@ -118,9 +120,50 @@ function migratedDataDir(): Promise<Blob | File> {
   return migratedDump;
 }
 
+/**
+ * Every database this helper hands out is closed when its owner is done: one
+ * made during a test (or its beforeEach) after that test, one made in a
+ * beforeAll or at import after the file.
+ *
+ * Why: nothing used to close them, and each holds its own WASM Postgres
+ * memory. One file with 50 tests peaked near 4 GB (2026-12-31). That was
+ * survivable while a database took seconds to build; once they came from the
+ * snapshot, four workers reached their peaks together and the Linux runner
+ * killed the run (exit 143, first CI run of PR #556). With the close the
+ * same file peaks under 2 GB and the suite is quicker again (86 s -> 65 s).
+ *
+ * These hooks are registered when a test file imports this module, so they
+ * sit on the file's root suite: the beforeEach runs before the file's own,
+ * the afterEach after the file's own. A test that kept using one database
+ * across several tests would have to make it in a beforeAll; making it
+ * lazily inside a test gets it closed under the next test, which fails
+ * loudly ("PGlite is closed"), not quietly.
+ */
+let inTest = false;
+const openedInTest: PGlite[] = [];
+const openedOutsideTests: PGlite[] = [];
+
+async function closeAll(clients: PGlite[]): Promise<void> {
+  for (const client of clients.splice(0)) {
+    if (!client.closed) await client.close();
+  }
+}
+
+beforeEach(() => {
+  inTest = true;
+});
+afterEach(async () => {
+  inTest = false;
+  await closeAll(openedInTest);
+});
+afterAll(async () => {
+  await closeAll(openedOutsideTests);
+});
+
 /** Build a fresh PGlite-backed Drizzle handle with the schema applied. */
 export async function makeTestDb(options: TestDbOptions = {}): Promise<Database> {
   const client = new PGlite({ loadDataDir: await migratedDataDir() });
+  (inTest ? openedInTest : openedOutsideTests).push(client);
   const beforeQuery = options.beforeQuery;
   if (beforeQuery) {
     for (const method of ["query", "transaction"] as const) {
