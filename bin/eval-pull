@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Copies the eval sessions a Debug build recorded (Documents/eval on the
+# phone: video, sensors, plane feed) to the Mac. The sessions live outside
+# the repo. The phone must be unlocked and reachable. Sessions are large
+# (video), so delete them on the phone afterwards from the wrench panel.
+#
+#   bin/eval-pull
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$here/tools/deploy/config.sh"
+
+dest="${TAILSPOT_EVAL_SESSIONS:-$HOME/code/tailspot_utils/eval-sessions}"
+mkdir -p "$dest"
+
+xcrun devicectl device copy from \
+  --device "$TAILSPOT_DEVICE_ID" \
+  --domain-type appDataContainer \
+  --domain-identifier "$TAILSPOT_BUNDLE_ID" \
+  --source Documents/eval \
+  --destination "$dest"
+
+echo "eval-pull: sessions at $dest"
+for m in "$dest"/*/manifest.json; do
+  [ -f "$m" ] || continue
+  printf '  %s  ' "$(basename "$(dirname "$m")")"
+  /usr/bin/python3 - "$m" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1]))
+e = m.get("end")
+if not e:
+    print("not closed (app was killed mid-session)")
+else:
+    print(f'{e["durationS"]:.0f} s, {e["totalBytes"]/1e6:.0f} MB, {e["frames"]} frames, '
+          f'{e["droppedFrames"]} dropped, heat {e["thermalMax"]}')
+PY
+done

@@ -49,7 +49,18 @@ run() {
 if [ "$dry_run" -eq 1 ]; then
   echo "DRY: bin/log-start"
 else
-  "$here/bin/log-start"
+  # The syslog capture is a convenience, not part of the deploy: it carries
+  # system lines about the app, never the app's own os_log output. When the
+  # phone's log service is unreachable (common when Xcode reaches the phone
+  # over its wireless tunnel), say so loudly and deploy anyway.
+  log_stream_ok=1
+  if ! "$here/bin/log-start"; then
+    log_stream_ok=0
+    echo "" >&2
+    echo "WARNING: device log capture is OFF for this deploy (see above)." >&2
+    echo "         The build, install and launch continue without it." >&2
+    echo "" >&2
+  fi
 fi
 
 # Step 0.5: PostHog secrets backstop. The key lives in a GITIGNORED xcconfig,
@@ -126,4 +137,8 @@ if [ "$do_launch" -eq 1 ]; then
   fi
 fi
 
-echo "deployed; log at $TAILSPOT_LOG_FILE"
+if [ "${log_stream_ok:-1}" -eq 1 ]; then
+  echo "deployed; log at $TAILSPOT_LOG_FILE"
+else
+  echo "deployed; device log capture is off (bin/log-start failed)"
+fi

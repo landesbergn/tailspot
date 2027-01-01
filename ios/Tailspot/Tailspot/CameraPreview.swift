@@ -270,6 +270,10 @@ final class PreviewView: UIView {
         func captureOutput(_ output: AVCaptureOutput,
                            didOutput sampleBuffer: CMSampleBuffer,
                            from connection: AVCaptureConnection) {
+            #if DEBUG
+            // Eval session recording takes every frame, not the throttled 8 fps.
+            EvalTaps.frame(sampleBuffer)
+            #endif
             let now = CACurrentMediaTime()
             guard now - lastDelivery >= Self.minInterval,
                   let handler = bridge.frameHandler,
@@ -345,6 +349,9 @@ final class PreviewView: UIView {
                           CameraPreview.zoomRange.upperBound)
         guard clamped != lastAppliedZoom else { return }
         lastAppliedZoom = clamped
+        #if DEBUG
+        EvalTaps.event("zoom", value: Double(clamped))
+        #endif
         sessionQueue.async { [weak self] in
             guard let device = self?.device else { return }
             do {

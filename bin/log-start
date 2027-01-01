@@ -25,7 +25,16 @@ source "$here/tools/deploy/config.sh"
 
 mkdir -p "$TAILSPOT_LOG_DIR"
 
-if ! command -v idevicesyslog >/dev/null 2>&1; then
+# Prefer the Apple Silicon Homebrew copy. This Mac also has an old Intel
+# Homebrew under /usr/local that comes first on PATH, and its binary no
+# longer runs ("Bad CPU type in executable"), which looked like a phone
+# that could not be reached (2026-12-31).
+syslog_tool="idevicesyslog"
+[ -x /opt/homebrew/bin/idevicesyslog ] && syslog_tool="/opt/homebrew/bin/idevicesyslog"
+id_tool="$(dirname "$syslog_tool")/idevice_id"
+[ "$syslog_tool" = "idevicesyslog" ] && id_tool="idevice_id"
+
+if ! command -v "$syslog_tool" >/dev/null 2>&1; then
   echo "log-start: idevicesyslog not installed; run \`brew install libimobiledevice\`" >&2
   echo "log-start: bin/log-tail will be empty. Continuing without log capture." >&2
   exit 0
@@ -45,17 +54,49 @@ fi
 # `grep --line-buffered` ensures each matched line is flushed
 # immediately rather than buffered in 8 KB chunks — important for the
 # 1-line-at-a-time `bin/log-tail -f` UX.
-nohup bash -c "idevicesyslog --network --udid '$TAILSPOT_IOS_UDID' --no-colors 2>&1 | grep --line-buffered -i 'tailspot'" \
-  > "$TAILSPOT_LOG_FILE" 2>&1 &
+#
+# The phone is tried over Wi-Fi first, then over the cable. Which one
+# works depends on how it is connected today: a phone that Xcode reaches
+# over its own wireless tunnel is often invisible to libimobiledevice's
+# Wi-Fi route ("Could not connect to lockdownd"), and a phone on Wi-Fi
+# only has no cable route at all.
+start_stream() {
+  # $1: a label for messages; the rest: extra idevicesyslog arguments.
+  local label="$1"; shift
+  # Ask first whether the phone is on this route at all. Without this,
+  # idevicesyslog sits at "Waiting for device" forever and looks like a
+  # working stream.
+  local list_flag="-l"
+  [ "$label" = "Wi-Fi" ] && list_flag="-n"
+  if ! "$id_tool" "$list_flag" 2>/dev/null | grep -q "$TAILSPOT_IOS_UDID"; then
+    echo "log-start: no log stream over $label: the phone is not visible on this route" >&2
+    return 1
+  fi
+  # idevicesyslog's own complaints go to a side file, so the failure
+  # reason can be shown without letting every system "error" line into
+  # the log through the filter.
+  local errors="$TAILSPOT_LOG_DIR/log-start.err"
+  nohup bash -c "'$syslog_tool' $* --udid '$TAILSPOT_IOS_UDID' --no-colors 2>'$errors' | grep --line-buffered -i 'tailspot'" \
+    > "$TAILSPOT_LOG_FILE" 2>&1 &
+  stream_pid=$!
+  # idevicesyslog gives up within a second or two when it cannot reach
+  # the phone, so a stream still alive after this is a working one.
+  sleep 3
+  if kill -0 "$stream_pid" 2>/dev/null; then
+    echo "$stream_pid" > "$TAILSPOT_LOG_PIDFILE"
+    echo "log-stream running over $label (pid $stream_pid); filtered output -> $TAILSPOT_LOG_FILE"
+    return 0
+  fi
+  local reason
+  reason="$(head -n 3 "$errors" 2>/dev/null | tr '\n' ' ')"
+  echo "log-start: no log stream over $label: ${reason:-the phone was not found on this route}" >&2
+  return 1
+}
 
-stream_pid=$!
-echo "$stream_pid" > "$TAILSPOT_LOG_PIDFILE"
+start_stream "Wi-Fi" --network && exit 0
+start_stream "USB" && exit 0
 
-sleep 1
-if ! kill -0 "$stream_pid" 2>/dev/null; then
-  rm -f "$TAILSPOT_LOG_PIDFILE"
-  echo "log stream wrapper exited; see $TAILSPOT_LOG_FILE for diagnostics" >&2
-  exit 1
-fi
-
-echo "log-stream running (pid $stream_pid); filtered output -> $TAILSPOT_LOG_FILE"
+rm -f "$TAILSPOT_LOG_PIDFILE"
+echo "log-start: could not reach the phone's log service either way." >&2
+echo "log-start: plug the phone in with a cable and unlock it, then run bin/log-start again." >&2
+exit 1
