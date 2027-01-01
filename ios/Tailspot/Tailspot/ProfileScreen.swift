@@ -77,7 +77,7 @@ struct ProfileScreen: View {
     /// snapshot tests pass a suite so they never write streak state into
     /// the defaults every other test reads.
     var _coverDefaults: UserDefaults = .standard
-    @State private var derivedCache = DerivedCacheBox<ProfileDerived>()
+    @State private var derivedStore = HangarDerivedStore<ProfileDerived>()
 
     var body: some View {
         // Aggregate the Hangar ONCE per render. `stats` and `inputs` used to be
@@ -91,24 +91,12 @@ struct ProfileScreen: View {
         // on open/close. Computing each once collapses it to a single O(n) pass,
         // then we thread the values down to the sections.
         //
-        // And not even once per render when nothing changed: the body
-        // re-evaluates on every @AppStorage write (`loadStanding` writes the
-        // points + rank on each open), and on a big Hangar each full pass
-        // costs hundreds of ms of main thread (2026-10). The derivations are
-        // memoized by a content token, the HangarTrophiesView pattern, so a
-        // re-render with unchanged data is one hashing pass.
-        // The trophy inputs come from the shared memo, usually already filled
-        // by the app-root unlock center's launch/catch diff.
-        let trophyToken = TrophyInputsToken.of(catches)
-        let coverDefaults = _coverDefaults
-        let derived = derivedCache.value(for: ProfileDerived.token(
-            trophyToken: trophyToken,
-            coverToken: StreakCoverStore.stateToken(defaults: coverDefaults))
-        ) {
-            ProfileDerived(catches: catches, inputs: TrophyInputsMemo.shared.inputs(for: trophyToken) {
-                Trophies.inputs(from: catches)
-            }, coverDefaults: coverDefaults)
-        }
+        // And not even once per render when nothing changed. The body
+        // re-evaluates often, also while a pushed screen covers it: with the
+        // map open it ran 308 times in 90 s on Noah's phone, and hashing 906
+        // catches each time (28 ms) made the map stutter (2026-12-31). The
+        // store reads the rows only when a catch changed.
+        let derived = ProfileDerived.current(catches, in: derivedStore, coverDefaults: _coverDefaults)
         let stats = derived.stats
         let inputs = derived.inputs
         let streak = derived.streak
@@ -1062,6 +1050,30 @@ struct ProfileDerived {
             ($0.resolvedRarity.ordinal, $0.caughtAt.timeIntervalSince1970)
                 < ($1.resolvedRarity.ordinal, $1.caughtAt.timeIntervalSince1970)
         })
+    }
+
+    /// The derived values for `catches`, kept in `store` between renders. A
+    /// render with the same rows costs an identity check, not a pass over
+    /// their fields. The trophy inputs come from the shared memo, usually
+    /// already filled by the app-root unlock center's launch/catch diff.
+    @MainActor
+    static func current(
+        _ catches: [Catch],
+        in store: HangarDerivedStore<ProfileDerived>,
+        now: Date = Date(),
+        coverDefaults: UserDefaults = .standard
+    ) -> ProfileDerived {
+        let storesToken = TrophyInputsToken.storesToken()
+        return store.value(
+            for: catches,
+            extraToken: token(trophyToken: storesToken, now: now,
+                              coverToken: StreakCoverStore.stateToken(defaults: coverDefaults)),
+            hash: { TrophyInputsToken.rowsToken($0) }
+        ) { rows, rowsToken in
+            let trophyToken = TrophyInputsToken.of(rowsToken: rowsToken, storesToken: storesToken)
+            let inputs = TrophyInputsMemo.shared.inputs(for: trophyToken) { Trophies.inputs(from: rows) }
+            return ProfileDerived(catches: rows, now: now, inputs: inputs, coverDefaults: coverDefaults)
+        }
     }
 
     /// The memo key. `TrophyInputsToken` covers every row field, store and

@@ -30,6 +30,9 @@ struct ClusteredMapView: UIViewRepresentable {
                      forAnnotationViewWithReuseIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier)
         map.register(CatchClusterView.self,
                      forAnnotationViewWithReuseIdentifier: MKMapViewDefaultClusterAnnotationViewReuseIdentifier)
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+        tap.delegate = context.coordinator
+        map.addGestureRecognizer(tap)
         return map
     }
 
@@ -45,7 +48,7 @@ struct ClusteredMapView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var onSelect: (MapSelection) -> Void = { _ in }
         var fitRequest = 0
         private var shown: [CatchAnnotation] = []
@@ -70,18 +73,47 @@ struct ClusteredMapView: UIViewRepresentable {
             map.addAnnotations(added)
         }
 
+        /// The dot or bubble the current touch started on.
+        private weak var touched: MKAnnotationView?
+
+        // MapKit's own selection waits half a second for a second tap, which
+        // reads as a tap that did nothing (Noah, 2026-12-31). This one acts
+        // when the finger lifts. It only takes touches that start on a dot or
+        // bubble, so a double tap on the map itself still zooms.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let current = view, !(current is MKAnnotationView) { view = current.superview }
+            touched = view as? MKAnnotationView
+            return touched != nil
+        }
+
+        /// MapKit's taps wait for this one, so one tap never acts twice.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UITapGestureRecognizer
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let map = gesture.view as? MKMapView, let annotation = touched?.annotation else { return }
+            open(annotation, on: map)
+        }
+
+        /// Selection that did not come from a touch.
         func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {
+            mapView.deselectAnnotation(annotation, animated: false)
+            open(annotation, on: mapView)
+        }
+
+        private func open(_ annotation: any MKAnnotation, on map: MKMapView) {
             if let dot = annotation as? CatchAnnotation {
-                mapView.deselectAnnotation(annotation, animated: false)
                 let pins = dot.spot.pins
                 onSelect(pins.count == 1 ? .single(pins[0].id) : .stack(Set(pins.map(\.id))))
             } else if let cluster = annotation as? MKClusterAnnotation {
-                mapView.deselectAnnotation(annotation, animated: false)
-                open(cluster, on: mapView)
+                zoom(to: cluster, on: map)
             }
         }
 
-        private func open(_ cluster: MKClusterAnnotation, on map: MKMapView) {
+        private func zoom(to cluster: MKClusterAnnotation, on map: MKMapView) {
             let pins = cluster.pins
             let metersPerPoint = MKMetersPerMapPointAtLatitude(map.centerCoordinate.latitude)
             if MapPin.clusterOpensList(

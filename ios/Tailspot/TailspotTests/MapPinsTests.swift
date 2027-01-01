@@ -6,6 +6,7 @@
 import Testing
 import Foundation
 import MapKit
+import UIKit
 import SwiftData
 @testable import Tailspot
 
@@ -162,5 +163,40 @@ struct MapPinsTests {
         #expect(region.span.latitudeDelta <= 170)
         #expect(region.span.longitudeDelta <= 350)
         #expect(MapPin.region(fitting: []) == nil)
+    }
+
+    // MARK: - Taps
+
+    private final class TouchOn: UITouch {
+        private let target: UIView
+        init(_ target: UIView) { self.target = target; super.init() }
+        override var view: UIView? { target }
+    }
+
+    /// MapKit's own selection waits half a second for a second tap. Ours must
+    /// win on a dot or bubble, and leave the bare map to MapKit.
+    @Test("A tap on a dot acts at once; a tap on the bare map is MapKit's")
+    func tapsActAtOnce() throws {
+        let pin = try #require(try pins(at: [(10, 20)]).first)
+        let coordinator = ClusteredMapView.Coordinator()
+        var opened: [MapSelection] = []
+        coordinator.onSelect = { opened.append($0) }
+        let map = MKMapView()
+        let tap = UITapGestureRecognizer()
+        map.addGestureRecognizer(tap)
+        let dot = CatchDotView(annotation: CatchAnnotation(spot: MapSpot(pins: [pin])), reuseIdentifier: nil)
+        let inside = UIView()
+        dot.addSubview(inside)
+
+        #expect(coordinator.gestureRecognizer(tap, shouldBeRequiredToFailBy: UITapGestureRecognizer()))
+        #expect(!coordinator.gestureRecognizer(tap, shouldBeRequiredToFailBy: UIPanGestureRecognizer()))
+
+        #expect(coordinator.gestureRecognizer(tap, shouldReceive: TouchOn(inside)))
+        coordinator.tapped(tap)
+        #expect(opened == [.single(pin.id)])
+
+        #expect(!coordinator.gestureRecognizer(tap, shouldReceive: TouchOn(map)))
+        coordinator.tapped(tap)
+        #expect(opened.count == 1)
     }
 }

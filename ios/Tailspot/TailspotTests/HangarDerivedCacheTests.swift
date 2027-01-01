@@ -87,6 +87,26 @@ struct HangarDerivedCacheTests {
         #expect(store.hashCount == 1, "a re-render must not hash the Hangar")
     }
 
+    /// Profile stays alive under the Map and re-renders several times a
+    /// second there; hashing 906 catches each time made the map stutter.
+    @Test func profileRerenderReadsNoCatches() async {
+        let c = makeCatch(icao24: "a1b2c3")
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+        let store = HangarDerivedStore<ProfileDerived>()
+        for _ in 0..<20 { _ = ProfileDerived.current([c], in: store, now: now) }
+        #expect(store.computeCount == 1)
+        #expect(store.hashCount == 1)
+
+        // The bonus-round answer lands after the row is saved.
+        c.guessCorrect = true
+        for _ in 0..<200 where store.computeCount < 2 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(store.computeCount == 2, "a changed catch still updates Profile")
+
+        // A new day changes the streak with no catch changing.
+        _ = ProfileDerived.current([c], in: store, now: now.addingTimeInterval(2 * 86_400))
+        #expect(store.computeCount == 3)
+    }
+
     @Test func insertAndDeleteRederiveInTheSameRender() {
         let a = makeCatch(icao24: "a1b2c3")
         let b = makeCatch(icao24: "d4e5f6")

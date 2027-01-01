@@ -18,14 +18,15 @@
 //   • `CatchFingerprint` + `DerivedCacheBox` (2026-07): a cache keyed by a
 //     CONTENT fingerprint of the catches, hashed in the body. No staleness
 //     risk, but the hash itself is a pass over every catch on every render.
-//     Still used where a screen renders rarely (Set detail, Profile).
+//     Still used where a screen renders rarely (Set detail).
 //
 //   • `HangarDerivedStore` + `HangarScrollActivity` (2026-12, field report:
 //     the Catches list stutters and stops on a Hangar of thousands): the
-//     three Hangar pages. The fingerprint is still what decides "changed",
-//     but it is evaluated when a change signal fires, not per render, and
-//     a field write waits for the scroll to stop. `metrickit_hang` stacks
-//     from a big Hangar put the hangs in `HangarRecentView.body` → the old
+//     three Hangar pages, and Profile (2026-12-31). The fingerprint is
+//     still what decides "changed", but it is evaluated when a change
+//     signal fires, not per render, and a field write waits for the scroll
+//     to stop. `metrickit_hang` stacks from a big Hangar put the hangs in
+//     `HangarRecentView.body` → the old
 //     per-render `derived` getter.
 //
 
