@@ -23,15 +23,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The iOS suite is skipped on a PR whose every changed file is under web/ or
-# is a top-level Markdown doc (CHANGELOG, PLAN, README...). Noah asked for
-# this on 2026-11-26 to speed up website PRs.
+# backend/, or is a top-level Markdown doc (CHANGELOG, PLAN, README...). Noah
+# asked for this on 2026-11-26 to speed up website PRs.
+#
+# backend/ joined the list on 2026-12-31. No iOS test reads a file under
+# backend/: the suite reads ios/, contracts/, tools/ and marketing/ through
+# #filePath, and the phone/server shapes both sides pin live in contracts/,
+# which is NOT on the list. So a PR that changes a shape still runs the
+# suite. The server's own tests run in backend-tests.yml on every PR. In
+# December 2026 one merged PR in six touched only backend/ and docs, and each
+# of them waited about 25 minutes on a macOS runner for nothing.
 #
 # History: a path-gated skip shipped 2026-08-15 and was reverted the same day,
 # because its failure mode was silent: a classifier bug would give a green
 # required check with zero tests run. This version answers that three ways:
 #   1. The rule is an allowlist that fails toward running. Anything outside
-#      web/ and top-level *.md, an empty file list, or a git error runs the
-#      full suite.
+#      web/, backend/ and top-level *.md, an empty file list, or a git error
+#      runs the full suite.
 #   2. A skip is loud: the job summary and a notice say the iOS suite was
 #      skipped and list the files that allowed it.
 #   3. The backstop: every push to main runs the full suite (the push
@@ -68,7 +76,7 @@ jobs:
 
       # Decides whether this run needs the iOS suite. See the comment at the
       # top of the file. Defaults to running it; only a PR whose changed
-      # files are ALL under web/ or top-level *.md skips.
+      # files are ALL under web/, backend/ or top-level *.md skips.
       - name: Decide whether the iOS suite runs
         id: scope
         env:
@@ -78,12 +86,12 @@ jobs:
         run: |
           ios=true
           if [ "$EVENT" = "pull_request" ]; then
-            # --no-renames: a file moved from ios/ to web/ must list its old
-            # path too, or the move would look web-only.
+            # --no-renames: a file moved from ios/ to web/ or backend/ must
+            # list its old path too, or the move would look skippable.
             if files=$(git diff --name-only --no-renames "$BASE...$HEAD"); then
               # Files outside the allowlist. `|| true` because grep exits 1
               # when it prints nothing, which is the skip case.
-              outside=$(printf '%s\n' "$files" | grep -v -E '^web/|^[^/]+\.md$' || true)
+              outside=$(printf '%s\n' "$files" | grep -v -E '^web/|^backend/|^[^/]+\.md$' || true)
               if [ -n "$files" ] && [ -z "$outside" ]; then
                 ios=false
               fi
@@ -93,11 +101,11 @@ jobs:
           fi
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
           if [ "$ios" = false ]; then
-            echo "::notice title=iOS suite skipped::Every changed file is under web/ or a top-level Markdown doc. The full suite runs again when this merges to main."
+            echo "::notice title=iOS suite skipped::Every changed file is under web/ or backend/, or is a top-level Markdown doc. The full suite runs again when this merges to main."
             {
               echo "## iOS suite skipped"
               echo
-              echo "Every changed file is under \`web/\` or is a top-level Markdown doc, so the simulator tests did not run. The full suite runs on the merge to \`main\`."
+              echo "Every changed file is under \`web/\` or \`backend/\`, or is a top-level Markdown doc, so the simulator tests did not run. The full suite runs on the merge to \`main\`."
               echo
               echo "Changed files:"
               echo
@@ -302,7 +310,7 @@ jobs:
               echo "The iOS suite ran and passed."
               ;;
             false:skipped)
-              echo "::notice title=iOS suite skipped::Every changed file is under web/ or a top-level Markdown doc, so this check passed without the simulator tests. The full suite runs again when this merges to main."
+              echo "::notice title=iOS suite skipped::Every changed file is under web/ or backend/, or is a top-level Markdown doc, so this check passed without the simulator tests. The full suite runs again when this merges to main."
               ;;
             *)
               echo "::error title=iOS suite $IOS_RESULT::Green needs the suite to run and pass, or the scope job to choose the skip. Got: needed '${IOS_NEEDED:-no answer}', suite job '$IOS_RESULT'. A suite job cancelled after 15 minutes with no steps never got a macOS runner: re-run the failed jobs."
